@@ -58,12 +58,22 @@ function skipOptionalNativeAddons(): Plugin {
   };
 }
 
+/**
+ * Native modules the app really ships. They cannot be bundled, so the main
+ * bundle keeps a plain `require` for each. The driver loads them lazily inside
+ * try/catch, so a missing or unloadable one only affects the feature that
+ * needs it. Packaging copies a verified prebuilt copy into the app's
+ * `node_modules` (see scripts/native-modules.mjs).
+ */
+const NATIVE_MODULES = ['kerberos'];
+
 /*
- * Every runtime dependency is bundled into `out/` (externalizeDeps: false), so
- * the packaged app ships no node_modules. That also keeps the sandboxed
- * preload a single self-contained file, which Electron's sandbox requires.
- * `dependencies` in package.json therefore means "ships in the app", which is
- * what the license notices are generated from.
+ * Every other runtime dependency is bundled into `out/` (externalizeDeps:
+ * false), so the packaged app ships no node_modules beyond NATIVE_MODULES.
+ * That also keeps the sandboxed preload a single self-contained file, which
+ * Electron's sandbox requires. `dependencies` and `optionalDependencies` in
+ * package.json therefore mean "ships in the app", which is what the license
+ * notices are generated from.
  */
 export default defineConfig({
   main: {
@@ -71,6 +81,7 @@ export default defineConfig({
       externalizeDeps: false,
       rollupOptions: {
         input: { index: resolve(__dirname, 'src/main/index.ts') },
+        external: NATIVE_MODULES,
       },
     },
     plugins: [skipOptionalNativeAddons()],

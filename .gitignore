@@ -7,6 +7,7 @@ out/
 dist/
 release/
 *.tsbuildinfo
+apps/desktop/native/
 
 # Test output
 coverage/
