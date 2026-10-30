@@ -11,6 +11,23 @@ distributed with their own license files (`LICENSE` and
 
 | Package | Version | License | Homepage |
 |---|---|---|---|
+| @aws-sdk/core | 3.979.1 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/core |
+| @aws-sdk/credential-provider-cognito-identity | 3.972.79 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-cognito-identity |
+| @aws-sdk/credential-provider-env | 3.972.80 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-env |
+| @aws-sdk/credential-provider-http | 3.972.82 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-http |
+| @aws-sdk/credential-provider-ini | 3.973.25 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-ini |
+| @aws-sdk/credential-provider-login | 3.972.87 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-login |
+| @aws-sdk/credential-provider-node | 3.972.92 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-node |
+| @aws-sdk/credential-provider-process | 3.972.80 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-process |
+| @aws-sdk/credential-provider-sso | 3.973.24 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-sso |
+| @aws-sdk/credential-provider-web-identity | 3.972.86 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/credential-provider-web-identity |
+| @aws-sdk/credential-providers | 3.1152.0 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages/credential-providers |
+| @aws-sdk/nested-clients | 3.997.54 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages/nested-clients |
+| @aws-sdk/signature-v4-multi-region | 3.996.51 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages/signature-v4-multi-region |
+| @aws-sdk/token-providers | 3.1161.0 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages/token-providers |
+| @aws-sdk/types | 3.975.0 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/types |
+| @aws-sdk/xml-builder | 3.972.42 | Apache-2.0 | https://github.com/aws/aws-sdk-js-v3/tree/main/packages-internal/xml-builder |
+| @aws/lambda-invoke-store | 0.3.0 | Apache-2.0 | https://github.com/awslabs/aws-lambda-invoke-store |
 | @floating-ui/core | 1.8.0 | MIT | https://floating-ui.com |
 | @floating-ui/dom | 1.8.0 | MIT | https://floating-ui.com |
 | @floating-ui/react-dom | 2.1.9 | MIT | https://floating-ui.com/docs/react-dom |
@@ -76,6 +93,12 @@ distributed with their own license files (`LICENSE` and
 | @radix-ui/react-use-size | 1.1.5 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/react-visually-hidden | 1.2.13 | MIT | https://radix-ui.com/primitives |
 | @radix-ui/rect | 1.1.3 | MIT | https://radix-ui.com/primitives |
+| @smithy/core | 3.38.0 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/core |
+| @smithy/credential-provider-imds | 4.5.2 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/credential-provider-imds |
+| @smithy/fetch-http-handler | 5.8.0 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/fetch-http-handler |
+| @smithy/node-http-handler | 4.14.0 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/node-http-handler |
+| @smithy/signature-v4 | 5.7.5 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/signature-v4 |
+| @smithy/types | 4.19.0 | Apache-2.0 | https://github.com/smithy-lang/smithy-typescript/tree/main/packages/types |
 | @tanstack/query-core | 5.104.3 | MIT | https://tanstack.com/query |
 | @tanstack/react-query | 5.104.3 | MIT | https://tanstack.com/query |
 | @tanstack/react-virtual | 3.14.20 | MIT | https://tanstack.com/virtual |
@@ -89,6 +112,7 @@ distributed with their own license files (`LICENSE` and
 | base64-js | 1.5.1 | MIT | https://github.com/beatgammit/base64-js |
 | bcrypt-pbkdf | 1.0.2 | BSD-3-Clause | https://github.com/joyent/node-bcrypt-pbkdf#readme |
 | bl | 4.1.0 | MIT | https://github.com/rvagg/bl |
+| bowser | 2.15.0 | MIT | https://github.com/bowser-js/bowser |
 | bson | 7.3.3 | Apache-2.0 | https://github.com/mongodb/js-bson#readme |
 | buffer | 5.7.1 | MIT | https://github.com/feross/buffer |
 | buildcheck | 0.0.7 | MIT | https://github.com/mscdex/buildcheck#readme |

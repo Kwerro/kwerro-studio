@@ -4,10 +4,11 @@ import { access } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
 import {
   MongoClient,
+  type AWSCredentialProvider,
   type MongoClientOptions,
   type TopologyDescriptionChangedEvent,
 } from 'mongodb';
-import { formToUri, mergeSecrets } from '@burrowly/core';
+import { awsCredentialSource, formToUri, mergeSecrets } from '@burrowly/core';
 import type {
   ConnectRequest,
   ConnectionProfile,
@@ -19,6 +20,7 @@ import type {
 } from '@burrowly/shared';
 import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
+import { createAwsCredentialProvider, type AwsSdk } from './aws-credentials';
 import { ConnectionFailure, classifyConnectionError } from './connection-errors';
 import type { ConnectionStore } from './connection-store';
 import { openSshTunnel, type OpenTunnel } from './ssh-tunnel';
@@ -70,6 +72,8 @@ export interface ConnectionServiceOptions {
   /** Server selection and connect timeout, unless the profile sets its own. */
   timeoutMs?: number;
   createClient?: (uri: string, options: MongoClientOptions) => MongoClient;
+  /** The AWS SDK credential providers; tests pass fakes. */
+  awsSdk?: AwsSdk;
 }
 
 /**
@@ -198,7 +202,12 @@ export class ConnectionService {
   ): Promise<OpenedClient> {
     const { connection: form } = settings;
     const { signal } = attempt.controller;
-    await this.preflight(settings, secrets);
+    const awsProvider =
+      form.auth.mechanism === 'MONGODB-AWS'
+        ? createAwsCredentialProvider(form.auth, secrets, this.options.awsSdk)
+        : undefined;
+    await this.preflight(settings, secrets, awsProvider);
+    if (signal.aborted) throw new ConnectionFailure('CANCELLED');
 
     const uri = formToUri(form, { secrets });
     const userOptions = new Set(form.options.map(({ key }) => key.toLowerCase()));
@@ -209,6 +218,13 @@ export class ConnectionService {
     }
     if (!userOptions.has('connecttimeoutms')) clientOptions.connectTimeoutMS = timeoutMs;
     if (!userOptions.has('appname')) clientOptions.appName = 'Burrowly';
+    if (awsProvider) {
+      // Given as an object, these replace the URI's properties, so all of them go here.
+      clientOptions.authMechanismProperties = {
+        ...form.auth.mechanismProperties,
+        AWS_CREDENTIAL_PROVIDER: awsProvider,
+      };
+    }
 
     try {
       if (settings.ssh) {
@@ -250,12 +266,28 @@ export class ConnectionService {
     }
   }
 
-  /** Checks that need no network, so the user gets a precise error instead of a timeout. */
-  private async preflight(settings: ConnectionSettings, secrets: ConnectionSecrets): Promise<void> {
+  /**
+   * Checks that need no database server, so the user gets a precise error
+   * instead of a timeout.
+   */
+  private async preflight(
+    settings: ConnectionSettings,
+    secrets: ConnectionSecrets,
+    awsProvider: AWSCredentialProvider | undefined,
+  ): Promise<void> {
     const { auth, tls } = settings.connection;
     if (PASSWORD_MECHANISMS.has(auth.mechanism) && auth.username && !secrets.password) {
       throw new ConnectionFailure('MISSING_SECRET', 'password');
     }
+    if (auth.mechanism === 'MONGODB-AWS' && awsCredentialSource(auth) === 'accessKeys') {
+      if (!auth.username) {
+        throw new ConnectionFailure('INVALID_CONFIGURATION', 'The AWS access key ID is missing.');
+      }
+      if (!secrets.password) throw new ConnectionFailure('MISSING_SECRET', 'password');
+    }
+    // Resolving now reports a missing profile or an expired SSO session
+    // directly. The result is cached for the driver.
+    await awsProvider?.();
     if (tls.mode === 'off') return;
     const files: [string, string | undefined][] = [
       ['tlsCAFile', tls.caFile],

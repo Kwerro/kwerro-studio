@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
@@ -16,15 +16,48 @@ import {
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
 const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
+const awsDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-aws-'));
+
+/**
+ * The app sees only these AWS settings: a profile with keys, an SSO profile
+ * that was never signed in, and keys in the environment for the default chain.
+ */
+function awsEnvironment(): Record<string, string> {
+  writeFileSync(
+    join(awsDir, 'config'),
+    [
+      '[profile burrowly-e2e-sso]',
+      'sso_session = burrowly-e2e-session',
+      'sso_account_id = 123456789012',
+      'sso_role_name = Dev',
+      '',
+      '[sso-session burrowly-e2e-session]',
+      'sso_start_url = https://burrowly-e2e.awsapps.com/start',
+      'sso_region = us-east-1',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(awsDir, 'credentials'),
+    '[burrowly-e2e-keys]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = e2e-secret\n',
+  );
+  return {
+    AWS_CONFIG_FILE: join(awsDir, 'config'),
+    AWS_SHARED_CREDENTIALS_FILE: join(awsDir, 'credentials'),
+    AWS_EC2_METADATA_DISABLED: 'true',
+    AWS_ACCESS_KEY_ID: 'AKIAI44QH8DHBEXAMPLE',
+    AWS_SECRET_ACCESS_KEY: 'e2e-environment-secret',
+  };
+}
 
 test.beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
   // would start Electron as plain Node. Strip it so the real app boots.
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
+  for (const key of Object.keys(env)) if (key.startsWith('AWS_')) delete env[key];
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...env, BURROWLY_USER_DATA_DIR: userDataDir },
+    env: { ...env, ...awsEnvironment(), BURROWLY_USER_DATA_DIR: userDataDir },
   });
 });
 
@@ -32,6 +65,7 @@ test.afterAll(async () => {
   await app?.close();
   await mongod?.stop();
   rmSync(userDataDir, { recursive: true, force: true });
+  rmSync(awsDir, { recursive: true, force: true });
 });
 
 test('boots and shows build info over IPC', async () => {
@@ -610,4 +644,48 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
   }
+});
+
+test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const codes = await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const sources = [
+      { source: 'default' },
+      { source: 'profile', profile: 'burrowly-e2e-keys' },
+      { source: 'profile', profile: 'burrowly-e2e-missing' },
+      { source: 'profile', profile: 'burrowly-e2e-sso' },
+    ] as const;
+    const results = [];
+    for (const aws of sources) {
+      const result = await api.connections.test({
+        testId: crypto.randomUUID(),
+        profile: {
+          name: 'AWS',
+          folder: '',
+          color: 'none',
+          readOnly: false,
+          editorMode: 'form',
+          connection: {
+            scheme: 'mongodb',
+            hosts: [{ host: '127.0.0.1', port }],
+            auth: { mechanism: 'MONGODB-AWS', aws },
+            tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+            options: [],
+          },
+        },
+        secrets: {},
+      });
+      results.push(result.ok ? 'ok' : result.error.code);
+    }
+    return results;
+  }, port);
+  // Found credentials reach the server, which (being a community server) refuses the mechanism.
+  expect(codes).toEqual([
+    'AUTH_MECHANISM_UNAVAILABLE',
+    'AUTH_MECHANISM_UNAVAILABLE',
+    'AWS_CREDENTIALS_NOT_FOUND',
+    'AWS_SSO_LOGIN_REQUIRED',
+  ]);
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { redactUris } from '@burrowly/core';
+import { redactSecrets } from '@burrowly/core';
 import type { ConnectionError, ConnectionErrorCode } from '@burrowly/shared';
 
 /** A failure the service has already classified (pre-checks, SSH, cancellation). */
@@ -63,6 +63,18 @@ function classifyOne(error: ErrorLike): ConnectionErrorCode | undefined {
   const code = error.code;
   const message = typeof error.message === 'string' ? error.message : '';
 
+  // AWS SDK credential lookups (also wrapped by the driver as MongoAWSError).
+  if (name === 'TokenProviderError' || /aws sso login|SSO session/i.test(message)) {
+    return 'AWS_SSO_LOGIN_REQUIRED';
+  }
+  if (
+    name === 'CredentialsProviderError' ||
+    (name === 'MongoMissingCredentialsError' && /MONGODB-AWS/.test(message))
+  ) {
+    return 'AWS_CREDENTIALS_NOT_FOUND';
+  }
+  if (code === 334 || error.codeName === 'MechanismUnavailable')
+    return 'AUTH_MECHANISM_UNAVAILABLE';
   if (
     code === 18 ||
     error.codeName === 'AuthenticationFailed' ||
@@ -93,6 +105,9 @@ function classifyOne(error: ErrorLike): ConnectionErrorCode | undefined {
 
 /** The order to report causes in when several are present: the most actionable first. */
 const PRIORITY: ConnectionErrorCode[] = [
+  'AWS_SSO_LOGIN_REQUIRED',
+  'AWS_CREDENTIALS_NOT_FOUND',
+  'AUTH_MECHANISM_UNAVAILABLE',
   'AUTH_FAILED',
   'HOST_NOT_FOUND',
   'TLS_FAILED',
@@ -109,7 +124,7 @@ export function classifyConnectionError(error: unknown): ConnectionError {
   if (error instanceof ConnectionFailure) {
     return error.message === error.code
       ? { code: error.code }
-      : { code: error.code, detail: redactUris(error.message).slice(0, DETAIL_MAX_LENGTH) };
+      : { code: error.code, detail: redactSecrets(error.message).slice(0, DETAIL_MAX_LENGTH) };
   }
 
   const errors = collectErrors(error);
@@ -123,5 +138,5 @@ export function classifyConnectionError(error: unknown): ConnectionError {
   const message = errors
     .map((e) => (typeof e.message === 'string' ? e.message : ''))
     .find((text) => text.length > 0);
-  return message ? { code, detail: redactUris(message).slice(0, DETAIL_MAX_LENGTH) } : { code };
+  return message ? { code, detail: redactSecrets(message).slice(0, DETAIL_MAX_LENGTH) } : { code };
 }

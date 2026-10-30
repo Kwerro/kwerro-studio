@@ -74,6 +74,51 @@ describe('classifyConnectionError', () => {
       named('MongoParseError', 'option foo is not supported'),
       'INVALID_CONFIGURATION',
     ],
+    [
+      'no AWS credentials in the chain',
+      named('CredentialsProviderError', 'Could not load credentials from any providers'),
+      'AWS_CREDENTIALS_NOT_FOUND',
+    ],
+    [
+      'an unknown AWS profile, wrapped by the driver',
+      named('MongoAWSError', 'Could not resolve credentials using profile: [nope]', {
+        cause: named(
+          'CredentialsProviderError',
+          'Could not resolve credentials using profile: [nope] in configuration/credentials file(s).',
+        ),
+      }),
+      'AWS_CREDENTIALS_NOT_FOUND',
+    ],
+    [
+      'empty temporary AWS credentials',
+      named('MongoMissingCredentialsError', 'Could not obtain temporary MONGODB-AWS credentials'),
+      'AWS_CREDENTIALS_NOT_FOUND',
+    ],
+    [
+      'an expired SSO session',
+      named(
+        'CredentialsProviderError',
+        "The SSO session token associated with profile=dev was not found or is invalid. To refresh this SSO session run 'aws sso login' with the corresponding profile.",
+      ),
+      'AWS_SSO_LOGIN_REQUIRED',
+    ],
+    [
+      'an SSO token refresh failure',
+      named('TokenProviderError', 'Token is expired'),
+      'AWS_SSO_LOGIN_REQUIRED',
+    ],
+    [
+      'a mechanism the server does not offer',
+      named(
+        'MongoServerError',
+        'Received authentication for mechanism MONGODB-AWS which is not enabled',
+        {
+          code: 334,
+          codeName: 'MechanismUnavailable',
+        },
+      ),
+      'AUTH_MECHANISM_UNAVAILABLE',
+    ],
     ['anything else', new Error('weird'), 'UNKNOWN'],
   ])('maps %s', (_label, error, code) => {
     expect(classifyConnectionError(error).code).toBe(code);
@@ -92,6 +137,16 @@ describe('classifyConnectionError', () => {
     const { detail } = classifyConnectionError(error);
     expect(detail).not.toContain('hunter2');
     expect(detail?.length).toBeLessThanOrEqual(500);
+  });
+
+  it('redacts AWS key IDs and session tokens from the detail', () => {
+    const error = named(
+      'MongoServerError',
+      'denied for AKIAIOSFODNN7EXAMPLE with AWS_SESSION_TOKEN:abc123',
+    );
+    const { detail } = classifyConnectionError(error);
+    expect(detail).not.toContain('AKIAIOSFODNN7EXAMPLE');
+    expect(detail).not.toContain('abc123');
   });
 
   it('passes pre-classified failures through', () => {

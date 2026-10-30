@@ -19,6 +19,7 @@
     "package:dir": "electron-vite build && pnpm native:stage && electron-builder --dir"
   },
   "dependencies": {
+    "@aws-sdk/credential-providers": "3.1152.0",
     "@burrowly/core": "workspace:*",
     "@burrowly/shared": "workspace:*",
     "@burrowly/ui": "workspace:*",

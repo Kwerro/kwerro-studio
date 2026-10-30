@@ -258,6 +258,15 @@ export const en = {
     'Its host key differs from the one trusted before. This happens after a server is reinstalled, but can also mean someone is intercepting the connection. Trust the new key only if you expected the change.',
   'connError.MISSING_SECRET.title': 'A password is needed',
   'connError.MISSING_SECRET.hint': 'No password is saved for this connection.',
+  'connError.AWS_CREDENTIALS_NOT_FOUND.title': 'No AWS credentials found',
+  'connError.AWS_CREDENTIALS_NOT_FOUND.hint':
+    'Check the AWS profile name, or that ~/.aws/credentials or ~/.aws/config has credentials for it. Apps opened from the Dock or Finder do not see AWS variables set in your shell, so prefer a named profile.',
+  'connError.AWS_SSO_LOGIN_REQUIRED.title': 'AWS sign-in needed',
+  'connError.AWS_SSO_LOGIN_REQUIRED.hint':
+    'The AWS SSO session for this profile has expired or was never started. Run “aws sso login --profile <name>” in a terminal, then connect again.',
+  'connError.AUTH_MECHANISM_UNAVAILABLE.title': 'The server does not offer this sign-in method',
+  'connError.AUTH_MECHANISM_UNAVAILABLE.hint':
+    'AWS IAM needs MongoDB Atlas, and Kerberos needs MongoDB Enterprise with Kerberos enabled. Check the authentication mechanism and the server.',
   'connError.INVALID_CONFIGURATION.title': 'The settings are not valid',
   'connError.INVALID_CONFIGURATION.hint':
     'The driver rejected an option. Check the advanced options and the connection string.',

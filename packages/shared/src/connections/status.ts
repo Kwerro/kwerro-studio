@@ -34,6 +34,12 @@ export const connectionErrorCodes = [
   'SSH_KEY_FILE_NOT_FOUND',
   'SSH_HOST_KEY_MISMATCH',
   'MISSING_SECRET',
+  /** MONGODB-AWS found no credentials: none in the chain, or no such profile. */
+  'AWS_CREDENTIALS_NOT_FOUND',
+  /** MONGODB-AWS uses an SSO profile whose session has expired or was never started. */
+  'AWS_SSO_LOGIN_REQUIRED',
+  /** The server does not offer the chosen mechanism (e.g. Kerberos on a community server). */
+  'AUTH_MECHANISM_UNAVAILABLE',
   'INVALID_CONFIGURATION',
   'CANCELLED',
   'UNKNOWN',

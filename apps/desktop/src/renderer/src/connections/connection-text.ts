@@ -42,6 +42,18 @@ const errorMessages: Record<ConnectionErrorCode, { title: MessageKey; hint: Mess
     title: 'connError.MISSING_SECRET.title',
     hint: 'connError.MISSING_SECRET.hint',
   },
+  AWS_CREDENTIALS_NOT_FOUND: {
+    title: 'connError.AWS_CREDENTIALS_NOT_FOUND.title',
+    hint: 'connError.AWS_CREDENTIALS_NOT_FOUND.hint',
+  },
+  AWS_SSO_LOGIN_REQUIRED: {
+    title: 'connError.AWS_SSO_LOGIN_REQUIRED.title',
+    hint: 'connError.AWS_SSO_LOGIN_REQUIRED.hint',
+  },
+  AUTH_MECHANISM_UNAVAILABLE: {
+    title: 'connError.AUTH_MECHANISM_UNAVAILABLE.title',
+    hint: 'connError.AUTH_MECHANISM_UNAVAILABLE.hint',
+  },
   INVALID_CONFIGURATION: {
     title: 'connError.INVALID_CONFIGURATION.title',
     hint: 'connError.INVALID_CONFIGURATION.hint',
