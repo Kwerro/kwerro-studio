@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/*
+ * Burrowly design tokens. Provisional palette: deep indigo with a warm coral
+ * accent. Deliberately avoids green-and-brown schemes (see project brief).
+ * Final visual identity is an open decision.
+ */
+
+:root {
+  --bw-font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, Cantarell, 'Noto Sans', sans-serif;
+  --bw-font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --bw-radius-sm: 4px;
+  --bw-radius-md: 8px;
+  --bw-space-1: 4px;
+  --bw-space-2: 8px;
+  --bw-space-3: 12px;
+  --bw-space-4: 16px;
+  --bw-space-6: 24px;
+
+  --bw-color-bg: #f7f7fb;
+  --bw-color-surface: #ffffff;
+  --bw-color-border: #dcdbe8;
+  --bw-color-text: #1c1a2e;
+  --bw-color-text-muted: #5d5a75;
+  --bw-color-primary: #4b3fc4;
+  --bw-color-primary-hover: #3d32a8;
+  --bw-color-on-primary: #ffffff;
+  --bw-color-accent: #e8604c;
+  --bw-color-danger: #c62f3b;
+  --bw-color-focus: #7a6ff0;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bw-color-bg: #14131f;
+    --bw-color-surface: #1d1c2c;
+    --bw-color-border: #33314a;
+    --bw-color-text: #ecebf7;
+    --bw-color-text-muted: #a5a2c2;
+    --bw-color-primary: #8c82ff;
+    --bw-color-primary-hover: #a198ff;
+    --bw-color-on-primary: #14131f;
+    --bw-color-accent: #ff8a76;
+    --bw-color-danger: #ff6b76;
+    --bw-color-focus: #b3abff;
+
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bw-color-bg: #14131f;
+  --bw-color-surface: #1d1c2c;
+  --bw-color-border: #33314a;
+  --bw-color-text: #ecebf7;
+  --bw-color-text-muted: #a5a2c2;
+  --bw-color-primary: #8c82ff;
+  --bw-color-primary-hover: #a198ff;
+  --bw-color-on-primary: #14131f;
+  --bw-color-accent: #ff8a76;
+  --bw-color-danger: #ff6b76;
+  --bw-color-focus: #b3abff;
+
+  color-scheme: dark;
+}

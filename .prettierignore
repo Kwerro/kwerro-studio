@@ -1,0 +1,12 @@
+node_modules/
+out/
+dist/
+release/
+coverage/
+test-results/
+playwright-report/
+pnpm-lock.yaml
+LICENSE
+THIRD_PARTY_NOTICES.md
+CODE_OF_CONDUCT.md
+BURROWLY_PROJECT_BRIEF.md

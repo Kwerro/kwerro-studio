@@ -1,0 +1,47 @@
+{
+  "name": "burrowly-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Burrowly: a free, open-source GUI for MongoDB.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @burrowly/desktop dev",
+    "build": "pnpm --filter @burrowly/desktop build",
+    "package": "pnpm --filter @burrowly/desktop package",
+    "package:dir": "pnpm --filter @burrowly/desktop package:dir",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint . --max-warnings 0 && node scripts/check-spdx.mjs",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "pnpm --filter @burrowly/desktop test:e2e",
+    "licenses:check": "node scripts/licenses.mjs check",
+    "licenses:notices": "node scripts/licenses.mjs notices",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm licenses:check"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.13.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.13.0",
+    "prettier": "^3.9.10",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
+  }
+}
