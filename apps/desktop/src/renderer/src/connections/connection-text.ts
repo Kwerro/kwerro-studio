@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  ConnectionAuth,
   ConnectionError,
   ConnectionErrorCode,
   ConnectionStatus,
@@ -82,15 +83,17 @@ const kerberosUnavailableHints: Record<KerberosUnavailableReason, MessageKey> = 
   loadFailed: 'connError.KERBEROS_UNAVAILABLE.hint.loadFailed',
 };
 
+/** What to do about a Kerberos module that cannot load, given why (a code's `detail`). */
+export function kerberosUnavailableHint(reason: string | undefined): MessageKey {
+  return reason && Object.hasOwn(kerberosUnavailableHints, reason)
+    ? kerberosUnavailableHints[reason as KerberosUnavailableReason]
+    : kerberosUnavailableHints.loadFailed;
+}
+
 export function errorMessageKeys(error: ConnectionError): { title: MessageKey; hint: MessageKey } {
   const keys = errorMessages[error.code];
-  const reason = error.detail;
-  if (
-    error.code === 'KERBEROS_UNAVAILABLE' &&
-    reason &&
-    Object.hasOwn(kerberosUnavailableHints, reason)
-  ) {
-    return { ...keys, hint: kerberosUnavailableHints[reason as KerberosUnavailableReason] };
+  if (error.code === 'KERBEROS_UNAVAILABLE') {
+    return { ...keys, hint: kerberosUnavailableHint(error.detail) };
   }
   return keys;
 }
@@ -110,6 +113,13 @@ export const secretLabels: Record<SecretKind, MessageKey> = {
   sshPassword: 'secret.sshPassword',
   sshPassphrase: 'secret.sshPassphrase',
 };
+
+/** What a secret is called for these auth settings: the `password` secret means different things. */
+export function secretLabel(kind: SecretKind, auth: Pick<ConnectionAuth, 'mechanism'>): MessageKey {
+  if (kind === 'password' && auth.mechanism === 'MONGODB-AWS') return 'secret.awsSecretAccessKey';
+  if (kind === 'password' && auth.mechanism === 'GSSAPI') return 'secret.kerberosPassword';
+  return secretLabels[kind];
+}
 
 /** The secret a MISSING_SECRET error asks for (its detail names it). */
 export function missingSecretKind(error: ConnectionError | undefined): SecretKind | undefined {

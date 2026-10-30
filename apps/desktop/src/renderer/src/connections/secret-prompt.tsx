@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { SecretKind, SecretStorageStatus } from '@burrowly/shared';
+import type { ConnectionAuth, SecretKind, SecretStorageStatus } from '@burrowly/shared';
 import { Button, Checkbox, Field, Input } from '@burrowly/ui';
 import { t } from '../i18n';
-import { secretLabels } from './connection-text';
+import { secretLabel } from './connection-text';
 
 /** Asks for a secret that is not saved, to connect once or save it too. */
 export function SecretPrompt({
   kind,
+  auth,
   secretStorage,
   onSubmit,
 }: {
   kind: SecretKind;
+  /** Names the secret: for AWS the `password` secret is the secret access key. */
+  auth: Pick<ConnectionAuth, 'mechanism'>;
   secretStorage: SecretStorageStatus;
   onSubmit: (value: string, remember: boolean) => void;
 }) {
@@ -27,7 +30,7 @@ export function SecretPrompt({
         if (value) onSubmit(value, canSave && remember);
       }}
     >
-      <Field label={t('prompt.heading', { secret: t(secretLabels[kind]) })}>
+      <Field label={t('prompt.heading', { secret: t(secretLabel(kind, auth)) })}>
         {(control) => (
           <div className="flex gap-2">
             <Input

@@ -5,12 +5,15 @@ import {
   ConnectionDraftSchema,
   defaultConnectionForm,
   isManagedUriOption,
+  kerberosProperties,
   secretKinds,
   type AuthMechanism,
+  type AwsCredentialSource,
   type ConnectionColor,
   type ConnectionDraft,
   type ConnectionForm,
   type ConnectionProfile,
+  type KerberosCredential,
   type SaveConnectionRequest,
   type SecretKind,
   type SecretUpdates,
@@ -57,8 +60,12 @@ export interface EditorState {
     mechanism: AuthMechanism;
     username: string;
     authSource: string;
-    /** Not editable yet (Kerberos and AWS options come later); kept as loaded. */
-    mechanismProperties?: Record<string, string>;
+    /** AWS IAM: where credentials come from; the access key ID is `username`. */
+    aws: { source: AwsCredentialSource; profile: string };
+    /** Kerberos: an existing ticket, or the principal's password (Windows only). */
+    kerberosCredential: KerberosCredential;
+    /** `authMechanismProperties`; the Kerberos fields edit their keys, others are kept as loaded. */
+    mechanismProperties: Record<string, string>;
   };
   tls: {
     mode: TlsMode;
@@ -116,9 +123,9 @@ function fieldsFromForm(form: ConnectionForm) {
       mechanism: form.auth.mechanism,
       username: form.auth.username ?? '',
       authSource: form.auth.authSource ?? '',
-      ...(form.auth.mechanismProperties
-        ? { mechanismProperties: form.auth.mechanismProperties }
-        : {}),
+      aws: { source: form.auth.aws?.source ?? 'default', profile: form.auth.aws?.profile ?? '' },
+      kerberosCredential: form.auth.kerberos?.credential ?? 'ticket',
+      mechanismProperties: { ...form.auth.mechanismProperties },
     },
     tls: {
       mode: form.tls.mode,
@@ -188,6 +195,14 @@ export function duplicateState(stored: StoredConnection, name: string): EditorSt
   return { ...rest, name, secrets: emptySecrets() };
 }
 
+/** Sets one `authMechanismProperties` value; an empty value removes the key. */
+export function setMechanismProperty(state: EditorState, key: string, value: string): EditorState {
+  const mechanismProperties = { ...state.auth.mechanismProperties };
+  if (value.trim() === '') delete mechanismProperties[key];
+  else mechanismProperties[key] = value.trim();
+  return { ...state, auth: { ...state.auth, mechanismProperties } };
+}
+
 /** Changes SSH settings; a different host or port forgets the pinned host key. */
 export function updateSsh(state: EditorState, patch: Partial<EditorState['ssh']>): EditorState {
   const ssh = { ...state.ssh, ...patch };
@@ -249,7 +264,21 @@ function toForm(state: EditorState): ConnectionForm {
     if (username) form.auth.username = username;
     const authSource = optional(auth.authSource);
     if (authSource) form.auth.authSource = authSource;
-    if (auth.mechanismProperties) form.auth.mechanismProperties = auth.mechanismProperties;
+    // The Kerberos fields mean nothing to other mechanisms, so they are not sent with them.
+    const properties = Object.entries(auth.mechanismProperties).filter(
+      ([key]) =>
+        auth.mechanism === 'GSSAPI' || !(kerberosProperties as readonly string[]).includes(key),
+    );
+    if (properties.length > 0) form.auth.mechanismProperties = Object.fromEntries(properties);
+    if (auth.mechanism === 'MONGODB-AWS') {
+      form.auth.aws =
+        auth.aws.source === 'profile'
+          ? { source: 'profile', profile: auth.aws.profile.trim() }
+          : { source: auth.aws.source };
+      // Only access keys use the username, as the access key ID.
+      if (auth.aws.source !== 'accessKeys') delete form.auth.username;
+    }
+    if (auth.mechanism === 'GSSAPI') form.auth.kerberos = { credential: auth.kerberosCredential };
   }
   if (tls.mode !== 'off') {
     const caFile = optional(tls.caFile);
@@ -296,6 +325,12 @@ function messageFor(field: string, state: EditorState): MessageKey {
   if (field === 'ssh.host') return 'editor.error.host';
   if (field === 'ssh.port') return 'editor.error.port';
   if (field === 'ssh.username') return 'editor.error.required';
+  if (field === 'auth.aws.profile') {
+    return state.auth.aws.profile.trim() === ''
+      ? 'editor.error.required'
+      : 'editor.error.awsProfile';
+  }
+  if (field.startsWith('auth.mechanismProperties.')) return 'editor.error.mechanismProperty';
   const option = /^options\.(\d+)\.key$/.exec(field);
   if (option) {
     const key = state.options[Number(option[1])]?.key.trim() ?? '';
@@ -328,9 +363,11 @@ export function toDraft(state: EditorState): DraftResult {
   }
   // Rules the schema leaves to the driver, checked here for a clearer message.
   const { auth } = candidate.connection;
-  if (PASSWORD_MECHANISMS.has(auth.mechanism) && !auth.username) {
-    errors['auth.username'] ??= 'editor.error.required';
-  }
+  const needsUsername =
+    PASSWORD_MECHANISMS.has(auth.mechanism) ||
+    auth.mechanism === 'GSSAPI' ||
+    (auth.mechanism === 'MONGODB-AWS' && auth.aws?.source === 'accessKeys');
+  if (needsUsername && !auth.username) errors['auth.username'] ??= 'editor.error.required';
   if (candidate.ssh) {
     if (!candidate.ssh.username) errors['ssh.username'] ??= 'editor.error.required';
     if (candidate.ssh.authMethod === 'privateKey' && !candidate.ssh.privateKeyFile) {
@@ -401,11 +438,19 @@ export type ApplyUriResult = { ok: true; state: EditorState } | { ok: false; err
 /**
  * Replaces the connection settings with those of a pasted URI. Credentials in
  * the URI become new secret values; without any, saved secrets are kept.
+ *
+ * A URI cannot say where AWS credentials come from (a profile name) or that
+ * Kerberos signs in with a saved password, so with the same mechanism and no
+ * credentials in the URI those settings are kept from the form.
  */
 export function applyUri(state: EditorState, uri: string): ApplyUriResult {
   try {
     const { form, secrets } = uriToForm(uri.trim());
     const next: EditorState = { ...state, ...fieldsFromForm(form), secrets: { ...state.secrets } };
+    if (form.auth.mechanism === state.auth.mechanism) {
+      if (!form.auth.aws) next.auth.aws = { ...state.auth.aws };
+      if (!form.auth.kerberos) next.auth.kerberosCredential = state.auth.kerberosCredential;
+    }
     for (const [kind, value] of Object.entries(secrets) as [SecretKind, string | undefined][]) {
       if (value) next.secrets[kind] = { ...next.secrets[kind], value, clear: false };
     }

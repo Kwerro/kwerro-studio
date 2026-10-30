@@ -145,6 +145,7 @@ export function ConnectionDetails({
           {missingSecretKind(state.error) ? (
             <SecretPrompt
               kind={missingSecretKind(state.error) as SecretKind}
+              auth={profile.connection.auth}
               secretStorage={secretStorage}
               onSubmit={(value, remember) =>
                 void provideSecret(missingSecretKind(state.error) as SecretKind, value, remember)
