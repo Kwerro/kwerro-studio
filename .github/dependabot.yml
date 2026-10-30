@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      # Only routine tooling is grouped. Electron and runtime libraries stay
+      # ungrouped so security releases arrive as their own, quickly mergeable PRs.
+      dev-tooling:
+        patterns:
+          ['eslint*', '@eslint/*', 'typescript*', 'prettier', 'vitest', '@types/*', 'globals']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
