@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { AppInfo, IpcChannel } from '@burrowly/shared';
+import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
 import type { IpcHandler } from './create-handler';
 
@@ -21,6 +22,7 @@ export function createHandlers(deps: {
   appInfo: AppInfoSource;
   now: () => Date;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
+  sessions: Pick<ConnectionService, 'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states'>;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
@@ -42,6 +44,14 @@ export function createHandlers(deps: {
     }),
     'connections:list': () => deps.connections.list(),
     'connections:save': (request) => deps.connections.save(request),
-    'connections:delete': ({ id }) => deps.connections.delete(id),
+    'connections:delete': async ({ id }) => {
+      await deps.sessions.disconnect(id);
+      return deps.connections.delete(id);
+    },
+    'connections:test': (request) => deps.sessions.test(request),
+    'connections:cancel-test': ({ testId }) => deps.sessions.cancelTest(testId),
+    'connections:connect': (request) => deps.sessions.connect(request),
+    'connections:disconnect': ({ id }) => deps.sessions.disconnect(id),
+    'connections:states': () => deps.sessions.states(),
   };
 }

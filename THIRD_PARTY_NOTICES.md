@@ -11,7 +11,19 @@ distributed with their own license files (`LICENSE` and
 
 | Package | Version | License | Homepage |
 |---|---|---|---|
+| @mongodb-js/saslprep | 1.6.1 | MIT | https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep |
+| @types/webidl-conversions | 7.0.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |
+| @types/whatwg-url | 13.0.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-url |
+| bson | 7.3.3 | Apache-2.0 | https://github.com/mongodb/js-bson#readme |
+| memory-pager | 1.5.0 | MIT | https://github.com/mafintosh/memory-pager |
+| mongodb | 7.7.0 | Apache-2.0 | https://github.com/mongodb/node-mongodb-native |
+| mongodb-connection-string-url | 7.0.2 | Apache-2.0 | https://github.com/mongodb-js/mongodb-connection-string-url |
+| punycode | 2.3.1 | MIT | https://mths.be/punycode |
 | react | 19.3.1 | MIT | https://react.dev/ |
 | react-dom | 19.3.1 | MIT | https://react.dev/ |
 | scheduler | 0.28.0 | MIT | https://react.dev/ |
+| sparse-bitfield | 3.0.3 | MIT | https://github.com/mafintosh/sparse-bitfield |
+| tr46 | 5.1.1 | MIT | https://github.com/jsdom/tr46#readme |
+| webidl-conversions | 7.0.0 | BSD-2-Clause | https://github.com/jsdom/webidl-conversions#readme |
+| whatwg-url | 14.2.0 | MIT | https://github.com/jsdom/whatwg-url#readme |
 | zod | 4.6.7 | MIT | https://zod.dev |

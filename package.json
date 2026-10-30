@@ -21,6 +21,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "pnpm --filter @burrowly/desktop test:e2e",
     "licenses:check": "node scripts/licenses.mjs check",
     "licenses:notices": "node scripts/licenses.mjs notices",

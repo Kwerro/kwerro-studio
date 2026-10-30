@@ -23,6 +23,13 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
     },
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
+    sessions: {
+      test: vi.fn(),
+      cancelTest: vi.fn(),
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      states: vi.fn(),
+    },
   });
   return createIpcHandler('system:ping', handler ?? handlers['system:ping'], {
     logger,
@@ -97,6 +104,13 @@ describe('app:get-info handler', () => {
       },
       now: () => new Date(),
       connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
+      sessions: {
+        test: vi.fn(),
+        cancelTest: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        states: vi.fn(),
+      },
     });
     expect(handlers['app:get-info'](undefined)).toMatchObject({
       platform: 'other',

@@ -2,7 +2,14 @@
 
 import type { StoredConnection } from '../connections/profile';
 import type {
+  ConnectionState,
+  TestConnectionRequest,
+  TestConnectionResult,
+} from '../connections/status';
+import type {
   AppInfo,
+  ConnectionIdRequest,
+  ConnectRequest,
   DeleteConnectionRequest,
   ListConnectionsResponse,
   PingRequest,
@@ -28,6 +35,13 @@ export interface BurrowlyApi {
     list(): Promise<ListConnectionsResponse>;
     save(request: SaveConnectionRequest): Promise<StoredConnection>;
     delete(request: DeleteConnectionRequest): Promise<{ deleted: boolean }>;
+    test(request: TestConnectionRequest): Promise<TestConnectionResult>;
+    cancelTest(request: { testId: string }): Promise<{ cancelled: boolean }>;
+    connect(request: ConnectRequest): Promise<ConnectionState>;
+    disconnect(request: ConnectionIdRequest): Promise<ConnectionState>;
+    states(): Promise<ConnectionState[]>;
+    /** Subscribes to live state changes. Returns a function that unsubscribes. */
+    onStateChanged(listener: (state: ConnectionState) => void): () => void;
   };
 }
 

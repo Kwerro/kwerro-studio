@@ -4,12 +4,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
 let app: ElectronApplication;
+let mongod: MongoMemoryServer;
 const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
 
 test.beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
   // would start Electron as plain Node. Strip it so the real app boots.
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
@@ -21,6 +24,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app?.close();
+  await mongod?.stop();
   rmSync(userDataDir, { recursive: true, force: true });
 });
 
@@ -127,4 +131,45 @@ test('saves a connection with its password encrypted, never in plain text', asyn
   for (const file of ['connections.json', 'secrets.json']) {
     expect(readFileSync(join(userDataDir, file), 'utf8')).not.toContain('e2e-plaintext-secret');
   }
+});
+
+test('connects to a real server and pushes live state to the renderer', async () => {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const result = await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const seen: string[] = [];
+    const unsubscribe = api.connections.onStateChanged((state) => seen.push(state.status));
+    const { profile } = await api.connections.save({
+      profile: {
+        name: 'Live',
+        folder: '',
+        color: 'none',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: '127.0.0.1', port }],
+          auth: { mechanism: 'none' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: {},
+    });
+    const connected = await api.connections.connect({ id: profile.id });
+    const states = await api.connections.states();
+    await api.connections.disconnect({ id: profile.id });
+    // Let the last pushed event arrive before unsubscribing.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    unsubscribe();
+    return { connected, states, seen };
+  }, port);
+
+  expect(result.connected).toMatchObject({
+    status: 'connected',
+    server: { topology: 'standalone' },
+  });
+  expect(result.states).toHaveLength(1);
+  expect(result.seen).toEqual(['connecting', 'connected', 'disconnected']);
 });

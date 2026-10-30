@@ -13,11 +13,12 @@ unexport ELECTRON_RUN_AS_NODE
 PNPM ?= pnpm
 
 .PHONY: help install dev build typecheck lint lint-fix format format-check test test-watch \
+        test-integration \
         e2e check licenses notices package package-dir clean distclean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "Burrowly make targets:\n\n"} \
-	  /^[a-zA-Z_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	  /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 install: ## Install dependencies (requires Node 22.12+ and pnpm via corepack)
 	$(PNPM) install
@@ -48,6 +49,9 @@ test: ## Run unit tests (Vitest)
 
 test-watch: ## Run unit tests in watch mode
 	$(PNPM) test:watch
+
+test-integration: ## Run integration tests against a real mongod (downloaded on first use)
+	$(PNPM) test:integration
 
 e2e: build ## Build, then run Playwright E2E tests against the Electron app
 	$(PNPM) test:e2e

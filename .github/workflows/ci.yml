@@ -29,6 +29,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Integration tests (real mongod via mongodb-memory-server)
+        run: pnpm test:integration
       - run: pnpm licenses:check
       - name: THIRD_PARTY_NOTICES.md is up to date
         run: |

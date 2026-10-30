@@ -7,6 +7,11 @@ import {
   StoredConnectionSchema,
   secretStorageStatuses,
 } from '../connections/profile';
+import {
+  ConnectionStateSchema,
+  TestConnectionRequestSchema,
+  TestConnectionResultSchema,
+} from '../connections/status';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -54,8 +59,18 @@ export const SaveConnectionRequestSchema = z.strictObject({
 });
 export type SaveConnectionRequest = z.infer<typeof SaveConnectionRequestSchema>;
 
-export const DeleteConnectionRequestSchema = z.strictObject({ id: z.uuid() });
-export type DeleteConnectionRequest = z.infer<typeof DeleteConnectionRequestSchema>;
+export const ConnectionIdRequestSchema = z.strictObject({ id: z.uuid() });
+export type ConnectionIdRequest = z.infer<typeof ConnectionIdRequestSchema>;
+
+export const ConnectRequestSchema = z.strictObject({
+  id: z.uuid(),
+  /** Used for this connection only and never saved, e.g. a password the user chose not to store. */
+  secrets: SecretUpdatesSchema.optional(),
+});
+export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
+
+export const DeleteConnectionRequestSchema = ConnectionIdRequestSchema;
+export type DeleteConnectionRequest = ConnectionIdRequest;
 
 export const ipcContract = {
   'app:get-info': {
@@ -78,6 +93,26 @@ export const ipcContract = {
     request: DeleteConnectionRequestSchema,
     response: z.object({ deleted: z.boolean() }),
   },
+  'connections:test': {
+    request: TestConnectionRequestSchema,
+    response: TestConnectionResultSchema,
+  },
+  'connections:cancel-test': {
+    request: z.strictObject({ testId: z.uuid() }),
+    response: z.object({ cancelled: z.boolean() }),
+  },
+  'connections:connect': {
+    request: ConnectRequestSchema,
+    response: ConnectionStateSchema,
+  },
+  'connections:disconnect': {
+    request: ConnectionIdRequestSchema,
+    response: ConnectionStateSchema,
+  },
+  'connections:states': {
+    request: z.undefined(),
+    response: z.array(ConnectionStateSchema),
+  },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
 export type IpcContract = typeof ipcContract;
@@ -90,3 +125,15 @@ export const ipcChannels = Object.keys(ipcContract) as IpcChannel[];
 export function isIpcChannel(value: unknown): value is IpcChannel {
   return typeof value === 'string' && Object.hasOwn(ipcContract, value);
 }
+
+/**
+ * Events the main process pushes to the renderer. Main validates each payload
+ * before sending; the renderer subscribes through named preload functions.
+ */
+export const ipcEvents = {
+  'connections:state-changed': ConnectionStateSchema,
+} as const satisfies Record<string, z.ZodType>;
+
+export type IpcEvents = typeof ipcEvents;
+export type IpcEventChannel = keyof IpcEvents;
+export type IpcEventPayload<C extends IpcEventChannel> = z.output<IpcEvents[C]>;

@@ -3,8 +3,10 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, safeStorage, session, shell } from 'electron';
+import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { SecretStore } from './connections/secret-store';
+import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { createLogger } from './logger';
@@ -107,6 +109,21 @@ if (!app.requestSingleInstanceLock()) {
     // safeStorage reports its backend only once the app is ready.
     const storage = secrets.status();
     if (storage !== 'secure') logger.warn('secrets.storage_degraded', { status: storage });
+    const connections = new ConnectionStore({
+      file: join(userData, 'connections.json'),
+      secrets,
+      logger,
+    });
+    const sendEvent = createEventSender(
+      () => BrowserWindow.getAllWindows().map((window) => window.webContents),
+      { logger },
+    );
+    const sessions = new ConnectionService({
+      store: connections,
+      logger,
+      onStateChanged: (state) => sendEvent('connections:state-changed', state),
+    });
+    app.once('before-quit', () => void sessions.closeAll());
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -117,11 +134,8 @@ if (!app.requestSingleInstanceLock()) {
           versions: process.versions,
         },
         now: () => new Date(),
-        connections: new ConnectionStore({
-          file: join(userData, 'connections.json'),
-          secrets,
-          logger,
-        }),
+        connections,
+        sessions,
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

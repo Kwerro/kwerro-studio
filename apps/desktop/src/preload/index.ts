@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { contextBridge, ipcRenderer } from 'electron';
-import type { IpcChannel, IpcRequest, IpcResponse } from '@burrowly/shared';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type {
+  IpcChannel,
+  IpcEventChannel,
+  IpcEventPayload,
+  IpcRequest,
+  IpcResponse,
+} from '@burrowly/shared';
 // Zod-free subpaths keep the sandboxed preload bundle small; validation happens in main.
 import { BURROWLY_API_KEY, type BurrowlyApi } from '@burrowly/shared/ipc/api';
 import { IpcCallError, type IpcResult } from '@burrowly/shared/ipc/result';
@@ -19,6 +25,22 @@ async function invoke<C extends IpcChannel>(
   return result.data;
 }
 
+/**
+ * Subscribes to a contract event. Only the payload reaches the listener,
+ * never the Electron event object (which would leak `sender`).
+ */
+function subscribe<C extends IpcEventChannel>(
+  channel: C,
+  listener: (payload: IpcEventPayload<C>) => void,
+): () => void {
+  const handler = (_event: IpcRendererEvent, payload: unknown) =>
+    listener(payload as IpcEventPayload<C>);
+  ipcRenderer.on(channel, handler);
+  return () => {
+    ipcRenderer.removeListener(channel, handler);
+  };
+}
+
 const api: BurrowlyApi = {
   app: {
     getInfo: () => invoke('app:get-info', undefined),
@@ -30,6 +52,12 @@ const api: BurrowlyApi = {
     list: () => invoke('connections:list', undefined),
     save: (request) => invoke('connections:save', request),
     delete: (request) => invoke('connections:delete', request),
+    test: (request) => invoke('connections:test', request),
+    cancelTest: (request) => invoke('connections:cancel-test', request),
+    connect: (request) => invoke('connections:connect', request),
+    disconnect: (request) => invoke('connections:disconnect', request),
+    states: () => invoke('connections:states', undefined),
+    onStateChanged: (listener) => subscribe('connections:state-changed', listener),
   },
 };
 
