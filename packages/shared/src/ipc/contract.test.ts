@@ -91,3 +91,58 @@ describe('browse channels', () => {
     expect(response.safeParse({ collections: [{ name: 'v', type: 'other' }] }).success).toBe(false);
   });
 });
+
+describe('document channels', () => {
+  const base = {
+    requestId: '00000000-0000-4000-8000-000000000002',
+    connectionId: '00000000-0000-4000-8000-000000000001',
+    database: 'shop',
+    collection: 'orders',
+  };
+  const find = (overrides: Record<string, unknown>) =>
+    ipcContract['browse:find'].request.safeParse({
+      ...base,
+      sort: [],
+      skip: 0,
+      limit: 50,
+      ...overrides,
+    }).success;
+
+  it('accepts a page request with an ordered sort', () => {
+    expect(
+      find({
+        sort: [
+          ['2', -1],
+          ['name', 1],
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a limit of zero', { limit: 0 }],
+    ['a limit above the page maximum', { limit: 1_001 }],
+    ['a negative skip', { skip: -1 }],
+    ['a fractional skip', { skip: 1.5 }],
+    ['an operator as a sort field', { sort: [['$natural', 1]] }],
+    ['a sort direction other than 1 or -1', { sort: [['name', 2]] }],
+    [
+      'a field sorted twice',
+      {
+        sort: [
+          ['a', 1],
+          ['a', -1],
+        ],
+      },
+    ],
+    ['a sort given as an object', { sort: { name: 1 } }],
+  ])('rejects a page request with %s', (_label, overrides) => {
+    expect(find(overrides)).toBe(false);
+  });
+
+  it('requires a collection type to count', () => {
+    const { request } = ipcContract['browse:count'];
+    expect(request.safeParse({ ...base, type: 'view' }).success).toBe(true);
+    expect(request.safeParse(base).success).toBe(false);
+  });
+});

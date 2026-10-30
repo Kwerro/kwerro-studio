@@ -65,6 +65,9 @@ const api: BurrowlyApi = {
   browse: {
     listDatabases: (request) => invoke('browse:list-databases', request),
     listCollections: (request) => invoke('browse:list-collections', request),
+    find: (request) => invoke('browse:find', request),
+    count: (request) => invoke('browse:count', request),
+    cancel: (request) => invoke('browse:cancel', request),
   },
 };
 

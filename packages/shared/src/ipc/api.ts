@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  CancelRequest,
+  CancelResponse,
+  CountDocumentsRequest,
+  CountDocumentsResponse,
+  FindDocumentsRequest,
+  FindDocumentsResponse,
+} from '../browse/documents';
+import type {
   ListCollectionsRequest,
   ListCollectionsResponse,
   ListDatabasesRequest,
@@ -58,6 +66,11 @@ export interface BurrowlyApi {
   browse: {
     listDatabases(request: ListDatabasesRequest): Promise<ListDatabasesResponse>;
     listCollections(request: ListCollectionsRequest): Promise<ListCollectionsResponse>;
+    /** One page of documents, each as canonical Extended JSON. */
+    find(request: FindDocumentsRequest): Promise<FindDocumentsResponse>;
+    count(request: CountDocumentsRequest): Promise<CountDocumentsResponse>;
+    /** Stops a find or count started with this request id; it then rejects as cancelled. */
+    cancel(request: CancelRequest): Promise<CancelResponse>;
   };
 }
 

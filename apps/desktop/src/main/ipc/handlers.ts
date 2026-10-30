@@ -26,7 +26,7 @@ export function createHandlers(deps: {
   sessions: Pick<ConnectionService, 'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states'>;
   /** Shows the native Open dialog; null when cancelled. */
   openFile: (purpose: FilePurpose) => Promise<string | null>;
-  browse: Pick<BrowseService, 'listDatabases' | 'listCollections'>;
+  browse: Pick<BrowseService, 'listDatabases' | 'listCollections' | 'find' | 'count' | 'cancel'>;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
@@ -60,5 +60,8 @@ export function createHandlers(deps: {
     'dialog:open-file': async ({ purpose }) => ({ path: await deps.openFile(purpose) }),
     'browse:list-databases': (request) => deps.browse.listDatabases(request),
     'browse:list-collections': (request) => deps.browse.listCollections(request),
+    'browse:find': (request) => deps.browse.find(request),
+    'browse:count': (request) => deps.browse.count(request),
+    'browse:cancel': ({ requestId }) => deps.browse.cancel(requestId),
   };
 }
