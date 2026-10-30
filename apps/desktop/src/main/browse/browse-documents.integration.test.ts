@@ -260,3 +260,106 @@ describe('count', () => {
     });
   });
 });
+
+describe('collection details', () => {
+  beforeAll(async () => {
+    const db = seed.db('details');
+    await db.createCollection('capped', { capped: true, size: 4096, max: 10 });
+    await db.collection('capped').insertMany([{ a: 1 }, { a: 2 }]);
+    await db.createCollection('people', {
+      validator: { $jsonSchema: { bsonType: 'object', required: ['email'] } },
+      validationLevel: 'moderate',
+      validationAction: 'warn',
+    });
+    const people = db.collection('people');
+    await people.insertMany([
+      { email: 'a@example.com', age: 30, createdAt: new Date() },
+      { email: 'b@example.com', age: 12, createdAt: new Date() },
+    ]);
+    await people.createIndex({ email: 1 }, { unique: true });
+    await people.createIndex({ createdAt: 1 }, { expireAfterSeconds: 3600 });
+    await people.createIndex({ age: -1 }, { partialFilterExpression: { age: { $gt: 18 } } });
+    await people.createIndex({ bio: 'text' }, { weights: { bio: 5 }, hidden: true });
+    await people.find({ email: 'a@example.com' }).toArray();
+    await db.createCollection('adults', {
+      viewOn: 'people',
+      pipeline: [{ $match: { age: { $gt: 18 } } }],
+    });
+  });
+
+  const ns = (collection: string) => ({
+    connectionId: CONNECTION_ID,
+    database: 'details',
+    collection,
+  });
+
+  it('reads storage statistics', async () => {
+    const { stats, shards } = await browse().collectionStats({
+      requestId: randomUUID(),
+      ...ns('people'),
+    });
+    expect(shards).toEqual([]);
+    expect(stats).toMatchObject({ count: 2, nindexes: 5, capped: false });
+    expect(Object.keys(stats.indexSizes).sort()).toEqual(
+      ['_id_', 'age_-1', 'bio_text', 'createdAt_1', 'email_1'].sort(),
+    );
+    expect(stats.size).toBeGreaterThan(0);
+  });
+
+  it('reads the limits of a capped collection', async () => {
+    const { stats } = await browse().collectionStats({ requestId: randomUUID(), ...ns('capped') });
+    expect(stats).toMatchObject({ count: 2, capped: true, max: 10 });
+    expect(stats.maxSize).toBeGreaterThanOrEqual(4096);
+  });
+
+  it('refuses statistics for a view', async () => {
+    await expect(
+      browse().collectionStats({ requestId: randomUUID(), ...ns('adults') }),
+    ).rejects.toMatchObject({ code: 'DATABASE_ERROR' });
+  });
+
+  it('lists indexes with their kinds, options and usage', async () => {
+    const { indexes, usageAvailable } = await browse().listIndexes(ns('people'));
+    expect(usageAvailable).toBe(true);
+    const byName = new Map(indexes.map((index) => [index.name, index]));
+    expect(byName.get('email_1')).toMatchObject({ key: [['email', '1']], unique: true });
+    expect(byName.get('email_1')?.usage?.ops).toBeGreaterThanOrEqual(1);
+    expect(byName.get('createdAt_1')).toMatchObject({ expireAfterSeconds: 3600 });
+    expect(byName.get('age_-1')).toMatchObject({
+      key: [['age', '-1']],
+      partialFilterExpression: '{"age":{"$gt":{"$numberInt":"18"}}}',
+    });
+    const text = byName.get('bio_text');
+    expect(text).toMatchObject({
+      hidden: true,
+      key: [
+        ['_fts', 'text'],
+        ['_ftsx', '1'],
+      ],
+    });
+    expect(text?.otherOptions).toContain('"weights"');
+  });
+
+  it('reads validation rules', async () => {
+    await expect(browse().collectionOptions(ns('people'))).resolves.toMatchObject({
+      type: 'collection',
+      validator: '{"$jsonSchema":{"bsonType":"object","required":["email"]}}',
+      validationLevel: 'moderate',
+      validationAction: 'warn',
+    });
+  });
+
+  it('reads a view definition', async () => {
+    await expect(browse().collectionOptions(ns('adults'))).resolves.toMatchObject({
+      type: 'view',
+      viewOn: 'people',
+      pipeline: '[{"$match":{"age":{"$gt":{"$numberInt":"18"}}}}]',
+    });
+  });
+
+  it('reports a collection that does not exist', async () => {
+    await expect(browse().collectionOptions(ns('missing'))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});

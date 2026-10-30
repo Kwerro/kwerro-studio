@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  CollectionOptionsRequest,
+  CollectionOptionsResponse,
+  CollectionStatsRequest,
+  CollectionStatsResponse,
+  ListIndexesRequest,
+  ListIndexesResponse,
+} from '../browse/collection-info';
+import type {
   CancelRequest,
   CancelResponse,
   CountDocumentsRequest,
@@ -71,6 +79,11 @@ export interface BurrowlyApi {
     count(request: CountDocumentsRequest): Promise<CountDocumentsResponse>;
     /** Stops a find or count started with this request id; it then rejects as cancelled. */
     cancel(request: CancelRequest): Promise<CancelResponse>;
+    /** Storage statistics; cancellable like find. Not available for views. */
+    collectionStats(request: CollectionStatsRequest): Promise<CollectionStatsResponse>;
+    listIndexes(request: ListIndexesRequest): Promise<ListIndexesResponse>;
+    /** Creation options, validation rules and, for views, their definition. */
+    collectionOptions(request: CollectionOptionsRequest): Promise<CollectionOptionsResponse>;
   };
 }
 

@@ -68,6 +68,9 @@ const api: BurrowlyApi = {
     find: (request) => invoke('browse:find', request),
     count: (request) => invoke('browse:count', request),
     cancel: (request) => invoke('browse:cancel', request),
+    collectionStats: (request) => invoke('browse:collection-stats', request),
+    listIndexes: (request) => invoke('browse:list-indexes', request),
+    collectionOptions: (request) => invoke('browse:collection-options', request),
   },
 };
 

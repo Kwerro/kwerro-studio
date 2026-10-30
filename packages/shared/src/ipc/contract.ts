@@ -2,6 +2,14 @@
 
 import { z } from 'zod';
 import {
+  CollectionOptionsRequestSchema,
+  CollectionOptionsResponseSchema,
+  CollectionStatsRequestSchema,
+  CollectionStatsResponseSchema,
+  ListIndexesRequestSchema,
+  ListIndexesResponseSchema,
+} from '../browse/collection-info';
+import {
   CancelRequestSchema,
   CancelResponseSchema,
   CountDocumentsRequestSchema,
@@ -163,6 +171,18 @@ export const ipcContract = {
   'browse:cancel': {
     request: CancelRequestSchema,
     response: CancelResponseSchema,
+  },
+  'browse:collection-stats': {
+    request: CollectionStatsRequestSchema,
+    response: CollectionStatsResponseSchema,
+  },
+  'browse:list-indexes': {
+    request: ListIndexesRequestSchema,
+    response: ListIndexesResponseSchema,
+  },
+  'browse:collection-options': {
+    request: CollectionOptionsRequestSchema,
+    response: CollectionOptionsResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

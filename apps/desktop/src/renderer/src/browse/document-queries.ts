@@ -15,7 +15,7 @@ export interface DocumentPage {
  * Runs a cancellable request: when TanStack Query aborts the query (the tab
  * moved to another page, or closed), the main process stops the operation.
  */
-async function cancellable<T>(
+export async function cancellable<T>(
   signal: AbortSignal,
   run: (requestId: string) => Promise<T>,
 ): Promise<T> {

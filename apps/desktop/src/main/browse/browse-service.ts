@@ -1,8 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type MongoClient } from 'mongodb';
+import { BSON, type Document, type MongoClient } from 'mongodb';
 import type {
   CancelResponse,
+  CollectionOptionsRequest,
+  CollectionOptionsResponse,
+  CollectionStatsRequest,
+  CollectionStatsResponse,
+  ListIndexesRequest,
+  ListIndexesResponse,
   CollectionInfo,
   CollectionType,
   CountDocumentsRequest,
@@ -19,6 +25,13 @@ import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { loggableErrorCode, toBrowseError } from './browse-errors';
+import {
+  toCollectionOptions,
+  toCollectionStats,
+  toIndexInfo,
+  toIndexUsage,
+  type IndexUsage,
+} from './collection-info';
 import { pageSort } from './paging';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
@@ -201,6 +214,76 @@ export class BrowseService {
       },
       requestId,
     );
+  }
+
+  /** Storage statistics from `$collStats` (views have none; the server refuses). */
+  collectionStats({
+    requestId,
+    connectionId,
+    database,
+    collection,
+  }: CollectionStatsRequest): Promise<CollectionStatsResponse> {
+    return this.run(
+      'collection_stats',
+      connectionId,
+      async (client, signal) => {
+        const results = await client
+          .db(database)
+          .collection(collection)
+          .aggregate([{ $collStats: { storageStats: {} } }], { maxTimeMS: this.maxTimeMs, signal })
+          .toArray();
+        return toCollectionStats(results);
+      },
+      requestId,
+    );
+  }
+
+  /**
+   * Index definitions, with usage counts from `$indexStats` when the user
+   * may read them. Usage is optional: lacking it never hides the indexes.
+   */
+  listIndexes({
+    connectionId,
+    database,
+    collection,
+  }: ListIndexesRequest): Promise<ListIndexesResponse> {
+    return this.run('list_indexes', connectionId, async (client) => {
+      const target = client.db(database).collection(collection);
+      const specs = await target.listIndexes({ maxTimeMS: this.maxTimeMs }).toArray();
+      let usage: Map<string, IndexUsage> | undefined;
+      try {
+        usage = toIndexUsage(
+          await target.aggregate([{ $indexStats: {} }], { maxTimeMS: this.maxTimeMs }).toArray(),
+        );
+      } catch (error: unknown) {
+        this.options.logger.info('browse.index_usage_unavailable', {
+          cause: loggableErrorCode(error),
+        });
+      }
+      return {
+        indexes: specs.map((spec: Document) => {
+          const name: unknown = spec['name'];
+          return toIndexInfo(spec, typeof name === 'string' ? usage?.get(name) : undefined);
+        }),
+        usageAvailable: usage !== undefined,
+      };
+    });
+  }
+
+  /** How the collection was created: validation rules, options and, for views, their definition. */
+  collectionOptions({
+    connectionId,
+    database,
+    collection,
+  }: CollectionOptionsRequest): Promise<CollectionOptionsResponse> {
+    return this.run('collection_options', connectionId, async (client) => {
+      const [entry] = await client
+        .db(database)
+        .listCollections({ name: collection }, { maxTimeMS: this.maxTimeMs })
+        .toArray();
+      if (!entry) throw new UserFacingError('NOT_FOUND', 'This collection no longer exists.');
+      return toCollectionOptions(entry);
+    });
   }
 
   /** Aborts a running find or count; false when it already finished. */

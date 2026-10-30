@@ -487,3 +487,54 @@ test('shows the same page as a tree and as a sortable table', async () => {
   await panel.getByRole('button', { name: 'Clear sort' }).click();
   await expect(chip).toHaveText('_id ↑');
 });
+
+test('shows statistics, indexes and validation rules of a collection', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const db = seed.db('shop');
+    await db.createCollection('members', {
+      validator: { $jsonSchema: { bsonType: 'object', required: ['email'] } },
+      validationAction: 'warn',
+    });
+    const members = db.collection('members');
+    await members.insertMany([{ email: 'a@example.com', age: 30, joined: new Date() }]);
+    await members.createIndex({ email: 1 }, { unique: true });
+    await members.createIndex({ joined: 1 }, { expireAfterSeconds: 2_592_000 });
+    await members.createIndex({ age: -1 }, { partialFilterExpression: { age: { $gt: 18 } } });
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await page.getByRole('button', { name: 'Refresh' }).first().click();
+  await tree.getByRole('treeitem', { name: 'members' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'members' });
+  const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+
+  await sections.getByRole('tab', { name: 'Statistics' }).click();
+  const stats = panel.getByTestId('stats');
+  await expect(stats).toContainText('Documents1');
+  await expect(stats).toContainText('Indexes4');
+
+  await sections.getByRole('tab', { name: 'Indexes' }).click();
+  const indexes = panel.getByRole('table', { name: 'Indexes' });
+  await expect(indexes.getByRole('row', { name: /email_1/ })).toContainText('Unique');
+  await expect(indexes.getByRole('row', { name: /joined_1/ })).toContainText(
+    'Expires after 30 days',
+  );
+  await expect(indexes.getByRole('row', { name: /age_-1/ })).toContainText(
+    'Filter: { "age": { "$gt": 18 } }',
+  );
+
+  await sections.getByRole('tab', { name: 'Validation' }).click();
+  await expect(panel).toContainText('Warn: such documents are stored');
+  await expect(panel.getByLabel('Rules')).toContainText('"required": [');
+
+  // A view shows its definition instead of storage statistics.
+  await tree.getByRole('treeitem', { name: 'big_orders View' }).click();
+  const viewPanel = page.getByRole('tabpanel', { name: 'big_orders' });
+  await viewPanel.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(viewPanel).toContainText('Reads from the collection “orders”');
+  await expect(viewPanel.getByLabel('Pipeline')).toContainText('"$match"');
+});

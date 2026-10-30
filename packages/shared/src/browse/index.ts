@@ -2,3 +2,4 @@
 
 export * from './namespaces';
 export * from './documents';
+export * from './collection-info';

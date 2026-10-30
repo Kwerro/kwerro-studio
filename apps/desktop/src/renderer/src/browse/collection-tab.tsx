@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
-import { Button, Select, cn } from '@burrowly/ui';
+import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
@@ -15,6 +15,7 @@ import {
   useDocumentPage,
   type DocumentPage,
 } from './document-queries';
+import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
 import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
@@ -28,15 +29,17 @@ import {
 } from './page-state';
 import { isOpen } from './sidebar-tree';
 import {
+  collectionSections,
   documentViews,
   useBrowseUi,
+  type CollectionSection,
   type CollectionTab,
   type DocumentView,
   type TabQuery,
 } from './store';
 import { TableView } from './table-view';
 
-/** One open collection: a toolbar over the current page of documents. */
+/** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
   const { data } = useConnectionList();
   const connection = data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
@@ -55,7 +58,7 @@ export function CollectionTabView({ tab }: { tab: CollectionTab }) {
         </p>
       </header>
       {open ? (
-        <OpenCollection tab={tab} />
+        <Sections tab={tab} />
       ) : (
         <NotConnected connectionId={tab.connectionId} status={status} />
       )}
@@ -63,17 +66,61 @@ export function CollectionTabView({ tab }: { tab: CollectionTab }) {
   );
 }
 
-function OpenCollection({ tab }: { tab: CollectionTab }) {
+function Sections({ tab }: { tab: CollectionTab }) {
+  const updateTab = useBrowseUi((ui) => ui.updateTab);
+  const queryClient = useQueryClient();
+  const panelClass = 'min-h-0 flex-1 overflow-auto px-4 pb-6';
+  return (
+    <Tabs
+      value={tab.section}
+      onValueChange={(section) =>
+        updateTab(tab.id, () => ({ section: section as CollectionSection }))
+      }
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4">
+        <TabsList aria-label={t('section.label')} className="flex-1 border-b-0!">
+          {collectionSections.map((section) => (
+            <TabsTrigger key={section} value={section}>
+              {t(`section.${section}`)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) })}
+        >
+          {t('page.refresh')}
+        </Button>
+      </div>
+      {/* The documents fill the panel and scroll inside their view. */}
+      <TabsContent value="documents" className="min-h-0 flex-1 gap-0! pt-0!">
+        <Documents tab={tab} />
+      </TabsContent>
+      <TabsContent value="stats" className={panelClass}>
+        <StatsPanel tab={tab} />
+      </TabsContent>
+      <TabsContent value="indexes" className={panelClass}>
+        <IndexesPanel tab={tab} />
+      </TabsContent>
+      <TabsContent value="validation" className={panelClass}>
+        <ValidationPanel tab={tab} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function Documents({ tab }: { tab: CollectionTab }) {
   const page = useDocumentPage(tab, true);
   const count = useDocumentCount(tab, true);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
-  const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
   const shown = page.data?.documents.length ?? 0;
 
   return (
     <>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-border px-4 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <Button
           size="sm"
           variant="secondary"
@@ -136,15 +183,6 @@ function OpenCollection({ tab }: { tab: CollectionTab }) {
             />
           )}
           <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) })
-            }
-          >
-            {t('page.refresh')}
-          </Button>
         </div>
       </div>
       {page.isError && (

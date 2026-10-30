@@ -2,28 +2,15 @@
 
 import { useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  toJsonLines,
-  type BsonValue,
-  type EJsonMode,
-  type JsonLine,
-  type JsonTokenKind,
-} from '@burrowly/core';
+import { toJsonLines, type BsonValue, type EJsonMode, type JsonLine } from '@burrowly/core';
 import { cn } from '@burrowly/ui';
 import { t } from '../i18n';
+import { tokenClasses } from './json-tokens';
 
 const LINE_HEIGHT = 20;
 const INDENT_PX = 16;
 
 type Row = { kind: 'header'; number: number } | { kind: 'line'; line: JsonLine };
-
-const tokenClasses: Record<JsonTokenKind, string> = {
-  key: 'text-primary',
-  string: 'text-success',
-  number: 'text-accent',
-  literal: 'text-warning',
-  punctuation: 'text-muted',
-};
 
 /**
  * Documents as pretty-printed Extended JSON. Virtualized by line rather than

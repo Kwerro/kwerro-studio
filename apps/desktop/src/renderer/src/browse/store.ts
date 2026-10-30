@@ -16,6 +16,9 @@ export interface CollectionTarget {
 export const documentViews = ['tree', 'table', 'json'] as const;
 export type DocumentView = (typeof documentViews)[number];
 
+export const collectionSections = ['documents', 'stats', 'indexes', 'validation'] as const;
+export type CollectionSection = (typeof collectionSections)[number];
+
 /** Which documents a tab shows and how; every view of the tab reads the same page. */
 export interface TabQuery {
   sort: Sort;
@@ -23,6 +26,8 @@ export interface TabQuery {
   /** Where each earlier page started, so "previous" returns exactly there. */
   previousSkips: number[];
   pageSize: number;
+  /** The part of the collection on show: documents, statistics, indexes or validation. */
+  section: CollectionSection;
   view: DocumentView;
   jsonMode: EJsonMode;
 }
@@ -39,6 +44,7 @@ const initialQuery: TabQuery = {
   skip: 0,
   previousSkips: [],
   pageSize: DEFAULT_PAGE_SIZE,
+  section: 'documents',
   view: 'tree',
   jsonMode: 'relaxed',
 };

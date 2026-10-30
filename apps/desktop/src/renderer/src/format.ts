@@ -24,3 +24,19 @@ const counts = new Intl.NumberFormat('en');
 export function formatCount(count: number): string {
   return counts.format(count);
 }
+
+const DURATION_UNITS = [
+  ['day', 86_400],
+  ['hour', 3_600],
+  ['minute', 60],
+] as const;
+
+/** A whole number of seconds in the largest unit that divides it, e.g. "30 days". */
+export function formatDuration(seconds: number): string {
+  const [unit, size] = DURATION_UNITS.find(
+    ([, unitSeconds]) => seconds >= unitSeconds && seconds % unitSeconds === 0,
+  ) ?? ['second', 1];
+  return new Intl.NumberFormat('en', { style: 'unit', unit, unitDisplay: 'long' }).format(
+    seconds / size,
+  );
+}
