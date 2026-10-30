@@ -9,6 +9,7 @@ import {
   type ConnectionSecrets,
   type Host,
 } from '@burrowly/shared';
+import { applicableSecretKinds } from './connection-secrets';
 
 /**
  * Conversion between connection-string URIs and the connection form. Parsing
@@ -216,6 +217,16 @@ export function uriToForm(uri: string): ParsedConnectionUri {
     }
   }
 
+  // A URI only shows these settings through the credentials it carries. When
+  // it carries none, they stay unset so an editor can keep its own choice.
+  if (form.auth.mechanism === 'MONGODB-AWS' && (username || password || secrets.awsSessionToken)) {
+    // Older drivers took access keys in the URI; this one takes them from the form.
+    form.auth.aws = { source: 'accessKeys' };
+  }
+  if (form.auth.mechanism === 'GSSAPI' && password) {
+    form.auth.kerberos = { credential: 'password' };
+  }
+
   const validated = ConnectionFormSchema.safeParse(form);
   if (!validated.success) {
     const issue = validated.error.issues[0];
@@ -233,18 +244,25 @@ export interface FormToUriOptions {
   secrets?: UriSecrets;
 }
 
-/** Builds a connection string from a form. Without `secrets`, the result holds no credentials. */
+/**
+ * Builds a connection string from a form. Without `secrets`, the result holds
+ * no credentials.
+ *
+ * AWS credentials never go in the URI, even with `secrets`: the driver refuses
+ * them there and takes them from a credential provider instead.
+ */
 export function formToUri(form: ConnectionForm, { secrets = {} }: FormToUriOptions = {}): string {
   const uri = new ConnectionString(`${form.scheme}://placeholder`);
   uri.hosts = form.hosts.map(formatHost);
 
   const { auth, tls } = form;
   const usesCredentials = auth.mechanism !== 'none';
+  const isAws = auth.mechanism === 'MONGODB-AWS';
 
   // Pre-encode: the URL setters leave `%` alone, which would corrupt values containing it.
-  if (usesCredentials && auth.username) {
+  if (usesCredentials && auth.username && !isAws) {
     uri.username = encodeURIComponent(auth.username);
-    if (secrets.password && auth.mechanism !== 'MONGODB-X509') {
+    if (secrets.password && applicableSecretKinds({ connection: form }).has('password')) {
       uri.password = encodeURIComponent(secrets.password);
     }
   }
@@ -260,9 +278,6 @@ export function formToUri(form: ConnectionForm, { secrets = {} }: FormToUriOptio
     if (auth.authSource) params.set('authSource', auth.authSource);
     if (auth.mechanism !== 'DEFAULT') params.set('authMechanism', auth.mechanism);
     const properties = Object.entries(auth.mechanismProperties ?? {});
-    if (auth.mechanism === 'MONGODB-AWS' && secrets.awsSessionToken) {
-      properties.push(['AWS_SESSION_TOKEN', secrets.awsSessionToken]);
-    }
     if (properties.length > 0) {
       params.set(
         'authMechanismProperties',

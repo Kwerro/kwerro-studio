@@ -2,12 +2,40 @@
 
 import {
   secretKinds,
+  type AwsCredentialSource,
+  type ConnectionAuth,
   type ConnectionProfile,
   type ConnectionSecrets,
+  type KerberosCredential,
   type SavedSecrets,
   type SecretKind,
   type SecretUpdates,
 } from '@burrowly/shared';
+
+/** Where `MONGODB-AWS` gets credentials; the SDK's default chain unless set. */
+export function awsCredentialSource(auth: Pick<ConnectionAuth, 'aws'>): AwsCredentialSource {
+  return auth.aws?.source ?? 'default';
+}
+
+/** How `GSSAPI` gets a ticket; an existing one unless set. */
+export function kerberosCredential(auth: Pick<ConnectionAuth, 'kerberos'>): KerberosCredential {
+  return auth.kerberos?.credential ?? 'ticket';
+}
+
+/** Whether the auth settings use the `password` secret (for AWS, the secret access key). */
+function usesPassword(auth: ConnectionAuth): boolean {
+  switch (auth.mechanism) {
+    case 'none':
+    case 'MONGODB-X509':
+      return false;
+    case 'MONGODB-AWS':
+      return awsCredentialSource(auth) === 'accessKeys';
+    case 'GSSAPI':
+      return kerberosCredential(auth) === 'password';
+    default:
+      return true;
+  }
+}
 
 /** Which secrets a profile can use, given its auth, TLS and SSH settings. */
 export function applicableSecretKinds(
@@ -15,8 +43,10 @@ export function applicableSecretKinds(
 ): Set<SecretKind> {
   const kinds = new Set<SecretKind>();
   const { auth, tls } = profile.connection;
-  if (auth.mechanism !== 'none' && auth.mechanism !== 'MONGODB-X509') kinds.add('password');
-  if (auth.mechanism === 'MONGODB-AWS') kinds.add('awsSessionToken');
+  if (usesPassword(auth)) kinds.add('password');
+  if (auth.mechanism === 'MONGODB-AWS' && awsCredentialSource(auth) === 'accessKeys') {
+    kinds.add('awsSessionToken');
+  }
   if (tls.mode !== 'off' && tls.certificateKeyFile) kinds.add('tlsCertificateKeyFilePassword');
   if (profile.ssh?.authMethod === 'password') kinds.add('sshPassword');
   if (profile.ssh?.authMethod === 'privateKey') kinds.add('sshPassphrase');

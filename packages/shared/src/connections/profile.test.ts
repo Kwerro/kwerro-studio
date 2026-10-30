@@ -71,6 +71,49 @@ describe('ConnectionFormSchema', () => {
     };
     expect(ConnectionFormSchema.safeParse(withToken).success).toBe(false);
   });
+
+  it('accepts each AWS credential source and Kerberos credential', () => {
+    for (const aws of [
+      { source: 'default' },
+      { source: 'profile', profile: 'AdministratorAccess-123456789012' },
+      { source: 'accessKeys' },
+    ]) {
+      const parsed = ConnectionFormSchema.safeParse({
+        ...form,
+        auth: { mechanism: 'MONGODB-AWS', aws },
+      });
+      expect(parsed.success).toBe(true);
+    }
+    for (const credential of ['ticket', 'password']) {
+      const parsed = ConnectionFormSchema.safeParse({
+        ...form,
+        auth: { mechanism: 'GSSAPI', username: 'u@EXAMPLE.COM', kerberos: { credential } },
+      });
+      expect(parsed.success).toBe(true);
+    }
+  });
+
+  it.each([
+    ['a profile source without a profile name', { source: 'profile' }],
+    ['a blank profile name', { source: 'profile', profile: '   ' }],
+    ['a profile name with spaces', { source: 'profile', profile: 'my profile' }],
+    ['an unknown source', { source: 'instance' }],
+    ['an unknown field', { source: 'accessKeys', secretAccessKey: 'x' }],
+  ])('rejects AWS settings with %s', (_label, aws) => {
+    const parsed = ConnectionFormSchema.safeParse({
+      ...form,
+      auth: { mechanism: 'MONGODB-AWS', aws },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('rejects Kerberos settings with a password field', () => {
+    const parsed = ConnectionFormSchema.safeParse({
+      ...form,
+      auth: { mechanism: 'GSSAPI', kerberos: { credential: 'password', password: 'x' } },
+    });
+    expect(parsed.success).toBe(false);
+  });
 });
 
 describe('SecretUpdatesSchema', () => {
