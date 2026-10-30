@@ -52,4 +52,7 @@ impact, should be reported to those projects.
   credentials.
 - Connection errors shown to users and written to logs are redacted and never include
   connection strings.
+- Database reads run only in the main process. Their errors are reported by code: server
+  messages, which can quote document values, are never shown or logged, and document contents
+  are never written to logs.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.

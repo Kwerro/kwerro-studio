@@ -200,10 +200,45 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Component-level renderer tests (would need jsdom and Testing Library).
 > - **Platforms.** Developed and verified on macOS. Windows and Linux rely on the CI matrix, and SSH agent auth via Pageant on Windows has not been tried by hand.
 
-### Milestone 2: Browse
-- [ ] Sidebar tree: connections → databases → collections/views
-- [ ] Collection tab: document list with **tree, table and JSON views**, pagination, virtualization
-- [ ] Collection stats, indexes list, validation rules view
+### Milestone 2: Browse ✅ (completed 2026-10-30)
+- [x] Sidebar tree: connections → databases → collections/views
+- [x] Collection tab: document list with **tree, table and JSON views**, pagination, virtualization
+- [x] Collection stats, indexes list, validation rules view
+
+> Milestone 2 notes:
+> - **Main process.** A `BrowseService` reads through the live client that `ConnectionService` owns and never opens connections of its own. Every operation has a server-side time limit (30 s by default).
+> - **Errors.** Driver errors map to stable codes (`NOT_CONNECTED`, `UNAUTHORIZED`, `TIMEOUT`, `CANCELLED`, `UNAVAILABLE`, `DATABASE_ERROR`). Only numeric codes are logged, never server messages, which can quote document values.
+> - **Transport.** Each document crosses IPC as its own string of canonical Extended JSON, built with the `bson` that `mongodb` re-exports. Values are not promoted, so Int32, Int64, Double, Decimal128, binary subtypes and regex flags survive.
+>   - The renderer reads these strings with a small value model in `packages/core` (`parseCanonical`, `leafText`, `toJsonLines`). It needs no `bson` and keeps numbers as exact text.
+> - **Paging.** Pages use skip and limit, and fetch one extra document to know whether more follow.
+>   - `_id` is always added as the last sort key, so documents with tied sort keys are never repeated or skipped across pages.
+>   - Sort crosses IPC as ordered `[field, direction]` pairs, because JavaScript objects move integer-like keys first.
+>   - A page stops early once its JSON passes about 16 MB, always sending at least one document. "Previous" returns to where the earlier page really started.
+> - **Cancelling.** The renderer chooses a request ID for `find`, `count` and `collection-stats`. When TanStack Query abandons a query (the tab moved on or closed), the renderer calls `browse:cancel`, which aborts the operation through an AbortSignal (the driver marks this option experimental).
+> - **Counts.** Collections use the metadata estimate, shown as "about". Views and time-series collections are counted exactly within 5 s, otherwise the total is left out.
+> - **Sharing one page.** The tree, table and JSON views all render the same parsed page from TanStack Query, so switching views never refetches. Pages no longer shown are dropped from memory after 15 s.
+> - **Virtualization.** Uses `@tanstack/react-virtual` (pinned to 3.14.20).
+>   - The sidebar tree and the document tree are virtualized lists that follow the WAI-ARIA tree pattern, sharing a `useTreeNavigation` hook.
+>   - The table is virtualized in both directions, with up to 500 columns.
+>   - The JSON view is virtualized by line, so one huge document scrolls as smoothly as many small ones.
+> - **Sorting.** Clicking a table header sorts by that field; Shift-click builds a multi-field sort.
+> - **Collection details.**
+>   - Statistics come from `$collStats` `storageStats`, summed per shard for sharded collections.
+>   - Indexes come from `listIndexes`, plus usage from `$indexStats` when the user may read it.
+>   - Validation rules, other options and view definitions come from `listCollections`.
+>   - Each panel loads and fails on its own, so a missing privilege only affects that panel.
+> - **Listing for limited users.** Databases are listed with `authorizedDatabases`, and collections with `nameOnly` plus `authorizedCollections`, so users with narrow roles still see what they may read. On a database where the user has no privileges at all, the server refuses to list collections, and the tree says so.
+> - **New dependency:** `@tanstack/react-virtual` (MIT).
+> - **New IPC:** `browse:list-databases`, `browse:list-collections`, `browse:find`, `browse:count`, `browse:cancel`, `browse:collection-stats`, `browse:list-indexes` and `browse:collection-options`. All are read-only request/response channels; there are no new push events.
+> - **Tests.**
+>   - Unit tests for the value model, paging and sort state, tree and table models, and the conversion of server answers.
+>   - Integration tests against real `mongod`: every BSON type, paging through 100,000 documents with tied sort keys, page size limits, cancellation, users with limited roles, and stats, indexes and validation.
+>   - Playwright E2E tests for the browse flow, keyboard navigation, all three views, the info panels, and a 100,000-document budget: first page within 3 s, and only a window of rows in the DOM in every view.
+> - **Known limitations:**
+>   - Field names that look like integers (such as `"2"`) are displayed before other fields. This happens because the driver turns each document into a JavaScript object in the main process. Values are not affected. Keeping exact order would mean walking the raw BSON; that is left for later.
+>   - Very deep pages of very large collections are slow, because skip pagination scans past every skipped document. Keyset paging could follow with the query work in Milestone 4.
+>   - Atlas Search indexes are not listed.
+>   - Memory use is not yet tracked in CI.
 
 ### Milestone 3: Enterprise authentication
 - [ ] **AWS IAM** (`MONGODB-AWS`): access keys, session tokens, AWS profiles/SSO and instance or task roles, via `@aws-sdk/credential-providers` (pure JS; mind the bundle size)

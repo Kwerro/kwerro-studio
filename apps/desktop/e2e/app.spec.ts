@@ -538,3 +538,76 @@ test('shows statistics, indexes and validation rules of a collection', async () 
   await expect(viewPanel).toContainText('Reads from the collection “orders”');
   await expect(viewPanel.getByLabel('Pipeline')).toContainText('"$match"');
 });
+
+test('stays fast with 100,000 documents, rendering only what is on screen', async () => {
+  const TOTAL = 100_000;
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const big = seed.db('perf').collection('big');
+    for (let start = 0; start < TOTAL; start += 10_000) {
+      await big.insertMany(
+        Array.from({ length: 10_000 }, (_, i) => ({
+          n: start + i,
+          name: `user ${start + i}`,
+          tags: ['a', 'b', 'c'],
+          address: { city: 'Paris', zip: '75001' },
+          at: new Date(),
+        })),
+        { ordered: false },
+      );
+    }
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await page.getByRole('button', { name: 'Refresh' }).first().click();
+  await tree.getByRole('treeitem', { name: /^perf/ }).click();
+
+  const big = tree.getByRole('treeitem', { name: 'big', exact: true });
+  await expect(big).toBeVisible();
+
+  // Budget: the first page of a large collection shows within 3 seconds.
+  const opened = Date.now();
+  await big.click();
+  await expect(page.getByRole('tab', { name: 'big', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const panel = page.getByRole('tabpanel', { name: 'big', exact: true });
+  const range = panel.getByTestId('page-range');
+  await expect(range).toHaveText('1–50 of about 100,000');
+  expect(Date.now() - opened).toBeLessThan(3_000);
+
+  // The largest page, with every view keeping only a window of rows in the DOM.
+  await panel.getByLabel('Per page').selectOption('1000');
+  await expect(range).toHaveText('1–1,000 of about 100,000');
+  const view = (name: string) => panel.getByRole('button', { name, exact: true });
+
+  await view('Tree').click();
+  const treeView = panel.getByTestId('tree-view');
+  await expect(treeView.getByRole('treeitem').first()).toBeVisible();
+  expect(await treeView.getByRole('treeitem').count()).toBeLessThan(150);
+  await treeView.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(treeView).toContainText('Document 1,000');
+
+  await view('Table').click();
+  const table = panel.getByTestId('table-view');
+  expect(await table.getByRole('row').count()).toBeLessThan(100);
+  await table.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(table).toContainText('user 999');
+
+  await view('JSON').click();
+  const json = panel.getByTestId('json-view');
+  await expect(json).toContainText('Document 1');
+  expect(await json.locator('.whitespace-pre').count()).toBeLessThan(150);
+
+  // Moving deep into the collection stays within budget too.
+  for (const expected of ['1,001–2,000', '2,001–3,000']) {
+    const started = Date.now();
+    await panel.getByRole('button', { name: 'Next page' }).click();
+    await expect(range).toHaveText(`${expected} of about 100,000`);
+    expect(Date.now() - started).toBeLessThan(3_000);
+  }
+});

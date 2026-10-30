@@ -8,6 +8,22 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 2: Browse.**
+  - Sidebar tree of connections, databases (with sizes) and collections, views and time-series
+    collections, loaded as nodes are expanded. Expanding a closed connection connects it.
+    The tree is keyboard navigable and virtualized.
+  - Collection tabs with a tab strip. Each tab shows a page of documents as a **tree** (key,
+    value and type), a **table** (one column per field, sortable by clicking headers) or
+    **JSON** (relaxed or canonical Extended JSON).
+  - Pages of 25 to 1,000 documents with first, previous and next, the total ("1–50 of about
+    120,345"), a sort chip and refresh. Leaving a page cancels its query on the server.
+  - Every BSON type is shown exactly as stored, including Int64 beyond 2^53, Decimal128,
+    UUIDs, binary subtypes, regex flags and dates outside JavaScript's range.
+  - Statistics, Indexes and Validation sections for each collection: storage statistics (per
+    shard for sharded collections), indexes with keys, properties, TTL, partial filters, size
+    and usage, and validation rules with their level and action. Views show their definition.
+  - Tested against real `mongod` with 100,000 documents, and with an E2E performance budget.
+
 - **Milestone 1: Connect.**
   - Connection manager: a sidebar of saved connections in nested folders with colors and live
     status; a details view to connect, disconnect, edit, duplicate and delete (with

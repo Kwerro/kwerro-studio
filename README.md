@@ -7,9 +7,11 @@ databases: browse, query, aggregate, edit, import/export and analyze, with no ar
 restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) for what is free
 forever.
 
-> **Status:** early development. Milestones 0 (foundation) and 1 (connect) are complete. You
-> can save, test and open connections, with TLS, SSH tunnels and credentials kept in the OS
-> keychain. Browsing databases arrives in Milestone 2. See the roadmap in
+> **Status:** early development. Milestones 0 (foundation), 1 (connect) and 2 (browse) are
+> complete. You can save, test and open connections, with TLS, SSH tunnels and credentials kept
+> in the OS keychain. You can then browse databases and collections, page through documents as
+> a tree, a table or Extended JSON, and see a collection's statistics, indexes and validation
+> rules. Querying arrives in Milestone 4. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -89,6 +91,9 @@ scripts/               license and SPDX header checks
 - MongoDB clients and SSH tunnels live only in the main process (`ConnectionService`). The
   renderer sees connection states and error codes, never a password: it only learns whether one
   is saved. Live state changes are pushed over a validated event channel.
+- Reading data happens in the main process too (`BrowseService`). Documents reach the renderer
+  one page at a time, as canonical Extended JSON so every BSON type survives, and every read
+  has a time limit and can be cancelled. Long lists are virtualized.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 
