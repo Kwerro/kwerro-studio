@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AppInfo, PingRequest, PingResponse } from './contract';
+import type { StoredConnection } from '../connections/profile';
+import type {
+  AppInfo,
+  DeleteConnectionRequest,
+  ListConnectionsResponse,
+  PingRequest,
+  PingResponse,
+  SaveConnectionRequest,
+} from './contract';
 
 /**
  * The narrow API the preload script exposes to the renderer as
@@ -15,6 +23,11 @@ export interface BurrowlyApi {
   };
   system: {
     ping(request: PingRequest): Promise<PingResponse>;
+  };
+  connections: {
+    list(): Promise<ListConnectionsResponse>;
+    save(request: SaveConnectionRequest): Promise<StoredConnection>;
+    delete(request: DeleteConnectionRequest): Promise<{ deleted: boolean }>;
   };
 }
 

@@ -2,13 +2,19 @@
 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, session, shell } from 'electron';
+import { app, BrowserWindow, safeStorage, session, shell } from 'electron';
+import { ConnectionStore } from './connections/connection-store';
+import { SecretStore } from './connections/secret-store';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { createLogger } from './logger';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
 const logger = createLogger();
+
+// E2E tests run against a throwaway data directory. Never honoured in packaged builds.
+const userDataOverride = app.isPackaged ? undefined : process.env['BURROWLY_USER_DATA_DIR'];
+if (userDataOverride) app.setPath('userData', userDataOverride);
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const rendererFile = join(__dirname, '../renderer/index.html');
@@ -91,6 +97,16 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     hardenWebContents();
+    const userData = app.getPath('userData');
+    const secrets = new SecretStore({
+      file: join(userData, 'secrets.json'),
+      safeStorage,
+      platform: process.platform,
+      logger,
+    });
+    // safeStorage reports its backend only once the app is ready.
+    const storage = secrets.status();
+    if (storage !== 'secure') logger.warn('secrets.storage_degraded', { status: storage });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -101,6 +117,11 @@ if (!app.requestSingleInstanceLock()) {
           versions: process.versions,
         },
         now: () => new Date(),
+        connections: new ConnectionStore({
+          file: join(userData, 'connections.json'),
+          secrets,
+          logger,
+        }),
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

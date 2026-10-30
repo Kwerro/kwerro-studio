@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Logger } from '../logger';
 import { createIpcHandler, type IpcHandler } from './create-handler';
 import { createHandlers } from './handlers';
+import { UserFacingError } from './user-facing-error';
 
 const trusted = { senderUrl: 'file:///app/out/renderer/index.html' };
 
@@ -21,6 +22,7 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
       versions: { node: '24.0.0' },
     },
     now: () => new Date('2026-01-01T00:00:00.000Z'),
+    connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
   });
   return createIpcHandler('system:ping', handler ?? handlers['system:ping'], {
     logger,
@@ -69,6 +71,20 @@ describe('createIpcHandler', () => {
   });
 });
 
+describe('UserFacingError', () => {
+  it('reaches the renderer with its own code and message', async () => {
+    const logger = makeLogger();
+    const result = await makePing(() => {
+      throw new UserFacingError('NOT_FOUND', 'This connection no longer exists.');
+    }, logger)(trusted, { message: 'hi' });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'NOT_FOUND', message: 'This connection no longer exists.' },
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+});
+
 describe('app:get-info handler', () => {
   it('normalises unknown platforms and missing versions', () => {
     const handlers = createHandlers({
@@ -80,6 +96,7 @@ describe('app:get-info handler', () => {
         versions: { node: '24.0.0' },
       },
       now: () => new Date(),
+      connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
     });
     expect(handlers['app:get-info'](undefined)).toMatchObject({
       platform: 'other',

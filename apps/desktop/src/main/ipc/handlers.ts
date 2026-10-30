@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { AppInfo, IpcChannel } from '@burrowly/shared';
+import type { ConnectionStore } from '../connections/connection-store';
 import type { IpcHandler } from './create-handler';
 
 export interface AppInfoSource {
@@ -16,7 +17,11 @@ function toPlatform(platform: NodeJS.Platform): AppInfo['platform'] {
 }
 
 /** The handler for each contract channel. Kept free of Electron imports for testability. */
-export function createHandlers(deps: { appInfo: AppInfoSource; now: () => Date }): {
+export function createHandlers(deps: {
+  appInfo: AppInfoSource;
+  now: () => Date;
+  connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
+}): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
   return {
@@ -35,5 +40,8 @@ export function createHandlers(deps: { appInfo: AppInfoSource; now: () => Date }
       message: `pong: ${message}`,
       receivedAt: deps.now().toISOString(),
     }),
+    'connections:list': () => deps.connections.list(),
+    'connections:save': (request) => deps.connections.save(request),
+    'connections:delete': ({ id }) => deps.connections.delete(id),
   };
 }

@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import {
+  ConnectionDraftSchema,
+  SecretUpdatesSchema,
+  StoredConnectionSchema,
+  secretStorageStatuses,
+} from '../connections/profile';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -36,6 +42,21 @@ export const PingResponseSchema = z.object({
 });
 export type PingResponse = z.infer<typeof PingResponseSchema>;
 
+export const ListConnectionsResponseSchema = z.object({
+  connections: z.array(StoredConnectionSchema),
+  secretStorage: z.enum(secretStorageStatuses),
+});
+export type ListConnectionsResponse = z.infer<typeof ListConnectionsResponseSchema>;
+
+export const SaveConnectionRequestSchema = z.strictObject({
+  profile: ConnectionDraftSchema,
+  secrets: SecretUpdatesSchema,
+});
+export type SaveConnectionRequest = z.infer<typeof SaveConnectionRequestSchema>;
+
+export const DeleteConnectionRequestSchema = z.strictObject({ id: z.uuid() });
+export type DeleteConnectionRequest = z.infer<typeof DeleteConnectionRequestSchema>;
+
 export const ipcContract = {
   'app:get-info': {
     request: z.undefined(),
@@ -44,6 +65,18 @@ export const ipcContract = {
   'system:ping': {
     request: PingRequestSchema,
     response: PingResponseSchema,
+  },
+  'connections:list': {
+    request: z.undefined(),
+    response: ListConnectionsResponseSchema,
+  },
+  'connections:save': {
+    request: SaveConnectionRequestSchema,
+    response: StoredConnectionSchema,
+  },
+  'connections:delete': {
+    request: DeleteConnectionRequestSchema,
+    response: z.object({ deleted: z.boolean() }),
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

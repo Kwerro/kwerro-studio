@@ -10,6 +10,7 @@ import {
   type IpcResult,
 } from '@burrowly/shared';
 import type { Logger } from '../logger';
+import { UserFacingError } from './user-facing-error';
 
 export type IpcHandler<C extends IpcChannel> = (
   request: IpcRequest<C>,
@@ -58,6 +59,10 @@ export function createIpcHandler<C extends IpcChannel>(
     try {
       rawResponse = await handler(parsedRequest.data as IpcRequest<C>);
     } catch (error: unknown) {
+      if (error instanceof UserFacingError) {
+        logger.warn('ipc.handler_refused', { channel, code: error.code });
+        return ipcFail(error.code, error.message);
+      }
       logger.error('ipc.handler_failed', {
         channel,
         error: error instanceof Error ? error.message : String(error),

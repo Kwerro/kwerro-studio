@@ -2,3 +2,4 @@
 
 export * from './redact';
 export * from './connection-uri';
+export * from './connection-secrets';

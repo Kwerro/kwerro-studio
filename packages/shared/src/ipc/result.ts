@@ -11,6 +11,8 @@ export const ipcErrorCodes = [
   'INVALID_REQUEST',
   'INVALID_RESPONSE',
   'FORBIDDEN',
+  'NOT_FOUND',
+  'SECRET_STORAGE_UNAVAILABLE',
   'INTERNAL',
 ] as const;
 export type IpcErrorCode = (typeof ipcErrorCodes)[number];

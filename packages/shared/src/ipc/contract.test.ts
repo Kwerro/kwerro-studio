@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { defaultConnectionForm } from '../connections/profile';
 import { PING_MESSAGE_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
 
 describe('ipcContract', () => {
@@ -32,5 +33,37 @@ describe('isIpcChannel', () => {
     expect(isIpcChannel('toString')).toBe(false);
     expect(isIpcChannel('system:unknown')).toBe(false);
     expect(isIpcChannel(undefined)).toBe(false);
+  });
+});
+
+describe('connection channels', () => {
+  const profile = {
+    name: 'Local',
+    folder: '',
+    color: 'none',
+    readOnly: false,
+    editorMode: 'form',
+    connection: defaultConnectionForm(),
+  };
+
+  it('accepts a new connection without an id', () => {
+    const request = { profile, secrets: { password: 'p' } };
+    expect(ipcContract['connections:save'].request.safeParse(request).success).toBe(true);
+  });
+
+  it.each([
+    [
+      'a client-set createdAt',
+      { profile: { ...profile, createdAt: '2026-01-01T00:00:00Z' }, secrets: {} },
+    ],
+    ['a password inside the profile', { profile: { ...profile, password: 'p' }, secrets: {} }],
+    ['an unknown secret kind', { profile, secrets: { apiKey: 'k' } }],
+    ['missing secrets', { profile }],
+  ])('rejects a save with %s', (_label, request) => {
+    expect(ipcContract['connections:save'].request.safeParse(request).success).toBe(false);
+  });
+
+  it('requires a UUID to delete', () => {
+    expect(ipcContract['connections:delete'].request.safeParse({ id: '../x' }).success).toBe(false);
   });
 });

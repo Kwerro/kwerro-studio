@@ -26,6 +26,11 @@ const api: BurrowlyApi = {
   system: {
     ping: (request) => invoke('system:ping', request),
   },
+  connections: {
+    list: () => invoke('connections:list', undefined),
+    save: (request) => invoke('connections:save', request),
+    delete: (request) => invoke('connections:delete', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

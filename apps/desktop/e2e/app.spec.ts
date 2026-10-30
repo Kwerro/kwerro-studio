@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { BurrowlyApi } from '@burrowly/shared';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
 let app: ElectronApplication;
+const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
 
 test.beforeAll(async () => {
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
@@ -11,12 +15,13 @@ test.beforeAll(async () => {
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: env as Record<string, string>,
+    env: { ...env, BURROWLY_USER_DATA_DIR: userDataDir },
   });
 });
 
 test.afterAll(async () => {
   await app?.close();
+  rmSync(userDataDir, { recursive: true, force: true });
 });
 
 test('boots and shows build info over IPC', async () => {
@@ -54,7 +59,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'system'],
+    apiKeys: ['app', 'connections', 'system'],
   });
 });
 
@@ -87,4 +92,39 @@ test('blocks window.open and refuses non-allowlisted schemes', async () => {
   const opened = await page.evaluate(() => window.open('http://example.com') !== null);
   expect(opened).toBe(false);
   expect(app.windows()).toHaveLength(1);
+});
+
+test('saves a connection with its password encrypted, never in plain text', async () => {
+  const page = await app.firstWindow();
+  const listed = await page.evaluate(async () => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    await api.connections.save({
+      profile: {
+        name: 'E2E',
+        folder: 'Tests',
+        color: 'teal',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: 'localhost', port: 27017 }],
+          auth: { mechanism: 'DEFAULT', username: 'e2e-user' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: { password: 'e2e-plaintext-secret' },
+    });
+    return api.connections.list();
+  });
+
+  expect(listed.connections).toHaveLength(1);
+  expect(listed.connections[0]?.savedSecrets.password).toBe(true);
+  expect(JSON.stringify(listed)).not.toContain('e2e-plaintext-secret');
+
+  // Linux CI runners have no keyring, so 'weak' (still not plain text) is expected there.
+  expect(['secure', 'weak']).toContain(listed.secretStorage);
+  for (const file of ['connections.json', 'secrets.json']) {
+    expect(readFileSync(join(userDataDir, file), 'utf8')).not.toContain('e2e-plaintext-secret');
+  }
 });

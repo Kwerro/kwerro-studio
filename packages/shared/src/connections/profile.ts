@@ -235,6 +235,28 @@ export const SecretUpdatesSchema = z.strictObject(
 );
 export type SecretUpdates = z.infer<typeof SecretUpdatesSchema>;
 
+/** A profile as the editor submits it: the store assigns the id (when new) and timestamps. */
+export const ConnectionDraftSchema = ConnectionProfileSchema.omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({ id: z.uuid().optional() });
+export type ConnectionDraft = z.infer<typeof ConnectionDraftSchema>;
+
+export const StoredConnectionSchema = z.object({
+  profile: ConnectionProfileSchema,
+  savedSecrets: SavedSecretsSchema,
+});
+export type StoredConnection = z.infer<typeof StoredConnectionSchema>;
+
+/**
+ * How well secrets are protected on this machine. `weak` is Linux without a
+ * keyring, where Electron falls back to a hard-coded key: secrets are saved,
+ * but the UI must warn. `unavailable` means secrets cannot be saved at all.
+ */
+export const secretStorageStatuses = ['secure', 'weak', 'unavailable'] as const;
+export type SecretStorageStatus = (typeof secretStorageStatuses)[number];
+
 /** A fresh form for `mongodb://localhost:27017`. */
 export function defaultConnectionForm(): ConnectionForm {
   return {
