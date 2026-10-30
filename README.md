@@ -7,9 +7,9 @@ databases: browse, query, aggregate, edit, import/export and analyze, with no ar
 restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) for what is free
 forever.
 
-> **Status:** early development. Milestones 0 (foundation), 1 (connect) and 2 (browse) are
-> complete. You can save, test and open connections, with TLS, SSH tunnels and credentials kept
-> in the OS keychain. You can then browse databases and collections, page through documents as
+> **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse) and 3
+> (enterprise authentication) are complete. You can save, test and open connections, with TLS,
+> SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS keychain. You can then browse databases and collections, page through documents as
 > a tree, a table or Extended JSON, and see a collection's statistics, indexes and validation
 > rules. Querying arrives in Milestone 4. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
@@ -54,6 +54,17 @@ and `secrets.json` the encrypted passwords. The folder is
 `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
 that protection is weak.
 
+### Kerberos
+
+Kerberos sign-in uses the system's Kerberos library. macOS and Windows include it. On Linux,
+install MIT Kerberos if it is missing (`sudo apt install libgssapi-krb5-2` on Debian and
+Ubuntu; Fedora and RHEL always have `krb5-libs`). Without it Burrowly still runs, and only
+Kerberos connections say what to install.
+
+On macOS and Linux, get a ticket with `kinit` before connecting; on Windows, Burrowly uses
+your domain sign-in or a principal's password. To try Kerberos without a corporate realm, see
+[tools/kerberos-lab](tools/kerberos-lab/README.md).
+
 ### Troubleshooting
 
 - **Electron exits with `bad option: --remote-debugging-port` or `app` is undefined.** Your
@@ -76,7 +87,9 @@ packages/
   core/                pure TypeScript: connection-string conversion, secrets, log redaction
   plugin-api/          public plugin interfaces and manifest schema
   ui/                  shared React components and design tokens
-scripts/               license and SPDX header checks
+scripts/               license and SPDX header checks, native module staging
+tools/kerberos-lab/    Docker Kerberos realm and MongoDB Enterprise for manual tests
+docs/manual-testing/   checklists for what CI cannot test
 ```
 
 ## Architecture in brief
@@ -88,7 +101,9 @@ scripts/               license and SPDX header checks
   validates the request, runs the handler and validates the response before replying.
 - Renderers run with `contextIsolation`, `sandbox` and no `nodeIntegration`, under a strict
   Content-Security-Policy. Navigation, new windows, webviews and permission requests are blocked.
-- MongoDB clients and SSH tunnels live only in the main process (`ConnectionService`). The
+- MongoDB clients and SSH tunnels live only in the main process (`ConnectionService`), and so
+  do AWS credential lookups and the native `kerberos` module, which is loaded only when a
+  Kerberos connection needs it. The
   renderer sees connection states and error codes, never a password: it only learns whether one
   is saved. Live state changes are pushed over a validated event channel.
 - Reading data happens in the main process too (`BrowseService`). Documents reach the renderer

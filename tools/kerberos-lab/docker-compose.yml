@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A Kerberos realm (BURROWLY.LAB) and a Kerberos-enabled MongoDB Enterprise
+# server, for testing GSSAPI sign-in by hand. Not used by CI. See README.md.
+#
+# MongoDB Enterprise is MongoDB's software, pulled from Docker Hub at run time
+# for development use under MongoDB's terms. Burrowly does not ship it.
+
+name: burrowly-kerberos-lab
+
+services:
+  kdc:
+    build: ./kdc
+    volumes:
+      - keytabs:/keytabs
+      - ./lab/krb5.conf:/etc/krb5.conf:ro
+    ports:
+      # Not 88: macOS may run its own KDC there.
+      - 127.0.0.1:18088:88/tcp
+      - 127.0.0.1:18088:88/udp
+
+  mongod:
+    build: ./mongod
+    environment:
+      KRB5_CONFIG: /lab/krb5.conf
+      KRB5_KTNAME: /keytabs/mongodb.keytab
+    volumes:
+      - keytabs:/keytabs:ro
+      - ./lab/krb5.conf:/lab/krb5.conf:ro
+    ports:
+      - 127.0.0.1:27097:27017
+    depends_on:
+      - kdc
+
+volumes:
+  keytabs:

@@ -239,3 +239,33 @@ describe('Kerberos (integration)', () => {
     expect(exposed(result, logger)).not.toContain(PASSWORD);
   });
 });
+
+/*
+ * A real Kerberos sign-in against tools/kerberos-lab. Runs only when asked:
+ * start the lab, get a ticket with `kinit alice@BURROWLY.LAB` (KRB5_CONFIG
+ * pointing at the lab's krb5.conf), then run with BURROWLY_KERBEROS_LAB=1.
+ */
+describe.skipIf(!process.env['BURROWLY_KERBEROS_LAB'])('Kerberos lab (manual)', () => {
+  it('signs in with the ticket from kinit', async () => {
+    const { service, logger } = makeService({ timeoutMs: 10_000 });
+    const result = await service.test({
+      testId: crypto.randomUUID(),
+      profile: {
+        name: 'Kerberos lab',
+        folder: '',
+        color: 'none',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          ...defaultConnectionForm(),
+          // The lab's service principal is mongodb/localhost: connect by that name.
+          hosts: [{ host: 'localhost', port: 27097 }],
+          auth: { mechanism: 'GSSAPI', username: 'alice@BURROWLY.LAB' },
+        },
+      },
+      secrets: {},
+    });
+    expect(result).toMatchObject({ ok: true, server: { topology: 'standalone' } });
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
