@@ -1,0 +1,93 @@
+# Contributing to Burrowly
+
+Thanks for your interest in Burrowly. This guide covers how to set up, what we expect in a
+pull request, and the legal terms for contributions.
+
+## Before you start
+
+- For anything larger than a small fix, **open an issue first** so we can agree on the approach.
+- Read the [project brief](BURROWLY_PROJECT_BRIEF.md): it is the source of truth for goals,
+  architecture, coding standards and the roadmap.
+- Read the [feature policy](FEATURE_POLICY.md). Features a single developer needs day to day
+  belong in the free core.
+- Be kind. Everyone participating follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Development setup
+
+```sh
+corepack enable
+pnpm install
+pnpm dev
+```
+
+Before pushing, run the same checks CI runs:
+
+```sh
+pnpm check                      # format, lint (incl. SPDX headers), typecheck, unit tests, licenses
+pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron app
+```
+
+## Pull request checklist
+
+1. Compiles with `tsc --noEmit`; lint and format are clean.
+2. Tests are written and passing: unit tests for services, and an E2E test where behavior is
+   user-visible.
+3. No new dependency with a disallowed license (see below).
+4. No secrets, connection strings or document contents in logs. Use the main-process logger,
+   which redacts metadata.
+5. Works on macOS, Windows and Linux, or is clearly flagged as platform-specific.
+6. Destructive operations are confirmed and cancellable.
+7. Docs and [CHANGELOG.md](CHANGELOG.md) are updated.
+
+## Code rules
+
+- TypeScript strict mode everywhere. No `any` without a justifying comment; prefer `unknown`
+  and narrowing.
+- Every source file starts with `// SPDX-License-Identifier: GPL-3.0-or-later` (CSS uses a
+  block comment). `pnpm lint` checks this.
+- File names are `kebab-case`; components and types `PascalCase`; variables and functions
+  `camelCase`.
+- User-facing strings go through the i18n layer (`t()`), never inline.
+- **Security-sensitive areas** (IPC contract and handlers, preload, CSP, credential storage)
+  need an explicit note in the PR description and a maintainer review.
+- **New IPC channels** are added to `packages/shared/src/ipc/contract.ts` with Zod schemas for
+  request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
+  as a named function in the preload API. Never expose `ipcRenderer` itself.
+- The renderer must never import `electron`, `node:*` modules or the MongoDB driver.
+
+## Dependencies
+
+Ask in an issue before adding a dependency. Prefer well-maintained, widely used libraries.
+
+Allowed licenses: MIT, BSD, ISC, Apache-2.0, MPL-2.0 (with care), LGPL (dynamic linking only),
+and similar permissive licenses. **Not allowed:** GPLv2-only, AGPL, SSPL, BSL, proprietary or
+"source-available" licenses. `pnpm licenses:check` enforces this in CI.
+
+Runtime libraries that ship in the app go in `apps/desktop` `dependencies` (they are bundled
+by electron-vite); build tools go in `devDependencies`. After changing runtime dependencies, run
+`pnpm licenses:notices` and commit the updated `THIRD_PARTY_NOTICES.md`.
+
+## Commits
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`,
+  `docs:`, `chore:`, `refactor:`, `test:`, `ci:`.
+- Sign off every commit (`git commit -s`) to certify the
+  [Developer Certificate of Origin](https://developercertificate.org/).
+
+## Contributor License Agreement
+
+Before we can merge your first pull request you need to sign the [CLA](CLA.md). The CLA
+Assistant bot comments on your PR with instructions; signing takes one comment and covers all
+future contributions.
+
+**Why a CLA?** Burrowly's core is GPL-3.0-or-later and always will be. The CLA lets the
+maintainers also offer an optional commercial edition with enhanced features (see
+[FEATURE_POLICY.md](FEATURE_POLICY.md)), which funds development. It does not let anyone take
+away the GPL license on code you contributed.
+
+## Plugins and licensing
+
+Burrowly has a plugin API (`packages/plugin-api`). The policy on which licenses third-party
+plugins may use relative to the GPL core is **still being drafted** and will be reviewed by a
+lawyer before 1.0. Until it is published here, please ask in an issue before building a plugin
+under a non-GPL license.

@@ -1,0 +1,304 @@
+# Burrowly: Project Brief for AI-Assisted Development
+
+> **How to use this file:** Give it to your AI coding assistant at the start of the project (paste it into the first message, or save it as `AGENTS.md` / `CLAUDE.md` in the repo root). It is the source of truth for goals, stack, architecture, rules and the build order. Update it as decisions change.
+
+---
+
+## 1. Project summary
+
+**Burrowly** is a free, open-source, cross-platform desktop GUI client for MongoDB. It aims to offer the everyday power of commercial tools (browse, query, aggregate, edit, import/export, analyze) with **no artificial restrictions** on basic features.
+
+- **Tagline:** *Burrowly: a free, open-source GUI for MongoDB.*
+- **Platforms:** macOS, Windows, Linux, from **one codebase**.
+- **Business model:** open core. All basic features are free forever. A future **Pro** edition may add *enhanced* features only (see section 4).
+- **Audience:** developers, DBAs, analysts and QA engineers who work with MongoDB daily.
+
+---
+
+## 2. Tech stack (decided)
+
+| Layer | Choice | Notes |
+|---|---|---|
+| Shell | **Electron** | Consistent rendering on all three OSes |
+| Language | **TypeScript** (strict mode) | Everywhere: main, preload, renderer |
+| UI | **React** | Function components and hooks only |
+| Build tooling | **Vite** (via `electron-vite` or Electron Forge's Vite template) | Fast dev and HMR |
+| Packaging | **electron-builder** | `.dmg`, NSIS/MSI, AppImage, `.deb`, `.rpm`; Flatpak later |
+| Package manager | **pnpm** | Workspaces for the monorepo |
+| DB driver | Official **`mongodb` Node.js driver** | Runs in the **main process only** |
+| BSON/JSON | `bson` package with **Extended JSON (EJSON)** | Preserve `ObjectId`, `Date`, `Decimal128`, etc. |
+| Code editor | **Monaco Editor** | Query, shell and aggregation editing |
+| State | **Zustand** (UI state) + **TanStack Query** (async data) | Keep it simple |
+| UI components | **Radix UI** primitives + **Tailwind CSS** | Accessible, themeable (light/dark) |
+| Tables/trees | **TanStack Table** + **react-virtuoso** or **react-window** | Virtualize large result sets |
+| Validation | **Zod** | Validate all IPC payloads |
+| Testing | **Vitest** (unit), **Playwright** (E2E with Electron) | Plus a local MongoDB for integration tests |
+| Lint/format | **ESLint** + **Prettier** + `tsc --noEmit` in CI | |
+| CI | **GitHub Actions** | Build and test on macOS, Windows and Linux runners |
+
+Let the assistant propose current stable versions at scaffold time. Do not hard-pin versions from memory.
+
+---
+
+## 3. License and legal rules
+
+### License
+- **GPLv3** for the open-source core (`GPL-3.0-or-later` SPDX identifier).
+- A **CLA** (Contributor License Agreement) is required for outside contributions so the maintainer can ship a proprietary Pro edition. **Set up the CLA bot before accepting the first external PR.**
+- Every source file gets an SPDX header:
+
+```ts
+// SPDX-License-Identifier: GPL-3.0-or-later
+```
+
+### Hard rules for the AI assistant
+1. **Never copy code, assets, icons, text or UI layouts from Studio 3T, Robo 3T, MongoDB Compass, NoSQLBooster, Navicat, DBeaver, TablePlus or any other product.** Features may inspire us. Implementations and visual design must be original.
+2. **Do not use the names "Studio 3T", "Compass", "Robo" or "Mongo"/"MongoDB" as the start of any product name.** Use "for MongoDB" descriptively only.
+3. **Do not use MongoDB's leaf logo or a green-and-brown palette.** Burrowly needs its own visual identity.
+4. **Dependency licenses must be compatible with GPLv3 and the Pro plan.** Allowed: MIT, BSD, ISC, Apache-2.0, MPL-2.0 (with care), LGPL (dynamic linking only). **Not allowed:** GPLv2-only, AGPL, SSPL, BSL, proprietary or "source-available" licenses. Run `license-checker` (or similar) in CI and fail on disallowed licenses.
+5. Keep a `THIRD_PARTY_NOTICES.md` generated from the dependency tree.
+
+---
+
+## 4. Open/Pro boundary (the feature policy)
+
+Principle (publish as `FEATURE_POLICY.md` on day one):
+
+> **Anything a single developer needs day to day is free forever.**
+
+### Always free (community edition)
+- Connections: URI, form-based, **TLS/SSL, SSH tunnel**, SRV, replica sets, auth mechanisms (SCRAM, X.509, LDAP, Kerberos, AWS IAM where the driver supports it), saved connections and folders
+- Browse databases, collections, views, indexes, documents (tree, table and JSON views)
+- Query: filter, projection, sort, skip/limit, JSON/shell editor, query history, many queries in the editior at the same time, each query can be run seperately and see results below in tab. 
+- auto save the query window to session files, each session can be given a name and saved, upon opening the UI show all sessions to open from, auto save sessions with name Unnamed-1, 2 ...
+- upon opening a session connect to the previously used connections based on the open tab.
+- Visual query builder and **aggregation pipeline builder** (stage by stage, with live preview)
+- Built-in **MongoDB shell** (mongosh-compatible behavior)
+- CRUD: insert, edit, clone, delete documents, bulk operations
+- Import/export: JSON, CSV, BSON; collection and database dump/restore
+- Index management, **explain plans** (visual), schema analysis
+- Data compare (basic), GridFS browser, user and role viewer
+- Themes, keyboard shortcuts, tabs and workspaces on a single machine
+
+### Candidate Pro features (enhanced only, never basics)
+- Team sync of connections, queries and snippets; shared workspaces
+- AI assistant and natural-language-to-query
+- Data masking, advanced audit and compliance exports
+- SSO and enterprise policy management
+- Scheduled and automated tasks, CLI/CI automation
+- Advanced data migration and cross-database sync
+- Priority support
+
+**Architecture consequence:** Pro must be a **separate, proprietary package** loaded through a **plugin API**. The core never contains Pro code, and the core never checks a license key to disable basic functionality.
+
+---
+
+## 5. Architecture
+
+### Process model (security-critical)
+
+```
+┌───────────────────────────── Electron ─────────────────────────────┐
+│  Renderer (React UI)          Preload (contextBridge)    Main      │
+│  - no Node access      ◄───►  - typed, minimal API  ◄──► - MongoDB  │
+│  - no direct DB access        - Zod-validated IPC        - keychain │
+│                                                          - plugins  │
+│                                                          - updater  │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+**Electron hardening (mandatory):**
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` for renderers
+- A strict **Content-Security-Policy**; no remote code loading; no `eval`
+- Expose only a narrow, typed API from preload via `contextBridge`; **never** expose `ipcRenderer` directly
+- Validate every IPC message in the main process with Zod
+- Block navigation and `window.open` to untrusted origins; open external links via `shell.openExternal` with an allowlist of schemes
+- Store credentials with Electron's **`safeStorage`** (OS keychain-backed). **Never** store passwords or URIs with credentials in plain text
+- Never log connection strings, passwords or document contents
+- Keep Electron up to date; treat security releases as high priority
+
+### Repository layout (pnpm monorepo)
+
+```
+burrowly/
+├─ apps/
+│  └─ desktop/                  # Electron app
+│     ├─ src/main/              # main process (windows, IPC handlers, services)
+│     ├─ src/preload/           # contextBridge API
+│     └─ src/renderer/          # React UI
+├─ packages/
+│  ├─ core/                     # pure TS: connection mgmt, query engine wrappers, EJSON utils
+│  ├─ plugin-api/               # public plugin interfaces (stable, versioned)
+│  ├─ ui/                       # shared React components + design tokens
+│  └─ shared/                   # types, Zod schemas, IPC contracts
+├─ docs/
+├─ scripts/
+├─ .github/workflows/
+├─ LICENSE                      # GPL-3.0
+├─ CLA.md
+├─ CONTRIBUTING.md
+├─ FEATURE_POLICY.md
+├─ TRADEMARK.md
+├─ THIRD_PARTY_NOTICES.md
+├─ CODE_OF_CONDUCT.md
+├─ SECURITY.md
+└─ AGENTS.md                    # this file (or a copy)
+```
+
+### Key design rules
+1. **Typed IPC contract in `packages/shared`** is the single source of truth. Renderer and main both import it.
+2. **The renderer never touches MongoDB.** All DB work is in main-process services behind IPC.
+3. **Stream, don't load.** Use cursors with batching and pagination; virtualize UI lists; never pull a whole collection into memory.
+4. **Long-running operations** (import, export, dump, index builds) run as cancellable jobs with progress events, off the UI thread (worker threads or utility processes).
+5. **Preserve BSON types** end to end. Use EJSON (relaxed vs canonical modes) when moving data across IPC. Never round-trip through plain `JSON.stringify`.
+6. **Destructive actions** (drop, delete many, update many) require explicit confirmation, show an affected-count preview where possible, and support a **read-only connection mode**.
+7. **Everything is cancellable** and has timeouts. Network failures must surface clear, actionable errors.
+
+### Plugin architecture (build it from the start)
+- `packages/plugin-api` defines extension points: **sidebar panels, tab types, toolbar and context-menu commands, importers/exporters, theme packs, and background tasks**.
+- Plugins are loaded by the main process from a plugins directory and register contributions through a versioned manifest (`plugin.json`).
+- The core app itself is built on this same API where practical (dogfooding), which keeps the boundary honest.
+- Document a clear **plugin license policy** in `CONTRIBUTING.md` (what may link against the GPL core), and have a lawyer review it before launch.
+
+---
+
+## 6. Feature roadmap (build order)
+
+Work in small vertical slices. After each milestone the app must run, be tested, and be committed.
+
+### Milestone 0: Foundation ✅ (completed 2026-10-30)
+- [x] Monorepo scaffold, TypeScript strict, ESLint, Prettier, Vitest
+- [x] Electron app boots with a hardened main/preload/renderer setup
+- [x] Typed IPC with Zod validation, with an example round trip
+- [x] CI builds on macOS, Windows and Linux
+- [x] Repo hygiene files create/fill/update: LICENSE, CLA bot, CONTRIBUTING, FEATURE_POLICY, SECURITY, .gitignore, README.md, Makefile for building and running project.
+
+> Milestone 0 notes: TypeScript is pinned to 6.0.x because typescript-eslint does not yet support TS 7; Vitest is on 4.x because Vitest 5 does not support odd-numbered Node releases. Tailwind, Radix, Zustand, TanStack and Monaco will be added with the milestones that first need them. The CLA text (`CLA.md`) is a draft pending legal review, and the CLA bot needs a `cla-signatures` branch before the first external PR.
+
+### Milestone 1: Connect
+- [ ] Connection manager UI: add, edit, delete, test, folders and colors
+- [ ] URI and form modes; TLS options; **SSH tunnel**
+- [ ] Credential storage with `safeStorage`
+- [ ] Connection status, auto-reconnect, clear error messages
+
+### Milestone 2: Browse
+- [ ] Sidebar tree: connections → databases → collections/views
+- [ ] Collection tab: document list with **tree, table and JSON views**, pagination, virtualization
+- [ ] Collection stats, indexes list, validation rules view
+
+### Milestone 3: Query
+- [ ] Filter/projection/sort/limit bar with Monaco JSON editor and autocomplete (field names from sampled schema)
+- [ ] Query history and saved queries
+- [ ] Result export (JSON/CSV) from a query
+
+### Milestone 4: Edit
+- [ ] Inline and form-based document editing with BSON type awareness
+- [ ] Insert, clone, delete; bulk update and delete with preview and confirmation
+- [ ] Undo support where possible (session-level)
+
+### Milestone 5: Aggregation
+- [ ] Stage-by-stage pipeline builder with live preview per stage
+- [ ] Raw JSON mode, export pipeline to code (Node, Python, Java, C#)
+
+### Milestone 6: Shell
+- [ ] Integrated MongoDB shell tab (evaluate embedding mongosh's open-source packages versus a custom evaluator; **check licenses first**)
+
+### Milestone 7: Data movement
+- [ ] Import/export: JSON, CSV, BSON with field mapping and progress
+- [ ] Dump and restore for collections and databases
+
+### Milestone 8: Analysis and ops
+- [ ] Visual **explain plan** viewer
+- [ ] Index management (create, drop, hide, TTL, partial)
+- [ ] Schema analysis (field types, frequency, value distribution)
+- [ ] GridFS browser; users and roles viewer; server status and current ops
+
+### Milestone 9: Polish and release
+- [ ] Themes (light, dark, system), keyboard shortcuts, command palette
+- [ ] Accessibility pass (keyboard navigation, screen readers, contrast)
+- [ ] Auto-update (opt-in), crash reporting (**opt-in only**, no data contents)
+- [ ] Signed and notarized installers for all platforms
+- [ ] Documentation site and website
+
+---
+
+## 7. Coding standards
+
+- **TypeScript:** `strict: true`, `noUncheckedIndexedAccess: true`, no `any` without a justifying comment. Prefer `unknown` plus narrowing.
+- **React:** function components, hooks, small focused components; colocate styles and tests; avoid prop drilling (use context or Zustand where appropriate).
+- **Naming:** `camelCase` for variables and functions, `PascalCase` for components and types, `kebab-case` for file names.
+- **Errors:** return typed results or throw typed errors from services; surface user-friendly messages in the UI and keep technical details in logs.
+- **Logging:** structured logging in main; **redact** secrets and document contents; configurable log level.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`...), with DCO sign-off (`git commit -s`) in addition to the CLA if desired.
+- **Tests:** every service has unit tests; every milestone has at least one Playwright E2E test; integration tests run against a real `mongod` (via Docker or `mongodb-memory-server`).
+- **Performance budgets:** UI stays responsive at 100k+ documents in a collection (virtualized); initial render of the main window under about 2 seconds on a typical laptop; memory use tracked in CI where feasible.
+- **Accessibility and i18n:** all user-facing strings go through an i18n layer from the start (English first); keyboard-reachable everything.
+
+---
+
+## 8. Packaging and distribution
+
+| Platform | Artifact | Notes |
+|---|---|---|
+| macOS | Notarized `.dmg` (universal: arm64 and x64) | Needs Apple Developer account |
+| Windows | Signed installer (NSIS or MSI) | Needs a code-signing certificate |
+| Linux | AppImage, `.deb`, `.rpm`; Flatpak and Snap later | Submit to Flathub |
+
+Also plan: Homebrew cask, winget, and Scoop manifests; a GitHub Releases pipeline; signed checksums.
+
+---
+
+## 9. Definition of done (for every task)
+
+1. Compiles with `tsc --noEmit`; lint and format clean.
+2. Tests written and passing (unit and, where relevant, E2E).
+3. No new disallowed dependency licenses.
+4. No secrets or document contents in logs.
+5. Works on macOS, Windows and Linux (or is explicitly flagged as platform-specific).
+6. Destructive operations are confirmed and cancellable.
+7. Docs and `CHANGELOG.md` updated.
+
+---
+
+## 10. Working agreement with the AI assistant
+
+- **Work in small steps.** Propose a short plan, then implement one milestone item at a time.
+- **Ask before** adding a new dependency, changing the architecture, or touching security-sensitive code (IPC, credentials, CSP).
+- **Explain trade-offs** when several approaches exist; recommend one.
+- **Never invent APIs.** If unsure about a library's current API, say so and check its documentation.
+- **Keep Pro out of core.** If a feature seems "enhanced", route it through the plugin API and flag it for review.
+- **Prefer boring, well-maintained libraries** over clever or abandoned ones.
+- After each task, summarize: what changed, how to run it, how to test it, and what is next.
+
+---
+
+## 11. First prompts to give the AI
+
+**Prompt 1: scaffold**
+
+> Read `BURROWLY_PROJECT_BRIEF.md`. Complete Milestone 0 only. Scaffold the pnpm monorepo with Electron, TypeScript (strict), React and Vite, following the repository layout and Electron hardening rules in the brief. Add ESLint, Prettier and Vitest, a GitHub Actions workflow that builds on macOS, Windows and Linux, and the repo hygiene files (GPL-3.0 LICENSE, CONTRIBUTING, FEATURE_POLICY, SECURITY, CODE_OF_CONDUCT, CLA.md placeholder). Implement one typed IPC round trip validated with Zod as a demonstration. Show me the plan first, then wait for my approval before writing code.
+
+**Prompt 2: connections**
+
+> Implement Milestone 1 (Connect). Build the connection manager UI and a main-process `ConnectionService` using the official `mongodb` driver. Support URI and form modes, TLS options and an SSH tunnel. Store credentials with Electron `safeStorage`. Include unit tests and one Playwright E2E test. Never log connection strings.
+
+**Prompt 3: browse**
+
+> Implement Milestone 2 (Browse): sidebar tree and a collection tab with virtualized tree, table and JSON document views, cursor-based pagination, and EJSON-preserving transport over IPC.
+
+Continue milestone by milestone.
+
+---
+
+## 12. Open decisions to resolve early
+
+1. **Final license wording and CLA text:** review with an open-source licensing attorney (about one hour).
+2. **Trademark:** run clearance searches for "Burrowly" (IP India, WIPO, USPTO, EUIPO) and register it; secure the domain, GitHub org and package names.
+3. **Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).
+4. **Plugin license policy:** what third-party plugins may do relative to the GPL core.
+5. **Telemetry policy:** default off; if ever added, opt-in and documented.
+6. **Visual identity:** logo, palette and typography that do not resemble MongoDB or competitors.
+
+---
+
+*This brief is a planning document, not legal advice. Have the license, CLA and trademark plan reviewed by a qualified professional before a commercial launch.*
