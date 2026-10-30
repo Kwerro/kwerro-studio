@@ -1,30 +1,290 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useQueryClient } from '@tanstack/react-query';
+import type { EJsonMode } from '@burrowly/core';
+import { pageSizes, type Sort } from '@burrowly/shared';
+import { Button, Select, cn } from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
+import { useConnectionState, useConnectionsUi } from '../connections/store';
+import { errorMessage } from '../error-message';
+import { formatCount } from '../format';
 import { t } from '../i18n';
-import type { CollectionTab } from './store';
+import {
+  collectionQueryKey,
+  useDocumentCount,
+  useDocumentPage,
+  type DocumentPage,
+} from './document-queries';
+import { JsonView } from './json-view';
+import {
+  firstPage,
+  nextPage,
+  previousPage,
+  shownRange,
+  withPageSize,
+  withSort,
+} from './page-state';
+import { isOpen } from './sidebar-tree';
+import { useBrowseUi, type CollectionTab, type TabQuery } from './store';
 
-/** One open collection. The document views arrive with the next slices. */
+/** One open collection: a toolbar over the current page of documents. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
   const { data } = useConnectionList();
   const connection = data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
+  const { status } = useConnectionState(tab.connectionId);
+  const open = isOpen(status);
 
   return (
-    <section className="flex flex-col gap-4 p-6">
-      <header className="flex flex-col gap-1">
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">
-          {t(`collection.type.${tab.type}`)}
-        </p>
-        <h2 className="text-xl font-semibold break-all">
+    <section className="flex h-full flex-col">
+      <header className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1 px-4 pt-3 pb-2">
+        <h2 className="text-lg font-semibold break-all">
           {tab.database}.{tab.collection}
         </h2>
-        {connection && (
-          <p className="text-sm text-muted">
-            {t('collection.on', { connection: connection.name })}
-          </p>
-        )}
+        <p className="text-xs text-muted">
+          {t(`collection.type.${tab.type}`)}
+          {connection && ` · ${t('collection.on', { connection: connection.name })}`}
+        </p>
       </header>
-      <p className="text-sm text-muted">{t('collection.placeholder')}</p>
+      {open ? (
+        <OpenCollection tab={tab} />
+      ) : (
+        <NotConnected connectionId={tab.connectionId} status={status} />
+      )}
     </section>
+  );
+}
+
+function OpenCollection({ tab }: { tab: CollectionTab }) {
+  const page = useDocumentPage(tab, true);
+  const count = useDocumentCount(tab, true);
+  const updateTab = useBrowseUi((ui) => ui.updateTab);
+  const queryClient = useQueryClient();
+  const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
+  const shown = page.data?.documents.length ?? 0;
+
+  return (
+    <>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-y border-border px-4 py-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={t('page.first')}
+          disabled={tab.skip === 0}
+          onClick={() => update(firstPage)}
+        >
+          «
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={t('page.previous')}
+          disabled={tab.skip === 0}
+          onClick={() => update(previousPage)}
+        >
+          ‹
+        </Button>
+        <RangeText
+          tab={tab}
+          page={page.data}
+          total={count.data?.count ?? null}
+          estimated={count.data?.estimated ?? false}
+        />
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label={t('page.next')}
+          disabled={!page.data?.hasMore || page.isPlaceholderData}
+          onClick={() => update((query) => nextPage(query, shown))}
+        >
+          ›
+        </Button>
+        <label className="ml-2 flex items-center gap-1.5 text-xs whitespace-nowrap text-muted">
+          {t('page.size')}
+          <Select
+            value={tab.pageSize}
+            onChange={(event) => update(() => withPageSize(Number(event.target.value)))}
+            // The shared control is h-9; the toolbar uses compact controls.
+            className="h-7! w-auto py-0! text-xs"
+          >
+            {pageSizes.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </Select>
+        </label>
+        <SortChip sort={tab.sort} onClear={() => update(() => withSort([]))} />
+        <div className="ml-auto flex items-center gap-2">
+          {page.isFetching && (
+            <span className="text-xs text-muted" role="status">
+              {t('page.loading')}
+            </span>
+          )}
+          <JsonModeSwitch
+            mode={tab.jsonMode}
+            onChange={(jsonMode) => update(() => ({ jsonMode }))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) })
+            }
+          >
+            {t('page.refresh')}
+          </Button>
+        </div>
+      </div>
+      {page.isError && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 bg-danger-soft px-4 py-2 text-sm text-danger"
+        >
+          {t('page.failed', { message: errorMessage(page.error) })}
+          <Button size="sm" variant="secondary" onClick={() => void page.refetch()}>
+            {t('page.retry')}
+          </Button>
+        </div>
+      )}
+      {page.data?.truncatedBySize && (
+        <p role="status" className="bg-warning-soft px-4 py-1.5 text-xs text-warning">
+          {t('page.truncated')}
+        </p>
+      )}
+      <div className="min-h-0 flex-1">
+        {page.data === undefined ? (
+          !page.isError && <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>
+        ) : shown === 0 ? (
+          <p className="p-4 text-sm text-muted">
+            {t(tab.skip === 0 ? 'page.empty' : 'page.noMore')}
+          </p>
+        ) : (
+          <JsonView
+            documents={page.data.documents}
+            firstNumber={tab.skip + 1}
+            mode={tab.jsonMode}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+function RangeText({
+  tab,
+  page,
+  total,
+  estimated,
+}: {
+  tab: CollectionTab;
+  page: DocumentPage | undefined;
+  total: number | null;
+  estimated: boolean;
+}) {
+  if (!page) return <span className="min-w-24 text-sm text-muted">…</span>;
+  const { from, to } = shownRange(tab, page.documents.length);
+  const params = { from: formatCount(from), to: formatCount(to) };
+  const text =
+    total === null
+      ? t('page.range', params)
+      : t(estimated ? 'page.rangeOfEstimated' : 'page.rangeOf', {
+          ...params,
+          total: formatCount(total),
+        });
+  return (
+    <span
+      aria-live="polite"
+      className="min-w-24 text-center text-sm tabular-nums"
+      data-testid="page-range"
+    >
+      {text}
+    </span>
+  );
+}
+
+function SortChip({ sort, onClear }: { sort: Sort; onClear: () => void }) {
+  const fields = sort.length === 0 ? [['_id', 1] as const] : sort;
+  const text = fields
+    .map(([field, direction]) => `${field} ${direction === 1 ? '↑' : '↓'}`)
+    .join(', ');
+  return (
+    <span className="flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5 text-xs">
+      <span className="text-muted">{t('page.sortedBy')}</span>
+      <span data-testid="sort-chip">{text}</span>
+      {sort.length > 0 && (
+        <button
+          type="button"
+          aria-label={t('page.clearSort')}
+          onClick={onClear}
+          className="ml-1 rounded px-1 text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          ×
+        </button>
+      )}
+    </span>
+  );
+}
+
+function JsonModeSwitch({
+  mode,
+  onChange,
+}: {
+  mode: EJsonMode;
+  onChange: (mode: EJsonMode) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={t('json.format')}
+      className="flex rounded-md border border-border"
+    >
+      {(['relaxed', 'canonical'] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={mode === option}
+          onClick={() => onChange(option)}
+          className={cn(
+            'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
+            mode === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+          )}
+        >
+          {t(`json.${option}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function NotConnected({ connectionId, status }: { connectionId: string; status: string }) {
+  const select = useConnectionsUi((ui) => ui.select);
+  const connecting = status === 'connecting';
+  return (
+    <div className="flex flex-col items-start gap-3 border-t border-border p-4 text-sm">
+      <p className="text-muted">
+        {t(
+          connecting
+            ? 'status.connecting'
+            : status === 'error'
+              ? 'collection.connectFailed'
+              : 'collection.notConnected',
+        )}
+      </p>
+      {!connecting && (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            onClick={() =>
+              void window.burrowly.connections.connect({ id: connectionId }).catch(() => undefined)
+            }
+          >
+            {t('details.connect')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => select(connectionId)}>
+            {t('collection.showConnection')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

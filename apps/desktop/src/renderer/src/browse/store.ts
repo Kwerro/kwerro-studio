@@ -1,19 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { CollectionType } from '@burrowly/shared';
+import type { EJsonMode } from '@burrowly/core';
+import type { CollectionType, Sort } from '@burrowly/shared';
 import { useConnectionsUi } from '../connections/store';
 
-/** A collection (or view) open in the main area. */
-export interface CollectionTab {
-  id: string;
+/** What to open: a collection (or view) of a connection. */
+export interface CollectionTarget {
   connectionId: string;
   database: string;
   collection: string;
   type: CollectionType;
 }
 
-export type CollectionTarget = Omit<CollectionTab, 'id'>;
+/** Which documents a tab shows and how; every view of the tab reads the same page. */
+export interface TabQuery {
+  sort: Sort;
+  skip: number;
+  /** Where each earlier page started, so "previous" returns exactly there. */
+  previousSkips: number[];
+  pageSize: number;
+  jsonMode: EJsonMode;
+}
+
+/** A collection open in the main area. */
+export interface CollectionTab extends CollectionTarget, TabQuery {
+  id: string;
+}
+
+export const DEFAULT_PAGE_SIZE = 50;
+
+const initialQuery: TabQuery = {
+  sort: [],
+  skip: 0,
+  previousSkips: [],
+  pageSize: DEFAULT_PAGE_SIZE,
+  jsonMode: 'relaxed',
+};
 
 /** Tree keys; JSON keeps names with any characters apart. */
 export const connectionKey = (connectionId: string): string => `connection:${connectionId}`;
@@ -37,6 +60,7 @@ interface BrowseUiState {
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
+  updateTab: (id: string, update: (tab: CollectionTab) => Partial<TabQuery>) => void;
 }
 
 export const useBrowseUi = create<BrowseUiState>()((set) => ({
@@ -54,7 +78,9 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
   openTab: (target) => {
     const id = collectionKey(target.connectionId, target.database, target.collection);
     set((ui) => ({
-      tabs: ui.tabs.some((tab) => tab.id === id) ? ui.tabs : [...ui.tabs, { ...target, id }],
+      tabs: ui.tabs.some((tab) => tab.id === id)
+        ? ui.tabs
+        : [...ui.tabs, { ...target, ...initialQuery, id }],
       activeTabId: id,
     }));
     useConnectionsUi.getState().select(null);
@@ -79,6 +105,10 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       const keepActive = tabs.some((tab) => tab.id === ui.activeTabId);
       return { tabs, activeTabId: keepActive ? ui.activeTabId : null };
     }),
+  updateTab: (id, update) =>
+    set((ui) => ({
+      tabs: ui.tabs.map((tab) => (tab.id === id ? { ...tab, ...update(tab) } : tab)),
+    })),
 }));
 
 // Selecting a connection shows its details, so no tab stays active behind it.

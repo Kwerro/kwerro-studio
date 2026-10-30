@@ -48,7 +48,35 @@ export const en = {
   'collection.type.view': 'View',
   'collection.type.timeseries': 'Time-series collection',
   'collection.on': 'on {connection}',
-  'collection.placeholder': 'Documents will appear here.',
+  'collection.notConnected': 'This connection is closed. Connect to see its documents.',
+  'collection.connectFailed':
+    'The connection failed. Try again, or open the connection to see what went wrong.',
+  'collection.showConnection': 'Show connection',
+
+  'page.first': 'First page',
+  'page.previous': 'Previous page',
+  'page.next': 'Next page',
+  'page.size': 'Per page',
+  'page.range': '{from}–{to}',
+  'page.rangeOf': '{from}–{to} of {total}',
+  'page.rangeOfEstimated': '{from}–{to} of about {total}',
+  'page.sortedBy': 'Sorted by',
+  'page.clearSort': 'Clear sort',
+  'page.refresh': 'Refresh',
+  'page.loading': 'Loading…',
+  'page.loadingDocuments': 'Loading documents…',
+  'page.failed': 'Could not load documents: {message}',
+  'page.retry': 'Try again',
+  'page.truncated':
+    'This page holds fewer documents than usual because they are large. The next page continues after them.',
+  'page.empty': 'This collection has no documents.',
+  'page.noMore': 'No more documents.',
+
+  'json.label': 'Documents as Extended JSON',
+  'json.document': 'Document {number}',
+  'json.format': 'JSON format',
+  'json.relaxed': 'Relaxed',
+  'json.canonical': 'Canonical',
 
   'storage.weak.title': 'Passwords are not fully protected',
   'storage.weak.body':

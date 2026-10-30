@@ -17,3 +17,10 @@ export function formatBytes(bytes: number): string {
     maximumFractionDigits: unit > 0 && value < 10 ? 1 : 0,
   }).format(value);
 }
+
+const counts = new Intl.NumberFormat('en');
+
+/** A document count with thousands separators, e.g. "120,345". */
+export function formatCount(count: number): string {
+  return counts.format(count);
+}

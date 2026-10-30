@@ -25,9 +25,14 @@ export function App() {
       <ConnectionSidebar />
       <main className="flex min-w-0 flex-1 flex-col">
         <TabStrip />
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
           {activeTab ? (
-            <div role="tabpanel" id={tabPanelId} aria-labelledby={tabButtonId(activeIndex)}>
+            <div
+              role="tabpanel"
+              id={tabPanelId}
+              aria-labelledby={tabButtonId(activeIndex)}
+              className="absolute inset-0"
+            >
               <CollectionTabView key={activeTab.id} tab={activeTab} />
             </div>
           ) : selected && data ? (

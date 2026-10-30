@@ -394,3 +394,53 @@ test('browses databases and collections in the sidebar and opens them in tabs', 
   await expect(tree.getByRole('treeitem', { name: /^shop/ })).toHaveCount(0);
   await expect(tabs.getByRole('tab', { name: 'orders' })).toBeVisible();
 });
+
+test('pages through a collection and shows documents as Extended JSON', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    await seed
+      .db('shop')
+      .collection<{ _id: number; n: number; label: string }>('paged')
+      .insertMany(Array.from({ length: 120 }, (_, n) => ({ _id: n, n, label: `item ${n}` })));
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const connection = tree.getByRole('treeitem', { name: /Browse E2E/ });
+  await connection.dblclick();
+  const shop = tree.getByRole('treeitem', { name: /^shop/ });
+  await shop.click();
+  await expect(shop).toHaveAttribute('aria-expanded', 'true');
+  await tree.getByRole('treeitem', { name: 'paged' }).click();
+
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const json = panel.getByTestId('json-view');
+  await expect(range).toHaveText('1–50 of about 120');
+  await expect(json).toContainText('"label": "item 0"');
+  await expect(panel.getByTestId('sort-chip')).toHaveText('_id ↑');
+
+  await panel.getByRole('button', { name: 'Next page' }).click();
+  await expect(range).toHaveText('51–100 of about 120');
+  await expect(json).toContainText('Document 51');
+  await panel.getByRole('button', { name: 'Next page' }).click();
+  await expect(range).toHaveText('101–120 of about 120');
+  await expect(panel.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  await panel.getByRole('button', { name: 'Previous page' }).click();
+  await expect(range).toHaveText('51–100 of about 120');
+
+  // A new page size starts from the top.
+  await panel.getByLabel('Per page').selectOption('25');
+  await expect(range).toHaveText('1–25 of about 120');
+
+  // Relaxed shows plain numbers; canonical spells out each type.
+  await expect(json).toContainText('"n": 0');
+  await panel.getByRole('button', { name: 'Canonical' }).click();
+  await expect(json).toContainText('"n": { "$numberInt": "0" }');
+  await expect(panel.getByRole('button', { name: 'Canonical' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
