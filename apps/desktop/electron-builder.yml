@@ -1,4 +1,4 @@
-# Packaging configuration. Signing and notarisation are added in Milestone 9.
+# Packaging configuration. Signing and notarisation are added in Milestone 10.
 appId: app.burrowly.desktop
 productName: Burrowly
 copyright: Copyright © Burrowly contributors. Licensed under GPL-3.0-or-later.

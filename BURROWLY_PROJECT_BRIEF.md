@@ -180,40 +180,49 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 - [ ] URI and form modes; TLS options; **SSH tunnel**
 - [ ] Credential storage with `safeStorage`
 - [ ] Connection status, auto-reconnect, clear error messages
+- Auth mechanisms in this milestone: SCRAM, X.509 and LDAP (PLAIN). Kerberos and AWS IAM follow in Milestone 3.
 
 ### Milestone 2: Browse
 - [ ] Sidebar tree: connections → databases → collections/views
 - [ ] Collection tab: document list with **tree, table and JSON views**, pagination, virtualization
 - [ ] Collection stats, indexes list, validation rules view
 
-### Milestone 3: Query
+### Milestone 3: Enterprise authentication
+- [ ] **AWS IAM** (`MONGODB-AWS`): access keys, session tokens, AWS profiles/SSO and instance or task roles, via `@aws-sdk/credential-providers` (pure JS; mind the bundle size)
+- [ ] **Kerberos** (`GSSAPI`): service name, realm and canonicalization options, via the native `kerberos` module
+- [ ] Packaging support for native modules: rebuild for Electron's ABI on every platform and architecture (including the universal macOS build), externalize them from the Vite bundle and unpack them from the asar
+- [ ] Tests: option and URI building in CI; manual or nightly verification against an Atlas cluster with IAM and a MongoDB Enterprise server with a KDC, since neither runs in CI
+
+> Split out of Milestone 1: both need infrastructure that the core connection work does not (a native module and a large SDK), and neither can be tested end to end against the community server used in CI.
+
+### Milestone 4: Query
 - [ ] Filter/projection/sort/limit bar with Monaco JSON editor and autocomplete (field names from sampled schema)
 - [ ] Query history and saved queries
 - [ ] Result export (JSON/CSV) from a query
 
-### Milestone 4: Edit
+### Milestone 5: Edit
 - [ ] Inline and form-based document editing with BSON type awareness
 - [ ] Insert, clone, delete; bulk update and delete with preview and confirmation
 - [ ] Undo support where possible (session-level)
 
-### Milestone 5: Aggregation
+### Milestone 6: Aggregation
 - [ ] Stage-by-stage pipeline builder with live preview per stage
 - [ ] Raw JSON mode, export pipeline to code (Node, Python, Java, C#)
 
-### Milestone 6: Shell
+### Milestone 7: Shell
 - [ ] Integrated MongoDB shell tab (evaluate embedding mongosh's open-source packages versus a custom evaluator; **check licenses first**)
 
-### Milestone 7: Data movement
+### Milestone 8: Data movement
 - [ ] Import/export: JSON, CSV, BSON with field mapping and progress
 - [ ] Dump and restore for collections and databases
 
-### Milestone 8: Analysis and ops
+### Milestone 9: Analysis and ops
 - [ ] Visual **explain plan** viewer
 - [ ] Index management (create, drop, hide, TTL, partial)
 - [ ] Schema analysis (field types, frequency, value distribution)
 - [ ] GridFS browser; users and roles viewer; server status and current ops
 
-### Milestone 9: Polish and release
+### Milestone 10: Polish and release
 - [ ] Themes (light, dark, system), keyboard shortcuts, command palette
 - [ ] Accessibility pass (keyboard navigation, screen readers, contrast)
 - [ ] Auto-update (opt-in), crash reporting (**opt-in only**, no data contents)
