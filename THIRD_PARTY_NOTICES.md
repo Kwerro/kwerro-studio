@@ -78,6 +78,8 @@ distributed with their own license files (`LICENSE` and
 | @radix-ui/rect | 1.1.3 | MIT | https://radix-ui.com/primitives |
 | @tanstack/query-core | 5.104.3 | MIT | https://tanstack.com/query |
 | @tanstack/react-query | 5.104.3 | MIT | https://tanstack.com/query |
+| @tanstack/react-virtual | 3.14.20 | MIT | https://tanstack.com/virtual |
+| @tanstack/virtual-core | 3.19.5 | MIT | https://tanstack.com/virtual |
 | @types/react | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react |
 | @types/react-dom | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom |
 | @types/webidl-conversions | 7.0.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |

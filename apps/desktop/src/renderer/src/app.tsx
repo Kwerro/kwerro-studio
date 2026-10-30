@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CollectionTabView } from './browse/collection-tab';
+import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
+import { TabStrip } from './browse/tab-strip';
 import { Welcome } from './components/welcome';
 import { ConnectionDetails } from './connections/connection-details';
 import { ConnectionSidebar } from './connections/connection-sidebar';
@@ -12,20 +15,31 @@ export function App() {
   const { data } = useConnectionList();
   const selectedId = useConnectionsUi((ui) => ui.selectedId);
   const selected = data?.connections.find((c) => c.profile.id === selectedId);
+  const tabs = useBrowseUi((ui) => ui.tabs);
+  const activeTabId = useBrowseUi((ui) => ui.activeTabId);
+  const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId);
+  const activeTab = tabs[activeIndex];
 
   return (
     <div className="flex h-full">
       <ConnectionSidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        {selected && data ? (
-          <ConnectionDetails
-            key={selected.profile.id}
-            connection={selected}
-            secretStorage={data.secretStorage}
-          />
-        ) : (
-          <Welcome />
-        )}
+      <main className="flex min-w-0 flex-1 flex-col">
+        <TabStrip />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {activeTab ? (
+            <div role="tabpanel" id={tabPanelId} aria-labelledby={tabButtonId(activeIndex)}>
+              <CollectionTabView key={activeTab.id} tab={activeTab} />
+            </div>
+          ) : selected && data ? (
+            <ConnectionDetails
+              key={selected.profile.id}
+              connection={selected}
+              secretStorage={data.secretStorage}
+            />
+          ) : (
+            <Welcome />
+          )}
+        </div>
       </main>
       <ConnectionEditorHost />
       <DeleteConnectionDialog />

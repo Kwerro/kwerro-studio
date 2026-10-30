@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { ConfirmDialog } from '@burrowly/ui';
+import { useBrowseUi } from '../browse/store';
 import { t } from '../i18n';
 import { ConnectionEditor } from './editor/connection-editor';
 import { duplicateState, editorStateFrom, newEditorState } from './editor-model';
@@ -67,6 +68,7 @@ export function DeleteConnectionDialog() {
         if (!stored) return;
         const { id } = stored.profile;
         void remove.mutateAsync(id).then(() => {
+          useBrowseUi.getState().closeConnectionTabs(id);
           if (useConnectionsUi.getState().selectedId === id) select(null);
         });
       }}

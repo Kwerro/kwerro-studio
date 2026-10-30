@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SaveConnectionRequest } from '@burrowly/shared';
+import { browseKey } from '../browse/queries';
 import { useConnectionsUi } from './store';
 
 export const connectionsQueryKey = ['connections'] as const;
@@ -34,7 +35,7 @@ export function useDeleteConnection() {
  * Keeps the store's live states in step with the main process: subscribes to
  * pushed changes, then loads the states that existed before (e.g. after a
  * renderer reload). A successful connect may pin an SSH host key, so the
- * saved list is refreshed too.
+ * saved list is refreshed too; a closed connection drops what was read from it.
  */
 export function useConnectionStateSync(): void {
   const client = useQueryClient();
@@ -45,6 +46,9 @@ export function useConnectionStateSync(): void {
       applyState(state);
       if (state.status === 'connected') {
         void client.invalidateQueries({ queryKey: connectionsQueryKey });
+      } else if (state.status === 'disconnected' || state.status === 'error') {
+        // A new session may see different databases (another user, another server).
+        client.removeQueries({ queryKey: browseKey(state.id) });
       }
     });
     void window.burrowly.connections.states().then((states) => {

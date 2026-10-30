@@ -31,6 +31,24 @@ export const en = {
   'sidebar.loadFailed': 'Could not load connections: {message}',
   'sidebar.empty': 'No connections yet.',
   'sidebar.readOnly': 'Read-only',
+  'sidebar.refresh': 'Refresh',
+
+  'tree.loading': 'Loading…',
+  'tree.loadFailed': 'Could not load: {message}',
+  'tree.noDatabases': 'No databases',
+  'tree.noCollections': 'No collections',
+  'tree.view': 'View',
+  'tree.timeseries': 'Time series',
+
+  'tabs.label': 'Open collections',
+  'tabs.close': 'Close {name}',
+  'tabs.title': '{connection}: {namespace}',
+
+  'collection.type.collection': 'Collection',
+  'collection.type.view': 'View',
+  'collection.type.timeseries': 'Time-series collection',
+  'collection.on': 'on {connection}',
+  'collection.placeholder': 'Documents will appear here.',
 
   'storage.weak.title': 'Passwords are not fully protected',
   'storage.weak.body':

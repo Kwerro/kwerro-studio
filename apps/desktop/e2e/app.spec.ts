@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
+import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 import {
@@ -250,8 +251,8 @@ test('manages a connection end to end through the UI', async () => {
 
   // Saved into its folder and selected.
   const list = page.getByTestId('connection-list');
-  await expect(list.getByRole('button', { name: 'E2E', exact: true })).toBeVisible();
-  await expect(list.getByRole('button', { name: /UI flow/ })).toHaveAttribute(
+  await expect(list.getByRole('treeitem', { name: 'E2E', exact: true })).toBeVisible();
+  await expect(list.getByRole('treeitem', { name: /UI flow/ })).toHaveAttribute(
     'aria-current',
     'true',
   );
@@ -275,7 +276,7 @@ test('manages a connection end to end through the UI', async () => {
   const confirm = page.getByRole('alertdialog');
   await expect(confirm).toContainText('Delete “UI flow renamed”?');
   await confirm.getByRole('button', { name: 'Delete' }).click();
-  await expect(list.getByRole('button', { name: /UI flow renamed/ })).toHaveCount(0);
+  await expect(list.getByRole('treeitem', { name: /UI flow renamed/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Welcome to Burrowly' })).toBeVisible();
 });
 
@@ -307,4 +308,89 @@ test('takes a pasted connection string and keeps its password out of the profile
     options: [{ key: 'appName', value: 'e2e' }],
   });
   expect(JSON.stringify(saved)).not.toContain('uri-secret');
+});
+
+test('browses databases and collections in the sidebar and opens them in tabs', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const shop = seed.db('shop');
+    await shop.collection('orders').insertMany([{ total: 5 }, { total: 500 }]);
+    await shop.collection('users').insertOne({ name: 'Ada' });
+    await shop.createCollection('big_orders', {
+      viewOn: 'orders',
+      pipeline: [{ $match: { total: { $gt: 100 } } }],
+    });
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    await api.connections.save({
+      profile: {
+        name: 'Browse E2E',
+        folder: '',
+        color: 'sky',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: '127.0.0.1', port }],
+          auth: { mechanism: 'none' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: {},
+    });
+  }, port);
+  await page.reload();
+
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const connection = tree.getByRole('treeitem', { name: /Browse E2E/ });
+  // Double-clicking connects and expands.
+  await connection.dblclick();
+  await expect(connection).toHaveAttribute('aria-expanded', 'true');
+  const shop = tree.getByRole('treeitem', { name: /^shop/ });
+  await shop.click();
+  await expect(shop).toHaveAttribute('aria-expanded', 'true');
+  await expect(tree.getByRole('treeitem', { name: 'big_orders View' })).toBeVisible();
+
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).click();
+  const tabs = page.getByRole('tablist', { name: 'Open collections' });
+  await expect(tabs.getByRole('tab', { name: 'orders' })).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page.getByRole('tabpanel').getByRole('heading', { name: 'shop.orders' }),
+  ).toBeVisible();
+
+  // The keyboard reaches the next collection and opens it too.
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).focus();
+  // system.views (where the server keeps view definitions) sorts between orders and users.
+  await page.keyboard.press('ArrowDown');
+  await expect(tree.getByRole('treeitem', { name: 'system.views' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(tree.getByRole('treeitem', { name: 'users' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tabs.getByRole('tab')).toHaveCount(2);
+  await expect(
+    page.getByRole('tabpanel').getByRole('heading', { name: 'shop.users' }),
+  ).toBeVisible();
+
+  await tabs.getByRole('button', { name: 'Close users' }).click();
+  await expect(tabs.getByRole('tab', { name: 'orders' })).toHaveAttribute('aria-selected', 'true');
+
+  // ArrowLeft on a collection moves to its database, then collapses it.
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(shop).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(shop).toHaveAttribute('aria-expanded', 'false');
+
+  // Selecting the connection shows its details; disconnecting removes its databases.
+  await connection.click();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(tree.getByRole('treeitem', { name: /^shop/ })).toHaveCount(0);
+  await expect(tabs.getByRole('tab', { name: 'orders' })).toBeVisible();
 });
