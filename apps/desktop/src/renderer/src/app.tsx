@@ -1,20 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { AboutPanel } from './components/about-panel';
-import { PingPanel } from './components/ping-panel';
-import { t } from './i18n';
+import { Welcome } from './components/welcome';
+import { ConnectionDetails } from './connections/connection-details';
+import { ConnectionSidebar } from './connections/connection-sidebar';
+import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dialogs';
+import { useConnectionList, useConnectionStateSync } from './connections/queries';
+import { useConnectionsUi } from './connections/store';
 
 export function App() {
+  useConnectionStateSync();
+  const { data } = useConnectionList();
+  const selectedId = useConnectionsUi((ui) => ui.selectedId);
+  const selected = data?.connections.find((c) => c.profile.id === selectedId);
+
   return (
-    <main className="app">
-      <header className="app__header">
-        <h1>{t('app.title')}</h1>
-        <p className="app__tagline">{t('app.tagline')}</p>
-      </header>
-      <div className="app__panels">
-        <AboutPanel />
-        <PingPanel />
-      </div>
-    </main>
+    <div className="flex h-full">
+      <ConnectionSidebar />
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        {selected && data ? (
+          <ConnectionDetails
+            key={selected.profile.id}
+            connection={selected}
+            secretStorage={data.secretStorage}
+          />
+        ) : (
+          <Welcome />
+        )}
+      </main>
+      <ConnectionEditorHost />
+      <DeleteConnectionDialog />
+    </div>
   );
 }

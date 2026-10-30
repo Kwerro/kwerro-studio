@@ -1,103 +1,47 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@import 'tailwindcss';
+
+/* Shared components live outside this app; let Tailwind see their classes. */
+@source '../../../../../packages/ui/src';
+
+/* Design tokens (packages/ui/src/tokens.css) as Tailwind colours, so themes switch at runtime. */
+@theme inline {
+  --font-sans: var(--bw-font-sans);
+  --font-mono: var(--bw-font-mono);
+
+  --color-bg: var(--bw-color-bg);
+  --color-surface: var(--bw-color-surface);
+  --color-sidebar: var(--bw-color-sidebar);
+  --color-hover: var(--bw-color-hover);
+  --color-border: var(--bw-color-border);
+  --color-text: var(--bw-color-text);
+  --color-muted: var(--bw-color-text-muted);
+  --color-primary: var(--bw-color-primary);
+  --color-primary-hover: var(--bw-color-primary-hover);
+  --color-on-primary: var(--bw-color-on-primary);
+  --color-accent: var(--bw-color-accent);
+  --color-danger: var(--bw-color-danger);
+  --color-danger-soft: var(--bw-color-danger-soft);
+  --color-warning: var(--bw-color-warning);
+  --color-warning-soft: var(--bw-color-warning-soft);
+  --color-success: var(--bw-color-success);
+  --color-focus: var(--bw-color-focus);
+  --color-overlay: var(--bw-color-overlay);
 }
 
-body {
-  margin: 0;
-  font-family: var(--bw-font-sans);
-  background: var(--bw-color-bg);
-  color: var(--bw-color-text);
-  line-height: 1.5;
-}
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
 
-.app {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: var(--bw-space-6) var(--bw-space-4);
-}
-
-.app__header h1 {
-  margin: 0;
-  font-size: 1.75rem;
-  color: var(--bw-color-primary);
-}
-
-.app__tagline {
-  margin: var(--bw-space-1) 0 var(--bw-space-6);
-  color: var(--bw-color-text-muted);
-}
-
-.app__panels {
-  display: grid;
-  gap: var(--bw-space-4);
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-}
-
-.panel {
-  background: var(--bw-color-surface);
-  border: 1px solid var(--bw-color-border);
-  border-radius: var(--bw-radius-md);
-  padding: var(--bw-space-4);
-}
-
-.panel h2 {
-  margin: 0 0 var(--bw-space-3);
-  font-size: 1.1rem;
-}
-
-.panel__description {
-  margin-top: 0;
-  color: var(--bw-color-text-muted);
-}
-
-.panel__error {
-  color: var(--bw-color-danger);
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--bw-space-1) var(--bw-space-4);
-  margin: 0;
-}
-
-.facts dt {
-  color: var(--bw-color-text-muted);
-}
-
-.facts dd {
-  margin: 0;
-  font-family: var(--bw-font-mono);
-}
-
-.ping-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bw-space-2);
-  align-items: center;
-}
-
-.ping-form label {
-  flex-basis: 100%;
-  font-weight: 600;
-}
-
-.ping-form input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  padding: var(--bw-space-2) var(--bw-space-3);
-  border-radius: var(--bw-radius-md);
-  border: 1px solid var(--bw-color-border);
-  background: var(--bw-color-bg);
-  color: var(--bw-color-text);
-}
-
-.ping-form input:focus-visible {
-  outline: 2px solid var(--bw-color-focus);
-  outline-offset: 1px;
+  body {
+    font-family: var(--bw-font-sans);
+    background: var(--bw-color-bg);
+    color: var(--bw-color-text);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useId, useState, type FormEvent } from 'react';
-import { Button } from '@burrowly/ui';
+import { Button, Input } from '@burrowly/ui';
 import { t } from '../i18n';
 import { errorMessage } from '../error-message';
 
@@ -28,13 +28,24 @@ export function PingPanel() {
   }
 
   return (
-    <section className="panel" aria-labelledby="ping-heading">
-      <h2 id="ping-heading">{t('ping.heading')}</h2>
-      <p className="panel__description">{t('ping.description')}</p>
-      <form className="ping-form" onSubmit={(event) => void handleSubmit(event)}>
-        <label htmlFor={inputId}>{t('ping.label')}</label>
-        <input
+    <section
+      className="rounded-lg border border-border bg-surface p-4"
+      aria-labelledby="ping-heading"
+    >
+      <h3 id="ping-heading" className="mb-1 font-semibold">
+        {t('ping.heading')}
+      </h3>
+      <p className="mb-3 text-sm text-muted">{t('ping.description')}</p>
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(event) => void handleSubmit(event)}
+      >
+        <label htmlFor={inputId} className="basis-full text-sm font-medium">
+          {t('ping.label')}
+        </label>
+        <Input
           id={inputId}
+          className="min-w-0 flex-1"
           data-testid="ping-input"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
@@ -44,9 +55,13 @@ export function PingPanel() {
         </Button>
       </form>
       <div aria-live="polite">
-        {reply !== null && <p data-testid="ping-reply">{t('ping.reply', { message: reply })}</p>}
+        {reply !== null && (
+          <p className="mt-2 text-sm" data-testid="ping-reply">
+            {t('ping.reply', { message: reply })}
+          </p>
+        )}
         {error !== null && (
-          <p role="alert" className="panel__error" data-testid="ping-error">
+          <p role="alert" className="text-sm text-danger" data-testid="ping-error">
             {t('error.generic', { message: error })}
           </p>
         )}

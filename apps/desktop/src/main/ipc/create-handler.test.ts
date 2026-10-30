@@ -23,6 +23,7 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
     },
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
+    openFile: vi.fn(),
     sessions: {
       test: vi.fn(),
       cancelTest: vi.fn(),
@@ -104,6 +105,7 @@ describe('app:get-info handler', () => {
       },
       now: () => new Date(),
       connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
+      openFile: vi.fn(),
       sessions: {
         test: vi.fn(),
         cancelTest: vi.fn(),

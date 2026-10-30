@@ -4,6 +4,9 @@
  * Burrowly design tokens. Provisional palette: deep indigo with a warm coral
  * accent. Deliberately avoids green-and-brown schemes (see project brief).
  * Final visual identity is an open decision.
+ *
+ * The renderer maps these to Tailwind colours (`bg-surface`, `text-muted`...),
+ * so components never hard-code a theme colour.
  */
 
 :root {
@@ -21,6 +24,8 @@
 
   --bw-color-bg: #f7f7fb;
   --bw-color-surface: #ffffff;
+  --bw-color-sidebar: #efeef6;
+  --bw-color-hover: #e6e4f2;
   --bw-color-border: #dcdbe8;
   --bw-color-text: #1c1a2e;
   --bw-color-text-muted: #5d5a75;
@@ -29,7 +34,12 @@
   --bw-color-on-primary: #ffffff;
   --bw-color-accent: #e8604c;
   --bw-color-danger: #c62f3b;
+  --bw-color-danger-soft: #fdecee;
+  --bw-color-warning: #9a5b00;
+  --bw-color-warning-soft: #fff4de;
+  --bw-color-success: #1f7a4d;
   --bw-color-focus: #7a6ff0;
+  --bw-color-overlay: rgb(20 19 31 / 45%);
 
   color-scheme: light;
 }
@@ -38,6 +48,8 @@
   :root:not([data-theme='light']) {
     --bw-color-bg: #14131f;
     --bw-color-surface: #1d1c2c;
+    --bw-color-sidebar: #191826;
+    --bw-color-hover: #2a2940;
     --bw-color-border: #33314a;
     --bw-color-text: #ecebf7;
     --bw-color-text-muted: #a5a2c2;
@@ -46,7 +58,12 @@
     --bw-color-on-primary: #14131f;
     --bw-color-accent: #ff8a76;
     --bw-color-danger: #ff6b76;
+    --bw-color-danger-soft: #3a1d26;
+    --bw-color-warning: #ffc15e;
+    --bw-color-warning-soft: #352a17;
+    --bw-color-success: #5fd39a;
     --bw-color-focus: #b3abff;
+    --bw-color-overlay: rgb(0 0 0 / 60%);
 
     color-scheme: dark;
   }
@@ -55,6 +72,8 @@
 :root[data-theme='dark'] {
   --bw-color-bg: #14131f;
   --bw-color-surface: #1d1c2c;
+  --bw-color-sidebar: #191826;
+  --bw-color-hover: #2a2940;
   --bw-color-border: #33314a;
   --bw-color-text: #ecebf7;
   --bw-color-text-muted: #a5a2c2;
@@ -63,7 +82,12 @@
   --bw-color-on-primary: #14131f;
   --bw-color-accent: #ff8a76;
   --bw-color-danger: #ff6b76;
+  --bw-color-danger-soft: #3a1d26;
+  --bw-color-warning: #ffc15e;
+  --bw-color-warning-soft: #352a17;
+  --bw-color-success: #5fd39a;
   --bw-color-focus: #b3abff;
+  --bw-color-overlay: rgb(0 0 0 / 60%);
 
   color-scheme: dark;
 }

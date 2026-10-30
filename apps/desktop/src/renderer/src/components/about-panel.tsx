@@ -25,16 +25,24 @@ export function AboutPanel() {
   }, []);
 
   return (
-    <section className="panel" aria-labelledby="about-heading">
-      <h2 id="about-heading">{t('about.heading')}</h2>
+    <section
+      className="rounded-lg border border-border bg-surface p-4"
+      aria-labelledby="about-heading"
+    >
+      <h3 id="about-heading" className="mb-3 font-semibold">
+        {t('about.heading')}
+      </h3>
       {error && (
-        <p role="alert" className="panel__error">
+        <p role="alert" className="text-sm text-danger">
           {t('error.generic', { message: error })}
         </p>
       )}
-      {!info && !error && <p>{t('about.loading')}</p>}
+      {!info && !error && <p className="text-sm text-muted">{t('about.loading')}</p>}
       {info && (
-        <dl className="facts" data-testid="app-info">
+        <dl
+          className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm [&_dd]:font-mono [&_dt]:text-muted"
+          data-testid="app-info"
+        >
           <dt>{t('about.version')}</dt>
           <dd data-testid="app-version">{info.version}</dd>
           <dt>{t('about.platform')}</dt>

@@ -72,6 +72,19 @@ export type ConnectRequest = z.infer<typeof ConnectRequestSchema>;
 export const DeleteConnectionRequestSchema = ConnectionIdRequestSchema;
 export type DeleteConnectionRequest = ConnectionIdRequest;
 
+/** What a file is for; main picks the dialog title, filters and starting folder from it. */
+export const filePurposes = ['tlsCaFile', 'tlsCertificateKeyFile', 'sshPrivateKey'] as const;
+export type FilePurpose = (typeof filePurposes)[number];
+
+export const OpenFileRequestSchema = z.strictObject({ purpose: z.enum(filePurposes) });
+export type OpenFileRequest = z.infer<typeof OpenFileRequestSchema>;
+
+export const OpenFileResponseSchema = z.object({
+  /** The chosen file, or null if the user cancelled. */
+  path: z.string().max(4096).nullable(),
+});
+export type OpenFileResponse = z.infer<typeof OpenFileResponseSchema>;
+
 export const ipcContract = {
   'app:get-info': {
     request: z.undefined(),
@@ -112,6 +125,10 @@ export const ipcContract = {
   'connections:states': {
     request: z.undefined(),
     response: z.array(ConnectionStateSchema),
+  },
+  'dialog:open-file': {
+    request: OpenFileRequestSchema,
+    response: OpenFileResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

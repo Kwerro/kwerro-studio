@@ -2,13 +2,14 @@
 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { SecretStore } from './connections/secret-store';
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
+import { openFileDialogOptions } from './open-file';
 import { createLogger } from './logger';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
@@ -136,6 +137,14 @@ if (!app.requestSingleInstanceLock()) {
         now: () => new Date(),
         connections,
         sessions,
+        openFile: async (purpose) => {
+          const options = openFileDialogOptions(purpose);
+          const parent = BrowserWindow.getFocusedWindow();
+          const result = parent
+            ? await dialog.showOpenDialog(parent, options)
+            : await dialog.showOpenDialog(options);
+          return result.canceled ? null : (result.filePaths[0] ?? null);
+        },
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AppInfo, IpcChannel } from '@burrowly/shared';
+import type { AppInfo, FilePurpose, IpcChannel } from '@burrowly/shared';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
 import type { IpcHandler } from './create-handler';
@@ -23,6 +23,8 @@ export function createHandlers(deps: {
   now: () => Date;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<ConnectionService, 'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states'>;
+  /** Shows the native Open dialog; null when cancelled. */
+  openFile: (purpose: FilePurpose) => Promise<string | null>;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
@@ -53,5 +55,6 @@ export function createHandlers(deps: {
     'connections:connect': (request) => deps.sessions.connect(request),
     'connections:disconnect': ({ id }) => deps.sessions.disconnect(id),
     'connections:states': () => deps.sessions.states(),
+    'dialog:open-file': async ({ purpose }) => ({ path: await deps.openFile(purpose) }),
   };
 }

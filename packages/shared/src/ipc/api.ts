@@ -12,6 +12,8 @@ import type {
   ConnectRequest,
   DeleteConnectionRequest,
   ListConnectionsResponse,
+  OpenFileRequest,
+  OpenFileResponse,
   PingRequest,
   PingResponse,
   SaveConnectionRequest,
@@ -42,6 +44,10 @@ export interface BurrowlyApi {
     states(): Promise<ConnectionState[]>;
     /** Subscribes to live state changes. Returns a function that unsubscribes. */
     onStateChanged(listener: (state: ConnectionState) => void): () => void;
+  };
+  dialog: {
+    /** Shows the native Open dialog; resolves with the chosen path only. */
+    openFile(request: OpenFileRequest): Promise<OpenFileResponse>;
   };
 }
 

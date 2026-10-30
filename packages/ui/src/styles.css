@@ -1,37 +1,3 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 @import './tokens.css';
-
-.bw-button {
-  font: inherit;
-  font-weight: 600;
-  padding: var(--bw-space-2) var(--bw-space-4);
-  border-radius: var(--bw-radius-md);
-  border: 1px solid transparent;
-  cursor: pointer;
-}
-
-.bw-button:focus-visible {
-  outline: 2px solid var(--bw-color-focus);
-  outline-offset: 2px;
-}
-
-.bw-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.bw-button--primary {
-  background: var(--bw-color-primary);
-  color: var(--bw-color-on-primary);
-}
-
-.bw-button--primary:hover:not(:disabled) {
-  background: var(--bw-color-primary-hover);
-}
-
-.bw-button--secondary {
-  background: transparent;
-  color: var(--bw-color-text);
-  border-color: var(--bw-color-border);
-}

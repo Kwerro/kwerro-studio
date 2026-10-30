@@ -68,7 +68,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'connections', 'system'],
+    apiKeys: ['app', 'connections', 'dialog', 'system'],
   });
 });
 
@@ -229,4 +229,82 @@ test('connects through an SSH tunnel and pins the host key', async () => {
   } finally {
     await bastion.close();
   }
+});
+
+test('manages a connection end to end through the UI', async () => {
+  const page = await app.firstWindow();
+  const port = String(new URL(mongod.getUri()).port);
+
+  await page.getByRole('button', { name: 'New connection' }).first().click();
+  const editor = page.getByRole('dialog', { name: 'New connection' });
+  await editor.getByLabel('Name', { exact: true }).fill('UI flow');
+  await editor.getByLabel('Folder').fill('E2E / UI');
+  await editor.getByRole('radio', { name: 'Teal' }).check({ force: true });
+  await editor.getByLabel('Host', { exact: true }).fill('127.0.0.1');
+  await editor.getByLabel('Port', { exact: true }).fill(port);
+
+  await editor.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByTestId('editor-status')).toContainText('Connected to MongoDB');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+
+  // Saved into its folder and selected.
+  const list = page.getByTestId('connection-list');
+  await expect(list.getByRole('button', { name: 'E2E', exact: true })).toBeVisible();
+  await expect(list.getByRole('button', { name: /UI flow/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(page.getByRole('heading', { level: 2, name: 'UI flow' })).toBeVisible();
+
+  const status = page.getByTestId('connection-status');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(status).toHaveText('Connected');
+  await expect(page.getByText(/MongoDB \d+\.\d+.*standalone/)).toBeVisible();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(status).toHaveText('Not connected');
+
+  await page.getByRole('button', { name: 'Edit' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit connection' });
+  await edit.getByLabel('Name', { exact: true }).fill('UI flow renamed');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'UI flow renamed' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('Delete “UI flow renamed”?');
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(list.getByRole('button', { name: /UI flow renamed/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Welcome to Burrowly' })).toBeVisible();
+});
+
+test('takes a pasted connection string and keeps its password out of the profile', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('button', { name: 'New connection' }).first().click();
+  const editor = page.getByRole('dialog', { name: 'New connection' });
+  await editor.getByLabel('Name', { exact: true }).fill('From URI');
+  await editor.getByRole('radio', { name: 'Connection string' }).check({ force: true });
+  await editor
+    .getByRole('textbox', { name: 'Connection string' })
+    .fill('mongodb://uri-user:uri-secret@db1.example.com:27018/?replicaSet=rs0&appName=e2e');
+  await editor.getByRole('radio', { name: 'Form' }).check({ force: true });
+  await expect(editor.getByLabel('Host', { exact: true })).toHaveValue('db1.example.com');
+  await editor.getByRole('tab', { name: 'Authentication' }).click();
+  await expect(editor.getByLabel('Username')).toHaveValue('uri-user');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+
+  const saved = await page.evaluate(async () => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const { connections } = await api.connections.list();
+    return connections.find((c) => c.profile.name === 'From URI');
+  });
+  expect(saved?.savedSecrets.password).toBe(true);
+  expect(saved?.profile.connection).toMatchObject({
+    hosts: [{ host: 'db1.example.com', port: 27018 }],
+    replicaSet: 'rs0',
+    options: [{ key: 'appName', value: 'e2e' }],
+  });
+  expect(JSON.stringify(saved)).not.toContain('uri-secret');
 });

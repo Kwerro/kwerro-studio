@@ -59,6 +59,9 @@ const api: BurrowlyApi = {
     states: () => invoke('connections:states', undefined),
     onStateChanged: (listener) => subscribe('connections:state-changed', listener),
   },
+  dialog: {
+    openFile: (request) => invoke('dialog:open-file', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);
