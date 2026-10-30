@@ -15,8 +15,10 @@ import {
   useDocumentPage,
   type DocumentPage,
 } from './document-queries';
+import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
+  cycleSort,
   firstPage,
   nextPage,
   previousPage,
@@ -25,7 +27,14 @@ import {
   withSort,
 } from './page-state';
 import { isOpen } from './sidebar-tree';
-import { useBrowseUi, type CollectionTab, type TabQuery } from './store';
+import {
+  documentViews,
+  useBrowseUi,
+  type CollectionTab,
+  type DocumentView,
+  type TabQuery,
+} from './store';
+import { TableView } from './table-view';
 
 /** One open collection: a toolbar over the current page of documents. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -120,10 +129,13 @@ function OpenCollection({ tab }: { tab: CollectionTab }) {
               {t('page.loading')}
             </span>
           )}
-          <JsonModeSwitch
-            mode={tab.jsonMode}
-            onChange={(jsonMode) => update(() => ({ jsonMode }))}
-          />
+          {tab.view === 'json' && (
+            <JsonModeSwitch
+              mode={tab.jsonMode}
+              onChange={(jsonMode) => update(() => ({ jsonMode }))}
+            />
+          )}
+          <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
           <Button
             size="sm"
             variant="ghost"
@@ -159,14 +171,71 @@ function OpenCollection({ tab }: { tab: CollectionTab }) {
             {t(tab.skip === 0 ? 'page.empty' : 'page.noMore')}
           </p>
         ) : (
-          <JsonView
+          <DocumentViewFor
+            tab={tab}
             documents={page.data.documents}
-            firstNumber={tab.skip + 1}
-            mode={tab.jsonMode}
+            onSort={(field, additive) =>
+              update((query) => withSort(cycleSort(query.sort, field, additive)))
+            }
           />
         )}
       </div>
     </>
+  );
+}
+
+function DocumentViewFor({
+  tab,
+  documents,
+  onSort,
+}: {
+  tab: CollectionTab;
+  documents: DocumentPage['documents'];
+  onSort: (field: string, additive: boolean) => void;
+}) {
+  const firstNumber = tab.skip + 1;
+  switch (tab.view) {
+    case 'tree':
+      // A new page starts with fresh expansion state.
+      return <DocumentTreeView key={tab.skip} documents={documents} firstNumber={firstNumber} />;
+    case 'table':
+      return (
+        <TableView
+          documents={documents}
+          firstNumber={firstNumber}
+          sort={tab.sort}
+          onSort={onSort}
+        />
+      );
+    case 'json':
+      return <JsonView documents={documents} firstNumber={firstNumber} mode={tab.jsonMode} />;
+  }
+}
+
+function ViewSwitch({
+  view,
+  onChange,
+}: {
+  view: DocumentView;
+  onChange: (view: DocumentView) => void;
+}) {
+  return (
+    <div role="group" aria-label={t('view.label')} className="flex rounded-md border border-border">
+      {documentViews.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={view === option}
+          onClick={() => onChange(option)}
+          className={cn(
+            'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
+            view === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+          )}
+        >
+          {t(`view.${option}`)}
+        </button>
+      ))}
+    </div>
   );
 }
 

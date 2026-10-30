@@ -418,6 +418,8 @@ test('pages through a collection and shows documents as Extended JSON', async ()
   const panel = page.getByRole('tabpanel');
   const range = panel.getByTestId('page-range');
   const json = panel.getByTestId('json-view');
+  await expect(panel.getByTestId('tree-view')).toBeVisible();
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
   await expect(range).toHaveText('1–50 of about 120');
   await expect(json).toContainText('"label": "item 0"');
   await expect(panel.getByTestId('sort-chip')).toHaveText('_id ↑');
@@ -443,4 +445,45 @@ test('pages through a collection and shows documents as Extended JSON', async ()
     'aria-pressed',
     'true',
   );
+});
+
+test('shows the same page as a tree and as a sortable table', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const chip = panel.getByTestId('sort-chip');
+
+  // Tree: documents start open one level, with each field's type.
+  await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+  const first = tree.getByRole('treeitem').first();
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await expect(tree).toContainText('item 0');
+  await expect(tree).toContainText('Int32');
+  await first.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
+
+  // Table: header clicks cycle the sort, and the page starts over.
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const firstRow = table.getByRole('row').nth(1);
+  await expect(firstRow).toContainText('item 0');
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↑');
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↓');
+  await expect(firstRow).toContainText('item 99');
+  await table.getByRole('button', { name: 'n', exact: true }).click({ modifiers: ['Shift'] });
+  await expect(chip).toHaveText('label ↓, n ↑');
+  await expect(range).toHaveText('1–25 of about 120');
+
+  // Switching views keeps the page and the sort.
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(chip).toHaveText('label ↓, n ↑');
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 99"');
+
+  await panel.getByRole('button', { name: 'Clear sort' }).click();
+  await expect(chip).toHaveText('_id ↑');
 });

@@ -16,6 +16,7 @@ const query = (overrides: Partial<TabQuery> = {}): TabQuery => ({
   skip: 0,
   previousSkips: [],
   pageSize: 50,
+  view: 'tree',
   jsonMode: 'relaxed',
   ...overrides,
 });

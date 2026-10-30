@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useRef, type CSSProperties } from 'react';
 import type { StoredConnection } from '@burrowly/shared';
 import { cn } from '@burrowly/ui';
 import { colorSwatches } from '../connections/colors';
@@ -12,6 +11,7 @@ import { formatBytes } from '../format';
 import { t } from '../i18n';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, useBrowseUi } from './store';
+import { useTreeNavigation } from './use-tree-navigation';
 import { useTreeRows } from './use-tree-rows';
 
 const ROW_HEIGHT = 28;
@@ -40,48 +40,12 @@ export function NavigatorTree({
 }) {
   const rows = useTreeRows(connections);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<string | null>(null);
-  const [focusedKey, setFocusedKey] = useState<string | null>(null);
-
   const toggleFolder = useConnectionsUi((ui) => ui.toggleFolder);
   const select = useConnectionsUi((ui) => ui.select);
   const selectedId = useConnectionsUi((ui) => ui.selectedId);
   const setExpanded = useBrowseUi((ui) => ui.setExpanded);
   const openTab = useBrowseUi((ui) => ui.openTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
-
-  // The virtualizer hands out fresh functions on every render by design; the compiler skips this hook.
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    getItemKey: (index) => rows[index]?.key ?? index,
-    overscan: 12,
-  });
-
-  const tabbableKey = rows.some((row) => row.key === focusedKey) ? focusedKey : rows[0]?.key;
-
-  // Focus a row once the virtualizer has scrolled it into the DOM.
-  useEffect(() => {
-    const key = pendingFocus.current;
-    if (!key) return;
-    const element = scrollRef.current?.querySelector<HTMLElement>(
-      `[data-key="${CSS.escape(key)}"]`,
-    );
-    if (element) {
-      pendingFocus.current = null;
-      element.focus();
-    }
-  });
-
-  const moveFocus = (index: number): void => {
-    const row = rows[index];
-    if (!row) return;
-    pendingFocus.current = row.key;
-    setFocusedKey(row.key);
-    virtualizer.scrollToIndex(index);
-  };
 
   const setRowExpanded = (row: TreeRow, expand: boolean): void => {
     if (row.kind === 'folder') {
@@ -110,40 +74,15 @@ export function NavigatorTree({
     } else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const index = rows.findIndex((row) => row.key === tabbableKey);
-    const row = rows[index];
-    if (!row) return;
-    switch (event.key) {
-      case 'ArrowDown':
-        moveFocus(Math.min(rows.length - 1, index + 1));
-        break;
-      case 'ArrowUp':
-        moveFocus(Math.max(0, index - 1));
-        break;
-      case 'Home':
-        moveFocus(0);
-        break;
-      case 'End':
-        moveFocus(rows.length - 1);
-        break;
-      case 'ArrowRight':
-        if (isExpandable(row) && !isExpanded(row)) setRowExpanded(row, true);
-        else if (rows[index + 1]?.parentKey === row.key) moveFocus(index + 1);
-        break;
-      case 'ArrowLeft':
-        if (isExpanded(row)) setRowExpanded(row, false);
-        else if (row.parentKey) moveFocus(rows.findIndex((r) => r.key === row.parentKey));
-        break;
-      case 'Enter':
-      case ' ':
-        activate(row);
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-  };
+  const { virtualizer, tabbableKey, onKeyDown, setFocusedKey } = useTreeNavigation({
+    rows,
+    rowHeight: ROW_HEIGHT,
+    scrollRef,
+    isExpandable,
+    isExpanded,
+    setExpanded: setRowExpanded,
+    activate,
+  });
 
   const isCurrent = (row: TreeRow): boolean =>
     row.kind === 'connection'

@@ -37,3 +37,17 @@ export function withSort(sort: Sort): Partial<TabQuery> {
 export function shownRange(query: TabQuery, shown: number): { from: number; to: number } {
   return { from: shown === 0 ? 0 : query.skip + 1, to: query.skip + shown };
 }
+
+/**
+ * The sort after clicking a column header: ascending, then descending, then
+ * off. A plain click sorts by that field alone; with `additive` (Shift-click)
+ * the field is added to, changed in or removed from the current sort.
+ */
+export function cycleSort(sort: Sort, field: string, additive: boolean): Sort {
+  const current = sort.find(([name]) => name === field)?.[1];
+  const next = current === undefined ? 1 : current === 1 ? -1 : undefined;
+  if (!additive) return next === undefined ? [] : [[field, next]];
+  if (next === undefined) return sort.filter(([name]) => name !== field);
+  if (current === undefined) return [...sort, [field, next]];
+  return sort.map(([name, direction]) => (name === field ? [name, next] : [name, direction]));
+}
