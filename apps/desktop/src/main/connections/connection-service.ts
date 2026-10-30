@@ -8,8 +8,9 @@ import {
   type MongoClientOptions,
   type TopologyDescriptionChangedEvent,
 } from 'mongodb';
-import { awsCredentialSource, formToUri, mergeSecrets } from '@burrowly/core';
+import { awsCredentialSource, formToUri, kerberosCredential, mergeSecrets } from '@burrowly/core';
 import type {
+  AuthSupport,
   ConnectRequest,
   ConnectionProfile,
   ConnectionSecrets,
@@ -21,8 +22,9 @@ import type {
 import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { createAwsCredentialProvider, type AwsSdk } from './aws-credentials';
-import { ConnectionFailure, classifyConnectionError } from './connection-errors';
+import { ConnectionFailure, classifyConnectionError, kerberosFailure } from './connection-errors';
 import type { ConnectionStore } from './connection-store';
+import { checkKerberos, type KerberosLoader, type KerberosSupport } from './kerberos-support';
 import { openSshTunnel, type OpenTunnel } from './ssh-tunnel';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -74,6 +76,10 @@ export interface ConnectionServiceOptions {
   createClient?: (uri: string, options: MongoClientOptions) => MongoClient;
   /** The AWS SDK credential providers; tests pass fakes. */
   awsSdk?: AwsSdk;
+  /** Loads the native `kerberos` module; tests pass one that fails. */
+  loadKerberos?: KerberosLoader;
+  /** Decides whether Kerberos password sign-in is offered; tests override it. */
+  platform?: NodeJS.Platform;
 }
 
 /**
@@ -87,6 +93,7 @@ export interface ConnectionServiceOptions {
 export class ConnectionService {
   private readonly sessions = new Map<string, Session>();
   private readonly tests = new Map<string, Attempt>();
+  private kerberos?: KerberosSupport;
 
   constructor(private readonly options: ConnectionServiceOptions) {}
 
@@ -100,6 +107,11 @@ export class ConnectionService {
     return session?.state.status === 'connected' || session?.state.status === 'reconnecting'
       ? session.opened?.client
       : undefined;
+  }
+
+  /** Which optional sign-in methods work on this computer. */
+  authSupport(): AuthSupport {
+    return { kerberos: this.kerberosSupport() };
   }
 
   async test({ testId, profile, secrets }: TestConnectionRequest): Promise<TestConnectionResult> {
@@ -244,7 +256,12 @@ export class ConnectionService {
         clientOptions,
       );
       attempt.client = client;
-      await client.connect();
+      try {
+        await client.connect();
+      } catch (error: unknown) {
+        // The driver passes Kerberos library errors through unlabelled.
+        throw (form.auth.mechanism === 'GSSAPI' && kerberosFailure(error)) || error;
+      }
       if (signal.aborted) throw new ConnectionFailure('CANCELLED');
       const { server, latencyMs } = await this.describeServer(client);
       const opened: OpenedClient = { client, server, latencyMs };
@@ -285,6 +302,7 @@ export class ConnectionService {
       }
       if (!secrets.password) throw new ConnectionFailure('MISSING_SECRET', 'password');
     }
+    if (auth.mechanism === 'GSSAPI') this.preflightKerberos(auth, secrets);
     // Resolving now reports a missing profile or an expired SSO session
     // directly. The result is cached for the driver.
     await awsProvider?.();
@@ -301,6 +319,36 @@ export class ConnectionService {
         throw new ConnectionFailure('TLS_FILE_NOT_FOUND', option);
       }
     }
+  }
+
+  private preflightKerberos(
+    auth: ConnectionSettings['connection']['auth'],
+    secrets: ConnectionSecrets,
+  ): void {
+    if (!auth.username) {
+      throw new ConnectionFailure('INVALID_CONFIGURATION', 'The Kerberos principal is missing.');
+    }
+    const support = this.kerberosSupport();
+    if (!support.available) throw new ConnectionFailure('KERBEROS_UNAVAILABLE', support.reason);
+    if (kerberosCredential(auth) === 'password') {
+      if (!support.passwordSignIn) throw new ConnectionFailure('KERBEROS_PASSWORD_UNSUPPORTED');
+      if (!secrets.password) throw new ConnectionFailure('MISSING_SECRET', 'password');
+    }
+  }
+
+  /** Loads `kerberos` the first time it is needed; the answer cannot change while the app runs. */
+  private kerberosSupport(): KerberosSupport {
+    if (!this.kerberos) {
+      const { support, error } = checkKerberos(this.options.loadKerberos, this.options.platform);
+      if (error !== undefined) {
+        this.options.logger.warn('connections.kerberos_unavailable', {
+          reason: support.reason,
+          detail: error instanceof Error ? error.message : undefined,
+        });
+      }
+      this.kerberos = support;
+    }
+    return this.kerberos;
   }
 
   private async describeServer(

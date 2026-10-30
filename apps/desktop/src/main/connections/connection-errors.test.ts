@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { ConnectionFailure, classifyConnectionError } from './connection-errors';
+import { ConnectionFailure, classifyConnectionError, kerberosFailure } from './connection-errors';
 
 function nodeError(code: string, message: string): Error {
   return Object.assign(new Error(message), { code });
@@ -166,5 +166,37 @@ describe('classifyConnectionError', () => {
     a.cause = a;
     expect(classifyConnectionError(a).code).toBe('UNKNOWN');
     expect(classifyConnectionError('string')).toEqual({ code: 'UNKNOWN' });
+  });
+});
+
+describe('Kerberos errors', () => {
+  it('reports the driver missing the kerberos module as KERBEROS_UNAVAILABLE', () => {
+    const error = named(
+      'MongoMissingDependencyError',
+      'Optional module `kerberos` not found. Please install it to enable kerberos authentication',
+      { dependencyName: 'kerberos' },
+    );
+    expect(classifyConnectionError(error).code).toBe('KERBEROS_UNAVAILABLE');
+    expect(
+      classifyConnectionError(
+        named('MongoMissingDependencyError', 'x', { dependencyName: 'snappy' }),
+      ).code,
+    ).toBe('UNKNOWN');
+  });
+
+  it('recognises the plain errors the Kerberos library raises', () => {
+    // As the macOS (Heimdal) GSSAPI library reports a missing ticket.
+    const gss = new Error(' Miscellaneous failure (see text): no credential for 2F20FB85');
+    expect(classifyConnectionError(kerberosFailure(gss))).toEqual({
+      code: 'KERBEROS_FAILED',
+      detail: 'Miscellaneous failure (see text): no credential for 2F20FB85',
+    });
+    expect(kerberosFailure(serverSelection(gss))?.code).toBe('KERBEROS_FAILED');
+  });
+
+  it('leaves driver and network errors alone', () => {
+    expect(kerberosFailure(nodeError('ECONNREFUSED', 'connect ECONNREFUSED'))).toBeUndefined();
+    expect(kerberosFailure(named('MongoServerError', 'denied', { code: 18 }))).toBeUndefined();
+    expect(kerberosFailure(new ConnectionFailure('CANCELLED'))).toBeUndefined();
   });
 });

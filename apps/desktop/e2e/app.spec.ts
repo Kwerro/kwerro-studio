@@ -57,7 +57,13 @@ test.beforeAll(async () => {
   for (const key of Object.keys(env)) if (key.startsWith('AWS_')) delete env[key];
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...env, ...awsEnvironment(), BURROWLY_USER_DATA_DIR: userDataDir },
+    env: {
+      ...env,
+      ...awsEnvironment(),
+      // An empty Kerberos credentials cache, whoever runs the tests.
+      KRB5CCNAME: `FILE:${join(userDataDir, 'krb5cc-empty')}`,
+      BURROWLY_USER_DATA_DIR: userDataDir,
+    },
   });
 });
 
@@ -688,4 +694,40 @@ test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
     'AWS_CREDENTIALS_NOT_FOUND',
     'AWS_SSO_LOGIN_REQUIRED',
   ]);
+});
+
+test('Kerberos: the native module loads in Electron and reaches the GSSAPI library', async () => {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const { support, code } = await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const result = await api.connections.test({
+      testId: crypto.randomUUID(),
+      profile: {
+        name: 'Kerberos',
+        folder: '',
+        color: 'none',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: '127.0.0.1', port }],
+          auth: { mechanism: 'GSSAPI', username: 'alice@BURROWLY.TEST' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: {},
+    });
+    return {
+      support: await api.connections.authSupport(),
+      code: result.ok ? 'ok' : result.error.code,
+    };
+  }, port);
+  expect(support.kerberos).toEqual({
+    available: true,
+    passwordSignIn: process.platform === 'win32',
+  });
+  // With no ticket the library refuses before any sign-in message reaches the server.
+  expect(code).toBe('KERBEROS_FAILED');
 });

@@ -30,6 +30,7 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
       connect: vi.fn(),
       disconnect: vi.fn(),
       states: vi.fn(),
+      authSupport: vi.fn(),
     },
     browse: {
       listDatabases: vi.fn(),
@@ -122,6 +123,7 @@ describe('app:get-info handler', () => {
         connect: vi.fn(),
         disconnect: vi.fn(),
         states: vi.fn(),
+        authSupport: vi.fn(),
       },
       browse: {
         listDatabases: vi.fn(),

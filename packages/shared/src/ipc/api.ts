@@ -24,6 +24,7 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  AuthSupport,
   ConnectionState,
   TestConnectionRequest,
   TestConnectionResult,
@@ -64,6 +65,8 @@ export interface BurrowlyApi {
     connect(request: ConnectRequest): Promise<ConnectionState>;
     disconnect(request: ConnectionIdRequest): Promise<ConnectionState>;
     states(): Promise<ConnectionState[]>;
+    /** Which optional sign-in methods (Kerberos) work on this computer. */
+    authSupport(): Promise<AuthSupport>;
     /** Subscribes to live state changes. Returns a function that unsubscribes. */
     onStateChanged(listener: (state: ConnectionState) => void): () => void;
   };

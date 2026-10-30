@@ -4,6 +4,7 @@ import type {
   ConnectionError,
   ConnectionErrorCode,
   ConnectionStatus,
+  KerberosUnavailableReason,
   SecretKind,
 } from '@burrowly/shared';
 import type { MessageKey } from '../i18n';
@@ -54,6 +55,18 @@ const errorMessages: Record<ConnectionErrorCode, { title: MessageKey; hint: Mess
     title: 'connError.AUTH_MECHANISM_UNAVAILABLE.title',
     hint: 'connError.AUTH_MECHANISM_UNAVAILABLE.hint',
   },
+  KERBEROS_UNAVAILABLE: {
+    title: 'connError.KERBEROS_UNAVAILABLE.title',
+    hint: 'connError.KERBEROS_UNAVAILABLE.hint.loadFailed',
+  },
+  KERBEROS_FAILED: {
+    title: 'connError.KERBEROS_FAILED.title',
+    hint: 'connError.KERBEROS_FAILED.hint',
+  },
+  KERBEROS_PASSWORD_UNSUPPORTED: {
+    title: 'connError.KERBEROS_PASSWORD_UNSUPPORTED.title',
+    hint: 'connError.KERBEROS_PASSWORD_UNSUPPORTED.hint',
+  },
   INVALID_CONFIGURATION: {
     title: 'connError.INVALID_CONFIGURATION.title',
     hint: 'connError.INVALID_CONFIGURATION.hint',
@@ -62,8 +75,24 @@ const errorMessages: Record<ConnectionErrorCode, { title: MessageKey; hint: Mess
   UNKNOWN: { title: 'connError.UNKNOWN.title', hint: 'connError.UNKNOWN.hint' },
 };
 
+/** The fix for a Kerberos module that cannot load depends on why, which is different on each OS. */
+const kerberosUnavailableHints: Record<KerberosUnavailableReason, MessageKey> = {
+  notInstalled: 'connError.KERBEROS_UNAVAILABLE.hint.notInstalled',
+  systemLibraryMissing: 'connError.KERBEROS_UNAVAILABLE.hint.systemLibraryMissing',
+  loadFailed: 'connError.KERBEROS_UNAVAILABLE.hint.loadFailed',
+};
+
 export function errorMessageKeys(error: ConnectionError): { title: MessageKey; hint: MessageKey } {
-  return errorMessages[error.code];
+  const keys = errorMessages[error.code];
+  const reason = error.detail;
+  if (
+    error.code === 'KERBEROS_UNAVAILABLE' &&
+    reason &&
+    Object.hasOwn(kerberosUnavailableHints, reason)
+  ) {
+    return { ...keys, hint: kerberosUnavailableHints[reason as KerberosUnavailableReason] };
+  }
+  return keys;
 }
 
 export const statusMessages: Record<ConnectionStatus, MessageKey> = {

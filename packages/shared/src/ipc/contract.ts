@@ -30,6 +30,7 @@ import {
   secretStorageStatuses,
 } from '../connections/profile';
 import {
+  AuthSupportSchema,
   ConnectionStateSchema,
   TestConnectionRequestSchema,
   TestConnectionResultSchema,
@@ -147,6 +148,10 @@ export const ipcContract = {
   'connections:states': {
     request: z.undefined(),
     response: z.array(ConnectionStateSchema),
+  },
+  'connections:auth-support': {
+    request: z.undefined(),
+    response: AuthSupportSchema,
   },
   'dialog:open-file': {
     request: OpenFileRequestSchema,

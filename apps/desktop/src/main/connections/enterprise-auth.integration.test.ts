@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import type { AWSCredentialProvider } from 'mongodb';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -9,8 +12,7 @@ import {
   type ConnectionSecrets,
   type TestConnectionResult,
 } from '@burrowly/shared';
-import type { AwsSdk } from './aws-credentials';
-import { ConnectionService } from './connection-service';
+import { ConnectionService, type ConnectionServiceOptions } from './connection-service';
 import { makeLogger } from './test-helpers';
 
 /*
@@ -38,7 +40,7 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.closeAll()));
 });
 
-function makeService(awsSdk?: AwsSdk) {
+function makeService(options: Partial<ConnectionServiceOptions> = {}) {
   const logger = makeLogger();
   const service = new ConnectionService({
     store: {
@@ -48,7 +50,7 @@ function makeService(awsSdk?: AwsSdk) {
     logger,
     onStateChanged: () => undefined,
     timeoutMs: 3_000,
-    ...(awsSdk ? { awsSdk } : {}),
+    ...options,
   });
   services.push(service);
   return { service, logger };
@@ -105,8 +107,7 @@ describe('AWS IAM (integration)', () => {
       Promise.resolve({ accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_KEY }),
     );
     const { service } = makeService({
-      fromNodeProviderChain: () => lookup,
-      fromIni: () => lookup,
+      awsSdk: { fromNodeProviderChain: () => lookup, fromIni: () => lookup },
     });
     const result = await test(service, { mechanism: 'MONGODB-AWS', aws: { source: 'default' } });
     expect(result.ok).toBe(false);
@@ -115,13 +116,15 @@ describe('AWS IAM (integration)', () => {
 
   it('reports missing credentials before contacting the server', async () => {
     const { service } = makeService({
-      fromNodeProviderChain: () => () =>
-        Promise.reject(
-          Object.assign(new Error('Could not load credentials from any providers'), {
-            name: 'CredentialsProviderError',
-          }),
-        ),
-      fromIni: () => () => Promise.reject(new Error('unused')),
+      awsSdk: {
+        fromNodeProviderChain: () => () =>
+          Promise.reject(
+            Object.assign(new Error('Could not load credentials from any providers'), {
+              name: 'CredentialsProviderError',
+            }),
+          ),
+        fromIni: () => () => Promise.reject(new Error('unused')),
+      },
     });
     // Port 1 refuses connections: reaching it would give CONNECTION_REFUSED instead.
     const result = await test(service, { mechanism: 'MONGODB-AWS' }, {}, 1);
@@ -139,5 +142,100 @@ describe('AWS IAM (integration)', () => {
       ok: false,
       error: { code: 'MISSING_SECRET', detail: 'password' },
     });
+  });
+});
+
+describe('Kerberos (integration)', () => {
+  const PRINCIPAL = 'alice@BURROWLY.TEST';
+  const PASSWORD = 'kerberos-principal-password';
+  const savedCache = process.env['KRB5CCNAME'];
+  let dir: string;
+
+  beforeAll(() => {
+    // An empty credentials cache, so the result never depends on who runs the tests.
+    dir = mkdtempSync(join(tmpdir(), 'burrowly-krb5-'));
+    process.env['KRB5CCNAME'] = `FILE:${join(dir, 'ccache')}`;
+  });
+  afterAll(() => {
+    if (savedCache === undefined) delete process.env['KRB5CCNAME'];
+    else process.env['KRB5CCNAME'] = savedCache;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const notInstalled = () => {
+    throw Object.assign(new Error("Cannot find module 'kerberos'"), { code: 'MODULE_NOT_FOUND' });
+  };
+
+  it('loads the real module and reports what it supports', () => {
+    const { service } = makeService({ platform: 'linux' });
+    expect(service.authSupport()).toEqual({
+      kerberos: { available: true, passwordSignIn: false },
+    });
+  });
+
+  it('reports a missing ticket from the real library as KERBEROS_FAILED', async () => {
+    const { service, logger } = makeService();
+    const result = await test(service, { mechanism: 'GSSAPI', username: PRINCIPAL });
+    expect(result).toMatchObject({ ok: false, error: { code: 'KERBEROS_FAILED' } });
+    expect(exposed(result, logger)).not.toContain(PASSWORD);
+  });
+
+  it('reports a build without the module only when GSSAPI is chosen', async () => {
+    const { service, logger } = makeService({ loadKerberos: notInstalled });
+    // Other mechanisms never load it.
+    await expect(test(service, { mechanism: 'none' })).resolves.toMatchObject({ ok: true });
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    // Port 1 refuses connections: reaching it would give CONNECTION_REFUSED instead.
+    const result = await test(service, { mechanism: 'GSSAPI', username: PRINCIPAL }, {}, 1);
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'KERBEROS_UNAVAILABLE', detail: 'notInstalled' },
+    });
+    expect(service.authSupport().kerberos).toEqual({
+      available: false,
+      reason: 'notInstalled',
+      passwordSignIn: expect.any(Boolean) as boolean,
+    });
+  });
+
+  it('asks for the principal', async () => {
+    const { service } = makeService();
+    const result = await test(service, { mechanism: 'GSSAPI' }, {}, 1);
+    expect(result).toMatchObject({ ok: false, error: { code: 'INVALID_CONFIGURATION' } });
+  });
+
+  it('refuses password sign-in where only tickets work', async () => {
+    const { service } = makeService({ platform: 'darwin' });
+    const result = await test(
+      service,
+      { mechanism: 'GSSAPI', username: PRINCIPAL, kerberos: { credential: 'password' } },
+      { password: PASSWORD },
+      1,
+    );
+    expect(result).toEqual({ ok: false, error: { code: 'KERBEROS_PASSWORD_UNSUPPORTED' } });
+  });
+
+  it('asks for the principal password where password sign-in works', async () => {
+    const { service } = makeService({ platform: 'win32' });
+    const result = await test(
+      service,
+      { mechanism: 'GSSAPI', username: PRINCIPAL, kerberos: { credential: 'password' } },
+      {},
+      1,
+    );
+    expect(result).toEqual({ ok: false, error: { code: 'MISSING_SECRET', detail: 'password' } });
+  });
+
+  it('never exposes the principal password when sign-in fails', async () => {
+    // Treated as Windows, so the password reaches the driver and the library.
+    const { service, logger } = makeService({ platform: 'win32' });
+    const result = await test(
+      service,
+      { mechanism: 'GSSAPI', username: PRINCIPAL, kerberos: { credential: 'password' } },
+      { password: PASSWORD },
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: 'KERBEROS_FAILED' } });
+    expect(exposed(result, logger)).not.toContain(PASSWORD);
   });
 });

@@ -267,6 +267,19 @@ export const en = {
   'connError.AUTH_MECHANISM_UNAVAILABLE.title': 'The server does not offer this sign-in method',
   'connError.AUTH_MECHANISM_UNAVAILABLE.hint':
     'AWS IAM needs MongoDB Atlas, and Kerberos needs MongoDB Enterprise with Kerberos enabled. Check the authentication mechanism and the server.',
+  'connError.KERBEROS_UNAVAILABLE.title': 'Kerberos is not available on this computer',
+  'connError.KERBEROS_UNAVAILABLE.hint.notInstalled':
+    'This build of Burrowly does not include Kerberos support (for example, Windows on Arm). Install the x64 build, or choose another sign-in method.',
+  'connError.KERBEROS_UNAVAILABLE.hint.systemLibraryMissing':
+    'The system Kerberos library is missing. Install it (Debian or Ubuntu: “sudo apt install libgssapi-krb5-2”; Fedora or RHEL: “sudo dnf install krb5-libs”), then restart Burrowly.',
+  'connError.KERBEROS_UNAVAILABLE.hint.loadFailed':
+    'The Kerberos module could not be loaded. Reinstall Burrowly; if that does not help, report the details shown below.',
+  'connError.KERBEROS_FAILED.title': 'Kerberos sign-in failed',
+  'connError.KERBEROS_FAILED.hint':
+    'Check that you hold a valid ticket for the principal (run “kinit <principal>”, then “klist”; on Windows, sign in to the domain), and that the realm and service name match the server.',
+  'connError.KERBEROS_PASSWORD_UNSUPPORTED.title': 'Kerberos password sign-in needs Windows',
+  'connError.KERBEROS_PASSWORD_UNSUPPORTED.hint':
+    'On macOS and Linux, Burrowly uses the ticket the system already holds. Run “kinit <principal>” in a terminal, then sign in with the existing ticket.',
   'connError.INVALID_CONFIGURATION.title': 'The settings are not valid',
   'connError.INVALID_CONFIGURATION.hint':
     'The driver rejected an option. Check the advanced options and the connection string.',
