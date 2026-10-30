@@ -1,0 +1,6 @@
+# Build output and generated artifacts (not source)
+release/
+out/
+dist/
+node_modules/
+coverage/
