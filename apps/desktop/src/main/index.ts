@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
+import { BrowseService } from './browse/browse-service';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { SecretStore } from './connections/secret-store';
@@ -125,6 +126,7 @@ if (!app.requestSingleInstanceLock()) {
       onStateChanged: (state) => sendEvent('connections:state-changed', state),
     });
     app.once('before-quit', () => void sessions.closeAll());
+    const browse = new BrowseService({ sessions, logger });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -145,6 +147,7 @@ if (!app.requestSingleInstanceLock()) {
             : await dialog.showOpenDialog(options);
           return result.canceled ? null : (result.filePaths[0] ?? null);
         },
+        browse,
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

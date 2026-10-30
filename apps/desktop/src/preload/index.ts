@@ -62,6 +62,10 @@ const api: BurrowlyApi = {
   dialog: {
     openFile: (request) => invoke('dialog:open-file', request),
   },
+  browse: {
+    listDatabases: (request) => invoke('browse:list-databases', request),
+    listCollections: (request) => invoke('browse:list-collections', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

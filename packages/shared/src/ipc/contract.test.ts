@@ -67,3 +67,27 @@ describe('connection channels', () => {
     expect(ipcContract['connections:delete'].request.safeParse({ id: '../x' }).success).toBe(false);
   });
 });
+
+describe('browse channels', () => {
+  const connectionId = '00000000-0000-4000-8000-000000000001';
+
+  it('accepts a database listing request', () => {
+    const { request } = ipcContract['browse:list-databases'];
+    expect(request.safeParse({ connectionId }).success).toBe(true);
+    expect(request.safeParse({ connectionId: 'not-a-uuid' }).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty database name', { connectionId, database: '' }],
+    ['an over-long database name', { connectionId, database: 'd'.repeat(65) }],
+    ['unknown extra keys', { connectionId, database: 'app', filter: {} }],
+  ])('rejects a collection listing request with %s', (_label, payload) => {
+    expect(ipcContract['browse:list-collections'].request.safeParse(payload).success).toBe(false);
+  });
+
+  it('accepts only known collection types in responses', () => {
+    const { response } = ipcContract['browse:list-collections'];
+    expect(response.safeParse({ collections: [{ name: 'v', type: 'view' }] }).success).toBe(true);
+    expect(response.safeParse({ collections: [{ name: 'v', type: 'other' }] }).success).toBe(false);
+  });
+});

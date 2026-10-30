@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type {
+  ListCollectionsRequest,
+  ListCollectionsResponse,
+  ListDatabasesRequest,
+  ListDatabasesResponse,
+} from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
   ConnectionState,
@@ -48,6 +54,10 @@ export interface BurrowlyApi {
   dialog: {
     /** Shows the native Open dialog; resolves with the chosen path only. */
     openFile(request: OpenFileRequest): Promise<OpenFileResponse>;
+  };
+  browse: {
+    listDatabases(request: ListDatabasesRequest): Promise<ListDatabasesResponse>;
+    listCollections(request: ListCollectionsRequest): Promise<ListCollectionsResponse>;
   };
 }
 

@@ -13,6 +13,12 @@ export const ipcErrorCodes = [
   'FORBIDDEN',
   'NOT_FOUND',
   'SECRET_STORAGE_UNAVAILABLE',
+  'NOT_CONNECTED',
+  'UNAUTHORIZED',
+  'TIMEOUT',
+  'CANCELLED',
+  'UNAVAILABLE',
+  'DATABASE_ERROR',
   'INTERNAL',
 ] as const;
 export type IpcErrorCode = (typeof ipcErrorCodes)[number];

@@ -2,6 +2,12 @@
 
 import { z } from 'zod';
 import {
+  ListCollectionsRequestSchema,
+  ListCollectionsResponseSchema,
+  ListDatabasesRequestSchema,
+  ListDatabasesResponseSchema,
+} from '../browse/namespaces';
+import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
   StoredConnectionSchema,
@@ -129,6 +135,14 @@ export const ipcContract = {
   'dialog:open-file': {
     request: OpenFileRequestSchema,
     response: OpenFileResponseSchema,
+  },
+  'browse:list-databases': {
+    request: ListDatabasesRequestSchema,
+    response: ListDatabasesResponseSchema,
+  },
+  'browse:list-collections': {
+    request: ListCollectionsRequestSchema,
+    response: ListCollectionsResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
