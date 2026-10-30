@@ -175,12 +175,30 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 
 > Milestone 0 notes: TypeScript is pinned to 6.0.x because typescript-eslint does not yet support TS 7; Vitest is on 4.x because Vitest 5 does not support odd-numbered Node releases. Tailwind, Radix, Zustand, TanStack and Monaco will be added with the milestones that first need them. The CLA text (`CLA.md`) is a draft pending legal review, and the CLA bot needs a `cla-signatures` branch before the first external PR.
 
-### Milestone 1: Connect
-- [ ] Connection manager UI: add, edit, delete, test, folders and colors
-- [ ] URI and form modes; TLS options; **SSH tunnel**
-- [ ] Credential storage with `safeStorage`
-- [ ] Connection status, auto-reconnect, clear error messages
+### Milestone 1: Connect ✅ (completed 2026-10-30)
+- [x] Connection manager UI: add, edit, delete, test, folders and colors
+- [x] URI and form modes; TLS options; **SSH tunnel**
+- [x] Credential storage with `safeStorage`
+- [x] Connection status, auto-reconnect, clear error messages
 - Auth mechanisms in this milestone: SCRAM, X.509 and LDAP (PLAIN). Kerberos and AWS IAM follow in Milestone 3.
+
+> Milestone 1 notes:
+> - **Storage.** Profiles live in `connections.json` and secrets in `secrets.json` (encrypted with `safeStorage`) in the app's user data folder. Listing connections reads only which secrets exist, so it never prompts the keychain.
+> - **Linux without a keyring.** Electron falls back to a fixed key there (`basic_text`). Burrowly still saves secrets but shows a warning banner. If encryption is unavailable altogether, secrets are never saved and are asked for when connecting.
+> - **Editing.** The form is the single source of truth; the connection-string mode is a view over it. Pasted credentials go to secure storage and are never shown again.
+> - **SSH tunnels.** These use `ssh2` plus a local SOCKS5 proxy (loopback only, random credentials) that the driver dials every server through. That covers replica sets, sharded clusters and `mongodb+srv`, which a single port forward cannot. The `socks` package provides the driver's SOCKS5 support.
+>   - The bastion's host key is pinned on first use, and a changed key must be trusted explicitly.
+>   - A dropped SSH connection is re-opened on the driver's next attempt.
+>   - ssh2's optional native addons are not built or bundled; it uses its pure-JS crypto.
+> - **Errors and recovery.** Errors are classified into stable codes with a translated, actionable message each, and the technical detail is redacted. The driver reconnects by itself, and the UI shows `reconnecting` while no server is reachable.
+> - **New dependencies:** `mongodb`, `mongodb-connection-string-url`, `ssh2`, `socks`, Tailwind CSS, Radix, TanStack Query, Zustand and (dev only) `mongodb-memory-server`.
+> - **New IPC.** The `connections:*` channels, the `connections:state-changed` push event and `dialog:open-file`. The file dialog is shown by main, and only the chosen path is returned.
+> - **Tests.** Unit tests (Vitest), integration tests against real `mongod` and an in-process SSH server (`pnpm test:integration`), and Playwright E2E tests, including the full flow through the UI.
+> - **Not in this milestone:**
+>   - Enforcing read-only mode (the flag is stored and shown; enforcement arrives with Milestone 5).
+>   - Kerberos and AWS IAM (Milestone 3).
+>   - Component-level renderer tests (would need jsdom and Testing Library).
+> - **Platforms.** Developed and verified on macOS. Windows and Linux rely on the CI matrix, and SSH agent auth via Pageant on Windows has not been tried by hand.
 
 ### Milestone 2: Browse
 - [ ] Sidebar tree: connections → databases → collections/views

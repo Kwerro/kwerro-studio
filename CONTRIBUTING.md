@@ -24,6 +24,7 @@ Before pushing, run the same checks CI runs:
 
 ```sh
 pnpm check                      # format, lint (incl. SPDX headers), typecheck, unit tests, licenses
+pnpm test:integration           # services against a real mongod and SSH server
 pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron app
 ```
 

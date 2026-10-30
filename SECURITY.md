@@ -44,6 +44,12 @@ impact, should be reported to those projects.
 - A strict Content-Security-Policy forbids remote code and `eval`.
 - The preload exposes only named, typed functions; every IPC message is validated with Zod in
   the main process, and the sender is checked.
-- Credentials will be stored with Electron `safeStorage` (OS keychain), never in plain text
-  (arrives with connection management in Milestone 1).
+- Credentials are encrypted with Electron `safeStorage` (OS keychain) and kept apart from
+  connection profiles; the renderer never receives them. On Linux without a keyring the UI warns
+  that protection is weak, and passwords can always be left unsaved.
+- SSH tunnels pin the server's host key on first use and refuse a changed key until the user
+  trusts it. The local SOCKS5 proxy behind each tunnel listens on loopback only, with random
+  credentials.
+- Connection errors shown to users and written to logs are redacted and never include
+  connection strings.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.
