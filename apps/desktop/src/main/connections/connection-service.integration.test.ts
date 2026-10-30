@@ -76,7 +76,10 @@ function makeService(saved: { profile: ConnectionProfile; secrets?: ConnectionSe
   );
   const states: ConnectionState[] = [];
   const service = new ConnectionService({
-    store: { getWithSecrets: (id) => Promise.resolve(byId.get(id)) },
+    store: {
+      getWithSecrets: (id) => Promise.resolve(byId.get(id)),
+      pinHostKey: () => Promise.resolve(),
+    },
     logger: makeLogger(),
     onStateChanged: (state) => states.push(state),
     timeoutMs: 3_000,

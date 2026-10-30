@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
-import { ConnectionDraftSchema, SecretUpdatesSchema } from './profile';
+import { ConnectionDraftSchema, SecretUpdatesSchema, SshHostKeyFingerprintSchema } from './profile';
 
 /**
  * Live connection state, pushed from the main process whenever it changes.
@@ -31,6 +31,7 @@ export const connectionErrorCodes = [
   'TLS_FILE_NOT_FOUND',
   'SSH_FAILED',
   'SSH_AUTH_FAILED',
+  'SSH_KEY_FILE_NOT_FOUND',
   'SSH_HOST_KEY_MISMATCH',
   'MISSING_SECRET',
   'INVALID_CONFIGURATION',
@@ -78,7 +79,13 @@ export const TestConnectionRequestSchema = z.strictObject({
 export type TestConnectionRequest = z.infer<typeof TestConnectionRequestSchema>;
 
 export const TestConnectionResultSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), server: ServerInfoSchema, latencyMs: z.number().nonnegative() }),
+  z.object({
+    ok: z.literal(true),
+    server: ServerInfoSchema,
+    latencyMs: z.number().nonnegative(),
+    /** The SSH server's host key, so the editor can pin it when saving. */
+    sshHostKeyFingerprint: SshHostKeyFingerprintSchema.optional(),
+  }),
   z.object({ ok: z.literal(false), error: ConnectionErrorSchema }),
 ]);
 export type TestConnectionResult = z.infer<typeof TestConnectionResultSchema>;

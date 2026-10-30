@@ -116,6 +116,23 @@ describe('ConnectionStore', () => {
     await expect(store.save({ profile: draft(), secrets: {} })).resolves.toBeDefined();
   });
 
+  it('pins an SSH host key once, persisting it across restarts', async () => {
+    const { store, open } = await makeStore();
+    const ssh = {
+      host: 'bastion',
+      port: 22,
+      username: 'u',
+      authMethod: 'agent' as const,
+    };
+    const { profile } = await store.save({ profile: draft({ ssh }), secrets: {} });
+    const first = `SHA256:${'a'.repeat(43)}`;
+
+    await store.pinHostKey(profile.id, first);
+    await store.pinHostKey(profile.id, `SHA256:${'b'.repeat(43)}`);
+    const [stored] = (await open().list()).connections;
+    expect(stored?.profile.ssh?.hostKeyFingerprint).toBe(first);
+  });
+
   it('deletes a connection and its secrets', async () => {
     const { store } = await makeStore();
     const created = await store.save({ profile: draft(), secrets: { password: 'p' } });

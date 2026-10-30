@@ -162,17 +162,17 @@ export type ConnectionForm = z.infer<typeof ConnectionFormSchema>;
 export const sshAuthMethods = ['password', 'privateKey', 'agent'] as const;
 export type SshAuthMethod = (typeof sshAuthMethods)[number];
 
+/** An SSH host key fingerprint as OpenSSH prints it: `SHA256:<base64>`. */
+export const SshHostKeyFingerprintSchema = z.string().regex(/^SHA256:[A-Za-z0-9+/]{43}=?$/);
+
 export const SshTunnelSchema = z.strictObject({
   host: HostNameSchema,
   port: PortSchema,
   username: z.string().min(1).max(255),
   authMethod: z.enum(sshAuthMethods),
   privateKeyFile: FilePathSchema.optional(),
-  /** Pinned host key as `SHA256:<base64>`; set on first successful connect. */
-  hostKeyFingerprint: z
-    .string()
-    .regex(/^SHA256:[A-Za-z0-9+/]{43}=?$/)
-    .optional(),
+  /** Pinned host key; set on first successful connect. */
+  hostKeyFingerprint: SshHostKeyFingerprintSchema.optional(),
 });
 export type SshTunnel = z.infer<typeof SshTunnelSchema>;
 

@@ -33,6 +33,30 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Optional native addons that dependencies load inside try/catch and can do
+ * without (ssh2 falls back to Node's crypto). They are not built (pnpm runs no
+ * install scripts for them) and cannot be bundled, so each resolves to a
+ * module that throws, taking the dependency's pure-JS path.
+ */
+const SKIPPED_NATIVE_ADDONS = [/^cpu-features$/, /\/sshcrypto\.node$/];
+
+function skipOptionalNativeAddons(): Plugin {
+  const stub = '\0burrowly:skipped-native-addon';
+  return {
+    name: 'burrowly:skip-optional-native-addons',
+    enforce: 'pre',
+    resolveId(source) {
+      return SKIPPED_NATIVE_ADDONS.some((pattern) => pattern.test(source)) ? stub : null;
+    },
+    load(id) {
+      return id === stub
+        ? "throw new Error('Optional native addon is not bundled with Burrowly.');"
+        : null;
+    },
+  };
+}
+
 /*
  * Every runtime dependency is bundled into `out/` (externalizeDeps: false), so
  * the packaged app ships no node_modules. That also keeps the sandboxed
@@ -48,6 +72,7 @@ export default defineConfig({
         input: { index: resolve(__dirname, 'src/main/index.ts') },
       },
     },
+    plugins: [skipOptionalNativeAddons()],
   },
   preload: {
     build: {

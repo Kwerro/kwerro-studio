@@ -21,6 +21,7 @@ import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { ConnectionFailure, classifyConnectionError } from './connection-errors';
 import type { ConnectionStore } from './connection-store';
+import { openSshTunnel, type OpenTunnel } from './ssh-tunnel';
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -29,16 +30,29 @@ type ConnectionSettings = Pick<ConnectionProfile, 'connection' | 'ssh'>;
 /** Mechanisms that cannot authenticate without a password. */
 const PASSWORD_MECHANISMS = new Set(['DEFAULT', 'SCRAM-SHA-256', 'SCRAM-SHA-1', 'PLAIN']);
 
-/** One connection attempt; lets `disconnect` and `cancelTest` stop it midway. */
+/** One connection attempt and what it opened; lets `disconnect` and `cancelTest` stop it midway. */
 interface Attempt {
-  cancelled: boolean;
+  controller: AbortController;
   client?: MongoClient;
+  tunnel?: OpenTunnel;
+}
+
+function newAttempt(): Attempt {
+  return { controller: new AbortController() };
+}
+
+/** Closes whatever the attempt opened: the client first, then the tunnel it runs through. */
+async function release(attempt: Attempt): Promise<void> {
+  await attempt.client?.close().catch(() => undefined);
+  await attempt.tunnel?.close();
 }
 
 interface OpenedClient {
   client: MongoClient;
   server: ServerInfo;
   latencyMs: number;
+  /** Set when the connection goes through an SSH tunnel. */
+  sshHostKeyFingerprint?: string;
 }
 
 interface Session {
@@ -49,7 +63,7 @@ interface Session {
 }
 
 export interface ConnectionServiceOptions {
-  store: Pick<ConnectionStore, 'getWithSecrets'>;
+  store: Pick<ConnectionStore, 'getWithSecrets' | 'pinHostKey'>;
   logger: Logger;
   /** Called with every state change; the main process forwards it to the renderer. */
   onStateChanged: (state: ConnectionState) => void;
@@ -86,7 +100,7 @@ export class ConnectionService {
 
   async test({ testId, profile, secrets }: TestConnectionRequest): Promise<TestConnectionResult> {
     const saved = profile.id ? await this.options.store.getWithSecrets(profile.id) : undefined;
-    const attempt: Attempt = { cancelled: false };
+    const attempt = newAttempt();
     this.tests.set(testId, attempt);
     try {
       const opened = await this.open(
@@ -94,8 +108,11 @@ export class ConnectionService {
         mergeSecrets(saved?.secrets ?? {}, secrets, profile),
         attempt,
       );
-      await opened.client.close();
-      return { ok: true, server: opened.server, latencyMs: opened.latencyMs };
+      await release(attempt);
+      const { server, latencyMs, sshHostKeyFingerprint } = opened;
+      return sshHostKeyFingerprint
+        ? { ok: true, server, latencyMs, sshHostKeyFingerprint }
+        : { ok: true, server, latencyMs };
     } catch (error: unknown) {
       const failure = classifyConnectionError(error);
       this.options.logger.info('connections.test_failed', { code: failure.code });
@@ -108,8 +125,8 @@ export class ConnectionService {
   cancelTest(testId: string): { cancelled: boolean } {
     const attempt = this.tests.get(testId);
     if (!attempt) return { cancelled: false };
-    attempt.cancelled = true;
-    void attempt.client?.close();
+    attempt.controller.abort();
+    void release(attempt);
     return { cancelled: true };
   }
 
@@ -118,7 +135,7 @@ export class ConnectionService {
     if (existing?.pending) return existing.pending;
     if (existing && existing.state.status !== 'error') return Promise.resolve(existing.state);
 
-    const session: Session = { state: { id, status: 'connecting' }, attempt: { cancelled: false } };
+    const session: Session = { state: { id, status: 'connecting' }, attempt: newAttempt() };
     this.sessions.set(id, session);
     this.emit(session.state);
 
@@ -129,10 +146,13 @@ export class ConnectionService {
         const secrets = mergeSecrets(stored.secrets, oneTimeSecrets, stored.profile);
         const opened = await this.open(stored.profile, secrets, session.attempt);
         if (this.sessions.get(id) !== session) {
-          await opened.client.close();
+          await release(session.attempt);
           return { id, status: 'disconnected' };
         }
         session.opened = opened;
+        if (stored.profile.ssh && !stored.profile.ssh.hostKeyFingerprint) {
+          await this.pinHostKey(id, opened.sshHostKeyFingerprint);
+        }
         this.watchTopology(session, opened.client);
         this.options.logger.info('connections.connected', { topology: opened.server.topology });
         return this.update(session, { id, status: 'connected', server: opened.server });
@@ -158,8 +178,8 @@ export class ConnectionService {
     const session = this.sessions.get(id);
     if (!session) return state;
     this.sessions.delete(id);
-    session.attempt.cancelled = true;
-    await (session.opened?.client ?? session.attempt.client)?.close();
+    session.attempt.controller.abort();
+    await release(session.attempt);
     this.emit(state);
     this.options.logger.info('connections.disconnected');
     return state;
@@ -177,11 +197,8 @@ export class ConnectionService {
     attempt: Attempt,
   ): Promise<OpenedClient> {
     const { connection: form } = settings;
+    const { signal } = attempt.controller;
     await this.preflight(settings, secrets);
-    if (settings.ssh) {
-      // Arrives with the SSH tunnel slice.
-      throw new ConnectionFailure('SSH_FAILED', 'SSH tunnels are not supported yet.');
-    }
 
     const uri = formToUri(form, { secrets });
     const userOptions = new Set(form.options.map(({ key }) => key.toLowerCase()));
@@ -193,20 +210,43 @@ export class ConnectionService {
     if (!userOptions.has('connecttimeoutms')) clientOptions.connectTimeoutMS = timeoutMs;
     if (!userOptions.has('appname')) clientOptions.appName = 'Burrowly';
 
-    const client = (this.options.createClient ?? ((u, o) => new MongoClient(u, o)))(
-      uri,
-      clientOptions,
-    );
-    attempt.client = client;
     try {
-      if (attempt.cancelled) throw new ConnectionFailure('CANCELLED');
+      if (settings.ssh) {
+        attempt.tunnel = await openSshTunnel({
+          ssh: settings.ssh,
+          secrets,
+          timeoutMs,
+          signal,
+          logger: this.options.logger,
+        });
+        // The driver dials every server through the tunnel's local SOCKS5 proxy.
+        Object.assign(clientOptions, attempt.tunnel.proxy);
+      }
+      if (signal.aborted) throw new ConnectionFailure('CANCELLED');
+      const client = (this.options.createClient ?? ((u, o) => new MongoClient(u, o)))(
+        uri,
+        clientOptions,
+      );
+      attempt.client = client;
       await client.connect();
-      if (attempt.cancelled) throw new ConnectionFailure('CANCELLED');
+      if (signal.aborted) throw new ConnectionFailure('CANCELLED');
       const { server, latencyMs } = await this.describeServer(client);
-      return { client, server, latencyMs };
+      const opened: OpenedClient = { client, server, latencyMs };
+      if (attempt.tunnel) opened.sshHostKeyFingerprint = attempt.tunnel.hostKeyFingerprint;
+      return opened;
     } catch (error: unknown) {
-      await client.close().catch(() => undefined);
-      throw attempt.cancelled ? new ConnectionFailure('CANCELLED') : error;
+      await release(attempt);
+      throw signal.aborted ? new ConnectionFailure('CANCELLED') : error;
+    }
+  }
+
+  private async pinHostKey(id: string, fingerprint: string | undefined): Promise<void> {
+    if (!fingerprint) return;
+    try {
+      await this.options.store.pinHostKey(id, fingerprint);
+    } catch {
+      // The connection works; the key is pinned on the next successful connect instead.
+      this.options.logger.warn('connections.host_key_pin_failed');
     }
   }
 

@@ -92,6 +92,21 @@ export class ConnectionStore {
     });
   }
 
+  /**
+   * Records the SSH host key seen on the first successful connect (trust on
+   * first use). Does nothing if the profile already pins a key.
+   */
+  pinHostKey(id: string, fingerprint: string): Promise<void> {
+    return this.serialised(async () => {
+      const profiles = await this.load();
+      const profile = profiles.get(id);
+      if (!profile?.ssh || profile.ssh.hostKeyFingerprint) return;
+      profiles.set(id, { ...profile, ssh: { ...profile.ssh, hostKeyFingerprint: fingerprint } });
+      await this.persist(profiles);
+      this.options.logger.info('connections.host_key_pinned');
+    });
+  }
+
   /** The profile and its decrypted secrets, for the main process only. Never send to the renderer. */
   getWithSecrets(
     id: string,

@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import {
+  SSH_PASSWORD,
+  SSH_USER,
+  startTestSshServer,
+} from '../src/main/connections/ssh-test-server';
 
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
@@ -172,4 +177,56 @@ test('connects to a real server and pushes live state to the renderer', async ()
   });
   expect(result.states).toHaveLength(1);
   expect(result.seen).toEqual(['connecting', 'connected', 'disconnected']);
+});
+
+test('connects through an SSH tunnel and pins the host key', async () => {
+  const bastion = await startTestSshServer();
+  try {
+    const page = await app.firstWindow();
+    const port = Number(new URL(mongod.getUri()).port);
+    const result = await page.evaluate(
+      async ({ port, sshPort, sshUser, sshPassword }) => {
+        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        const { profile } = await api.connections.save({
+          profile: {
+            name: 'Tunnelled',
+            folder: '',
+            color: 'none',
+            readOnly: false,
+            editorMode: 'form',
+            connection: {
+              scheme: 'mongodb',
+              hosts: [{ host: '127.0.0.1', port }],
+              auth: { mechanism: 'none' },
+              tls: {
+                mode: 'default',
+                allowInvalidCertificates: false,
+                allowInvalidHostnames: false,
+              },
+              options: [],
+            },
+            ssh: {
+              host: '127.0.0.1',
+              port: sshPort,
+              username: sshUser,
+              authMethod: 'password',
+            },
+          },
+          secrets: { sshPassword },
+        });
+        const connected = await api.connections.connect({ id: profile.id });
+        await api.connections.disconnect({ id: profile.id });
+        const listed = await api.connections.list();
+        const saved = listed.connections.find((c) => c.profile.id === profile.id);
+        return { connected, fingerprint: saved?.profile.ssh?.hostKeyFingerprint };
+      },
+      { port, sshPort: bastion.port, sshUser: SSH_USER, sshPassword: SSH_PASSWORD },
+    );
+
+    expect(result.connected).toMatchObject({ status: 'connected' });
+    expect(bastion.forwards()).toBeGreaterThan(0);
+    expect(result.fingerprint).toBe(bastion.fingerprint);
+  } finally {
+    await bastion.close();
+  }
 });
