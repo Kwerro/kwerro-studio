@@ -1,0 +1,37 @@
+{
+  "name": "@burrowly/desktop",
+  "productName": "Burrowly",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Burrowly: a free, open-source GUI for MongoDB.",
+  "license": "GPL-3.0-or-later",
+  "author": "Burrowly contributors",
+  "homepage": "https://github.com/prakashselvam/burrowly",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",
+    "test:e2e": "playwright test",
+    "package": "electron-vite build && electron-builder",
+    "package:dir": "electron-vite build && electron-builder --dir"
+  },
+  "dependencies": {
+    "@burrowly/core": "workspace:*",
+    "@burrowly/shared": "workspace:*",
+    "@burrowly/ui": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "^45.1.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.3.5"
+  }
+}

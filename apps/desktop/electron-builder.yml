@@ -1,0 +1,44 @@
+# Packaging configuration. Signing and notarisation are added in Milestone 9.
+appId: app.burrowly.desktop
+productName: Burrowly
+copyright: Copyright © Burrowly contributors. Licensed under GPL-3.0-or-later.
+directories:
+  output: release/${version}
+  buildResources: build
+# All runtime code is bundled into out/ by electron-vite; ship no node_modules.
+files:
+  - out/**
+  - package.json
+  - '!node_modules/**'
+extraResources:
+  - from: ../../LICENSE
+    to: LICENSE
+  - from: ../../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+asar: true
+npmRebuild: false
+
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [universal]
+dmg:
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  license: ../../LICENSE
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+
+linux:
+  category: Development
+  maintainer: Burrowly contributors
+  synopsis: A free, open-source GUI for MongoDB
+  target: [AppImage, deb, rpm]
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}

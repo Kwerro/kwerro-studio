@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { AppInfo, IpcChannel } from '@burrowly/shared';
+import type { IpcHandler } from './create-handler';
+
+export interface AppInfoSource {
+  name: string;
+  version: string;
+  platform: NodeJS.Platform;
+  arch: string;
+  versions: { electron?: string; chrome?: string; node: string };
+}
+
+function toPlatform(platform: NodeJS.Platform): AppInfo['platform'] {
+  return platform === 'darwin' || platform === 'win32' || platform === 'linux' ? platform : 'other';
+}
+
+/** The handler for each contract channel. Kept free of Electron imports for testability. */
+export function createHandlers(deps: { appInfo: AppInfoSource; now: () => Date }): {
+  [C in IpcChannel]: IpcHandler<C>;
+} {
+  return {
+    'app:get-info': () => ({
+      name: deps.appInfo.name,
+      version: deps.appInfo.version,
+      platform: toPlatform(deps.appInfo.platform),
+      arch: deps.appInfo.arch,
+      versions: {
+        electron: deps.appInfo.versions.electron ?? 'unknown',
+        chrome: deps.appInfo.versions.chrome ?? 'unknown',
+        node: deps.appInfo.versions.node,
+      },
+    }),
+    'system:ping': ({ message }) => ({
+      message: `pong: ${message}`,
+      receivedAt: deps.now().toISOString(),
+    }),
+  };
+}

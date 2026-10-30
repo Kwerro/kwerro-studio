@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import {
+  ipcContract,
+  ipcFail,
+  ipcOk,
+  type IpcChannel,
+  type IpcRequest,
+  type IpcResponse,
+  type IpcResult,
+} from '@burrowly/shared';
+import type { Logger } from '../logger';
+
+export type IpcHandler<C extends IpcChannel> = (
+  request: IpcRequest<C>,
+) => IpcResponse<C> | Promise<IpcResponse<C>>;
+
+export interface IpcCallContext {
+  /** URL of the frame that sent the message, if known. */
+  senderUrl: string | undefined;
+}
+
+export interface CreateHandlerOptions {
+  logger: Logger;
+  isTrustedSender: (senderUrl: string | undefined) => boolean;
+}
+
+/**
+ * Wraps a typed handler with the checks every IPC call must pass:
+ * the sender must be our own renderer, the request must match the
+ * contract's schema, and the handler's reply must match the response schema.
+ * Never throws: failures become an `{ ok: false }` result.
+ */
+export function createIpcHandler<C extends IpcChannel>(
+  channel: C,
+  handler: IpcHandler<C>,
+  { logger, isTrustedSender }: CreateHandlerOptions,
+): (context: IpcCallContext, rawRequest: unknown) => Promise<IpcResult<IpcResponse<C>>> {
+  const { request: requestSchema, response: responseSchema } = ipcContract[channel];
+
+  return async (context, rawRequest) => {
+    if (!isTrustedSender(context.senderUrl)) {
+      logger.warn('ipc.rejected_sender', { channel });
+      return ipcFail('FORBIDDEN', 'This request is not allowed.');
+    }
+
+    const parsedRequest = requestSchema.safeParse(rawRequest);
+    if (!parsedRequest.success) {
+      // Log only the shape of the failure (paths and codes), never the payload.
+      logger.warn('ipc.invalid_request', {
+        channel,
+        issues: parsedRequest.error.issues.map((i) => ({ path: i.path, code: i.code })),
+      });
+      return ipcFail('INVALID_REQUEST', 'The request was not valid.');
+    }
+
+    let rawResponse: unknown;
+    try {
+      rawResponse = await handler(parsedRequest.data as IpcRequest<C>);
+    } catch (error: unknown) {
+      logger.error('ipc.handler_failed', {
+        channel,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return ipcFail('INTERNAL', 'Something went wrong. See the logs for details.');
+    }
+
+    const parsedResponse = responseSchema.safeParse(rawResponse);
+    if (!parsedResponse.success) {
+      logger.error('ipc.invalid_response', { channel });
+      return ipcFail('INVALID_RESPONSE', 'Something went wrong. See the logs for details.');
+    }
+    return ipcOk(parsedResponse.data as IpcResponse<C>);
+  };
+}
