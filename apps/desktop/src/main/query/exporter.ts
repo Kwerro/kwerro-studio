@@ -66,8 +66,16 @@ class FileOutput {
     await once(this.stream, 'finish');
   }
 
-  destroy(): void {
+  /**
+   * Stops writing and waits until the file is closed. The file opens
+   * asynchronously: without waiting, an export cancelled at once could
+   * create its file after the caller removed it.
+   */
+  async destroy(): Promise<void> {
+    if (this.stream.closed) return;
+    const closed = once(this.stream, 'close').catch(() => undefined);
     this.stream.destroy();
+    await closed;
   }
 }
 
@@ -195,7 +203,7 @@ export class Exporter {
       await writing(() => out.close());
       return count;
     } catch (error: unknown) {
-      out.destroy();
+      await out.destroy();
       throw error;
     }
   }
@@ -240,7 +248,7 @@ export class Exporter {
       }
       await writing(() => rows.close());
     } catch (error: unknown) {
-      rows.destroy();
+      await rows.destroy();
       throw error;
     }
 
@@ -263,7 +271,7 @@ export class Exporter {
       await writing(() => out.close());
       return count;
     } catch (error: unknown) {
-      out.destroy();
+      await out.destroy();
       throw error;
     }
   }
