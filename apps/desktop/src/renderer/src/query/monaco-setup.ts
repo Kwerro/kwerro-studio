@@ -17,10 +17,14 @@ import 'monaco-editor/features/cursorUndo/register';
 import 'monaco-editor/features/gotoError/register';
 import 'monaco-editor/features/hover/register';
 import 'monaco-editor/features/placeholderText/register';
+import 'monaco-editor/features/snippet/register';
 import 'monaco-editor/features/suggest/register';
+// The suggest feature above brings only inline completions; the suggestion list is its own module.
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
 import 'monaco-editor/features/wordOperations/register';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import { queryHelperNames } from '@burrowly/core';
+import { registerQueryCompletions } from './completion-provider';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -30,6 +34,8 @@ export const QUERY_LANGUAGE = 'burrowly-query';
 monaco.languages.register({ id: QUERY_LANGUAGE });
 
 monaco.languages.setLanguageConfiguration(QUERY_LANGUAGE, {
+  // Words include $ and dots, so operators and dotted paths complete as one word.
+  wordPattern: /-?\d*\.\d\w*|[\w$][\w$.]*/g,
   comments: { lineComment: '//', blockComment: ['/*', '*/'] },
   brackets: [
     ['{', '}'],
@@ -143,6 +149,8 @@ function applyTheme(): void {
   });
   monaco.editor.setTheme(name);
 }
+
+registerQueryCompletions(monaco, QUERY_LANGUAGE);
 
 applyTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-store';
@@ -131,6 +132,7 @@ if (!app.requestSingleInstanceLock()) {
     // One registry of running reads, so browse:cancel stops any of them.
     const operations = new ReadOperations({ sessions, logger });
     const browse = new BrowseService({ sessions, logger, operations });
+    const schema = new SchemaSampler({ operations, logger });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -152,6 +154,7 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePaths[0] ?? null);
         },
         browse,
+        schema,
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

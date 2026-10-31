@@ -23,6 +23,7 @@ import type {
   ListDatabasesResponse,
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
+import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
   ConnectionState,
@@ -87,6 +88,13 @@ export interface BurrowlyApi {
     listIndexes(request: ListIndexesRequest): Promise<ListIndexesResponse>;
     /** Creation options, validation rules and, for views, their definition. */
     collectionOptions(request: CollectionOptionsRequest): Promise<CollectionOptionsResponse>;
+  };
+  query: {
+    /**
+     * Field paths and their types from a sample of the collection, for
+     * autocomplete. Never returns values. Cancel it with `browse.cancel`.
+     */
+    sampleSchema(request: SampleSchemaRequest): Promise<SampleSchemaResponse>;
   };
 }
 

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { completionSpot } from '@burrowly/core';
+import type * as MonacoApi from 'monaco-editor/editor/editor.api';
+import { completionItems, type CompletionItemKind } from './completion-items';
+import { completionSourceFor } from './completion-registry';
+
+type Monaco = typeof MonacoApi;
+
+/** Characters after which suggestions open by themselves (letters always do). */
+const TRIGGERS = ['$', '.', '"', "'"];
+
+/**
+ * Registers autocomplete for the query language: field names from the
+ * editor's source, operators, helpers, and in scripts the chain's methods.
+ * Each editor's source is looked up by its model.
+ */
+export function registerQueryCompletions(monaco: Monaco, language: string): void {
+  const kinds: Record<CompletionItemKind, MonacoApi.languages.CompletionItemKind> = {
+    field: monaco.languages.CompletionItemKind.Field,
+    operator: monaco.languages.CompletionItemKind.Operator,
+    helper: monaco.languages.CompletionItemKind.Function,
+    constant: monaco.languages.CompletionItemKind.Constant,
+    method: monaco.languages.CompletionItemKind.Method,
+    collection: monaco.languages.CompletionItemKind.Module,
+    statement: monaco.languages.CompletionItemKind.Snippet,
+    type: monaco.languages.CompletionItemKind.TypeParameter,
+  };
+
+  monaco.languages.registerCompletionItemProvider(language, {
+    triggerCharacters: TRIGGERS,
+    provideCompletionItems(model, position) {
+      const source = completionSourceFor(model.uri.toString());
+      if (!source) return { suggestions: [] };
+      const offset = model.getOffsetAt(position);
+      const spot = completionSpot(model.getValue(), offset, source.kind);
+      if (spot.at === 'none') return { suggestions: [] };
+      const start = model.getPositionAt(spot.from);
+      // A replacement never spans lines; fall back to the word at the cursor.
+      const word = model.getWordUntilPosition(position);
+      const range =
+        start.lineNumber === position.lineNumber
+          ? new monaco.Range(
+              position.lineNumber,
+              start.column,
+              position.lineNumber,
+              position.column,
+            )
+          : new monaco.Range(
+              position.lineNumber,
+              word.startColumn,
+              position.lineNumber,
+              position.column,
+            );
+      const suggestions = completionItems(spot, source).map((item) => ({
+        label: item.label,
+        kind: kinds[item.kind],
+        insertText: item.insertText,
+        ...(item.snippet && {
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+        }),
+        ...(item.detail !== undefined && { detail: item.detail }),
+        ...(item.documentation !== undefined && { documentation: item.documentation }),
+        ...(item.preselect && { preselect: true }),
+        ...(item.sortText !== undefined && { sortText: item.sortText }),
+        // Match on the whole replaced text, so "$g" finds "$gt" and "address.c" finds paths.
+        filterText: item.label,
+        range,
+      }));
+      return { suggestions };
+    },
+  });
+}

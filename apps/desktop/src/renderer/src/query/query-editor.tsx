@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@burrowly/ui';
+import { registerCompletionSource, type CompletionSource } from './completion-registry';
 import { loadMonaco } from './monaco-loader';
 import type { EditorProblem } from './query-state';
 
@@ -26,6 +27,10 @@ export interface QueryEditorProps {
   onRunAll?: () => void;
   /** Called as the cursor or selection moves. */
   onSelectionChange?: (selection: TextRange) => void;
+  /** Called when the editor gets focus. */
+  onFocus?: () => void;
+  /** What autocomplete offers in this editor; none without it. */
+  completion?: CompletionSource | undefined;
   /** Read by screen readers; also names the editor for tests. */
   label: string;
   placeholder: string;
@@ -51,6 +56,8 @@ export function QueryEditor({
   onRun,
   onRunAll,
   onSelectionChange,
+  onFocus,
+  completion,
   label,
   placeholder,
   problems,
@@ -66,9 +73,17 @@ export function QueryEditor({
   const [ready, setReady] = useState(false);
   const [lines, setLines] = useState(1);
   // Callbacks change on every render; the editor reads the latest through refs.
-  const latest = useRef({ onChange, onRun, onRunAll, onSelectionChange, value });
+  const latest = useRef({
+    onChange,
+    onRun,
+    onRunAll,
+    onSelectionChange,
+    onFocus,
+    completion,
+    value,
+  });
   useEffect(() => {
-    latest.current = { onChange, onRun, onRunAll, onSelectionChange, value };
+    latest.current = { onChange, onRun, onRunAll, onSelectionChange, onFocus, completion, value };
   });
 
   useEffect(() => {
@@ -104,7 +119,15 @@ export function QueryEditor({
         contextmenu: true,
         // Field names come from the schema completion provider, not from words in the text.
         wordBasedSuggestions: 'off',
+        // Quoted keys and $type names complete too.
+        quickSuggestions: { other: true, comments: false, strings: true },
+        suggest: { showWords: false, preview: true },
       });
+      const unregister = registerCompletionSource(
+        model.uri.toString(),
+        () => latest.current.completion,
+      );
+      const focus = editor.onDidFocusEditorText(() => latest.current.onFocus?.());
       const selection = (): TextRange => {
         const range = editor.getSelection();
         if (!range) return { start: 0, end: 0 };
@@ -146,6 +169,8 @@ export function QueryEditor({
       setLines(model.getLineCount());
       setReady(true);
       cleanup = () => {
+        unregister();
+        focus.dispose();
         changes.dispose();
         moves.dispose();
         collection.clear();

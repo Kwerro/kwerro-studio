@@ -42,6 +42,7 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
       listIndexes: vi.fn(),
       collectionOptions: vi.fn(),
     },
+    schema: { sample: vi.fn() },
   });
   return createIpcHandler('system:ping', handler ?? handlers['system:ping'], {
     logger,
@@ -135,6 +136,7 @@ describe('app:get-info handler', () => {
         listIndexes: vi.fn(),
         collectionOptions: vi.fn(),
       },
+      schema: { sample: vi.fn() },
     });
     expect(handlers['app:get-info'](undefined)).toMatchObject({
       platform: 'other',

@@ -127,7 +127,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'system'],
+    apiKeys: ['app', 'browse', 'connections', 'dialog', 'query', 'system'],
   });
 });
 
@@ -771,6 +771,63 @@ test('runs the query at the cursor, a selection of queries, or all of them', asy
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
   await expect(range).toHaveText('1–25 of about 120');
+});
+
+test('suggests field names from a sample, operators, helpers and methods', async () => {
+  // A field only beyond the first page: only the server-side sample can know it.
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    await seed
+      .db('shop')
+      .collection<{ _id: number; n: number; label: string; onlyInSample: boolean }>('paged')
+      .insertOne({ _id: 999, n: 999, label: 'late', onlyInSample: true });
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  // An earlier test already sampled this collection; Refresh samples it again.
+  await panel.getByRole('button', { name: 'Refresh' }).click();
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  /** Asks for suggestions until one appears (the sample may still be on its way). */
+  const expectSuggestion = async (label: string) => {
+    await expect(async () => {
+      await page.keyboard.press('Control+Space');
+      await expect(suggestion(label)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  };
+
+  await typeQuery(script, 'db.paged.find({ only');
+  await expectSuggestion('onlyInSample');
+  await page.keyboard.press('Escape');
+
+  // A field, then a helper, accepted from the list.
+  await typeQuery(script, 'db.paged.find({ la');
+  await expectSuggestion('label');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(': ISO');
+  await expectSuggestion('ISODate');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('2024-01-01');
+  await expect
+    .poll(() => editorText(script))
+    // Typing { closed the brace at once, so } follows the cursor with no space.
+    .toBe('db.paged.find({ label: ISODate("2024-01-01")})');
+
+  // Operators inside a field's document, and the chain's methods after find(…).
+  await typeQuery(script, 'db.paged.find({ n: { $g');
+  await expectSuggestion('$gte');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.find({}).');
+  await expectSuggestion('limit');
+  await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
 });
 
 test('shows statistics, indexes and validation rules of a collection', async () => {

@@ -174,3 +174,31 @@ describe('document channels', () => {
     expect(request.safeParse(base).success).toBe(false);
   });
 });
+
+describe('query channels', () => {
+  const base = {
+    requestId: '00000000-0000-4000-8000-000000000002',
+    connectionId: '00000000-0000-4000-8000-000000000001',
+    database: 'shop',
+    collection: 'orders',
+  };
+
+  it('samples a schema by namespace only', () => {
+    const { request } = ipcContract['query:sample-schema'];
+    expect(request.safeParse(base).success).toBe(true);
+    expect(request.safeParse({ ...base, size: 10 }).success).toBe(false);
+    expect(request.safeParse({ ...base, requestId: 'x' }).success).toBe(false);
+  });
+
+  it('returns field names and type counts only', () => {
+    const { response } = ipcContract['query:sample-schema'];
+    const field = { path: 'a.b', count: 3, types: [{ type: 'string', count: 3 }] };
+    expect(response.safeParse({ fields: [field], sampled: 3, truncated: false }).success).toBe(
+      true,
+    );
+    const unknownType = { ...field, types: [{ type: 'text', count: 3 }] };
+    expect(
+      response.safeParse({ fields: [unknownType], sampled: 3, truncated: false }).success,
+    ).toBe(false);
+  });
+});

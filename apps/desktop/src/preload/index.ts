@@ -73,6 +73,9 @@ const api: BurrowlyApi = {
     listIndexes: (request) => invoke('browse:list-indexes', request),
     collectionOptions: (request) => invoke('browse:collection-options', request),
   },
+  query: {
+    sampleSchema: (request) => invoke('query:sample-schema', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

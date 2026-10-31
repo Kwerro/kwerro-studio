@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import type { Query } from '@burrowly/shared';
+import type { Query, SchemaField } from '@burrowly/shared';
 import { Button, Input, cn } from '@burrowly/ui';
 import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
+import type { CompletionSource } from './completion-registry';
 import { QueryEditor, type TextRange } from './query-editor';
 import {
   optionsInUse,
@@ -33,6 +34,11 @@ export interface QueryBarProps {
   onRun: (target: RunTarget) => string | null;
   onStop: () => void;
   onReset: () => void;
+  /** Known fields for autocomplete, and how many documents they were sampled from (0: the page). */
+  fields: SchemaField[];
+  sampled: number;
+  /** Any editor got focus: the time to sample the collection's fields. */
+  onEditorFocus: () => void;
 }
 
 const nonNegative = (value: string): number => {
@@ -63,7 +69,24 @@ export function QueryBar({
   onRun,
   onStop,
   onReset,
+  fields,
+  sampled,
+  onEditorFocus,
 }: QueryBarProps) {
+  const sources = useMemo(() => {
+    const source = (kind: CompletionSource['kind']): CompletionSource => ({
+      kind,
+      collection,
+      fields,
+      sampled,
+    });
+    return {
+      filter: source('filter'),
+      projection: source('projection'),
+      sort: source('sort'),
+      script: source('script'),
+    };
+  }, [collection, fields, sampled]);
   const errors = useMemo(() => queryErrors(draft), [draft]);
   const problems = useMemo(
     () => (mode === 'script' ? scriptProblems(script, collection) : []),
@@ -111,6 +134,8 @@ export function QueryBar({
               key="filter"
               className="flex-1"
               label={t('query.filter')}
+              completion={sources.filter}
+              onFocus={onEditorFocus}
               placeholder={t('query.filterPlaceholder')}
               value={draft.filter}
               onChange={(filter) => change({ filter })}
@@ -123,6 +148,8 @@ export function QueryBar({
             key="script"
             className="flex-1"
             label={t('query.script')}
+            completion={sources.script}
+            onFocus={onEditorFocus}
             placeholder={t('query.scriptPlaceholder')}
             value={script}
             onChange={(text) => {
@@ -203,6 +230,8 @@ export function QueryBar({
           <span className="mt-1 text-xs font-medium text-muted">{t('query.projection')}</span>
           <QueryEditor
             label={t('query.projection')}
+            completion={sources.projection}
+            onFocus={onEditorFocus}
             placeholder={t('query.projectionPlaceholder')}
             value={draft.projection}
             onChange={(projection) => change({ projection })}
@@ -215,6 +244,8 @@ export function QueryBar({
           </span>
           <QueryEditor
             label={t('query.sort')}
+            completion={sources.sort}
+            onFocus={onEditorFocus}
             placeholder={t('query.sortPlaceholder')}
             value={draft.sort}
             onChange={(sort) => change({ sort })}

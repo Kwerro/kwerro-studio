@@ -4,6 +4,7 @@ import type { AppInfo, FilePurpose, IpcChannel } from '@burrowly/shared';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
+import type { SchemaSampler } from '../query/schema-sampler';
 import type { IpcHandler } from './create-handler';
 
 export interface AppInfoSource {
@@ -40,6 +41,7 @@ export function createHandlers(deps: {
     | 'listIndexes'
     | 'collectionOptions'
   >;
+  schema: Pick<SchemaSampler, 'sample'>;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
@@ -80,5 +82,6 @@ export function createHandlers(deps: {
     'browse:collection-stats': (request) => deps.browse.collectionStats(request),
     'browse:list-indexes': (request) => deps.browse.listIndexes(request),
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
+    'query:sample-schema': (request) => deps.schema.sample(request),
   };
 }

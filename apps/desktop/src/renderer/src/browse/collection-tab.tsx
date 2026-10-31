@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
@@ -9,7 +10,9 @@ import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { schemaOfDocuments } from '@burrowly/core';
 import { QueryBar } from '../query/query-bar';
+import { useSchema } from '../query/schema-queries';
 import {
   isSameRun,
   resetQuery,
@@ -130,6 +133,12 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
   const shown = page.data?.documents.length ?? 0;
   const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
+  // The collection is sampled for autocomplete once the query editor is first used.
+  const [schemaWanted, setSchemaWanted] = useState(false);
+  const schema = useSchema(tab, schemaWanted);
+  const pageDocuments = page.data?.documents;
+  const pageFields = useMemo(() => schemaOfDocuments(pageDocuments ?? []), [pageDocuments]);
+  const sampled = schema.data && schema.data.fields.length > 0 ? schema.data : undefined;
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target);
@@ -171,6 +180,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
         onRun={run}
         onStop={stop}
         onReset={() => update((query) => resetQuery(query, tab.collection))}
+        fields={sampled?.fields ?? pageFields}
+        sampled={sampled?.sampled ?? 0}
+        onEditorFocus={() => setSchemaWanted(true)}
       />
       {tab.results.length > 1 && (
         <ResultStrip

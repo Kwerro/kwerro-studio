@@ -23,6 +23,7 @@ import {
   ListDatabasesRequestSchema,
   ListDatabasesResponseSchema,
 } from '../browse/namespaces';
+import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
@@ -188,6 +189,10 @@ export const ipcContract = {
   'browse:collection-options': {
     request: CollectionOptionsRequestSchema,
     response: CollectionOptionsResponseSchema,
+  },
+  'query:sample-schema': {
+    request: SampleSchemaRequestSchema,
+    response: SampleSchemaResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

@@ -14,3 +14,5 @@ export {
   type QueryScript,
   type QueryScripts,
 } from './script';
+export { chainMethods, completionSpot, type CompletionSpot, type QueryPart } from './completion';
+export { fieldTypeOf, schemaOfDocuments } from './page-schema';
