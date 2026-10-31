@@ -19,6 +19,26 @@ export interface SafeStorageLike {
   decryptString(encrypted: Buffer): string;
   /** Linux only in Electron. */
   getSelectedStorageBackend?(): string;
+  /** Linux only in Electron; a no-op elsewhere. */
+  setUsePlainTextEncryption?(usePlainText: boolean): void;
+}
+
+/**
+ * On Linux without a keyring (`basic_text`), Electron 45 reports encryption
+ * as unavailable unless the app opts into Chromium's fixed-key fallback. Opt
+ * in, so secrets are still saved there with the "weak" warning (as designed in
+ * Milestone 1) instead of never being saved. Call once, after `ready`, when
+ * the backend is known. Does nothing when a real keyring is in use.
+ */
+export function allowWeakLinuxEncryption(
+  safeStorage: SafeStorageLike,
+  platform: NodeJS.Platform,
+): boolean {
+  if (platform !== 'linux' || safeStorage.getSelectedStorageBackend?.() !== 'basic_text') {
+    return false;
+  }
+  safeStorage.setUsePlainTextEncryption?.(true);
+  return true;
 }
 
 export function secretStorageStatus(

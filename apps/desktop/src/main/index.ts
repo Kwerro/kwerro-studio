@@ -6,7 +6,7 @@ import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electro
 import { BrowseService } from './browse/browse-service';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
-import { SecretStore } from './connections/secret-store';
+import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-store';
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
@@ -102,6 +102,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     hardenWebContents();
     const userData = app.getPath('userData');
+    allowWeakLinuxEncryption(safeStorage, process.platform);
     const secrets = new SecretStore({
       file: join(userData, 'secrets.json'),
       safeStorage,
