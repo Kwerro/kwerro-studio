@@ -9,114 +9,114 @@ The Electron runtime (MIT) and the Chromium components it bundles are
 distributed with their own license files (`LICENSE` and
 `LICENSES.chromium.html`) inside every packaged build.
 
-| Package | Version | License | Homepage |
-|---|---|---|---|
-| @floating-ui/core | 1.8.0 | MIT | https://floating-ui.com |
-| @floating-ui/dom | 1.8.0 | MIT | https://floating-ui.com |
-| @floating-ui/react-dom | 2.1.9 | MIT | https://floating-ui.com/docs/react-dom |
-| @floating-ui/utils | 0.2.12 | MIT | https://floating-ui.com |
-| @mongodb-js/saslprep | 1.6.1 | MIT | https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep |
-| @radix-ui/number | 1.1.3 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/primitive | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-accessible-icon | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-accordion | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-alert-dialog | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-arrow | 1.1.17 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-aspect-ratio | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-avatar | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-checkbox | 1.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-collapsible | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-collection | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-compose-refs | 1.1.5 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-context | 1.3.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-context-menu | 2.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-dialog | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-direction | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-dismissable-layer | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-dropdown-menu | 2.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-focus-guards | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-focus-scope | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-form | 0.3.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-hover-card | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-id | 1.1.4 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-label | 2.1.17 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-menu | 2.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-menubar | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-navigation-menu | 1.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-one-time-password-field | 0.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-password-toggle-field | 0.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-popover | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-popper | 1.4.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-portal | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-presence | 1.1.11 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-primitive | 2.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-progress | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-radio-group | 1.5.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-roving-focus | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-scroll-area | 1.4.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-select | 2.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-separator | 1.2.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-slider | 1.6.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-slot | 1.5.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-switch | 1.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-tabs | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-toast | 1.3.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-toggle | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-toggle-group | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-toolbar | 1.2.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-tooltip | 1.4.1 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-callback-ref | 1.1.5 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-controllable-state | 1.3.0 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-effect-event | 0.0.5 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-escape-keydown | 1.1.6 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-is-hydrated | 0.1.3 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-layout-effect | 1.1.4 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-previous | 1.1.4 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-rect | 1.1.4 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-use-size | 1.1.5 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/react-visually-hidden | 1.2.13 | MIT | https://radix-ui.com/primitives |
-| @radix-ui/rect | 1.1.3 | MIT | https://radix-ui.com/primitives |
-| @tanstack/query-core | 5.104.3 | MIT | https://tanstack.com/query |
-| @tanstack/react-query | 5.104.3 | MIT | https://tanstack.com/query |
-| @tanstack/react-virtual | 3.14.20 | MIT | https://tanstack.com/virtual |
-| @tanstack/virtual-core | 3.19.5 | MIT | https://tanstack.com/virtual |
-| @types/react | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react |
-| @types/react-dom | 19.3.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom |
-| @types/webidl-conversions | 7.0.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |
-| @types/whatwg-url | 13.0.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-url |
-| aria-hidden | 1.2.6 | MIT | https://github.com/theKashey/aria-hidden#readme |
-| asn1 | 0.2.6 | MIT | https://github.com/joyent/node-asn1#readme |
-| bcrypt-pbkdf | 1.0.2 | BSD-3-Clause | https://github.com/joyent/node-bcrypt-pbkdf#readme |
-| bson | 7.3.3 | Apache-2.0 | https://github.com/mongodb/js-bson#readme |
-| buildcheck | 0.0.7 | MIT | https://github.com/mscdex/buildcheck#readme |
-| cpu-features | 0.0.10 | MIT | https://github.com/mscdex/cpu-features#readme |
-| csstype | 3.2.3 | MIT | https://github.com/frenic/csstype#readme |
-| detect-node-es | 1.1.0 | MIT | https://github.com/thekashey/detect-node |
-| get-nonce | 1.0.1 | MIT | https://github.com/theKashey/get-nonce |
-| ip-address | 10.7.5 | MIT | https://github.com/beaugunderson/ip-address#readme |
-| memory-pager | 1.5.0 | MIT | https://github.com/mafintosh/memory-pager |
-| mongodb | 7.7.0 | Apache-2.0 | https://github.com/mongodb/node-mongodb-native |
-| mongodb-connection-string-url | 7.0.2 | Apache-2.0 | https://github.com/mongodb-js/mongodb-connection-string-url |
-| nan | 2.30.0 | MIT | https://github.com/nodejs/nan#readme |
-| punycode | 2.3.1 | MIT | https://mths.be/punycode |
-| radix-ui | 1.8.1 | MIT | https://radix-ui.com/primitives |
-| react | 19.3.1 | MIT | https://react.dev/ |
-| react-dom | 19.3.1 | MIT | https://react.dev/ |
-| react-remove-scroll | 2.7.2 | MIT | https://github.com/theKashey/react-remove-scroll#readme |
-| react-remove-scroll-bar | 2.3.8 | MIT | https://github.com/theKashey/react-remove-scroll-bar#readme |
-| react-style-singleton | 2.2.3 | MIT | https://github.com/theKashey/react-style-singleton#readme |
-| safer-buffer | 2.1.2 | MIT | https://github.com/ChALkeR/safer-buffer#readme |
-| scheduler | 0.28.0 | MIT | https://react.dev/ |
-| smart-buffer | 4.2.0 | MIT | https://github.com/JoshGlazebrook/smart-buffer/ |
-| socks | 2.8.10 | MIT | https://github.com/JoshGlazebrook/socks/ |
-| sparse-bitfield | 3.0.3 | MIT | https://github.com/mafintosh/sparse-bitfield |
-| ssh2 | 1.17.0 | MIT | https://github.com/mscdex/ssh2#readme |
-| tr46 | 5.1.1 | MIT | https://github.com/jsdom/tr46#readme |
-| tslib | 2.8.1 | 0BSD | https://www.typescriptlang.org/ |
-| tweetnacl | 0.14.5 | Unlicense | https://tweetnacl.js.org |
-| use-callback-ref | 1.3.3 | MIT | https://github.com/theKashey/use-callback-ref#readme |
-| use-sidecar | 1.1.3 | MIT | https://github.com/theKashey/use-sidecar |
-| webidl-conversions | 7.0.0 | BSD-2-Clause | https://github.com/jsdom/webidl-conversions#readme |
-| whatwg-url | 14.2.0 | MIT | https://github.com/jsdom/whatwg-url#readme |
-| zod | 4.6.7 | MIT | https://zod.dev |
-| zustand | 5.0.15 | MIT | https://github.com/pmndrs/zustand |
+| Package | License | Homepage |
+|---|---|---|
+| @floating-ui/core | MIT | https://floating-ui.com |
+| @floating-ui/dom | MIT | https://floating-ui.com |
+| @floating-ui/react-dom | MIT | https://floating-ui.com/docs/react-dom |
+| @floating-ui/utils | MIT | https://floating-ui.com |
+| @mongodb-js/saslprep | MIT | https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep |
+| @radix-ui/number | MIT | https://radix-ui.com/primitives |
+| @radix-ui/primitive | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-accessible-icon | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-accordion | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-alert-dialog | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-arrow | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-aspect-ratio | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-avatar | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-checkbox | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-collapsible | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-collection | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-compose-refs | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-context | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-context-menu | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-dialog | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-direction | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-dismissable-layer | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-dropdown-menu | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-focus-guards | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-focus-scope | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-form | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-hover-card | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-id | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-label | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-menu | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-menubar | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-navigation-menu | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-one-time-password-field | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-password-toggle-field | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-popover | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-popper | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-portal | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-presence | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-primitive | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-progress | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-radio-group | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-roving-focus | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-scroll-area | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-select | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-separator | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-slider | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-slot | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-switch | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-tabs | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-toast | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-toggle | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-toggle-group | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-toolbar | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-tooltip | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-callback-ref | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-controllable-state | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-effect-event | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-escape-keydown | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-is-hydrated | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-layout-effect | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-previous | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-rect | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-use-size | MIT | https://radix-ui.com/primitives |
+| @radix-ui/react-visually-hidden | MIT | https://radix-ui.com/primitives |
+| @radix-ui/rect | MIT | https://radix-ui.com/primitives |
+| @tanstack/query-core | MIT | https://tanstack.com/query |
+| @tanstack/react-query | MIT | https://tanstack.com/query |
+| @tanstack/react-virtual | MIT | https://tanstack.com/virtual |
+| @tanstack/virtual-core | MIT | https://tanstack.com/virtual |
+| @types/react | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react |
+| @types/react-dom | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom |
+| @types/webidl-conversions | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |
+| @types/whatwg-url | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-url |
+| aria-hidden | MIT | https://github.com/theKashey/aria-hidden#readme |
+| asn1 | MIT | https://github.com/joyent/node-asn1#readme |
+| bcrypt-pbkdf | BSD-3-Clause | https://github.com/joyent/node-bcrypt-pbkdf#readme |
+| bson | Apache-2.0 | https://github.com/mongodb/js-bson#readme |
+| buildcheck | MIT | https://github.com/mscdex/buildcheck#readme |
+| cpu-features | MIT | https://github.com/mscdex/cpu-features#readme |
+| csstype | MIT | https://github.com/frenic/csstype#readme |
+| detect-node-es | MIT | https://github.com/thekashey/detect-node |
+| get-nonce | MIT | https://github.com/theKashey/get-nonce |
+| ip-address | MIT | https://github.com/beaugunderson/ip-address#readme |
+| memory-pager | MIT | https://github.com/mafintosh/memory-pager |
+| mongodb | Apache-2.0 | https://github.com/mongodb/node-mongodb-native |
+| mongodb-connection-string-url | Apache-2.0 | https://github.com/mongodb-js/mongodb-connection-string-url |
+| nan | MIT | https://github.com/nodejs/nan#readme |
+| punycode | MIT | https://mths.be/punycode |
+| radix-ui | MIT | https://radix-ui.com/primitives |
+| react | MIT | https://react.dev/ |
+| react-dom | MIT | https://react.dev/ |
+| react-remove-scroll | MIT | https://github.com/theKashey/react-remove-scroll#readme |
+| react-remove-scroll-bar | MIT | https://github.com/theKashey/react-remove-scroll-bar#readme |
+| react-style-singleton | MIT | https://github.com/theKashey/react-style-singleton#readme |
+| safer-buffer | MIT | https://github.com/ChALkeR/safer-buffer#readme |
+| scheduler | MIT | https://react.dev/ |
+| smart-buffer | MIT | https://github.com/JoshGlazebrook/smart-buffer/ |
+| socks | MIT | https://github.com/JoshGlazebrook/socks/ |
+| sparse-bitfield | MIT | https://github.com/mafintosh/sparse-bitfield |
+| ssh2 | MIT | https://github.com/mscdex/ssh2#readme |
+| tr46 | MIT | https://github.com/jsdom/tr46#readme |
+| tslib | 0BSD | https://www.typescriptlang.org/ |
+| tweetnacl | Unlicense | https://tweetnacl.js.org |
+| use-callback-ref | MIT | https://github.com/theKashey/use-callback-ref#readme |
+| use-sidecar | MIT | https://github.com/theKashey/use-sidecar |
+| webidl-conversions | BSD-2-Clause | https://github.com/jsdom/webidl-conversions#readme |
+| whatwg-url | MIT | https://github.com/jsdom/whatwg-url#readme |
+| zod | MIT | https://zod.dev |
+| zustand | MIT | https://github.com/pmndrs/zustand |
