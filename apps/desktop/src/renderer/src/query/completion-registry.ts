@@ -10,6 +10,10 @@ export interface CompletionSource {
   fields: SchemaField[];
   /** Documents the fields come from; 0 when they come from the page on screen. */
   sampled: number;
+  /** Collections of the tab's database, offered after `db.`. */
+  collections: string[];
+  /** Fields of another collection of the database (sampled once, then cached). */
+  fieldsFor?: (collection: string) => Promise<{ fields: SchemaField[]; sampled: number }>;
 }
 
 /*

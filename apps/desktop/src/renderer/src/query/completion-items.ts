@@ -274,15 +274,17 @@ export function completionItems(spot: CompletionSpot, source: CompletionSource):
         snippet: true,
         documentation: t(`completion.method.${method}` as MessageKey),
       }));
-    case 'collection':
-      return [
-        {
-          label: source.collection,
-          kind: 'collection',
-          insertText: literal(collectionTarget(source.collection)),
-          snippet: true,
-        },
-      ];
+    case 'collection': {
+      const names = source.collections.length > 0 ? source.collections : [source.collection];
+      return names.map((name) => ({
+        label: name,
+        kind: 'collection',
+        insertText: literal(collectionTarget(name)),
+        snippet: true,
+        // The tab's own collection first.
+        sortText: name === source.collection ? '0' : `1${name}`,
+      }));
+    }
     case 'statement': {
       const target = literal(collectionTarget(source.collection));
       return [

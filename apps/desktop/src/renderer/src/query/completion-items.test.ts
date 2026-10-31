@@ -8,6 +8,7 @@ import type { CompletionSource } from './completion-registry';
 const source = (kind: QueryPart | 'script' = 'filter', collection = 'users'): CompletionSource => ({
   kind,
   collection,
+  collections: [collection, 'orders', 'customers'],
   sampled: 200,
   fields: [
     { path: '_id', count: 200, types: [{ type: 'objectId', count: 200 }] },
@@ -116,7 +117,8 @@ describe('completionItems', () => {
     expect(items('|', source('script', 'first names'))[0]?.insertText).toBe(
       'db.getCollection("first names").find({ $0 })',
     );
-    expect(labels(items('db.|', source('script')))).toEqual(['users']);
+    expect(labels(items('db.|', source('script')))).toEqual(['users', 'orders', 'customers']);
+    expect(items('db.|', source('script'))[0]?.sortText).toBe('0');
     expect(labels(items('db.users.find({}).|', source('script')))).toEqual([
       'sort',
       'projection',

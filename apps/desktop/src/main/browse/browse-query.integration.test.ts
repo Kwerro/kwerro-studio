@@ -254,6 +254,14 @@ describe('count with a query', () => {
     expect(result).toEqual({ count: 10, estimated: false });
   });
 
+  it('counts a view it was told is a collection', async () => {
+    // A script may query a view the renderer has not seen listed yet.
+    const result = await browse().count(
+      counting({ filter: '', skip: 0, limit: 0 }, { collection: 'sevens', type: 'collection' }),
+    );
+    expect(result.count).toBe(Math.ceil(MANY / 7));
+  });
+
   it('gives up on a slow count and leaves the total unknown', async () => {
     const started = Date.now();
     const result = await browse().count(counting({ filter: SLOW, skip: 0, limit: 0 }));

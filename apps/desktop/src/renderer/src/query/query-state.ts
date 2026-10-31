@@ -13,6 +13,7 @@ import {
 } from '@burrowly/core';
 import {
   emptyQuery,
+  type CollectionType,
   type CountQuery,
   type FindQuery,
   type Query,
@@ -49,23 +50,18 @@ export interface EditorProblem {
   message: string;
 }
 
-/** A query in a script that names another collection than the tab's. */
-function otherCollection(statement: QueryScript, collection: string): EditorProblem | undefined {
-  const named = statement.collection;
-  if (!named || named.name === collection) return undefined;
-  return {
-    error: { code: 'notAQueryScript', offset: named.offset, length: named.length },
-    message: t('query.otherCollection', { collection, name: named.name }),
-  };
+/** How long a result tab's name may be before it is shortened. */
+const LABEL_MAX_LENGTH = 40;
+
+/** The collection a query of a script reads: the one it names, else the tab's. */
+function collectionOf(statement: QueryScript, tabCollection: string): string {
+  return statement.collection?.name ?? tabCollection;
 }
 
-/** Everything wrong in a script: syntax errors, and queries on another collection. */
-export function scriptProblems(script: string, collection: string): EditorProblem[] {
-  const { statements, errors } = parseQueryScripts(script);
-  return [
-    ...errors.map((error) => ({ error, message: syntaxErrorText(error, script) })),
-    ...statements.flatMap((statement) => otherCollection(statement, collection) ?? []),
-  ];
+/** Everything wrong in a script: its syntax errors. */
+export function scriptProblems(script: string): EditorProblem[] {
+  const { errors } = parseQueryScripts(script);
+  return errors.map((error) => ({ error, message: syntaxErrorText(error, script) }));
 }
 
 /** Where to run in a script: what is selected (or the cursor), or every query. */
@@ -74,12 +70,35 @@ export type RunTarget = { start: number; end: number } | 'all';
 export type RunResult =
   { ok: true; update: Partial<TabQuery> } | { ok: false; notice: string; openOptions?: boolean };
 
-/** A query of a script as a result to show; `line` labels it. */
-function resultView(statement: QueryScript, script: string): ResultView {
+/** Whether a collection of the tab's database is a view or time-series (they count differently). */
+export type CollectionTypeOf = (collection: string) => CollectionType;
+
+/**
+ * A query of a script as a result tab: named by its query on one line,
+ * shortened (`orders.find({ status: "A" })`), with the whole query for hover.
+ */
+function resultView(
+  statement: QueryScript,
+  script: string,
+  tabCollection: string,
+  typeOf: CollectionTypeOf,
+): ResultView {
   const sort = parseQuerySort(statement.sort);
   const { filter, projection, skip, limit } = statement;
+  const text = script.slice(statement.start, statement.end);
+  const collection = collectionOf(statement, tabCollection);
+  const oneLine = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^db\s*\.\s*/, '');
+  const named = statement.collection ? oneLine : `${collection}.${oneLine}`;
+  const label =
+    named.length > LABEL_MAX_LENGTH ? `${named.slice(0, LABEL_MAX_LENGTH - 1)}…` : named;
   return {
-    line: script.slice(0, statement.start).split('\n').length,
+    collection,
+    type: typeOf(collection),
+    label,
+    text,
     applied: { filter, projection, skip, limit },
     sort: sort.ok ? sort.value : [],
     skip: 0,
@@ -89,18 +108,24 @@ function resultView(statement: QueryScript, script: string): ResultView {
 
 /** The tab fields that show one result. */
 function showing(view: ResultView): Partial<TabQuery> {
-  const { applied, sort, skip, previousSkips } = view;
-  return { applied, sort, skip, previousSkips };
+  const { applied, sort, skip, previousSkips, collection, type } = view;
+  return { applied, sort, skip, previousSkips, resultSource: { collection, type } };
 }
 
 /**
  * Running the typed query. In Fields mode the draft becomes the applied
- * query. In Script mode, the query at the cursor runs, or every query the
- * selection touches, or every query with 'all'; several queries give one
- * result each, shown side by side. Paging starts again at the top.
- * Refused, with what to fix, when anything to run does not parse.
+ * query on the tab's collection. In Script mode, the query at the cursor
+ * runs, or every query the selection touches, or every query with 'all',
+ * each on the collection it names, each in its own result tab. Paging starts
+ * again at the top. Refused, with what to fix, when anything to run does not
+ * parse. Every run fetches fresh results, even of the same query.
  */
-export function runQuery(tab: TabQuery, collection: string, target: RunTarget): RunResult {
+export function runQuery(
+  tab: TabQuery,
+  collection: string,
+  target: RunTarget,
+  typeOf: CollectionTypeOf = () => 'collection',
+): RunResult {
   if (tab.editorMode === 'fields') {
     const errors = queryErrors(tab.draft);
     const failing = queryTextParts.find((part) => errors[part]);
@@ -122,6 +147,8 @@ export function runQuery(tab: TabQuery, collection: string, target: RunTarget): 
         ...firstPage(),
         results: [],
         activeResult: 0,
+        resultSource: null,
+        runId: tab.runId + 1,
       },
     };
   }
@@ -138,37 +165,36 @@ export function runQuery(tab: TabQuery, collection: string, target: RunTarget): 
   if (chosen.length > MAX_RESULTS) {
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
-  if (chosen.some((statement) => otherCollection(statement, collection))) {
-    return { ok: false, notice: t('query.notRunScript') };
-  }
-  const views = chosen.map((statement) => resultView(statement, tab.script));
+  const views = chosen.map((statement) => resultView(statement, tab.script, collection, typeOf));
   const [first] = views;
   if (!first) return { ok: false, notice: t('query.nothingToRun') };
-  if (views.length === 1) {
-    const [statement] = chosen;
-    const draft: Query | undefined =
-      statement && statements.length === 1
-        ? {
-            filter: statement.filter,
-            projection: statement.projection,
-            sort: statement.sort,
-            skip: statement.skip,
-            limit: statement.limit,
-          }
-        : undefined;
-    return {
-      ok: true,
-      update: { ...showing(first), ...(draft && { draft }), results: [], activeResult: 0 },
-    };
-  }
-  return { ok: true, update: { ...showing(first), results: views, activeResult: 0 } };
+  // A script of one query on the tab's collection keeps the Fields draft in step.
+  const [only] = statements;
+  const draft: Query | undefined =
+    only && statements.length === 1 && collectionOf(only, collection) === collection
+      ? {
+          filter: only.filter,
+          projection: only.projection,
+          sort: only.sort,
+          skip: only.skip,
+          limit: only.limit,
+        }
+      : undefined;
+  return {
+    ok: true,
+    update: {
+      ...showing(first),
+      ...(draft && { draft }),
+      results: views,
+      activeResult: 0,
+      runId: tab.runId + 1,
+    },
+  };
 }
 
-/** Shows another of several results, keeping where the one shown was paged to. */
-export function selectResult(tab: TabQuery, index: number): Partial<TabQuery> {
-  const next = tab.results[index];
-  if (!next || index === tab.activeResult) return {};
-  const results = tab.results.map((view, i) =>
+/** The shown result's state, saved back into its tab before another is shown. */
+function savedResults(tab: TabQuery): ResultView[] {
+  return tab.results.map((view, i) =>
     i === tab.activeResult
       ? {
           ...view,
@@ -179,7 +205,28 @@ export function selectResult(tab: TabQuery, index: number): Partial<TabQuery> {
         }
       : view,
   );
-  return { results, activeResult: index, ...showing(next) };
+}
+
+/** Shows another result, keeping where the one shown was paged to. */
+export function selectResult(tab: TabQuery, index: number): Partial<TabQuery> {
+  const next = tab.results[index];
+  if (!next || index === tab.activeResult) return {};
+  return { results: savedResults(tab), activeResult: index, ...showing(next) };
+}
+
+/** Closes a result tab, showing its neighbour if it was shown. The last one stays. */
+export function closeResult(tab: TabQuery, index: number): Partial<TabQuery> {
+  if (tab.results.length <= 1 || !tab.results[index]) return {};
+  const results = savedResults(tab).filter((_, i) => i !== index);
+  if (index !== tab.activeResult) {
+    return {
+      results,
+      activeResult: tab.activeResult > index ? tab.activeResult - 1 : tab.activeResult,
+    };
+  }
+  const activeResult = Math.min(index, results.length - 1);
+  const next = results[activeResult];
+  return next ? { results, activeResult, ...showing(next) } : {};
 }
 
 export type SwitchResult = { ok: true; update: Partial<TabQuery> } | { ok: false; notice: string };
@@ -187,8 +234,8 @@ export type SwitchResult = { ok: true; update: Partial<TabQuery> } | { ok: false
 /**
  * Switching the editor mode. Fields → Script writes the chain from the
  * fields. Script → Fields puts each part of the script's query in its field;
- * it is refused, with the reason, when the script does not parse or holds
- * several queries, so nothing typed is lost.
+ * it is refused, with the reason, when the script does not parse, holds
+ * several queries, or queries another collection, so nothing typed is lost.
  */
 export function switchEditorMode(
   tab: TabQuery,
@@ -203,14 +250,21 @@ export function switchEditorMode(
     };
   }
   const { statements, errors } = parseQueryScripts(tab.script);
-  const [statement] = statements;
-  if (errors.length > 0 || (statement && otherCollection(statement, collection))) {
-    return { ok: false, notice: t('query.cannotSwitch') };
-  }
+  if (errors.length > 0) return { ok: false, notice: t('query.cannotSwitch') };
   if (statements.length > 1) {
     return {
       ok: false,
       notice: t('query.cannotSwitchMany', { count: String(statements.length) }),
+    };
+  }
+  const [statement] = statements;
+  if (statement && collectionOf(statement, collection) !== collection) {
+    return {
+      ok: false,
+      notice: t('query.cannotSwitchOther', {
+        collection,
+        name: collectionOf(statement, collection),
+      }),
     };
   }
   const draft: Query = statement
@@ -230,17 +284,7 @@ export function switchEditorMode(
   };
 }
 
-/** Whether running would show exactly what is shown now (so only a refresh is needed). */
-export function isSameRun(tab: TabQuery, update: Partial<TabQuery>): boolean {
-  return (
-    tab.results.length === 0 &&
-    (update.results?.length ?? 0) === 0 &&
-    JSON.stringify([update.applied, update.sort]) === JSON.stringify([tab.applied, tab.sort]) &&
-    tab.skip === 0
-  );
-}
-
-/** Clears the query: the whole collection, unsorted, from the top. */
+/** Clears the query: the tab's whole collection, unsorted, from the top. */
 export function resetQuery(tab: TabQuery, collection: string): Partial<TabQuery> {
   return {
     draft: emptyQuery,
@@ -250,6 +294,7 @@ export function resetQuery(tab: TabQuery, collection: string): Partial<TabQuery>
     ...firstPage(),
     results: [],
     activeResult: 0,
+    resultSource: null,
     optionsOpen: tab.optionsOpen,
   };
 }
@@ -261,7 +306,7 @@ export function resetQuery(tab: TabQuery, collection: string): Partial<TabQuery>
  */
 export function withResultSort(tab: TabQuery, sort: Sort): Partial<TabQuery> {
   const script =
-    tab.editorMode === 'script' && tab.results.length === 0
+    tab.editorMode === 'script' && tab.results.length <= 1
       ? withScriptSort(tab.script, sort)
       : undefined;
   return {

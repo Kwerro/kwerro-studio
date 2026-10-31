@@ -131,7 +131,6 @@ export const en = {
   'query.script': 'Query script',
   'query.scriptPlaceholder':
     'db.collection.find({ field: "value" }).sort({ field: -1 })  ·  Ctrl+Enter to run',
-  'query.otherCollection': 'This tab shows “{collection}”, but the script names “{name}”.',
   'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
@@ -142,7 +141,9 @@ export const en = {
   'query.runHint':
     '{mod}+Enter runs the query at the cursor, or every query you select. {mod}+Shift+Enter runs all.',
   'query.results': 'Results',
-  'query.resultLine': 'Line {line}',
+  'query.closeResult': 'Close {label}',
+  'query.cannotSwitchOther':
+    'Fields mode queries this tab’s collection “{collection}”, and this script queries “{name}”.',
   'completion.field': '{types} · in {share} of sampled documents',
   'completion.fieldOnPage': '{types} · from the documents on screen',
   'completion.op.$and': 'Matches when every condition in the list matches.',

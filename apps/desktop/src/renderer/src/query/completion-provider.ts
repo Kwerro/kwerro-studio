@@ -29,12 +29,26 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
 
   monaco.languages.registerCompletionItemProvider(language, {
     triggerCharacters: TRIGGERS,
-    provideCompletionItems(model, position) {
-      const source = completionSourceFor(model.uri.toString());
-      if (!source) return { suggestions: [] };
+    async provideCompletionItems(model, position) {
+      const tabSource = completionSourceFor(model.uri.toString());
+      if (!tabSource) return { suggestions: [] };
       const offset = model.getOffsetAt(position);
-      const spot = completionSpot(model.getValue(), offset, source.kind);
+      const spot = completionSpot(model.getValue(), offset, tabSource.kind);
       if (spot.at === 'none') return { suggestions: [] };
+      // A script's query on another collection completes that collection's fields.
+      const other =
+        (spot.at === 'key' || spot.at === 'value') &&
+        spot.collection !== undefined &&
+        spot.collection !== tabSource.collection
+          ? spot.collection
+          : undefined;
+      const source =
+        other && tabSource.fieldsFor
+          ? {
+              ...tabSource,
+              ...(await tabSource.fieldsFor(other).catch(() => ({ fields: [], sampled: 0 }))),
+            }
+          : tabSource;
       const start = model.getPositionAt(spot.from);
       // A replacement never spans lines; fall back to the word at the cursor.
       const word = model.getWordUntilPosition(position);

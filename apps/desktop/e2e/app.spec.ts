@@ -740,8 +740,10 @@ test('runs the query at the cursor, a selection of queries, or all of them', asy
   await line('$lt').click();
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(range).toHaveText('1–3 of 3');
+  // Each run shows its results in tabs named by the query.
   const results = panel.getByRole('tablist', { name: 'Results' });
-  await expect(results).toHaveCount(0);
+  const labels = results.getByTestId('result-label');
+  await expect(labels).toHaveText(['paged.find({ n: { $lt: 3 } })']);
 
   // A selection over two queries runs both, each with its own result.
   await line('$gte').click({ modifiers: ['Shift'] });
@@ -750,13 +752,16 @@ test('runs the query at the cursor, a selection of queries, or all of them', asy
 
   // Run All runs every query; each result shows its first page's size.
   await bar.getByRole('button', { name: 'Run All' }).click();
-  await expect(results.getByRole('tab')).toHaveText(['Line 13', 'Line 22', 'Line 31']);
+  await expect(labels).toHaveText([
+    'paged.find({ n: { $lt: 3 } })',
+    'paged.find({ n: { $gte: 118 } })',
+    'paged.find({ label: "item 50" })',
+  ]);
+  await expect(results.getByTestId('result-status')).toHaveText(['3', '2', '1']);
   await expect(range).toHaveText('1–3 of 3');
-  await results.getByRole('tab', { name: /^Line 2/ }).click();
-  await expect(results.getByRole('tab', { name: /^Line 2/ })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  const second = results.getByRole('tab', { name: /\$gte/ });
+  await second.click();
+  await expect(second).toHaveAttribute('aria-selected', 'true');
   await expect(range).toHaveText('1–2 of 2');
 
   // Fields mode holds one query.
@@ -828,6 +833,51 @@ test('suggests field names from a sample, operators, helpers and methods', async
   await page.keyboard.press('Escape');
 
   await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
+test('runs queries on other collections of the database, each in a named tab', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+
+  await typeQuery(script, 'db.orders.find({})\ndb.paged.find({ n: { $lt: 2 } })');
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-label')).toHaveText([
+    'orders.find({})',
+    'paged.find({ n: { $lt: 2 } })',
+  ]);
+  // The first tab shows the orders collection, though this is the paged tab.
+  await expect(range).not.toHaveText('1–2 of 2');
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('shop.paged');
+
+  // Hovering a tab shows its whole query.
+  const pagedResult = results.getByRole('tab', { name: /paged\.find/ });
+  await expect(pagedResult).toHaveAttribute('title', 'db.paged.find({ n: { $lt: 2 } })');
+  await pagedResult.click();
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Closing a tab shows its neighbour; the last one cannot be closed.
+  await results.getByRole('button', { name: 'Close orders.find({})' }).click();
+  await expect(results.getByTestId('result-label')).toHaveText(['paged.find({ n: { $lt: 2 } })']);
+  await expect(results.getByRole('button', { name: /^Close/ })).toHaveCount(0);
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Fields mode edits only the tab's own collection.
+  await typeQuery(script, 'db.orders.find({})');
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fields mode queries this tab’s collection “paged”, and this script queries “orders”.',
+  );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
 });
 
 test('shows statistics, indexes and validation rules of a collection', async () => {

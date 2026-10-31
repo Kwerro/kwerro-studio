@@ -37,6 +37,9 @@ export interface QueryBarProps {
   /** Known fields for autocomplete, and how many documents they were sampled from (0: the page). */
   fields: SchemaField[];
   sampled: number;
+  /** Collections of the tab's database, and the fields of any of them, for scripts. */
+  collections: string[];
+  fieldsFor: CompletionSource['fieldsFor'];
   /** Any editor got focus: the time to sample the collection's fields. */
   onEditorFocus: () => void;
 }
@@ -71,6 +74,8 @@ export function QueryBar({
   onReset,
   fields,
   sampled,
+  collections,
+  fieldsFor,
   onEditorFocus,
 }: QueryBarProps) {
   const sources = useMemo(() => {
@@ -79,6 +84,8 @@ export function QueryBar({
       collection,
       fields,
       sampled,
+      collections,
+      ...(fieldsFor && { fieldsFor }),
     });
     return {
       filter: source('filter'),
@@ -86,12 +93,9 @@ export function QueryBar({
       sort: source('sort'),
       script: source('script'),
     };
-  }, [collection, fields, sampled]);
+  }, [collection, fields, sampled, collections, fieldsFor]);
   const errors = useMemo(() => queryErrors(draft), [draft]);
-  const problems = useMemo(
-    () => (mode === 'script' ? scriptProblems(script, collection) : []),
-    [mode, script, collection],
-  );
+  const problems = useMemo(() => (mode === 'script' ? scriptProblems(script) : []), [mode, script]);
   const [notice, setNotice] = useState<string | null>(null);
   // Where the cursor was last in the script, for the Run button.
   const [selection, setSelection] = useState<TextRange>({ start: 0, end: 0 });

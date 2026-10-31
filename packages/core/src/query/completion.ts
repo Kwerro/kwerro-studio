@@ -17,6 +17,8 @@ export type CompletionSpot =
   | {
       at: 'key';
       part: QueryPart;
+      /** In a script: the collection the query at the cursor names, if it names one. */
+      collection?: string;
       /** Field names (`top`), operators on a field, or fields of array elements. */
       scope: 'top' | 'operators' | 'elemMatch';
       /** The field the operators or `$elemMatch` apply to. */
@@ -28,6 +30,8 @@ export type CompletionSpot =
   | {
       at: 'value';
       part: QueryPart;
+      /** In a script: the collection the query at the cursor names, if it names one. */
+      collection?: string;
       /** The key whose value this is, e.g. a field name or `$type`. */
       key?: string;
       /** The field the value is compared with. */
@@ -83,6 +87,8 @@ export function completionSpot(
   /** A `.` just followed a closing parenthesis at the top of a script. */
   let methodDot = false;
   let used = new Set<string>();
+  /** The collection the current query of a script names (`db.x`, `db.getCollection("x")`, `db["x"]`). */
+  let collection: string | undefined;
 
   const top = (): Frame | undefined => stack[stack.length - 1];
 
@@ -106,6 +112,7 @@ export function completionSpot(
         part,
         scope,
         ...(frame.field !== undefined && scope !== 'top' && { field: frame.field }),
+        ...(collection !== undefined && { collection }),
         quoted,
         prefix,
         from,
@@ -119,6 +126,7 @@ export function completionSpot(
       part,
       ...(key !== undefined && { key }),
       ...(field !== undefined && { field }),
+      ...(collection !== undefined && { collection }),
       quoted,
       prefix,
       from,
@@ -209,6 +217,12 @@ export function completionSpot(
       if (j >= offset) return spotIn(top(), text.slice(i + 1, offset), i + 1, true);
       const content = text.slice(i + 1, j);
       const frame = top();
+      if (
+        stack.length === 1 &&
+        ((frame?.bracket === '(' && frame.call === 'getCollection') || frame?.bracket === '[')
+      ) {
+        collection = content;
+      }
       if (frame?.bracket === '{' && frame.expect === 'key') frame.key = content;
       lastToken = undefined;
       previous = char;
@@ -233,7 +247,7 @@ export function completionSpot(
       previous = '/';
       continue;
     }
-    if (char === '.' && stack.length === 0 && previous === ')') {
+    if (char === '.' && stack.length === 0 && (previous === ')' || previous === ']')) {
       methodDot = true;
       previous = '.';
       i += 1;
@@ -246,8 +260,17 @@ export function completionSpot(
       const token = text.slice(i, j);
       const frame = top();
       if (frame?.bracket === '{' && frame.expect === 'key') frame.key = token;
-      if (stack.length === 0 && (token === 'find' || token === 'db' || token.startsWith('db.'))) {
+      // A name right after a dot continues the chain; otherwise db or find starts a query.
+      const continues = previous === '.';
+      if (
+        stack.length === 0 &&
+        !continues &&
+        (token === 'find' || token === 'db' || token.startsWith('db.'))
+      ) {
         methodDot = false;
+        // db.a.b.find: everything between db and the method names the collection.
+        const segments = token.split('.');
+        collection = segments.length > 2 ? segments.slice(1, -1).join('.') : undefined;
       }
       if (methodDot && stack.length === 0) methodDot = false;
       lastToken = token;

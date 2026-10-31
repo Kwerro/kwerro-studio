@@ -88,3 +88,19 @@ describe('completionSpot in a script', () => {
     expect(spot(text, 'script')).toMatchObject(expected);
   });
 });
+
+describe('completionSpot: the collection of the query at the cursor', () => {
+  it.each<[string, string | undefined]>([
+    ['db.orders.find({ |', 'orders'],
+    ['db.system.views.find({ |', 'system.views'],
+    ['db.getCollection("first names").find({ |', 'first names'],
+    ['db["2023"].find({ a: |', '2023'],
+    ['find({ |', undefined],
+    ['db.orders.find({});\nfind({ |', undefined],
+    ['db.orders.find({})\ndb.users.find({}).sort({ |', 'users'],
+  ])('%j', (text, collection) => {
+    const result = spot(text, 'script');
+    expect(result.at === 'key' || result.at === 'value').toBe(true);
+    expect('collection' in result ? result.collection : undefined).toBe(collection);
+  });
+});

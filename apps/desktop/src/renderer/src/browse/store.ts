@@ -26,10 +26,18 @@ export type QueryEditorMode = (typeof queryEditorModes)[number];
 /** The parts of the last query run, apart from its sort (which is `sort`). */
 export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
 
-/** One of several results from running many queries at once, with where it was paged to. */
-export interface ResultView {
-  /** The line its query starts on in the script. */
-  line: number;
+/** Where a result's documents come from: a collection of the tab's database. */
+export interface ResultSource {
+  collection: string;
+  type: CollectionType;
+}
+
+/** A result of a script run, with where it was paged to. */
+export interface ResultView extends ResultSource {
+  /** A short name for its tab, e.g. `orders.find({ status: "A" })`. */
+  label: string;
+  /** Its query as written in the script, shown on hover. */
+  text: string;
   applied: AppliedQuery;
   sort: Sort;
   skip: number;
@@ -46,12 +54,16 @@ export interface TabQuery {
   /** The query whose results are shown. */
   applied: AppliedQuery;
   /**
-   * Results of a script run of several queries, shown side by side; empty
-   * after a single query. The one shown lives in `applied`, `sort`, `skip`
-   * and `previousSkips`; its saved copy here is refreshed when another is shown.
+   * Results of a script run, one tab per query; empty after a Fields-mode
+   * run. The one shown lives in `applied`, `sort`, `skip`, `previousSkips`
+   * and `resultSource`; its saved copy here is refreshed when another is shown.
    */
   results: ResultView[];
   activeResult: number;
+  /** The collection the shown result reads from; null for the tab's own collection. */
+  resultSource: ResultSource | null;
+  /** Counts runs, so running the same query again fetches fresh results. */
+  runId: number;
   /** Whether the projection, sort, skip and limit fields are shown. */
   optionsOpen: boolean;
   /** The sort of the results shown, as ordered pairs (from the query or a header click). */
@@ -83,6 +95,8 @@ const initialQuery: TabQuery = {
   applied: noQuery,
   results: [],
   activeResult: 0,
+  resultSource: null,
+  runId: 0,
   optionsOpen: false,
   sort: [],
   skip: 0,

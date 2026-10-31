@@ -6,8 +6,8 @@ import { noQuery, type TabQuery } from '../browse/store';
 import {
   MAX_RESULTS,
   countQuery,
+  closeResult,
   findQuery,
-  isSameRun,
   optionsInUse,
   queryErrors,
   resetQuery as resetIn,
@@ -21,7 +21,9 @@ import {
 } from './query-state';
 
 const CURSOR: RunTarget = { start: 0, end: 0 };
-const runQuery = (query: TabQuery, target: RunTarget = CURSOR) => runIn(query, 'users', target);
+const typeOf = (name: string) => (name === 'recent' ? ('view' as const) : ('collection' as const));
+const runQuery = (query: TabQuery, target: RunTarget = CURSOR) =>
+  runIn(query, 'users', target, typeOf);
 const resetQuery = (query: TabQuery) => resetIn(query, 'users');
 
 const tab = (draft: Partial<Query> = {}, overrides: Partial<TabQuery> = {}): TabQuery => ({
@@ -31,6 +33,8 @@ const tab = (draft: Partial<Query> = {}, overrides: Partial<TabQuery> = {}): Tab
   applied: noQuery,
   results: [],
   activeResult: 0,
+  resultSource: null,
+  runId: 0,
   optionsOpen: false,
   sort: [],
   skip: 0,
@@ -68,6 +72,8 @@ describe('runQuery in Fields mode', () => {
         previousSkips: [],
         results: [],
         activeResult: 0,
+        resultSource: null,
+        runId: 1,
       },
     });
   });
@@ -85,12 +91,9 @@ describe('runQuery in Fields mode', () => {
     });
   });
 
-  it('knows when a run would show the same results', () => {
-    const shown = tab({ filter: '{ a: 1 }' }, { applied: { ...noQuery, filter: '{ a: 1 }' } });
-    const result = runQuery(shown);
-    expect(result.ok && isSameRun(shown, result.update)).toBe(true);
-    const changed = runQuery(tab({ filter: '{ a: 2 }' }, { applied: shown.applied }));
-    expect(changed.ok && isSameRun(shown, changed.update)).toBe(false);
+  it('counts runs, so the same query run again fetches fresh results', () => {
+    const shown = tab({ filter: '{ a: 1 }' }, { runId: 4 });
+    expect(runQuery(shown)).toMatchObject({ ok: true, update: { runId: 5 } });
   });
 });
 
@@ -157,7 +160,7 @@ describe('Script mode', () => {
   const three = [
     'db.users.find({ a: 1 }).sort({ a: -1 })',
     '',
-    'db.users.find({ b: 2 })',
+    'db.orders.find({ status: "A" })',
     '  .limit(3)',
     '',
     'find({ c: 3 })',
@@ -167,7 +170,7 @@ describe('Script mode', () => {
     return { start: offset, end: offset };
   };
 
-  it('runs the one query of a script, and the Fields draft follows it', () => {
+  it('runs the one query of a script in a result tab named by its query', () => {
     const result = runQuery(script('db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)'));
     expect(result).toEqual({
       ok: true,
@@ -177,41 +180,70 @@ describe('Script mode', () => {
         sort: [['a', -1]],
         skip: 0,
         previousSkips: [],
-        results: [],
+        resultSource: { collection: 'users', type: 'collection' },
+        results: [
+          {
+            collection: 'users',
+            type: 'collection',
+            label: 'users.find({ a: 1 }, { a: 1 }).sort({ a…',
+            text: 'db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)',
+            applied: { filter: '{ a: 1 }', projection: '{ a: 1 }', skip: 0, limit: 3 },
+            sort: [['a', -1]],
+            skip: 0,
+            previousSkips: [],
+          },
+        ],
         activeResult: 0,
+        runId: 1,
       },
     });
   });
 
-  it('runs the query at the cursor', () => {
-    const result = runQuery(script(three), at('.limit'));
+  it('runs queries on other collections of the database, each with its type', () => {
+    const result = runQuery(script('db.recent.find({ x: 1 })\nfind({})'), 'all');
+    expect(
+      result.ok &&
+        result.update.results?.map(({ collection, type, label }) => ({ collection, type, label })),
+    ).toEqual([
+      { collection: 'recent', type: 'view', label: 'recent.find({ x: 1 })' },
+      { collection: 'users', type: 'collection', label: 'users.find({})' },
+    ]);
     expect(result).toMatchObject({
       ok: true,
-      update: { applied: { filter: '{ b: 2 }', limit: 3 }, sort: [], results: [] },
+      update: { resultSource: { collection: 'recent', type: 'view' } },
     });
-    // With several queries, the Fields draft is left alone.
+    // The Fields draft follows a script only when it holds one query on the tab's collection.
     expect(result.ok && 'draft' in result.update).toBe(false);
+    expect(runQuery(script('db.orders.find({})'))).toMatchObject({ ok: true });
+    const other = runQuery(script('db.orders.find({})'));
+    expect(other.ok && 'draft' in other.update).toBe(false);
   });
 
-  it('runs every query a selection touches, and Run All runs them all', () => {
-    const selected = runQuery(script(three), {
-      start: three.indexOf('a: 1'),
-      end: three.indexOf('b: 2'),
-    });
-    expect(selected).toMatchObject({
+  it('names each result tab by its query on one line, shortened, with the whole query for hover', () => {
+    const result = runQuery(script(three), 'all');
+    expect(result.ok && result.update.results?.map((view) => [view.label, view.text])).toEqual([
+      ['users.find({ a: 1 }).sort({ a: -1 })', 'db.users.find({ a: 1 }).sort({ a: -1 })'],
+      ['orders.find({ status: "A" }) .limit(3)', 'db.orders.find({ status: "A" })\n  .limit(3)'],
+      ['users.find({ c: 3 })', 'find({ c: 3 })'],
+    ]);
+  });
+
+  it('runs the query at the cursor, or every query a selection touches', () => {
+    expect(runQuery(script(three), at('.limit'))).toMatchObject({
       ok: true,
       update: {
-        applied: { filter: '{ a: 1 }' },
-        sort: [['a', -1]],
-        results: [{ line: 1 }, { line: 3 }],
-        activeResult: 0,
+        applied: { filter: '{ status: "A" }', limit: 3 },
+        resultSource: { collection: 'orders' },
+        results: [{ collection: 'orders' }],
       },
     });
-    const all = runQuery(script(three), 'all');
-    expect(all.ok && all.update.results?.map((view) => view.applied.filter)).toEqual([
-      '{ a: 1 }',
-      '{ b: 2 }',
-      '{ c: 3 }',
+    const selected = runQuery(script(three), {
+      start: three.indexOf('a: 1'),
+      end: three.indexOf('status'),
+    });
+    expect(selected.ok && selected.update.results?.map((view) => view.collection)).toEqual([
+      'users',
+      'orders',
     ]);
   });
 
@@ -222,16 +254,10 @@ describe('Script mode', () => {
       ok: false,
       notice: 'The query was not run: fix the marked script first.',
     });
+    expect(scriptProblems(broken)).toHaveLength(1);
   });
 
-  it('refuses queries on another collection, too many queries, and an empty script', () => {
-    expect(runQuery(script('db.orders.find()'))).toMatchObject({ ok: false });
-    expect(scriptProblems('db.users.find()\ndb.orders.find()', 'users')).toEqual([
-      {
-        error: { code: 'notAQueryScript', offset: 19, length: 6 },
-        message: 'This tab shows “users”, but the script names “orders”.',
-      },
-    ]);
+  it('refuses too many queries and an empty script', () => {
     const many = Array.from({ length: MAX_RESULTS + 1 }, () => 'find({})').join('\n');
     expect(runQuery(script(many), 'all')).toEqual({
       ok: false,
@@ -244,14 +270,32 @@ describe('Script mode', () => {
     const all = runQuery(script(three), 'all');
     if (!all.ok) throw new Error('expected a run');
     const shown = { ...script(three), ...all.update, skip: 50, previousSkips: [0] };
-    const update = selectResult(shown, 2);
-    expect(update).toMatchObject({ activeResult: 2, applied: { filter: '{ c: 3 }' }, skip: 0 });
+    const update = selectResult(shown, 1);
+    expect(update).toMatchObject({
+      activeResult: 1,
+      applied: { filter: '{ status: "A" }' },
+      resultSource: { collection: 'orders' },
+      skip: 0,
+    });
     expect(update.results?.[0]).toMatchObject({ skip: 50, previousSkips: [0] });
+  });
+
+  it('closes result tabs, showing a neighbour, down to the last one', () => {
+    const all = runQuery(script(three), 'all');
+    if (!all.ok) throw new Error('expected a run');
+    const shown = { ...script(three), ...all.update };
+    const closed = closeResult(shown, 0);
+    expect(closed).toMatchObject({ activeResult: 0, resultSource: { collection: 'orders' } });
+    expect(closed.results?.map((view) => view.collection)).toEqual(['orders', 'users']);
+    expect(closeResult(shown, 2)).toMatchObject({ activeResult: 0 });
+    expect(closeResult(shown, 2)).not.toHaveProperty('resultSource');
+    const one = { ...shown, results: shown.results.slice(0, 1) };
+    expect(closeResult(one, 0)).toEqual({});
   });
 
   it('marks the query a cursor would run', () => {
     expect(runSpan(three, at('.limit'))).toEqual({
-      start: three.indexOf('db.users.find({ b'),
+      start: three.indexOf('db.orders'),
       end: three.indexOf('\n\nfind'),
     });
     expect(runSpan('', { start: 0, end: 0 })).toBeUndefined();
@@ -265,7 +309,7 @@ describe('Script mode', () => {
     });
   });
 
-  it('switches from Script to Fields only for one query that parses', () => {
+  it('switches from Script to Fields only for one query on the tab’s collection that parses', () => {
     expect(
       switchEditorMode(script('db.users.find({ a: 1 }).sort({ a: 1 })'), 'fields', 'users'),
     ).toEqual({
@@ -280,8 +324,10 @@ describe('Script mode', () => {
       ok: false,
       notice: 'Fix the marked script before switching to Fields.',
     });
-    expect(switchEditorMode(script('db.orders.find()'), 'fields', 'users')).toMatchObject({
+    expect(switchEditorMode(script('db.orders.find()'), 'fields', 'users')).toEqual({
       ok: false,
+      notice:
+        'Fields mode queries this tab’s collection “users”, and this script queries “orders”.',
     });
     expect(switchEditorMode(script(three), 'fields', 'users')).toEqual({
       ok: false,
@@ -296,10 +342,18 @@ describe('Script mode', () => {
     expect(update.script).toBe('db.users.find({ a: 1 }) // mine\n  .limit(5)\n  .sort({ b: -1 })');
     // A script with errors, or several queries, stays as typed; the results still re-sort.
     expect(withResultSort(script('db.users.find({'), [['b', 1]])).not.toHaveProperty('script');
-    expect(withResultSort(script(three), [['b', 1]])).not.toHaveProperty('script');
+    const all = runQuery(script(three), 'all');
+    if (!all.ok) throw new Error('expected a run');
+    expect(withResultSort({ ...script(three), ...all.update }, [['b', 1]])).not.toHaveProperty(
+      'script',
+    );
   });
 
-  it('resets to an empty script', () => {
-    expect(resetQuery(script('db.users.find({ a: 1 })')).script).toBe('db.users.find({})');
+  it('resets to an empty script on the tab’s collection', () => {
+    expect(resetQuery(script('db.orders.find({ a: 1 })'))).toMatchObject({
+      script: 'db.users.find({})',
+      results: [],
+      resultSource: null,
+    });
   });
 });

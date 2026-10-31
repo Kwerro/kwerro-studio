@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
 import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
@@ -12,9 +12,9 @@ import { formatCount } from '../format';
 import { t } from '../i18n';
 import { schemaOfDocuments } from '@burrowly/core';
 import { QueryBar } from '../query/query-bar';
-import { useSchema } from '../query/schema-queries';
+import { schemaQueryOptions, useSchema } from '../query/schema-queries';
 import {
-  isSameRun,
+  closeResult,
   resetQuery,
   runQuery,
   selectResult,
@@ -41,6 +41,7 @@ import {
   shownRange,
   withPageSize,
 } from './page-state';
+import { collectionsQuery } from './queries';
 import { isOpen } from './sidebar-tree';
 import {
   collectionSections,
@@ -103,7 +104,11 @@ function Sections({ tab }: { tab: CollectionTab }) {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) })}
+          onClick={() => {
+            for (const target of readTargets(tab)) {
+              void queryClient.invalidateQueries({ queryKey: collectionQueryKey(target) });
+            }
+          }}
         >
           {t('page.refresh')}
         </Button>
@@ -136,27 +141,42 @@ function Documents({ tab }: { tab: CollectionTab }) {
   // The collection is sampled for autocomplete once the query editor is first used.
   const [schemaWanted, setSchemaWanted] = useState(false);
   const schema = useSchema(tab, schemaWanted);
-  const pageDocuments = page.data?.documents;
+  // Fields on screen stand in for a sample only while they are the tab's collection's.
+  const pageDocuments = tab.resultSource ? undefined : page.data?.documents;
   const pageFields = useMemo(() => schemaOfDocuments(pageDocuments ?? []), [pageDocuments]);
   const sampled = schema.data && schema.data.fields.length > 0 ? schema.data : undefined;
 
+  // The database's collections: offered after db. in scripts, and their types for counting.
+  const listed = useQuery(collectionsQuery(tab.connectionId, tab.database)).data?.collections;
+  const collections = useMemo(() => listed?.map((entry) => entry.name) ?? [], [listed]);
+  const typeOf = (name: string) =>
+    listed?.find((entry) => entry.name === name)?.type ??
+    (name === tab.collection ? tab.type : 'collection');
+  const fieldsFor = useCallback(
+    async (collection: string) => {
+      const result = await queryClient.fetchQuery(schemaQueryOptions({ ...tab, collection }));
+      return { fields: result.fields, sampled: result.sampled };
+    },
+    // Only where the collection lives matters, not the rest of the tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, tab.connectionId, tab.database],
+  );
+
   const run = (target: RunTarget): string | null => {
-    const result = runQuery(tab, tab.collection, target);
+    const result = runQuery(tab, tab.collection, target, typeOf);
     if (!result.ok) {
       if (result.openOptions) update(() => ({ optionsOpen: true }));
       return result.notice;
     }
-    if (isSameRun(tab, result.update)) {
-      // Nothing changed: running again fetches fresh results.
-      for (const queryKey of resultsQueryKeys(tab))
-        void queryClient.invalidateQueries({ queryKey });
-    } else {
-      update(() => result.update);
-    }
+    update(() => result.update);
     return null;
   };
   const stop = () => {
-    for (const queryKey of resultsQueryKeys(tab)) void queryClient.cancelQueries({ queryKey });
+    for (const target of readTargets(tab)) {
+      for (const queryKey of resultsQueryKeys(target)) {
+        void queryClient.cancelQueries({ queryKey });
+      }
+    }
   };
 
   return (
@@ -182,12 +202,15 @@ function Documents({ tab }: { tab: CollectionTab }) {
         onReset={() => update((query) => resetQuery(query, tab.collection))}
         fields={sampled?.fields ?? pageFields}
         sampled={sampled?.sampled ?? 0}
+        collections={collections}
+        fieldsFor={fieldsFor}
         onEditorFocus={() => setSchemaWanted(true)}
       />
-      {tab.results.length > 1 && (
-        <ResultStrip
+      {tab.results.length > 0 && (
+        <ResultTabs
           tab={tab}
           onSelect={(index) => update((query) => selectResult(query, index))}
+          onClose={(index) => update((query) => closeResult(query, index))}
         />
       )}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
@@ -320,17 +343,34 @@ function DocumentViewFor({
   }
 }
 
+/** The tab's collection and every collection its results read, each as a target. */
+function readTargets(tab: CollectionTab): CollectionTab[] {
+  const names = new Set([tab.collection, ...tab.results.map((view) => view.collection)]);
+  return [...names].map((collection) =>
+    collection === tab.collection ? tab : { ...tab, collection },
+  );
+}
+
 /**
- * One tab per query of a script run of several. Every query runs at once;
- * each label shows how many documents its first page holds, or that it failed.
+ * The results of a script run, one tab each, named by its query (the whole
+ * query shows on hover). Every query runs at once; each tab shows how many
+ * documents its first page holds, or that it failed. Tabs close down to one.
  */
-function ResultStrip({ tab, onSelect }: { tab: CollectionTab; onSelect: (index: number) => void }) {
+function ResultTabs({
+  tab,
+  onSelect,
+  onClose,
+}: {
+  tab: CollectionTab;
+  onSelect: (index: number) => void;
+  onClose: (index: number) => void;
+}) {
   const pages = useResultPages(tab);
   return (
     <div
       role="tablist"
       aria-label={t('query.results')}
-      className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 py-1.5"
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 pt-1.5"
     >
       {tab.results.map((view, index) => {
         const result = pages[index];
@@ -341,25 +381,44 @@ function ResultStrip({ tab, onSelect }: { tab: CollectionTab; onSelect: (index: 
             : '…';
         const selected = index === tab.activeResult;
         return (
-          <button
-            key={`${view.line}-${index}`}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            onClick={() => onSelect(index)}
+          <div
+            key={`${index}-${view.text}`}
+            role="presentation"
             className={cn(
-              'flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus',
-              selected ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+              'flex shrink-0 items-center rounded-t border border-b-0 text-xs',
+              selected ? 'border-border bg-surface' : 'border-transparent',
             )}
           >
-            {t('query.resultLine', { line: String(view.line) })}
-            <span
-              className={cn('tabular-nums', result?.isError && 'text-danger')}
-              data-testid="result-status"
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              title={view.text}
+              onClick={() => onSelect(index)}
+              className={cn(
+                'flex items-center gap-1.5 px-2 py-1 font-mono whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus',
+                selected ? 'font-semibold text-text' : 'text-muted hover:text-text',
+              )}
             >
-              {status}
-            </span>
-          </button>
+              <span data-testid="result-label">{view.label}</span>
+              <span
+                className={cn('font-sans tabular-nums', result?.isError && 'text-danger')}
+                data-testid="result-status"
+              >
+                {status}
+              </span>
+            </button>
+            {tab.results.length > 1 && (
+              <button
+                type="button"
+                aria-label={t('query.closeResult', { label: view.label })}
+                onClick={() => onClose(index)}
+                className="mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                ×
+              </button>
+            )}
+          </div>
         );
       })}
     </div>

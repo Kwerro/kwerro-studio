@@ -35,7 +35,15 @@ export async function cancellable<T>(
 export const collectionQueryKey = (tab: CollectionTab) =>
   [...browseKey(tab.connectionId), 'collection', tab.database, tab.collection] as const;
 
-/** The documents and the count a tab's query fetches; Stop cancels both. */
+/**
+ * The tab as its shown result reads it: a script's query may read another
+ * collection of the tab's database than the tab's own.
+ */
+export function shownTarget(tab: CollectionTab): CollectionTab {
+  return tab.resultSource ? { ...tab, ...tab.resultSource } : tab;
+}
+
+/** The documents and the count a collection's queries fetch; Stop cancels them. */
 export const resultsQueryKeys = (tab: CollectionTab) =>
   [
     [...collectionQueryKey(tab), 'page'],
@@ -48,7 +56,7 @@ function documentPageOptions(tab: CollectionTab) {
   const range = pageWindow(tab);
   const query = findQuery(applied);
   return queryOptions({
-    queryKey: [...collectionQueryKey(tab), 'page', query ?? null, sort, range] as const,
+    queryKey: [...collectionQueryKey(tab), 'page', tab.runId, query ?? null, sort, range] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
         const page = await window.burrowly.browse.find({
@@ -78,7 +86,11 @@ function documentPageOptions(tab: CollectionTab) {
  * longer shown are dropped from memory soon after.
  */
 export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
-  return useQuery({ ...documentPageOptions(tab), enabled, placeholderData: keepPreviousData });
+  return useQuery({
+    ...documentPageOptions(shownTarget(tab)),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
 }
 
 /**
@@ -89,16 +101,17 @@ export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
 export function useResultPages(tab: CollectionTab) {
   return useQueries({
     queries: tab.results.map((view, index) =>
-      documentPageOptions(index === tab.activeResult ? tab : { ...tab, ...view }),
+      documentPageOptions(index === tab.activeResult ? shownTarget(tab) : { ...tab, ...view }),
     ),
   });
 }
 
 export function useDocumentCount(tab: CollectionTab, enabled: boolean) {
-  const { connectionId, database, collection, type } = tab;
+  const shown = shownTarget(tab);
+  const { connectionId, database, collection, type } = shown;
   const query = countQuery(tab.applied);
   return useQuery({
-    queryKey: [...collectionQueryKey(tab), 'count', query ?? null] as const,
+    queryKey: [...collectionQueryKey(shown), 'count', tab.runId, query ?? null] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
         window.burrowly.browse.count({
