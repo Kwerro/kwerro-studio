@@ -6,12 +6,30 @@ import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+} from '@playwright/test';
 import {
   SSH_PASSWORD,
   SSH_USER,
   startTestSshServer,
 } from '../src/main/connections/ssh-test-server';
+
+/**
+ * Selects a radio by clicking its label. The inputs are visually hidden, so a
+ * forced click on one lands on whatever is at its position, which misses once
+ * a smaller window has scrolled the dialog. The label is a real target that
+ * Playwright scrolls into view and checks.
+ */
+async function choose(scope: Locator, name: string): Promise<void> {
+  const radio = scope.getByRole('radio', { name });
+  await radio.locator('xpath=ancestor::label[1]').click();
+  await expect(radio).toBeChecked();
+}
 
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
@@ -280,7 +298,7 @@ test('manages a connection end to end through the UI', async () => {
   const editor = page.getByRole('dialog', { name: 'New connection' });
   await editor.getByLabel('Name', { exact: true }).fill('UI flow');
   await editor.getByLabel('Folder').fill('E2E / UI');
-  await editor.getByRole('radio', { name: 'Teal' }).check({ force: true });
+  await choose(editor, 'Teal');
   await editor.getByLabel('Host', { exact: true }).fill('127.0.0.1');
   await editor.getByLabel('Port', { exact: true }).fill(port);
 
@@ -325,11 +343,11 @@ test('takes a pasted connection string and keeps its password out of the profile
   await page.getByRole('button', { name: 'New connection' }).first().click();
   const editor = page.getByRole('dialog', { name: 'New connection' });
   await editor.getByLabel('Name', { exact: true }).fill('From URI');
-  await editor.getByRole('radio', { name: 'Connection string' }).check({ force: true });
+  await choose(editor, 'Connection string');
   await editor
     .getByRole('textbox', { name: 'Connection string' })
     .fill('mongodb://uri-user:uri-secret@db1.example.com:27018/?replicaSet=rs0&appName=e2e');
-  await editor.getByRole('radio', { name: 'Form' }).check({ force: true });
+  await choose(editor, 'Form');
   await expect(editor.getByLabel('Host', { exact: true })).toHaveValue('db1.example.com');
   await editor.getByRole('tab', { name: 'Authentication' }).click();
   await expect(editor.getByLabel('Username')).toHaveValue('uri-user');
@@ -748,11 +766,11 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   // AWS IAM with a named profile, which survives a trip through the connection string.
   let editor = await newConnection('AWS UI');
   await editor.getByLabel('Method').selectOption('MONGODB-AWS');
-  await editor.getByRole('radio', { name: 'Named profile' }).check({ force: true });
+  await choose(editor, 'Named profile');
   await editor.getByLabel('Profile name').fill('burrowly-e2e-keys');
-  await editor.getByRole('radio', { name: 'Connection string' }).check({ force: true });
+  await choose(editor, 'Connection string');
   await expect(editor.getByText(/kept from Form mode/)).toBeVisible();
-  await editor.getByRole('radio', { name: 'Form' }).check({ force: true });
+  await choose(editor, 'Form');
   await editor.getByRole('tab', { name: 'Authentication' }).click();
   await expect(editor.getByLabel('Profile name')).toHaveValue('burrowly-e2e-keys');
   await editor.getByRole('button', { name: 'Test connection' }).click();
