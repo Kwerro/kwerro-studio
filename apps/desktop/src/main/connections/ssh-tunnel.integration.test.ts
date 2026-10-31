@@ -3,7 +3,7 @@
 import { writeFile } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 import { join } from 'node:path';
-import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
+import { type MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   defaultConnectionForm,
@@ -21,6 +21,7 @@ import {
   type TestSshServer,
 } from './ssh-test-server';
 import { makeLogger, useTempDir } from './test-helpers';
+import { startMongod, startReplSet } from '../test-mongod';
 
 /*
  * Connects through an in-process SSH bastion to real mongod processes.
@@ -31,7 +32,7 @@ let mongod: MongoMemoryServer;
 let bastion: TestSshServer;
 
 beforeAll(async () => {
-  [mongod, bastion] = await Promise.all([MongoMemoryServer.create(), startTestSshServer()]);
+  [mongod, bastion] = await Promise.all([startMongod(), startTestSshServer()]);
 }, 120_000);
 
 afterAll(async () => {
@@ -220,7 +221,7 @@ describe('SSH tunnel (integration)', () => {
   });
 
   it('reaches a replica set through the tunnel', async () => {
-    const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    const replSet = await startReplSet({ replSet: { count: 1 } });
     try {
       const port = Number(replSet.servers[0]?.instanceInfo?.port);
       const { service } = makeService();
