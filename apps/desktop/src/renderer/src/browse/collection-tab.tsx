@@ -2,18 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { documentId, type BsonValue, type EJsonMode } from '@burrowly/core';
+import { fieldOf, type BsonValue, type EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
-import {
-  Button,
-  Select,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  cn,
-  type MenuItem,
-} from '@burrowly/ui';
+import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
@@ -43,12 +34,15 @@ import {
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { AddValueDialog } from '../edit/add-value-dialog';
 import { EditDocumentDialog } from '../edit/edit-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
-import { useEditability } from '../edit/edit-queries';
-import { tabEditNotice, type Editability } from '../edit/editability';
+import { useEditability, useShardKey } from '../edit/edit-queries';
+import { DraftStrip } from '../edit/draft-strip';
+import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
+import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
 import { ExportDialog } from './export-dialog';
-import { DocumentTreeView } from './document-tree-view';
+import { DocumentTreeView, type TreeEditing } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
   cycleSort,
@@ -69,7 +63,7 @@ import {
   type DocumentView,
   type TabQuery,
 } from './store';
-import { TableView } from './table-view';
+import { TableView, type TableEditing } from './table-view';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -194,11 +188,14 @@ function Documents({ tab }: { tab: CollectionTab }) {
     return () => clearTimeout(timer);
   }, [editNotice]);
   const editTarget = shownTarget(tab);
-  const documents = page.data?.documents;
-  const actionsFor = useCallback(
-    (index: number) => documentActions(editable, documents?.[index], setEditing),
-    [editable, documents],
-  );
+  const inline = useInlineEditing({
+    tab,
+    documents: page.data?.documents,
+    editable,
+    shardKey: useShardKey(tab),
+    editDocument: setEditing,
+    onNotice: setEditNotice,
+  });
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -348,6 +345,15 @@ function Documents({ tab }: { tab: CollectionTab }) {
           {t('page.truncated')}
         </p>
       )}
+      <DraftStrip inline={inline} />
+      {inline.adding && (
+        <AddValueDialog
+          kind={inline.adding.kind}
+          isTaken={(name) => (inline.adding ? inline.isTaken(inline.adding, name) : false)}
+          onAdd={inline.finishAdd}
+          onClose={inline.cancelAdd}
+        />
+      )}
       {editing && (
         <EditDocumentDialog
           target={{
@@ -391,8 +397,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
         ) : (
           <DocumentViewFor
             tab={tab}
-            documents={page.data.documents}
-            actionsFor={actionsFor}
+            documents={inline.shown}
+            inline={inline}
             onSort={(field, additive) =>
               update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
             }
@@ -403,38 +409,80 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 }
 
-/**
- * The context menu of a document on the page. Nothing at all when the tab
- * cannot change data (read-only connection, view); otherwise each action,
- * disabled with the reason where the server would refuse it.
- */
-function documentActions(
-  editable: Editability,
-  document: BsonValue | undefined,
-  edit: (id: BsonValue) => void,
-): MenuItem[] {
-  if (tabEditNotice(editable) !== null || document?.type !== 'document') return [];
-  const id = documentId(document);
-  const reason: MessageKey | null = editable.editDocument ?? (id ? null : 'edit.off.noId');
-  return [
-    {
-      label: t('edit.document.open'),
-      onSelect: () => id && edit(id),
-      disabled: reason !== null,
-      ...(reason && { hint: t(reason) }),
+/** The tree's in-place editing, wired to the tab's staged changes. */
+function treeEditing(inline: InlineEditing): TreeEditing {
+  return {
+    actions: (row, index) => inline.actionsFor({ index, path: row.path }),
+    editorFor: (row, index) => {
+      const { editing } = inline;
+      if (!editing || !samePlace(editing, { index, path: row.path })) return null;
+      if (editing.kind === 'value') {
+        return {
+          kind: 'value',
+          node: (
+            <InlineValueEditor
+              value={row.value}
+              onCommit={inline.commitValue}
+              onCancel={inline.cancelEdit}
+            />
+          ),
+        };
+      }
+      const parent = { index, path: row.path.slice(0, -1) };
+      return {
+        kind: 'name',
+        node: (
+          <InlineNameEditor
+            name={String(row.path.at(-1))}
+            isTaken={(name) => inline.isTaken(parent, name)}
+            onCommit={inline.commitName}
+            onCancel={inline.cancelEdit}
+          />
+        ),
+      };
     },
-  ];
+    edit: (row, index) => inline.startEdit({ index, path: row.path, kind: 'value' }),
+    remove: (row, index) => inline.remove({ index, path: row.path }),
+    save: inline.saveDocument,
+    isChanged: (row, index) => inline.isChanged({ index, path: row.path }),
+    isEdited: inline.isEdited,
+    editingKey: inline.editingKey,
+  };
+}
+
+/** The table's in-place editing of top-level values. */
+function tableEditing(inline: InlineEditing): TableEditing {
+  return {
+    actions: (index) => inline.actionsFor({ index, path: [] }),
+    editorFor: (index, field) => {
+      const { editing } = inline;
+      const document = inline.shown[index];
+      const value = document && fieldOf(document, field);
+      if (!editing || !value || editing.kind !== 'value') return null;
+      if (!samePlace(editing, { index, path: [field] })) return null;
+      return (
+        <InlineValueEditor
+          value={value}
+          onCommit={inline.commitValue}
+          onCancel={inline.cancelEdit}
+        />
+      );
+    },
+    edit: (index, field) => inline.startEdit({ index, path: [field], kind: 'value' }),
+    isChanged: (index, field) => inline.isChanged({ index, path: [field] }),
+    isEdited: inline.isEdited,
+  };
 }
 
 function DocumentViewFor({
   tab,
   documents,
-  actionsFor,
+  inline,
   onSort,
 }: {
   tab: CollectionTab;
   documents: DocumentPage['documents'];
-  actionsFor: (index: number) => MenuItem[];
+  inline: InlineEditing;
   onSort: (field: string, additive: boolean) => void;
 }) {
   const firstNumber = tab.skip + 1;
@@ -446,7 +494,7 @@ function DocumentViewFor({
           key={tab.skip}
           documents={documents}
           firstNumber={firstNumber}
-          actionsFor={actionsFor}
+          editing={treeEditing(inline)}
         />
       );
     case 'table':
@@ -456,7 +504,7 @@ function DocumentViewFor({
           firstNumber={firstNumber}
           sort={tab.sort}
           onSort={onSort}
-          actionsFor={actionsFor}
+          editing={tableEditing(inline)}
         />
       );
     case 'json':

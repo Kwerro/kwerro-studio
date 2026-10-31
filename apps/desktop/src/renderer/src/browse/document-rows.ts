@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { fieldOf, type BsonValue } from '@burrowly/core';
+import { fieldOf, type BsonValue, type PathSegment } from '@burrowly/core';
 
 /** What a row of the tree view stands for: a whole document, a field, or an array item. */
 export type RowLabel =
@@ -18,6 +18,8 @@ export interface ValueRow {
   position: number;
   setSize: number;
   label: RowLabel;
+  /** Where the row is in its document; empty for the document itself. */
+  path: PathSegment[];
   value: BsonValue;
   expandable: boolean;
   expanded: boolean;
@@ -32,6 +34,11 @@ export function childrenOf(value: BsonValue): [ChildLabel, BsonValue][] {
     return value.items.map((child, index) => [{ kind: 'index', index }, child]);
   }
   return [];
+}
+
+/** The key of the tree row at a place in a document of the page. */
+export function rowKeyOf(index: number, path: PathSegment[]): string {
+  return [`doc:${index}`, ...path.map((segment) => JSON.stringify(segment))].join('/');
 }
 
 /** The position on the page of the document a tree row belongs to (keys start `doc:<n>`). */
@@ -61,11 +68,23 @@ export function flattenDocuments(
     position: number,
     setSize: number,
     label: RowLabel,
+    path: PathSegment[],
     value: BsonValue,
   ): void => {
     const expandable = isContainer(value) && childrenOf(value).length > 0;
     const expanded = expandable && (depth === 0) !== toggled.has(key);
-    rows.push({ key, parentKey, depth, position, setSize, label, value, expandable, expanded });
+    rows.push({
+      key,
+      parentKey,
+      depth,
+      position,
+      setSize,
+      label,
+      path,
+      value,
+      expandable,
+      expanded,
+    });
     if (!expanded) return;
     const children = childrenOf(value);
     children.forEach(([childLabel, child], index) => {
@@ -77,6 +96,7 @@ export function flattenDocuments(
         index + 1,
         children.length,
         childLabel,
+        [...path, segment],
         child,
       );
     });
@@ -90,6 +110,7 @@ export function flattenDocuments(
       index + 1,
       documents.length,
       { kind: 'document', number: firstNumber + index },
+      [],
       document,
     ),
   );

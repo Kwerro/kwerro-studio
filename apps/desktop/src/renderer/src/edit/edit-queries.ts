@@ -26,16 +26,26 @@ function hasFields(text: string): boolean {
   return !parsed.ok || parsed.value.fields.length > 0;
 }
 
+function useReadOnly(connectionId: string): boolean {
+  const profile = useConnectionList().data?.connections.find(
+    (entry) => entry.profile.id === connectionId,
+  )?.profile;
+  return profile?.readOnly ?? true;
+}
+
+/** The shard key of the shown result's collection: empty if unsharded, null if unknown. */
+export function useShardKey(tab: CollectionTab): string[] | null {
+  const readOnly = useReadOnly(tab.connectionId);
+  return useEditTarget(shownTarget(tab), !readOnly).data?.shardKey ?? null;
+}
+
 /**
  * Which edit actions the tab's shown result allows, and why the others are
  * off. A connection whose profile is not loaded yet counts as read-only.
  */
 export function useEditability(tab: CollectionTab): Editability {
   const shown = shownTarget(tab);
-  const profile = useConnectionList().data?.connections.find(
-    (entry) => entry.profile.id === tab.connectionId,
-  )?.profile;
-  const readOnly = profile?.readOnly ?? true;
+  const readOnly = useReadOnly(tab.connectionId);
   const target = useEditTarget(shown, !readOnly).data;
   const { projection, skip, limit } = tab.applied;
   return useMemo(

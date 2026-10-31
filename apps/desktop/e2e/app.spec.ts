@@ -1299,6 +1299,96 @@ test('edits a whole document, keeping its types, and never overwrites changes ma
   }
 });
 
+test('edits values, types and fields in place, staged until saved', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection<{ _id: string } & Record<string, unknown>>('items');
+  try {
+    await items.insertOne({
+      _id: 'grace',
+      name: 'Grace',
+      year: 1906,
+      tags: ['navy'],
+      address: { city: 'New York' },
+    });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ _id: "grace" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    await expect(tree.getByRole('treeitem', { name: /^name Grace/ })).toBeVisible();
+    const valueBox = tree.getByRole('textbox', { name: 'Value' });
+
+    // Double-click a value, type, Enter.
+    await tree.getByRole('treeitem', { name: /^name Grace/ }).dblclick();
+    await valueBox.fill('Grace Hopper');
+    await valueBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^name Grace Hopper String/ })).toBeVisible();
+
+    // F2 from the keyboard, and a new type.
+    await tree.getByRole('treeitem', { name: /^year 1906/ }).focus();
+    await page.keyboard.press('F2');
+    await tree.getByRole('combobox', { name: 'Type' }).selectOption('int64');
+    await valueBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^year 1906 Int64/ })).toBeFocused();
+
+    // Delete removes a field; the context menu renames one.
+    await tree.getByRole('treeitem', { name: /^tags/ }).focus();
+    await page.keyboard.press('Delete');
+    await expect(tree.getByRole('treeitem', { name: /^tags/ })).toHaveCount(0);
+    await tree.getByRole('treeitem', { name: /^address/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Rename field' }).click();
+    const nameBox = tree.getByRole('textbox', { name: 'Field name' });
+    await nameBox.fill('home');
+    await nameBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^home/ })).toBeVisible();
+
+    // A new field with its type, from the document's menu.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Add field…' }).click();
+    const add = page.getByRole('dialog', { name: 'Add a field' });
+    await add.getByRole('textbox', { name: 'Field name' }).fill('born');
+    await add.getByRole('combobox', { name: 'Type' }).selectOption('date');
+    await add.getByRole('textbox', { name: 'Value' }).fill('1906-12-09');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(
+      tree.getByRole('treeitem', { name: /^born 1906-12-09T00:00:00.000Z Date/ }),
+    ).toBeVisible();
+
+    // Nothing reaches the server until Save.
+    const strip = panel.getByRole('region', { name: 'Unsaved changes' });
+    await expect(strip).toContainText('1 document has unsaved changes.');
+    expect(await items.findOne({ _id: 'grace' })).toMatchObject({ name: 'Grace', year: 1906 });
+
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(strip).toHaveCount(0);
+    await expect(panel.getByRole('status').filter({ hasText: 'Document saved.' })).toBeVisible();
+    const saved = await items.findOne({ _id: 'grace' }, { promoteValues: false });
+    expect(saved).toMatchObject({
+      name: 'Grace Hopper',
+      home: { city: 'New York' },
+      born: new Date('1906-12-09T00:00:00Z'),
+    });
+    expect(saved?.['year']).toBeInstanceOf(Long);
+    expect(saved).not.toHaveProperty('tags');
+
+    // In the table: a double-clicked cell, then Discard all.
+    await panel.getByRole('button', { name: 'Table', exact: true }).click();
+    const table = panel.getByRole('table', { name: 'Documents as a table' });
+    await table.getByRole('cell', { name: 'Grace Hopper' }).dblclick();
+    await table.getByRole('textbox', { name: 'Value' }).fill('Amazing Grace');
+    await table.getByRole('textbox', { name: 'Value' }).press('Enter');
+    await expect(table.getByRole('cell', { name: 'Amazing Grace' })).toBeVisible();
+    await strip.getByRole('button', { name: 'Discard all' }).click();
+    await expect(table.getByRole('cell', { name: 'Grace Hopper' })).toBeVisible();
+    expect((await items.findOne({ _id: 'grace' }))?.['name']).toBe('Grace Hopper');
+    await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  } finally {
+    await seed.close();
+  }
+});
+
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);

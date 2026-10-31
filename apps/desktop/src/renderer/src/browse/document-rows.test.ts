@@ -2,7 +2,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { parseCanonical } from '@burrowly/core';
-import { flattenDocuments, tableColumns, type ValueRow } from './document-rows';
+import {
+  documentIndexOf,
+  flattenDocuments,
+  rowKeyOf,
+  tableColumns,
+  type ValueRow,
+} from './document-rows';
 import { cycleSort } from './page-state';
 
 const docs = [
@@ -94,5 +100,20 @@ describe('cycleSort', () => {
       ['name', 1],
     ]);
     expect(cycleSort(sort, 'age', true)).toEqual([['name', 1]]);
+  });
+});
+
+describe('rowKeyOf', () => {
+  it('names the same row as flattenDocuments, with its path', () => {
+    const document = parseCanonical('{"a":{"b.c":[{"d":1}]}}');
+    const rows = flattenDocuments(
+      [document],
+      1,
+      new Set(['doc:0/"a"', 'doc:0/"a"/"b.c"', 'doc:0/"a"/"b.c"/0']),
+    );
+    const deepest = rows.at(-1)!;
+    expect(deepest.path).toEqual(['a', 'b.c', 0, 'd']);
+    expect(rowKeyOf(0, deepest.path)).toBe(deepest.key);
+    expect(documentIndexOf(rowKeyOf(12, ['x']))).toBe(12);
   });
 });
