@@ -3,7 +3,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SecretStore, secretStorageStatus } from './secret-store';
+import { allowWeakLinuxEncryption, SecretStore, secretStorageStatus } from './secret-store';
 import { fakeSafeStorage, makeLogger, useTempDir } from './test-helpers';
 
 const tempDir = useTempDir();
@@ -21,6 +21,33 @@ describe('secretStorageStatus', () => {
     expect(secretStorageStatus(fakeSafeStorage({ backend: 'basic_text' }), 'linux')).toBe('weak');
     expect(secretStorageStatus(fakeSafeStorage({ backend: 'basic_text' }), 'win32')).toBe('secure');
     expect(secretStorageStatus(fakeSafeStorage({ available: false }), 'linux')).toBe('unavailable');
+  });
+});
+
+describe('allowWeakLinuxEncryption', () => {
+  function storage(backend: string) {
+    let plainText = false;
+    return {
+      ...fakeSafeStorage({ backend }),
+      // As in Electron 45: no keyring means unavailable until the fallback is allowed.
+      isEncryptionAvailable: () => backend !== 'basic_text' || plainText,
+      setUsePlainTextEncryption: (value: boolean) => {
+        plainText = value;
+      },
+    };
+  }
+
+  it('turns on the fixed-key fallback on Linux without a keyring, reported as weak', () => {
+    const safeStorage = storage('basic_text');
+    expect(secretStorageStatus(safeStorage, 'linux')).toBe('unavailable');
+    expect(allowWeakLinuxEncryption(safeStorage, 'linux')).toBe(true);
+    expect(secretStorageStatus(safeStorage, 'linux')).toBe('weak');
+  });
+
+  it('leaves a real keyring and other platforms alone', () => {
+    expect(allowWeakLinuxEncryption(storage('gnome_libsecret'), 'linux')).toBe(false);
+    expect(allowWeakLinuxEncryption(storage('basic_text'), 'darwin')).toBe(false);
+    expect(allowWeakLinuxEncryption(fakeSafeStorage(), 'linux')).toBe(false);
   });
 });
 
