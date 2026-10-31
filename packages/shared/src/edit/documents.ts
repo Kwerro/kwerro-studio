@@ -38,3 +38,38 @@ export type UpdateOutcome = (typeof updateOutcomes)[number];
 
 export const UpdateDocumentResponseSchema = z.object({ outcome: z.enum(updateOutcomes) });
 export type UpdateDocumentResponse = z.infer<typeof UpdateDocumentResponseSchema>;
+
+/** The `_id` of one document as Extended JSON or shell syntax, e.g. `ObjectId("…")`. */
+const IdTextSchema = z
+  .string()
+  .min(1)
+  .max(64 * 1024);
+
+export const InsertDocumentRequestSchema = z.strictObject({
+  connectionId: z.uuid(),
+  database: DatabaseNameSchema,
+  collection: CollectionNameSchema,
+  /** The new document as text; main parses it. Without an `_id`, main gives it an ObjectId. */
+  document: DocumentTextSchema,
+});
+export type InsertDocumentRequest = z.infer<typeof InsertDocumentRequestSchema>;
+
+export const InsertDocumentResponseSchema = z.object({
+  /** The new document's `_id`, as canonical Extended JSON of `{ _id }`. */
+  id: z.string(),
+});
+export type InsertDocumentResponse = z.infer<typeof InsertDocumentResponseSchema>;
+
+export const DeleteDocumentRequestSchema = z.strictObject({
+  connectionId: z.uuid(),
+  database: DatabaseNameSchema,
+  collection: CollectionNameSchema,
+  id: IdTextSchema,
+});
+export type DeleteDocumentRequest = z.infer<typeof DeleteDocumentRequestSchema>;
+
+/** `deleted`, or `gone` when no document had this `_id` any more. */
+export const DeleteDocumentResponseSchema = z.object({
+  outcome: z.enum(['deleted', 'gone']),
+});
+export type DeleteDocumentResponse = z.infer<typeof DeleteDocumentResponseSchema>;

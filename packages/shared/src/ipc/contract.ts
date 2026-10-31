@@ -39,7 +39,14 @@ import {
   SavedQuerySchema,
   SaveQueryRequestSchema,
 } from '../query/history';
-import { UpdateDocumentRequestSchema, UpdateDocumentResponseSchema } from '../edit/documents';
+import {
+  DeleteDocumentRequestSchema,
+  DeleteDocumentResponseSchema,
+  InsertDocumentRequestSchema,
+  InsertDocumentResponseSchema,
+  UpdateDocumentRequestSchema,
+  UpdateDocumentResponseSchema,
+} from '../edit/documents';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
@@ -248,6 +255,14 @@ export const ipcContract = {
   'edit:update-document': {
     request: UpdateDocumentRequestSchema,
     response: UpdateDocumentResponseSchema,
+  },
+  'edit:insert-document': {
+    request: InsertDocumentRequestSchema,
+    response: InsertDocumentResponseSchema,
+  },
+  'edit:delete-document': {
+    request: DeleteDocumentRequestSchema,
+    response: DeleteDocumentResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

@@ -54,6 +54,10 @@ export interface InlineEditingOptions {
   shardKey: string[] | null;
   /** Opens the whole-document editor. */
   editDocument: (id: BsonValue) => void;
+  /** Opens the editor on a copy of the document, to insert. */
+  cloneDocument: (id: BsonValue) => void;
+  /** Asks to delete the document. */
+  deleteDocument: (id: BsonValue) => void;
   /** Says what a save did. */
   onNotice: (notice: MessageKey) => void;
 }
@@ -69,6 +73,8 @@ export function useInlineEditing({
   editable,
   shardKey,
   editDocument,
+  cloneDocument,
+  deleteDocument,
   onNotice,
 }: InlineEditingOptions) {
   const queryClient = useQueryClient();
@@ -132,7 +138,13 @@ export function useInlineEditing({
     if (allowed === null) setEditing(edit);
   };
 
+  /** Removes a field or item; on the document itself, asks to delete the document. */
   const removeAtPlace = ({ index, path }: DocumentPlace): void => {
+    const id = entries[index]?.id;
+    if (path.length === 0) {
+      if (id && !tabOff && editable.delete === null) deleteDocument(id);
+      return;
+    }
     if (rules(index, path)?.remove === null) change(index, (document) => removeAt(document, path));
   };
 
@@ -219,12 +231,16 @@ export function useInlineEditing({
       (entry.id ? null : 'edit.off.noId') ??
       (entry.draft ? 'edit.off.unsaved' : null);
     const { id } = entry;
-    items.push({
-      label: t('edit.document.open'),
-      onSelect: () => id && editDocument(id),
-      disabled: documentReason !== null,
-      ...(documentReason && { hint: t(documentReason) }),
-    });
+    const cloneReason: MessageKey | null = editable.insert ?? (id ? null : 'edit.off.noId');
+    const deleteReason: MessageKey | null = editable.delete ?? (id ? null : 'edit.off.noId');
+    items.push(
+      ...item('edit.document.open', documentReason, () => id && editDocument(id)),
+      ...item('edit.clone.open', cloneReason, () => id && cloneDocument(id)),
+      ...item('edit.delete.open', deleteReason, () => id && deleteDocument(id)).map((entry) => ({
+        ...entry,
+        destructive: true,
+      })),
+    );
     return items;
   };
 

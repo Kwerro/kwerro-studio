@@ -58,7 +58,12 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     },
     saveExportFile: vi.fn(),
     exporter: { export: vi.fn(), cancel: vi.fn() },
-    writes: { targetInfo: vi.fn(), updateDocument: vi.fn() },
+    writes: {
+      targetInfo: vi.fn(),
+      updateDocument: vi.fn(),
+      insertDocument: vi.fn(),
+      deleteDocument: vi.fn(),
+    },
     logger: makeLogger(),
     ...overrides,
   };

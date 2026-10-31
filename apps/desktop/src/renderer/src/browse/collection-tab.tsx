@@ -2,9 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fieldOf, type BsonValue, type EJsonMode } from '@burrowly/core';
+import { fieldOf, inlineLiteralText, type BsonValue, type EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
-import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
@@ -38,7 +47,10 @@ import { AddValueDialog } from '../edit/add-value-dialog';
 import { EditDocumentDialog } from '../edit/edit-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
 import { useEditability, useShardKey } from '../edit/edit-queries';
+import { tabEditNotice } from '../edit/editability';
 import { DraftStrip } from '../edit/draft-strip';
+import { draftKey, useDrafts } from '../edit/drafts';
+import { InsertDocumentDialog } from '../edit/insert-document-dialog';
 import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
 import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
 import { ExportDialog } from './export-dialog';
@@ -188,14 +200,46 @@ function Documents({ tab }: { tab: CollectionTab }) {
     return () => clearTimeout(timer);
   }, [editNotice]);
   const editTarget = shownTarget(tab);
+  /** A new document, or a copy of the one with this _id. */
+  const [inserting, setInserting] = useState<{ cloneOf?: BsonValue } | null>(null);
+  const [deleting, setDeleting] = useState<BsonValue | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
   const inline = useInlineEditing({
     tab,
     documents: page.data?.documents,
     editable,
     shardKey: useShardKey(tab),
     editDocument: setEditing,
+    cloneDocument: (cloneOf) => setInserting({ cloneOf }),
+    deleteDocument: setDeleting,
     onNotice: setEditNotice,
   });
+  const writeTarget = {
+    connectionId: editTarget.connectionId,
+    database: editTarget.database,
+    collection: editTarget.collection,
+  };
+  /** After a write: the page refreshes in place, with the same query, page and expanded rows. */
+  const refreshAfterWrite = () => {
+    for (const queryKey of resultsQueryKeys(editTarget)) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
+  const deleteDocument = async (id: BsonValue) => {
+    setWriteError(null);
+    try {
+      const { outcome } = await window.burrowly.edit.deleteDocument({
+        ...writeTarget,
+        id: inlineLiteralText(id),
+      });
+      setEditNotice(outcome === 'deleted' ? 'edit.deleted' : 'edit.alreadyGone');
+      useDrafts.getState().remove(tab.id, [draftKey(editTarget.collection, id)]);
+      refreshAfterWrite();
+    } catch (error: unknown) {
+      setWriteError(t('edit.delete.failed', { message: errorMessage(error) }));
+    }
+  };
+  const insertOff = tabEditNotice(editable) !== null ? undefined : editable.insert;
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -324,6 +368,17 @@ function Documents({ tab }: { tab: CollectionTab }) {
             />
           )}
           <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+          {insertOff !== undefined && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={insertOff !== null}
+              title={insertOff ? t(insertOff) : undefined}
+              onClick={() => setInserting({})}
+            >
+              {t('edit.insert.open')}
+            </Button>
+          )}
           <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
             {t('export.open')}
           </Button>
@@ -345,7 +400,40 @@ function Documents({ tab }: { tab: CollectionTab }) {
           {t('page.truncated')}
         </p>
       )}
+      {writeError && (
+        <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
+          {writeError}
+        </p>
+      )}
       <DraftStrip inline={inline} />
+      {inserting && (
+        <InsertDocumentDialog
+          target={writeTarget}
+          {...(inserting.cloneOf !== undefined && { cloneOf: inserting.cloneOf })}
+          onClose={() => setInserting(null)}
+          onDone={() => {
+            setInserting(null);
+            setEditNotice('edit.inserted');
+            refreshAfterWrite();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={t('edit.delete.title')}
+        description={t('edit.delete.description', {
+          id: deleting ? inlineLiteralText(deleting) : '',
+          collection: editTarget.collection,
+        })}
+        confirmLabel={t('edit.delete.confirm')}
+        cancelLabel={t('edit.document.cancel')}
+        onConfirm={() => {
+          if (deleting) void deleteDocument(deleting);
+          setDeleting(null);
+        }}
+        destructive
+      />
       {inline.adding && (
         <AddValueDialog
           kind={inline.adding.kind}
@@ -356,20 +444,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
       )}
       {editing && (
         <EditDocumentDialog
-          target={{
-            connectionId: editTarget.connectionId,
-            database: editTarget.database,
-            collection: editTarget.collection,
-          }}
+          target={writeTarget}
           id={editing}
           onClose={() => setEditing(null)}
           onDone={(outcome) => {
             setEditing(null);
             setEditNotice(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged');
-            // The page refreshes in place: same query, page and expanded rows.
-            for (const queryKey of resultsQueryKeys(editTarget)) {
-              void queryClient.invalidateQueries({ queryKey });
-            }
+            refreshAfterWrite();
           }}
         />
       )}

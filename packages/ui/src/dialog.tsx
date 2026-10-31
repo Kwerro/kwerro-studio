@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { AlertDialog as AlertPrimitive, Dialog as DialogPrimitive } from 'radix-ui';
 import { Button } from './button';
 import { cn } from './cn';
@@ -26,6 +26,29 @@ export interface DialogProps {
 
 const widths = { md: 'max-w-lg', lg: 'max-w-3xl' } as const;
 
+/**
+ * Returns focus to where it was when the dialog opened. Radix does this only
+ * for dialogs opened by a Trigger; ours are opened from menus and keys, and
+ * keyboard users must not be left on the page body when they close.
+ */
+function useFocusReturn() {
+  const previous = useRef<HTMLElement | null>(null);
+  return {
+    onOpenAutoFocus: () => {
+      previous.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    },
+    onCloseAutoFocus: (event: Event) => {
+      const element = previous.current;
+      previous.current = null;
+      if (element?.isConnected) {
+        event.preventDefault();
+        element.focus();
+      }
+    },
+  };
+}
+
 /** A modal dialog with a title, a scrolling body and an optional footer. */
 export function Dialog({
   open,
@@ -37,11 +60,13 @@ export function Dialog({
   className,
   children,
 }: DialogProps) {
+  const focusReturn = useFocusReturn();
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className={overlay} />
         <DialogPrimitive.Content
+          {...focusReturn}
           className={cn(panel, widths[size], className)}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
@@ -87,11 +112,12 @@ export function ConfirmDialog({
   onConfirm,
   destructive = false,
 }: ConfirmDialogProps) {
+  const focusReturn = useFocusReturn();
   return (
     <AlertPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <AlertPrimitive.Portal>
         <AlertPrimitive.Overlay className={overlay} />
-        <AlertPrimitive.Content className={cn(panel, 'max-w-md gap-3 p-5')}>
+        <AlertPrimitive.Content {...focusReturn} className={cn(panel, 'max-w-md gap-3 p-5')}>
           <AlertPrimitive.Title className="text-base font-semibold">{title}</AlertPrimitive.Title>
           <AlertPrimitive.Description className="text-sm text-muted">
             {description}

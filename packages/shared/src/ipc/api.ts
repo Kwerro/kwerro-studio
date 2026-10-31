@@ -38,7 +38,14 @@ import type {
   SavedQuery,
   SaveQueryRequest,
 } from '../query/history';
-import type { UpdateDocumentRequest, UpdateDocumentResponse } from '../edit/documents';
+import type {
+  DeleteDocumentRequest,
+  DeleteDocumentResponse,
+  InsertDocumentRequest,
+  InsertDocumentResponse,
+  UpdateDocumentRequest,
+  UpdateDocumentResponse,
+} from '../edit/documents';
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
@@ -140,6 +147,10 @@ export interface BurrowlyApi {
      * those fields since it was read (else the outcome is `conflict`).
      */
     updateDocument(request: UpdateDocumentRequest): Promise<UpdateDocumentResponse>;
+    /** Inserts one document; one without an `_id` gets an ObjectId. */
+    insertDocument(request: InsertDocumentRequest): Promise<InsertDocumentResponse>;
+    /** Deletes one document by `_id`. */
+    deleteDocument(request: DeleteDocumentRequest): Promise<DeleteDocumentResponse>;
   };
 }
 

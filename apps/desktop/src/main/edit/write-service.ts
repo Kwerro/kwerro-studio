@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Collection, Document, MongoClient } from 'mongodb';
+import { BSON, ObjectId, type Collection, type Document, type MongoClient } from 'mongodb';
 import {
   diffDocuments,
   documentId,
@@ -11,6 +11,8 @@ import {
 } from '@burrowly/core';
 import type {
   CollectionType,
+  DeleteDocumentResponse,
+  InsertDocumentResponse,
   EditTargetRequest,
   EditTargetResponse,
   IpcParsedRequest,
@@ -18,6 +20,7 @@ import type {
   UpdateOutcome,
 } from '@burrowly/shared';
 import { toBrowseError } from '../browse/browse-errors';
+import { PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
@@ -65,6 +68,16 @@ function readDocument(text: string, which: 'original' | 'edited'): BsonDocument 
     );
   }
   return parsed.value;
+}
+
+/** Reads the `_id` of one document, as the renderer wrote it. */
+function readId(text: string): BsonValue {
+  const parsed = parseDocumentText(`{ _id: ${text} }`);
+  const [field, extra] = parsed.ok ? parsed.value.fields : [];
+  if (!field || extra || field[0] !== '_id') {
+    throw new UserFacingError('INVALID_REQUEST', 'The _id of the document is not valid.');
+  }
+  return field[1];
 }
 
 function collectionType(type: unknown): CollectionType {
@@ -200,6 +213,49 @@ export class WriteService {
         }
       }
       return { outcome: replaced ? 'saved' : await this.missedBecause(target, id) };
+    });
+  }
+
+  /**
+   * Inserts one document, as written: every type and the field order are
+   * kept. A document without an `_id` gets a new ObjectId, as its first field.
+   */
+  async insertDocument(
+    request: IpcParsedRequest<'edit:insert-document'>,
+  ): Promise<InsertDocumentResponse> {
+    const written = readDocument(request.document, 'edited');
+    const given = documentId(written);
+    const id: BsonValue = given ?? { type: 'objectId', hex: new ObjectId().toHexString() };
+    const complete: BsonDocument = given
+      ? written
+      : { type: 'document', fields: [['_id', id], ...written.fields] };
+    const stored = driverValue(complete) as Document;
+    return this.write('insert_document', request.connectionId, async (client) => {
+      // The _id is always there; the driver must not add one of its own.
+      await client
+        .db(request.database)
+        .collection(request.collection)
+        .insertOne(stored, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true });
+      return { id: BSON.EJSON.stringify({ _id: driverValue(id) }, { relaxed: false }) };
+    });
+  }
+
+  /** Deletes one document by `_id`; `gone` when it was not there any more. */
+  async deleteDocument(
+    request: IpcParsedRequest<'edit:delete-document'>,
+  ): Promise<DeleteDocumentResponse> {
+    const id = readId(request.id);
+    // An _id document whose field order is unknown would not match the stored one.
+    if (holdsIntegerLikeNames(id)) throw unverifiable();
+    return this.write('delete_document', request.connectionId, async (client) => {
+      const deleted = await client
+        .db(request.database)
+        .collection(request.collection)
+        .findOneAndDelete({ _id: driverValue(id) } as Document, {
+          ...PRESERVE_TYPES,
+          maxTimeMS: this.maxTimeMs,
+        });
+      return { outcome: deleted ? 'deleted' : 'gone' };
     });
   }
 

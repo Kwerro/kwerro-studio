@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import {
   documentId,
-  inlineLiteralText,
   literalText,
   parseCanonical,
   parseDocumentText,
@@ -13,18 +12,11 @@ import {
 } from '@burrowly/core';
 import type { UpdateOutcome } from '@burrowly/shared';
 import { Button, ConfirmDialog, Dialog } from '@burrowly/ui';
-import { cancellable } from '../browse/document-queries';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { QueryEditor } from '../query/query-editor';
 import { syntaxErrorText } from '../query/query-state';
-
-/** Where the document lives. */
-export interface DocumentTarget {
-  connectionId: string;
-  database: string;
-  collection: string;
-}
+import { useDocumentById, type DocumentTarget } from './document-loading';
 
 export interface EditDocumentDialogProps {
   target: DocumentTarget;
@@ -42,26 +34,8 @@ export interface EditDocumentDialogProps {
  * and only if nobody changed those fields meanwhile.
  */
 export function EditDocumentDialog({ target, id, onClose, onDone }: EditDocumentDialogProps) {
-  const idText = inlineLiteralText(id);
-  const loaded = useQuery({
-    queryKey: ['edit-document', target, idText] as const,
-    queryFn: ({ signal }) =>
-      cancellable(signal, (requestId) =>
-        window.burrowly.browse.find({
-          requestId,
-          ...target,
-          sort: [],
-          skip: 0,
-          limit: 1,
-          query: { filter: `{ _id: ${idText} }`, projection: '' },
-        }),
-      ),
-    // Read fresh each time the dialog opens or the user reloads.
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-  });
-  const original = loaded.data?.documents[0];
+  const loaded = useDocumentById(target, id);
+  const original = loaded.data ?? undefined;
   const initialText = useMemo(
     () => (original === undefined ? '' : literalText(parseCanonical(original))),
     [original],

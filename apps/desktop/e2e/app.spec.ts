@@ -1389,6 +1389,67 @@ test('edits values, types and fields in place, staged until saved', async () => 
   }
 });
 
+test('inserts, clones and deletes documents, each confirmed', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection('items');
+  try {
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    const range = panel.getByTestId('page-range');
+    const notice = (text: string) => panel.getByRole('status').filter({ hasText: text });
+    await typeQuery(await queryEditor(panel, 'Filter'), '{ kind: "copy" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByText('No documents match this query.')).toBeVisible();
+
+    // A new document, typed from scratch: it gets an ObjectId.
+    await panel.getByRole('button', { name: 'Insert document' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a document' });
+    const editor = await queryEditor(dialog, 'Document');
+    await page.keyboard.type('kind: "copy", n: NumberLong("3")');
+    await expect.poll(() => editorText(editor)).toContain('kind: "copy", n: NumberLong("3")');
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(dialog).toHaveCount(0);
+    await expect(notice('Document inserted.')).toBeVisible();
+    await expect(range).toHaveText('1–1 of 1');
+    const inserted = await items.findOne({ kind: 'copy' }, { promoteValues: false });
+    expect(inserted?.['n']).toBeInstanceOf(Long);
+    expect(inserted?._id.constructor.name).toBe('ObjectId');
+
+    // A clone starts as the document without its _id.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Clone document…' }).click();
+    const clone = page.getByRole('dialog', { name: 'Clone a document' });
+    const copy = await queryEditor(clone, 'Document');
+    await expect.poll(() => editorText(copy)).toContain('kind: "copy"');
+    expect(await editorText(copy)).not.toContain('_id');
+    await clone.getByRole('button', { name: 'Insert' }).click();
+    await expect(clone).toHaveCount(0);
+    await expect(range).toHaveText('1–2 of 2');
+
+    // Delete asks first, from the keyboard or the menu.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Delete');
+    const confirm = page.getByRole('alertdialog', { name: 'Delete this document?' });
+    await expect(confirm).toContainText('from items');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    // Focus returns to the row, so the keyboard can carry on.
+    await expect(tree.getByRole('treeitem', { name: /^Document 1/ })).toBeFocused();
+    expect(await items.countDocuments({ kind: 'copy' })).toBe(2);
+    await page.keyboard.press('Delete');
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(notice('Document deleted.')).toBeVisible();
+    await expect(range).toHaveText('1–1 of 1');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete document…' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(panel.getByText('No documents match this query.')).toBeVisible();
+    expect(await items.countDocuments({ kind: 'copy' })).toBe(0);
+  } finally {
+    await seed.close();
+  }
+});
+
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);

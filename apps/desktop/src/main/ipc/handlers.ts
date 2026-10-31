@@ -60,7 +60,7 @@ export function createHandlers(deps: {
   /** Shows the native Save dialog for an export; null when cancelled. */
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
-  writes: Pick<WriteService, 'targetInfo' | 'updateDocument'>;
+  writes: Pick<WriteService, 'targetInfo' | 'updateDocument' | 'insertDocument' | 'deleteDocument'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -136,5 +136,7 @@ export function createHandlers(deps: {
     'export:cancel': ({ exportId }) => deps.exporter.cancel(exportId),
     'edit:target-info': (request) => deps.writes.targetInfo(request),
     'edit:update-document': (request) => deps.writes.updateDocument(request),
+    'edit:insert-document': (request) => deps.writes.insertDocument(request),
+    'edit:delete-document': (request) => deps.writes.deleteDocument(request),
   };
 }
