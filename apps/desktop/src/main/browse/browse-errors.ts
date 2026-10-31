@@ -26,7 +26,7 @@ interface ErrorLike {
  * off) also decode the server's error reply that way, so the code can arrive
  * as an Int32 or Double instance rather than a number.
  */
-function numericCode(error: unknown): number | undefined {
+export function numericCode(error: unknown): number | undefined {
   const { code } = (error ?? {}) as ErrorLike;
   if (typeof code === 'number') return code;
   if (typeof code === 'object' && code !== null && '_bsontype' in code) {
@@ -113,7 +113,7 @@ export function queryRejection(error: unknown): UserFacingError | undefined {
   );
 }
 
-function serverMessage(error: unknown): string | undefined {
+export function serverMessage(error: unknown): string | undefined {
   const { errmsg, message } = (error ?? {}) as { errmsg?: unknown; message?: unknown };
   const raw = typeof errmsg === 'string' ? errmsg : typeof message === 'string' ? message : '';
   const text = raw.replace(/\s+/g, ' ').trim();

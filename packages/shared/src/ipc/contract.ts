@@ -39,6 +39,7 @@ import {
   SavedQuerySchema,
   SaveQueryRequestSchema,
 } from '../query/history';
+import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
   ConnectionDraftSchema,
@@ -238,6 +239,10 @@ export const ipcContract = {
   'export:cancel': {
     request: ExportCancelRequestSchema,
     response: CancelResponseSchema,
+  },
+  'edit:target-info': {
+    request: EditTargetRequestSchema,
+    response: EditTargetResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

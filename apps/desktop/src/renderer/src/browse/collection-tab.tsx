@@ -34,6 +34,8 @@ import {
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { EditNotice } from '../edit/edit-notice';
+import { useEditability } from '../edit/edit-queries';
 import { ExportDialog } from './export-dialog';
 import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
@@ -137,6 +139,7 @@ function Sections({ tab }: { tab: CollectionTab }) {
 function Documents({ tab }: { tab: CollectionTab }) {
   const page = useDocumentPage(tab, true);
   const count = useDocumentCount(tab, true);
+  const editable = useEditability(tab);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
@@ -287,6 +290,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
               {t('page.loading')}
             </span>
           )}
+          <EditNotice editable={editable} />
           {tab.view === 'json' && (
             <JsonModeSwitch
               mode={tab.jsonMode}

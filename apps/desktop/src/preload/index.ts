@@ -86,6 +86,9 @@ const api: BurrowlyApi = {
     cancel: (request) => invoke('export:cancel', request),
     onProgress: (listener) => subscribe('export:progress', listener),
   },
+  edit: {
+    targetInfo: (request) => invoke('edit:target-info', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

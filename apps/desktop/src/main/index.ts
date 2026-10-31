@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
@@ -146,6 +147,7 @@ if (!app.requestSingleInstanceLock()) {
       logger,
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
+    const writes = new WriteService({ profiles: connections, operations, logger });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -178,6 +180,7 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        writes,
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

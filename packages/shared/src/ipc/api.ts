@@ -38,6 +38,7 @@ import type {
   SavedQuery,
   SaveQueryRequest,
 } from '../query/history';
+import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -129,6 +130,10 @@ export interface BurrowlyApi {
     cancel(request: ExportCancelRequest): Promise<CancelResponse>;
     /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
     onProgress(listener: (progress: ExportProgress) => void): () => void;
+  };
+  edit: {
+    /** What the server allows on a collection: its kind, capped, shard key, in-place edits. */
+    targetInfo(request: EditTargetRequest): Promise<EditTargetResponse>;
   };
 }
 

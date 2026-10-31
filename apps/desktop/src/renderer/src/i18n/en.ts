@@ -659,6 +659,17 @@ export const en = {
   'delete.cancel': 'Cancel',
 
   'duplicate.name': '{name} (copy)',
+
+  'edit.off.readOnly': 'Read-only connection: Burrowly will not change data here.',
+  'edit.off.unknown': 'Checking what this collection allows…',
+  'edit.off.view': 'Views are read-only. Edit the collection the view reads from.',
+  'edit.off.oldServer': 'Editing documents in place needs MongoDB 5.0 or later.',
+  'edit.off.projected': 'This result has a projection. Edit the full document instead.',
+  'edit.off.bounded':
+    'Bulk changes act on every document the filter matches. Remove the skip and limit first.',
+  'edit.notice.readOnly': 'Read-only',
+  'edit.notice.view': 'View (read-only)',
+  'edit.notice.unknown': 'Checking…',
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -127,7 +127,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'export', 'query', 'system'],
+    apiKeys: ['app', 'browse', 'connections', 'dialog', 'edit', 'export', 'query', 'system'],
   });
 });
 
@@ -1153,6 +1153,76 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
   }
+});
+
+/** Saves a connection to the test server through the API; returns its id. */
+async function saveTestConnection(name: string, readOnly: boolean, id?: string): Promise<string> {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  return page.evaluate(
+    async ({ name, readOnly, id, port }) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const saved = await api.connections.save({
+        profile: {
+          ...(id && { id }),
+          name,
+          folder: '',
+          color: 'none',
+          readOnly,
+          editorMode: 'form',
+          connection: {
+            scheme: 'mongodb',
+            hosts: [{ host: '127.0.0.1', port }],
+            auth: { mechanism: 'none' },
+            tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+            options: [],
+          },
+        },
+        secrets: {},
+      });
+      return saved.profile.id;
+    },
+    { name, readOnly, id, port },
+  );
+}
+
+test('says why a tab cannot change data: read-only connections and views', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const edits = seed.db('edits');
+    await edits.collection('items').insertOne({ name: 'first' });
+    await edits.createCollection('items_view', { viewOn: 'items', pipeline: [] });
+  } finally {
+    await seed.close();
+  }
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Edit E2E', true);
+  await page.reload();
+
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const openCollection = async (name: string, item = name) => {
+    const database = tree.getByRole('treeitem', { name: /^edits/ });
+    if ((await database.getAttribute('aria-expanded')) !== 'true') await database.click();
+    await tree.getByRole('treeitem', { name: item, exact: true }).click();
+    await expect(
+      page.getByRole('tabpanel').getByRole('heading', { name: `edits.${name}` }),
+    ).toBeVisible();
+  };
+  await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
+  await openCollection('items');
+  const notice = page.getByRole('tabpanel').getByRole('note');
+  await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.readOnly');
+  await expect(notice).toContainText('Read-only');
+
+  // Read-only switched off: the collection may be edited, the view still may not.
+  await saveTestConnection('Edit E2E', false, id);
+  await page.reload();
+  await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
+  await openCollection('items_view', 'items_view View');
+  await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.view');
+  await openCollection('items');
+  await expect(page.getByRole('treeitem', { name: /^name first/ })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
