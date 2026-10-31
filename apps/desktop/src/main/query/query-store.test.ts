@@ -185,6 +185,13 @@ describe('QueryStore saved queries', () => {
     expect(queries.map(({ id, name }) => [id, name])).toEqual([[a.id, 'B']]);
   });
 
+  it('saves a whole script, even one too long for history', async () => {
+    const { store } = await makeStore();
+    const long = script(`find({ a: "${'x'.repeat(HISTORY_ENTRY_MAX_LENGTH)}" })\nfind({})`);
+    await store.save({ ...users, name: 'Long', query: long });
+    expect((await store.listSaved(users)).queries[0]?.query).toEqual(long);
+  });
+
   it('refuses to update a saved query that no longer exists', async () => {
     const { store } = await makeStore();
     await expect(

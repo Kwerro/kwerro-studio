@@ -932,8 +932,26 @@ test('keeps a history of queries run, and saved queries, per collection', async 
   );
   await expect(range).toHaveText('1–3 of 3');
 
+  // In Script mode, Save keeps the whole script, every query in it.
+  const both = 'db.paged.find({ n: 1 })\ndb.orders.find({})';
+  await typeQuery(script, both);
+  await bar.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog.locator('pre')).toHaveText(both);
+  await saveDialog.getByLabel('Name').fill('Both');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+  await typeQuery(script, '');
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: /^Both/ }).click();
+  await expect.poll(() => editorText(script)).toBe(both);
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(
+    panel.getByRole('tablist', { name: 'Results' }).getByTestId('result-label'),
+  ).toHaveText(['paged.find({ n: 1 })', 'orders.find({})']);
+
   // Saved queries and history entries can be deleted.
   await bar.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: 'Delete saved query Both' }).click();
   await saved.getByRole('button', { name: 'Delete saved query Small n' }).click();
   await expect(saved).toContainText('No saved queries yet.');
   await page.keyboard.press('Escape');

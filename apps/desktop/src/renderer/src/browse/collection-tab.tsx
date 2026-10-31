@@ -213,7 +213,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
         fieldsFor={fieldsFor}
         onEditorFocus={() => setSchemaWanted(true)}
         library={library}
-        queryToSave={(selection) => queryToSave(tab, selection)}
+        queryToSave={() => queryToSave(tab)}
         onOpenQuery={(query) => {
           const opened = openQuery(tab, tab.collection, query);
           update(() => opened.update);

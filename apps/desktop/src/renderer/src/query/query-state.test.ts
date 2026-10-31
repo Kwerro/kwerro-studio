@@ -388,24 +388,26 @@ describe('saving and opening queries', () => {
   const script = (text: string, overrides: Partial<TabQuery> = {}) =>
     tab({}, { editorMode: 'script', script: text, ...overrides });
 
-  it('saves the Fields query, or the queries at the script cursor as written', () => {
-    expect(queryToSave(tab({ filter: '{ a: 1 }' }), CURSOR)).toEqual({
+  it('saves the Fields query, or the whole script with every query in it', () => {
+    expect(queryToSave(tab({ filter: '{ a: 1 }' }))).toEqual({
       mode: 'fields',
       query: { ...emptyQuery, filter: '{ a: 1 }' },
     });
-    expect(queryToSave(tab(), CURSOR)).toBeNull();
+    expect(queryToSave(tab())).toBeNull();
 
     const text = 'db.users.find({ a: 1 })\n\ndb.orders.find({\n  b: 2\n})';
-    const second = text.indexOf('b: 2');
-    expect(queryToSave(script(text), { start: second, end: second })).toEqual({
-      mode: 'script',
-      script: 'db.orders.find({\n  b: 2\n})',
+    expect(queryToSave(script(`\n${text}\n\n`))).toEqual({ mode: 'script', script: text });
+    expect(queryToSave(script(' \n '))).toBeNull();
+  });
+
+  it('opens a saved script of several queries below the script', () => {
+    const saved = 'db.users.find({ a: 1 })\ndb.orders.find({})';
+    const opened = openQuery(script('find({ b: 2 })'), 'users', { mode: 'script', script: saved });
+    expect(opened.update.script).toBe(`find({ b: 2 })\n\n${saved}`);
+    expect(openQuery(tab(), 'users', { mode: 'script', script: saved }).update).toEqual({
+      editorMode: 'script',
+      script: saved,
     });
-    expect(queryToSave(script(text), { start: 0, end: text.length })).toEqual({
-      mode: 'script',
-      script: text,
-    });
-    expect(queryToSave(script(''), CURSOR)).toBeNull();
   });
 
   it('fills the fields with a Fields query, opening the options it uses', () => {

@@ -152,9 +152,6 @@ export class QueryStore {
    */
   save({ id, name, query, ...ref }: SaveQueryRequest): Promise<SavedQuery> {
     return this.serialised(async () => {
-      if (JSON.stringify(query).length > HISTORY_ENTRY_MAX_LENGTH) {
-        throw new UserFacingError('INVALID_REQUEST', 'This query is too long to save.');
-      }
       const data = await this.load();
       const mine = data.saved.filter((saved) => sameCollection(saved, ref));
       const trimmed = name.trim();

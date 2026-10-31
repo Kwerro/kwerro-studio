@@ -338,18 +338,14 @@ const usesOptions = (query: Query): boolean =>
   !blank(query.projection) || !blank(query.sort) || query.skip > 0 || query.limit > 0;
 
 /**
- * What Save keeps: the Fields query, or in Script mode the queries the
- * cursor or selection is on, as written. Null when there is nothing to save.
+ * What Save keeps: the Fields query, or in Script mode the whole script,
+ * every query in it, as written. Null when there is nothing to save.
  */
-export function queryToSave(
-  tab: TabQuery,
-  selection: { start: number; end: number },
-): QueryText | null {
+export function queryToSave(tab: TabQuery): QueryText | null {
   if (tab.editorMode === 'fields') {
     return isEmptyQuery(tab.draft) ? null : { mode: 'fields', query: tab.draft };
   }
-  const span = runSpan(tab.script, selection);
-  const script = span && tab.script.slice(span.start, span.end).trim();
+  const script = tab.script.trim();
   return script ? { mode: 'script', script } : null;
 }
 

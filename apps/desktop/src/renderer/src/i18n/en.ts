@@ -156,8 +156,7 @@ export const en = {
   'library.replaces': 'A saved query has this name; saving replaces it.',
   'library.cancel': 'Cancel',
   'library.loading': 'Loading…',
-  'library.nothingToSave':
-    'There is no query to save. Type a filter, or put the cursor on a query in the script.',
+  'library.nothingToSave': 'There is no query to save. Type a filter, or a query in the script.',
   'query.runHint':
     '{mod}+Enter runs the query at the cursor, or every query you select. {mod}+Shift+Enter runs all.',
   'query.results': 'Results',

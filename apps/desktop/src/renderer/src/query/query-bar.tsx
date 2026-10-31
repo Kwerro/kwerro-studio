@@ -45,8 +45,8 @@ export interface QueryBarProps {
   onEditorFocus: () => void;
   /** Where history and saved queries are kept: the tab's collection. */
   library: CollectionRef;
-  /** What Save keeps, given the script cursor or selection; null for nothing. */
-  queryToSave: (selection: TextRange) => QueryText | null;
+  /** What Save keeps: the Fields query or the whole script; null for nothing. */
+  queryToSave: () => QueryText | null;
   /** Puts a query from history or the saved list in the editor; returns where the script cursor goes. */
   onOpenQuery: (query: QueryText) => number | undefined;
 }
@@ -243,7 +243,7 @@ export function QueryBar({
         )}
         <QueryLibrary
           target={library}
-          toSave={() => queryToSave(selection)}
+          toSave={queryToSave}
           onOpen={(query) => {
             setNotice(null);
             const offset = onOpenQuery(query);
