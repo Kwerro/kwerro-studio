@@ -37,7 +37,8 @@ export function InsertDocumentDialog({
   target: DocumentTarget;
   cloneOf?: BsonValue;
   onClose: () => void;
-  onDone: () => void;
+  /** After the insert, with the id that undoes it. */
+  onDone: (undoId: string) => void;
 }) {
   const source = useDocumentById(target, cloneOf);
   const initialText = useMemo(() => {
@@ -61,7 +62,7 @@ export function InsertDocumentDialog({
   const [askDiscard, setAskDiscard] = useState(false);
   const insert = useMutation({
     mutationFn: (document: string) => window.burrowly.edit.insertDocument({ ...target, document }),
-    onSuccess: onDone,
+    onSuccess: ({ undoId }) => onDone(undoId),
   });
 
   const requestInsert = (current: string) => {

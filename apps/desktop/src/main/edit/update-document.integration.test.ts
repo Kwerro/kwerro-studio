@@ -151,7 +151,7 @@ describe('updateDocument against mongod', () => {
     const edited = edit(original, (document) =>
       setField(document, 'text', { type: 'string', value: 'changed' }),
     );
-    await expect(writes.updateDocument(request(original, edited))).resolves.toEqual({
+    await expect(writes.updateDocument(request(original, edited))).resolves.toMatchObject({
       outcome: 'saved',
     });
     expect(await stored()).toBe(before.replace('"hello"', '"changed"'));
@@ -242,7 +242,7 @@ describe('updateDocument against mongod', () => {
     const original = await read(browse, '1');
     await docs().updateOne({ _id: 1 } as Document, { $set: { age: 37, city: 'London' } });
     const edited = literalText(parseCanonical(original)).replace('"Ada"', '"Countess"');
-    await expect(writes.updateDocument(request(original, edited))).resolves.toEqual({
+    await expect(writes.updateDocument(request(original, edited))).resolves.toMatchObject({
       outcome: 'saved',
     });
     expect(await docs().findOne({ _id: 1 } as Document)).toEqual({
@@ -303,7 +303,7 @@ describe('updateDocument against mongod', () => {
         fields: [['$odd', { type: 'int32', value: '1' }]],
       });
     });
-    await expect(writes.updateDocument(request(original, edited))).resolves.toEqual({
+    await expect(writes.updateDocument(request(original, edited))).resolves.toMatchObject({
       outcome: 'saved',
     });
     const after = await docs().findOne({ _id: 1 } as Document);
@@ -338,7 +338,7 @@ describe('updateDocument against mongod', () => {
     });
     // A field inside it can be compared on its own; the stored order is kept.
     const inside = literalText(parseCanonical(original)).replace('w: 3', 'w: 4');
-    await expect(writes.updateDocument(request(original, inside))).resolves.toEqual({
+    await expect(writes.updateDocument(request(original, inside))).resolves.toMatchObject({
       outcome: 'saved',
     });
     const raw = await docs().findOne({ _id: 1 } as Document, { raw: true });
@@ -412,7 +412,7 @@ describe('changing _id', () => {
     const edited = literalText(parseCanonical(original)).replace('_id: 1', '_id: "new"');
     await expect(
       writes.updateDocument(request(original, edited, { confirmIdChange: true })),
-    ).resolves.toEqual({ outcome: 'saved' });
+    ).resolves.toMatchObject({ outcome: 'saved' });
     expect(await docs().find().toArray()).toEqual([{ _id: 'new', a: 1 }]);
   });
 
@@ -446,7 +446,7 @@ describe('changing _id', () => {
     const edited = literalText(parseCanonical(original)).replace('_id: 1', '_id: 2');
     await expect(
       writes.updateDocument(request(original, edited, { confirmIdChange: true })),
-    ).resolves.toEqual({ outcome: 'saved' });
+    ).resolves.toMatchObject({ outcome: 'saved' });
     expect(await docs(replClient).find().toArray()).toEqual([{ _id: 2, a: 1 }]);
 
     // A conflict aborts the transaction: no copy is ever visible.

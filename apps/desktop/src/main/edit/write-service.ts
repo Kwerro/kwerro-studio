@@ -5,6 +5,7 @@ import { BSON, ObjectId, type Collection, type Document, type MongoClient } from
 import {
   diffDocuments,
   documentId,
+  inlineLiteralText,
   parseDocumentText,
   sameValue,
   type BsonDocument,
@@ -22,6 +23,8 @@ import {
   type EditTargetRequest,
   type EditTargetResponse,
   type IpcParsedRequest,
+  type UndoListResponse,
+  type UndoOutcome,
   type UpdateDocumentResponse,
   type UpdateOutcome,
 } from '@burrowly/shared';
@@ -34,6 +37,7 @@ import type { Logger } from '../logger';
 import { position, queryDocument } from '../query/query-documents';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
+import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
 import { toWriteError } from './write-errors';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
@@ -84,6 +88,8 @@ export interface WriteServiceOptions {
   maxTimeMs?: number;
   /** Server-side time limit for a bulk change (5 minutes). */
   bulkMaxTimeMs?: number;
+  /** The session's undoable changes; one is made when not given. */
+  journal?: UndoJournal;
 }
 
 /** Aborts an `_id` change whose old document no longer matches. */
@@ -128,6 +134,25 @@ function partial(error: unknown): unknown {
   return error;
 }
 
+const DUPLICATE_KEY = 11000;
+
+function placeOf({ connectionId, database, collection }: ChangePlace): ChangePlace {
+  return { connectionId, database, collection };
+}
+
+/** How an edit's outcome reads when it was an undo. */
+function undoOutcome(outcome: UpdateOutcome): UndoOutcome {
+  switch (outcome) {
+    case 'saved':
+    case 'unchanged':
+      return 'undone';
+    case 'conflict':
+      return 'changed';
+    case 'gone':
+      return 'gone';
+  }
+}
+
 /** Reads the `_id` of one document, as the renderer wrote it. */
 function readId(text: string): BsonValue {
   const parsed = parseDocumentText(`{ _id: ${text} }`);
@@ -153,7 +178,11 @@ export class WriteService {
   /** Running bulk changes by request id: where they run and the comment that finds them. */
   private readonly bulkRuns = new Map<string, { connectionId: string; comment: string }>();
 
-  constructor(private readonly options: WriteServiceOptions) {}
+  private readonly journal: UndoJournal;
+
+  constructor(private readonly options: WriteServiceOptions) {
+    this.journal = options.journal ?? new UndoJournal();
+  }
 
   /** What the server allows on a collection, for turning off edit actions it would refuse. */
   targetInfo({
@@ -205,21 +234,40 @@ export class WriteService {
         'A document needs an _id. Put the _id field back.',
       );
     }
+    const place = placeOf(request);
+    // Text lengths stand in for the memory the versions hold.
+    const size = (request.original.length + request.edited.length) * 2;
     if (!sameValue(id, newId)) {
       if (!request.confirmIdChange) {
         throw new UserFacingError('INVALID_REQUEST', 'Changing the _id must be confirmed first.');
       }
-      return this.changeId(request, original, edited, id);
+      const outcome = await this.replaceId(place, original, edited, id);
+      if (outcome !== 'saved') return { outcome };
+      const action = { kind: 'idChange', id, newId, before: original, after: edited } as const;
+      return { outcome, undoId: this.journal.add(place, action, size) };
     }
+    const outcome = await this.applyUpdate(place, id, original, edited);
+    if (outcome !== 'saved') return { outcome };
+    const action = { kind: 'update', id, before: original, after: edited } as const;
+    return { outcome, undoId: this.journal.add(place, action, size) };
+  }
+
+  /** Writes what changed from `original` to `edited`, while those paths still hold `original`. */
+  private async applyUpdate(
+    place: ChangePlace,
+    id: BsonValue,
+    original: BsonDocument,
+    edited: BsonDocument,
+  ): Promise<UpdateOutcome> {
     const changes = diffDocuments(original, edited);
-    if (changes.length === 0) return { outcome: 'unchanged' };
+    if (changes.length === 0) return 'unchanged';
     const plan = planUpdate(id, original, edited, changes);
-    return this.write('update_document', request.connectionId, async (client) => {
-      const target = client.db(request.database).collection(request.collection);
+    return this.write('update_document', place.connectionId, async (client) => {
+      const target = client.db(place.database).collection(place.collection);
       const result = await target.updateOne(plan.filter, plan.update, {
         maxTimeMS: this.maxTimeMs,
       });
-      return { outcome: result.matchedCount > 0 ? 'saved' : await this.missedBecause(target, id) };
+      return result.matchedCount > 0 ? 'saved' : await this.missedBecause(target, id);
     });
   }
 
@@ -229,12 +277,12 @@ export class WriteService {
    * On a replica set or sharded cluster both happen in one transaction; on
    * a standalone server the copy is removed again if the old one changed.
    */
-  private changeId(
-    request: IpcParsedRequest<'edit:update-document'>,
+  private async replaceId(
+    place: ChangePlace,
     original: BsonDocument,
     edited: BsonDocument,
     id: BsonValue,
-  ): Promise<UpdateDocumentResponse> {
+  ): Promise<UpdateOutcome> {
     // The whole document is compared, so all of it must be comparable.
     if (holdsIntegerLikeNames(original)) throw unverifiable();
     const unchanged: Document = {
@@ -242,8 +290,8 @@ export class WriteService {
       $expr: { $eq: ['$$ROOT', { $literal: driverValue(original) }] },
     };
     const replacement = driverValue(edited) as Document;
-    return this.write('change_document_id', request.connectionId, async (client) => {
-      const target = client.db(request.database).collection(request.collection);
+    return this.write('change_document_id', place.connectionId, async (client) => {
+      const target = client.db(place.database).collection(place.collection);
       const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
       let replaced = false;
       if (typeof hello['setName'] === 'string' || hello['msg'] === 'isdbgrid') {
@@ -274,7 +322,7 @@ export class WriteService {
           });
         }
       }
-      return { outcome: replaced ? 'saved' : await this.missedBecause(target, id) };
+      return replaced ? 'saved' : await this.missedBecause(target, id);
     });
   }
 
@@ -292,14 +340,18 @@ export class WriteService {
       ? written
       : { type: 'document', fields: [['_id', id], ...written.fields] };
     const stored = driverValue(complete) as Document;
-    return this.write('insert_document', request.connectionId, async (client) => {
+    await this.write('insert_document', request.connectionId, (client) =>
       // The _id is always there; the driver must not add one of its own.
-      await client
+      client
         .db(request.database)
         .collection(request.collection)
-        .insertOne(stored, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true });
-      return { id: BSON.EJSON.stringify({ _id: driverValue(id) }, { relaxed: false }) };
-    });
+        .insertOne(stored, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true }),
+    );
+    const action = { kind: 'insert', id, document: complete } as const;
+    return {
+      id: BSON.EJSON.stringify({ _id: driverValue(id) }, { relaxed: false }),
+      undoId: this.journal.add(placeOf(request), action, request.document.length * 2),
+    };
   }
 
   /** Deletes one document by `_id`; `gone` when it was not there any more. */
@@ -309,16 +361,90 @@ export class WriteService {
     const id = readId(request.id);
     // An _id document whose field order is unknown would not match the stored one.
     if (holdsIntegerLikeNames(id)) throw unverifiable();
-    return this.write('delete_document', request.connectionId, async (client) => {
-      const deleted = await client
+    const deleted = await this.write('delete_document', request.connectionId, (client) =>
+      client
         .db(request.database)
         .collection(request.collection)
         .findOneAndDelete({ _id: driverValue(id) } as Document, {
           ...PRESERVE_TYPES,
           maxTimeMS: this.maxTimeMs,
+        }),
+    );
+    if (!deleted) return { outcome: 'gone' };
+    // The deleted version, as the server returned it, is what undo inserts again.
+    const action = { kind: 'delete', id, document: deleted } as const;
+    const size = BSON.calculateObjectSize(deleted);
+    return { outcome: 'deleted', undoId: this.journal.add(placeOf(request), action, size) };
+  }
+
+  /** The connection's single-document changes this session that can still be undone. */
+  undoList(connectionId: string): UndoListResponse {
+    return {
+      entries: this.journal.list(connectionId).map((entry) => ({
+        undoId: entry.undoId,
+        kind: entry.kind,
+        database: entry.database,
+        collection: entry.collection,
+        id: inlineLiteralText(entry.id),
+        at: new Date(entry.at).toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Takes back one single-document change, through the same checks as any
+   * edit: only if the document is still as the change left it. Undoing is a
+   * write, so it is refused on a read-only connection.
+   */
+  async undo(undoId: string): Promise<{ outcome: UndoOutcome }> {
+    const entry = this.journal.get(undoId);
+    if (!entry) return { outcome: 'expired' };
+    const outcome = await this.reverse(entry);
+    // A document that is gone, or a change already undone, has nothing left to undo.
+    if (outcome === 'undone' || outcome === 'gone') this.journal.remove(undoId);
+    this.options.logger.info('edit.undo', { kind: entry.kind, outcome });
+    return { outcome };
+  }
+
+  /** Forgets a connection's undoable changes, when it disconnects or is deleted. */
+  forgetConnection(connectionId: string): void {
+    this.journal.forget(connectionId);
+  }
+
+  private async reverse(entry: UndoEntry): Promise<UndoOutcome> {
+    switch (entry.kind) {
+      case 'update':
+        return undoOutcome(await this.applyUpdate(entry, entry.id, entry.after, entry.before));
+      case 'idChange':
+        return undoOutcome(await this.replaceId(entry, entry.after, entry.before, entry.newId));
+      case 'insert': {
+        // Inserted exactly as recorded, so the whole document can be compared.
+        const unchanged: Document = {
+          _id: driverValue(entry.id),
+          $expr: { $eq: ['$$ROOT', { $literal: driverValue(entry.document) }] },
+        };
+        return this.write('undo_insert', entry.connectionId, async (client) => {
+          const target = client.db(entry.database).collection(entry.collection);
+          const { deletedCount } = await target.deleteOne(unchanged, { maxTimeMS: this.maxTimeMs });
+          return deletedCount > 0
+            ? 'undone'
+            : undoOutcome(await this.missedBecause(target, entry.id));
         });
-      return { outcome: deleted ? 'deleted' : 'gone' };
-    });
+      }
+      case 'delete':
+        return this.write('undo_delete', entry.connectionId, async (client) => {
+          try {
+            await client
+              .db(entry.database)
+              .collection(entry.collection)
+              .insertOne(entry.document, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true });
+            return 'undone';
+          } catch (error: unknown) {
+            if (numericCode(error) === DUPLICATE_KEY) return 'exists';
+            throw error;
+          }
+        });
+    }
   }
 
   /**

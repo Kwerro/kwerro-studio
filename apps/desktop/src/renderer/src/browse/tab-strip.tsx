@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef, type KeyboardEvent } from 'react';
-import { cn } from '@burrowly/ui';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { ConfirmDialog, cn } from '@burrowly/ui';
 import { colorSwatches } from '../connections/colors';
 import { useConnectionList } from '../connections/queries';
+import { useDrafts } from '../edit/drafts';
 import { t } from '../i18n';
 import { tabButtonId, tabPanelId, useBrowseUi, type CollectionTab } from './store';
 
@@ -15,6 +16,21 @@ export function TabStrip() {
   const closeTab = useBrowseUi((ui) => ui.closeTab);
   const listRef = useRef<HTMLDivElement>(null);
   const { data } = useConnectionList();
+  const drafts = useDrafts((state) => state.byTab);
+  /** A tab whose unsaved changes the user is asked about before it closes. */
+  const [closing, setClosing] = useState<CollectionTab | null>(null);
+  const close = (tab: CollectionTab) => {
+    const unsaved = drafts[tab.id] ?? [];
+    useDrafts.getState().remove(
+      tab.id,
+      unsaved.map((draft) => draft.key),
+    );
+    closeTab(tab.id);
+  };
+  const requestClose = (tab: CollectionTab) => {
+    if ((drafts[tab.id] ?? []).length > 0) setClosing(tab);
+    else close(tab);
+  };
 
   if (tabs.length === 0) return null;
   const focusIndex = Math.max(
@@ -74,7 +90,7 @@ export function TabStrip() {
               })}
               onClick={() => activateTab(tab.id)}
               onAuxClick={(event) => {
-                if (event.button === 1) closeTab(tab.id);
+                if (event.button === 1) requestClose(tab);
               }}
               onKeyDown={(event) => onKeyDown(event, index)}
               className={cn(
@@ -95,7 +111,7 @@ export function TabStrip() {
             <button
               type="button"
               aria-label={t('tabs.close', { name: tab.collection })}
-              onClick={() => closeTab(tab.id)}
+              onClick={() => requestClose(tab)}
               className={cn(
                 'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
                 'focus-visible:outline-2 focus-visible:outline-focus',
@@ -106,6 +122,19 @@ export function TabStrip() {
           </div>
         );
       })}
+      <ConfirmDialog
+        open={closing !== null}
+        onOpenChange={(open) => !open && setClosing(null)}
+        title={t('tabs.closeUnsaved.title', { name: closing?.collection ?? '' })}
+        description={t('tabs.closeUnsaved.description')}
+        confirmLabel={t('tabs.closeUnsaved.confirm')}
+        cancelLabel={t('edit.document.cancel')}
+        onConfirm={() => {
+          if (closing) close(closing);
+          setClosing(null);
+        }}
+        destructive
+      />
     </div>
   );
 }

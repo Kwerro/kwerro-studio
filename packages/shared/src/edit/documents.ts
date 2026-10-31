@@ -36,7 +36,11 @@ export type UpdateDocumentRequest = z.input<typeof UpdateDocumentRequestSchema>;
 export const updateOutcomes = ['saved', 'unchanged', 'conflict', 'gone'] as const;
 export type UpdateOutcome = (typeof updateOutcomes)[number];
 
-export const UpdateDocumentResponseSchema = z.object({ outcome: z.enum(updateOutcomes) });
+export const UpdateDocumentResponseSchema = z.object({
+  outcome: z.enum(updateOutcomes),
+  /** When saved: the id that undoes this change (see `edit:undo`). */
+  undoId: z.uuid().optional(),
+});
 export type UpdateDocumentResponse = z.infer<typeof UpdateDocumentResponseSchema>;
 
 /** The `_id` of one document as Extended JSON or shell syntax, e.g. `ObjectId("…")`. */
@@ -57,6 +61,7 @@ export type InsertDocumentRequest = z.infer<typeof InsertDocumentRequestSchema>;
 export const InsertDocumentResponseSchema = z.object({
   /** The new document's `_id`, as canonical Extended JSON of `{ _id }`. */
   id: z.string(),
+  undoId: z.uuid(),
 });
 export type InsertDocumentResponse = z.infer<typeof InsertDocumentResponseSchema>;
 
@@ -71,5 +76,7 @@ export type DeleteDocumentRequest = z.infer<typeof DeleteDocumentRequestSchema>;
 /** `deleted`, or `gone` when no document had this `_id` any more. */
 export const DeleteDocumentResponseSchema = z.object({
   outcome: z.enum(['deleted', 'gone']),
+  /** When deleted: the id that puts the document back. */
+  undoId: z.uuid().optional(),
 });
 export type DeleteDocumentResponse = z.infer<typeof DeleteDocumentResponseSchema>;

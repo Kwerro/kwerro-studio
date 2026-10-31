@@ -10,7 +10,7 @@ import {
   sameValue,
   type BsonValue,
 } from '@burrowly/core';
-import type { UpdateOutcome } from '@burrowly/shared';
+import type { UpdateDocumentResponse } from '@burrowly/shared';
 import { Button, ConfirmDialog, Dialog } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
@@ -23,8 +23,8 @@ export interface EditDocumentDialogProps {
   /** The `_id` of the document to edit. */
   id: BsonValue;
   onClose: () => void;
-  /** After a save: refresh what is shown and say what happened. */
-  onDone: (outcome: Extract<UpdateOutcome, 'saved' | 'unchanged'>) => void;
+  /** After a save (or nothing to save): refresh what is shown and say what happened. */
+  onDone: (response: UpdateDocumentResponse) => void;
 }
 
 /**
@@ -66,8 +66,8 @@ export function EditDocumentDialog({ target, id, onClose, onDone }: EditDocument
         edited,
         confirmIdChange,
       }),
-    onSuccess: ({ outcome }) => {
-      if (outcome === 'saved' || outcome === 'unchanged') onDone(outcome);
+    onSuccess: (response) => {
+      if (response.outcome === 'saved' || response.outcome === 'unchanged') onDone(response);
     },
   });
   const outcome = save.data?.outcome;

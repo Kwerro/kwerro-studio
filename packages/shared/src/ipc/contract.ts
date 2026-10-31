@@ -55,6 +55,12 @@ import {
   EditCancelRequestSchema,
 } from '../edit/bulk';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
+import {
+  UndoListRequestSchema,
+  UndoListResponseSchema,
+  UndoRequestSchema,
+  UndoResponseSchema,
+} from '../edit/undo';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
   ConnectionDraftSchema,
@@ -282,6 +288,14 @@ export const ipcContract = {
   'edit:cancel': {
     request: EditCancelRequestSchema,
     response: CancelResponseSchema,
+  },
+  'edit:undo-list': {
+    request: UndoListRequestSchema,
+    response: UndoListResponseSchema,
+  },
+  'edit:undo': {
+    request: UndoRequestSchema,
+    response: UndoResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

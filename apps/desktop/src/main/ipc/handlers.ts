@@ -69,6 +69,9 @@ export function createHandlers(deps: {
     | 'bulkPreview'
     | 'bulkRun'
     | 'cancel'
+    | 'undoList'
+    | 'undo'
+    | 'forgetConnection'
   >;
   logger: Logger;
 }): {
@@ -101,6 +104,7 @@ export function createHandlers(deps: {
     },
     'connections:delete': async ({ id }) => {
       await deps.sessions.disconnect(id);
+      deps.writes.forgetConnection(id);
       const result = await deps.connections.delete(id);
       await deps.queries.deleteConnection(id);
       return result;
@@ -150,5 +154,7 @@ export function createHandlers(deps: {
     'edit:bulk-preview': (request) => deps.writes.bulkPreview(request),
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
     'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
+    'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
+    'edit:undo': ({ undoId }) => deps.writes.undo(undoId),
   };
 }

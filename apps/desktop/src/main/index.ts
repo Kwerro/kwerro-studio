@@ -130,7 +130,11 @@ if (!app.requestSingleInstanceLock()) {
     const sessions = new ConnectionService({
       store: connections,
       logger,
-      onStateChanged: (state) => sendEvent('connections:state-changed', state),
+      onStateChanged: (state) => {
+        // Undo is for this session's connection: a closed connection forgets its changes.
+        if (state.status === 'disconnected') writes.forgetConnection(state.id);
+        sendEvent('connections:state-changed', state);
+      },
     });
     app.once('before-quit', () => void sessions.closeAll());
     // One registry of running reads, so browse:cancel stops any of them.

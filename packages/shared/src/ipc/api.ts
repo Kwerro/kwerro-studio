@@ -54,6 +54,7 @@ import type {
   EditCancelRequest,
 } from '../edit/bulk';
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
+import type { UndoListRequest, UndoListResponse, UndoRequest, UndoResponse } from '../edit/undo';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -164,6 +165,10 @@ export interface BurrowlyApi {
     bulkRun(request: BulkRunRequest): Promise<BulkRunResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
+    /** The connection's single-document changes this session that can still be undone. */
+    undoList(request: UndoListRequest): Promise<UndoListResponse>;
+    /** Takes back one change, unless the document changed since. */
+    undo(request: UndoRequest): Promise<UndoResponse>;
   };
 }
 

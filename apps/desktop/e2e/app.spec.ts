@@ -1501,6 +1501,86 @@ test('updates and deletes what a query selects, after a preview and confirmation
   }
 });
 
+test('undoes single-document changes this session, unless the document changed since', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection<{ _id: string; name: string }>('items');
+  try {
+    await items.insertOne({ _id: 'u1', name: 'Ada' });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    const status = panel.getByRole('status').filter({ hasText: /\./ });
+    await typeQuery(await queryEditor(panel, 'Filter'), '{ _id: "u1" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    const rename = async (name: string) => {
+      await tree.getByRole('treeitem', { name: /^name / }).dblclick();
+      await tree.getByRole('textbox', { name: 'Value' }).fill(name);
+      await tree.getByRole('textbox', { name: 'Value' }).press('Enter');
+    };
+
+    // Undo right after a save, from the notice.
+    await rename('Augusta');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(status.filter({ hasText: 'Document saved.' })).toBeVisible();
+    await status.getByRole('button', { name: 'Undo' }).click();
+    await expect(status.filter({ hasText: 'Change undone.' })).toBeVisible();
+    await expect(tree.getByRole('treeitem', { name: /^name Ada/ })).toBeVisible();
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Ada');
+
+    // A deleted document comes back from the Changes list.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Delete');
+    await page
+      .getByRole('alertdialog', { name: 'Delete this document?' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(status.filter({ hasText: 'Document deleted.' })).toBeVisible();
+    expect(await items.countDocuments({ _id: 'u1' })).toBe(0);
+    await panel.getByRole('button', { name: 'Changes' }).click();
+    const changes = page.getByRole('dialog', { name: 'Changes this session' });
+    await changes.getByRole('button', { name: 'Undo: Deleted items "u1"' }).click();
+    await expect(status.filter({ hasText: 'Change undone.' })).toBeVisible();
+    expect(await items.findOne({ _id: 'u1' })).toEqual({ _id: 'u1', name: 'Ada' });
+    await page.keyboard.press('Escape');
+
+    // Changed since: undo refuses and leaves the newer value.
+    await rename('Countess');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(status.filter({ hasText: 'Document saved.' })).toBeVisible();
+    await items.updateOne({ _id: 'u1' }, { $set: { name: 'Lady' } });
+    await status.getByRole('button', { name: 'Undo' }).click();
+    await expect(
+      status.filter({ hasText: 'Not undone: the document changed since. Nothing was written.' }),
+    ).toBeVisible();
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Lady');
+
+    // Closing a tab with unsaved changes asks first.
+    await page.reload();
+    await page
+      .getByRole('tree', { name: 'Connections' })
+      .getByRole('treeitem', { name: /Edit E2E/ })
+      .dblclick();
+    const database = page.getByRole('treeitem', { name: /^edits/ });
+    if ((await database.getAttribute('aria-expanded')) !== 'true') await database.click();
+    await page.getByRole('treeitem', { name: 'items', exact: true }).click();
+    await expect(tree.getByRole('treeitem', { name: /^name Lady/ })).toBeVisible();
+    await rename('Unsaved');
+    const tabs = page.getByRole('tablist', { name: 'Open collections' });
+    await tabs.getByRole('button', { name: 'Close items' }).click();
+    const ask = page.getByRole('alertdialog', { name: 'Close items with unsaved changes?' });
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(tabs.getByRole('tab', { name: 'items' })).toBeVisible();
+    await tabs.getByRole('button', { name: 'Close items' }).click();
+    await ask.getByRole('button', { name: 'Close and discard' }).click();
+    await expect(tabs.getByRole('tab', { name: 'items' })).toHaveCount(0);
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Lady');
+  } finally {
+    await seed.close();
+  }
+});
+
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);

@@ -3,3 +3,4 @@
 export * from './target';
 export * from './documents';
 export * from './bulk';
+export * from './undo';

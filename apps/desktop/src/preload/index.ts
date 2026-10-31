@@ -94,6 +94,8 @@ const api: BurrowlyApi = {
     bulkPreview: (request) => invoke('edit:bulk-preview', request),
     bulkRun: (request) => invoke('edit:bulk-run', request),
     cancel: (request) => invoke('edit:cancel', request),
+    undoList: (request) => invoke('edit:undo-list', request),
+    undo: (request) => invoke('edit:undo', request),
   },
 };
 

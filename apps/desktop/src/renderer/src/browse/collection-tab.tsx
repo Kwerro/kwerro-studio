@@ -52,6 +52,8 @@ import { tabEditNotice } from '../edit/editability';
 import { DraftStrip } from '../edit/draft-strip';
 import { draftKey, useDrafts } from '../edit/drafts';
 import { BulkDialog } from '../edit/bulk-dialog';
+import { ChangesPopover } from '../edit/changes-popover';
+import { UNDO_OUTCOMES, undoListKey } from '../edit/undo-queries';
 import { InsertDocumentDialog } from '../edit/insert-document-dialog';
 import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
 import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
@@ -66,7 +68,7 @@ import {
   shownRange,
   withPageSize,
 } from './page-state';
-import { collectionsQuery } from './queries';
+import { browseKey, collectionsQuery } from './queries';
 import { isOpen } from './sidebar-tree';
 import {
   collectionSections,
@@ -195,10 +197,14 @@ function Documents({ tab }: { tab: CollectionTab }) {
 
   const [exporting, setExporting] = useState(false);
   const [editing, setEditing] = useState<BsonValue | null>(null);
-  const [editNotice, setEditNotice] = useState<MessageKey | null>(null);
+  /** What the last change did, with the id that undoes it when it can be. */
+  const [editNotice, setEditNotice] = useState<{ key: MessageKey; undoId?: string } | null>(null);
+  const notify = (key: MessageKey, undoId?: string) =>
+    setEditNotice(undoId ? { key, undoId } : { key });
   useEffect(() => {
     if (!editNotice) return;
-    const timer = setTimeout(() => setEditNotice(null), 4_000);
+    // Long enough to reach Undo; Changes keeps it afterwards.
+    const timer = setTimeout(() => setEditNotice(null), editNotice.undoId ? 10_000 : 4_000);
     return () => clearTimeout(timer);
   }, [editNotice]);
   const editTarget = shownTarget(tab);
@@ -214,7 +220,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
     editDocument: setEditing,
     cloneDocument: (cloneOf) => setInserting({ cloneOf }),
     deleteDocument: setDeleting,
-    onNotice: setEditNotice,
+    onNotice: notify,
   });
   const writeTarget = {
     connectionId: editTarget.connectionId,
@@ -226,15 +232,28 @@ function Documents({ tab }: { tab: CollectionTab }) {
     for (const queryKey of resultsQueryKeys(editTarget)) {
       void queryClient.invalidateQueries({ queryKey });
     }
+    void queryClient.invalidateQueries({ queryKey: undoListKey(tab.connectionId) });
+  };
+  const undo = async (undoId: string) => {
+    setWriteError(null);
+    try {
+      const { outcome } = await window.burrowly.edit.undo({ undoId });
+      notify(UNDO_OUTCOMES[outcome]);
+      // Undo may touch another collection of the connection; refresh them all.
+      void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+      void queryClient.invalidateQueries({ queryKey: undoListKey(tab.connectionId) });
+    } catch (error: unknown) {
+      setWriteError(t('edit.undo.failed', { message: errorMessage(error) }));
+    }
   };
   const deleteDocument = async (id: BsonValue) => {
     setWriteError(null);
     try {
-      const { outcome } = await window.burrowly.edit.deleteDocument({
+      const { outcome, undoId } = await window.burrowly.edit.deleteDocument({
         ...writeTarget,
         id: inlineLiteralText(id),
       });
-      setEditNotice(outcome === 'deleted' ? 'edit.deleted' : 'edit.alreadyGone');
+      notify(outcome === 'deleted' ? 'edit.deleted' : 'edit.alreadyGone', undoId);
       useDrafts.getState().remove(tab.id, [draftKey(editTarget.collection, id)]);
       refreshAfterWrite();
     } catch (error: unknown) {
@@ -355,8 +374,21 @@ function Documents({ tab }: { tab: CollectionTab }) {
         <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
         <div className="ml-auto flex items-center gap-2">
           {editNotice && (
-            <span className="text-xs text-success" role="status">
-              {t(editNotice)}
+            <span className="flex items-center gap-1 text-xs text-success" role="status">
+              {t(editNotice.key)}
+              {editNotice.undoId && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const { undoId } = editNotice;
+                    setEditNotice(null);
+                    if (undoId) void undo(undoId);
+                  }}
+                >
+                  {t('edit.undo')}
+                </Button>
+              )}
             </span>
           )}
           {page.isFetching && (
@@ -382,6 +414,12 @@ function Documents({ tab }: { tab: CollectionTab }) {
             >
               {t('edit.insert.open')}
             </Button>
+          )}
+          {!tabOff && (
+            <ChangesPopover
+              connectionId={tab.connectionId}
+              onUndo={(undoId) => void undo(undoId)}
+            />
           )}
           {!tabOff && (
             <Menu
@@ -439,9 +477,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
           target={writeTarget}
           {...(inserting.cloneOf !== undefined && { cloneOf: inserting.cloneOf })}
           onClose={() => setInserting(null)}
-          onDone={() => {
+          onDone={(undoId) => {
             setInserting(null);
-            setEditNotice('edit.inserted');
+            notify('edit.inserted', undoId);
             refreshAfterWrite();
           }}
         />
@@ -486,9 +524,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
           target={writeTarget}
           id={editing}
           onClose={() => setEditing(null)}
-          onDone={(outcome) => {
+          onDone={({ outcome, undoId }) => {
             setEditing(null);
-            setEditNotice(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged');
+            notify(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged', undoId);
             refreshAfterWrite();
           }}
         />

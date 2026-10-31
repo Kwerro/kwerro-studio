@@ -131,7 +131,7 @@ describe('insertDocument against mongod', () => {
 describe('deleteDocument against mongod', () => {
   it('deletes by _id, and says when the document was already gone', async () => {
     await docs().insertMany([{ _id: 1 }, { _id: 2 }]);
-    await expect(writes().deleteDocument({ ...target(), id: '1' })).resolves.toEqual({
+    await expect(writes().deleteDocument({ ...target(), id: '1' })).resolves.toMatchObject({
       outcome: 'deleted',
     });
     await expect(writes().deleteDocument({ ...target(), id: '1' })).resolves.toEqual({
@@ -145,7 +145,7 @@ describe('deleteDocument against mongod', () => {
     await docs().insertOne({ _id: oid });
     await expect(
       writes().deleteDocument({ ...target(), id: `ObjectId("${oid.toHexString()}")` }),
-    ).resolves.toEqual({ outcome: 'deleted' });
+    ).resolves.toMatchObject({ outcome: 'deleted' });
   });
 
   it('refuses an _id that is not one value', async () => {
@@ -159,7 +159,7 @@ describe('deleteDocument against mongod', () => {
     const capped = BSON.EJSON.parse(logId) as { _id: ObjectId };
     await expect(
       writes().deleteDocument({ ...target('log'), id: `ObjectId("${capped._id.toHexString()}")` }),
-    ).resolves.toEqual({ outcome: 'deleted' });
+    ).resolves.toMatchObject({ outcome: 'deleted' });
 
     const reading = await docs('readings').findOne({});
     const readingId: unknown = reading?._id;
@@ -169,7 +169,7 @@ describe('deleteDocument against mongod', () => {
         ...target('readings'),
         id: `ObjectId("${readingId.toHexString()}")`,
       }),
-    ).resolves.toEqual({ outcome: 'deleted' });
+    ).resolves.toMatchObject({ outcome: 'deleted' });
   });
 });
 

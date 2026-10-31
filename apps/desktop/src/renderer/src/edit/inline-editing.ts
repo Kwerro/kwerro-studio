@@ -58,8 +58,8 @@ export interface InlineEditingOptions {
   cloneDocument: (id: BsonValue) => void;
   /** Asks to delete the document. */
   deleteDocument: (id: BsonValue) => void;
-  /** Says what a save did. */
-  onNotice: (notice: MessageKey) => void;
+  /** Says what a save did; with the undo id when one document was saved. */
+  onNotice: (notice: MessageKey, undoId?: string) => void;
 }
 
 /**
@@ -156,10 +156,11 @@ export function useInlineEditing({
   async function save(selected: DocumentDraft[]): Promise<void> {
     setSaving(true);
     let saved = 0;
+    let lastUndoId: string | undefined;
     try {
       for (const draft of selected) {
         try {
-          const { outcome } = await window.burrowly.edit.updateDocument({
+          const { outcome, undoId } = await window.burrowly.edit.updateDocument({
             connectionId: tab.connectionId,
             database: tab.database,
             collection: draft.collection,
@@ -169,6 +170,7 @@ export function useInlineEditing({
           if (outcome === 'saved' || outcome === 'unchanged') {
             remove(tab.id, [draft.key]);
             saved += 1;
+            lastUndoId = undoId;
           } else {
             update(tab.id, draft.key, { problem: { kind: outcome } });
           }
@@ -180,7 +182,8 @@ export function useInlineEditing({
       setSaving(false);
     }
     if (saved > 0) {
-      onNotice(saved === 1 ? 'edit.saved' : 'edit.savedMany');
+      if (saved === 1) onNotice('edit.saved', lastUndoId);
+      else onNotice('edit.savedMany');
       const collections = new Set(selected.map((draft) => draft.collection));
       for (const collection of collections) {
         for (const queryKey of resultsQueryKeys({ ...tab, collection })) {
