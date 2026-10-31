@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { EJsonMode } from '@burrowly/core';
+import { queryScriptText, type EJsonMode } from '@burrowly/core';
 import { emptyQuery, type CollectionType, type Query, type Sort } from '@burrowly/shared';
 import { useConnectionsUi } from '../connections/store';
 
@@ -19,13 +19,20 @@ export type DocumentView = (typeof documentViews)[number];
 export const collectionSections = ['documents', 'stats', 'indexes', 'validation'] as const;
 export type CollectionSection = (typeof collectionSections)[number];
 
+/** How the query is edited: one editor per part, or one shell-style script. */
+export const queryEditorModes = ['fields', 'script'] as const;
+export type QueryEditorMode = (typeof queryEditorModes)[number];
+
 /** The parts of the last query run, apart from its sort (which is `sort`). */
 export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
 
 /** Which documents a tab shows and how; every view of the tab reads the same page. */
 export interface TabQuery {
-  /** The query bar's text as typed, which may not have been run yet. */
+  editorMode: QueryEditorMode;
+  /** The query bar's text as typed in Fields mode, which may not have been run yet. */
   draft: Query;
+  /** The query as typed in Script mode. */
+  script: string;
   /** The query whose results are shown. */
   applied: AppliedQuery;
   /** Whether the projection, sort, skip and limit fields are shown. */
@@ -53,7 +60,9 @@ export const DEFAULT_PAGE_SIZE = 50;
 export const noQuery: AppliedQuery = { filter: '', projection: '', skip: 0, limit: 0 };
 
 const initialQuery: TabQuery = {
+  editorMode: 'fields',
   draft: emptyQuery,
+  script: '',
   applied: noQuery,
   optionsOpen: false,
   sort: [],
@@ -83,7 +92,11 @@ interface BrowseUiState {
   /** The tab shown in the main area; null shows the selected connection instead. */
   activeTabId: string | null;
   setExpanded: (key: string, expanded: boolean) => void;
-  openTab: (target: CollectionTarget) => void;
+  /**
+   * Shows a collection's tab, opening it if needed. With `mode: 'script'`
+   * the tab shows the Script editor (switching an open tab to it).
+   */
+  openTab: (target: CollectionTarget, options?: { mode?: QueryEditorMode }) => void;
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
@@ -102,14 +115,27 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       else delete next[key];
       return { expanded: next };
     }),
-  openTab: (target) => {
+  openTab: (target, options = {}) => {
     const id = collectionKey(target.connectionId, target.database, target.collection);
-    set((ui) => ({
-      tabs: ui.tabs.some((tab) => tab.id === id)
-        ? ui.tabs
-        : [...ui.tabs, { ...target, ...initialQuery, id }],
-      activeTabId: id,
-    }));
+    const toScript = (draft: Query): Partial<TabQuery> => ({
+      editorMode: 'script',
+      script: queryScriptText(draft, target.collection),
+    });
+    set((ui) => {
+      const open = ui.tabs.find((tab) => tab.id === id);
+      if (!open) {
+        const tab: CollectionTab = { ...target, ...initialQuery, id };
+        const opened = options.mode === 'script' ? { ...tab, ...toScript(tab.draft) } : tab;
+        return { tabs: [...ui.tabs, opened], activeTabId: id };
+      }
+      const switching = options.mode === 'script' && open.editorMode !== 'script';
+      return {
+        tabs: switching
+          ? ui.tabs.map((tab) => (tab.id === id ? { ...tab, ...toScript(tab.draft) } : tab))
+          : ui.tabs,
+        activeTabId: id,
+      };
+    });
     useConnectionsUi.getState().select(null);
   },
   activateTab: (id) => {

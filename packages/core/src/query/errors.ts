@@ -33,6 +33,12 @@ export const queryErrorCodes = [
   'invalidSortDirection',
   'invalidSortField',
   'tooManySortFields',
+  // Script mode: db.collection.find(…).sort(…).skip(…).limit(…)
+  'notAQueryScript',
+  'unsupportedMethod',
+  'duplicateMethod',
+  'expectedDocument',
+  'invalidCount',
 ] as const;
 export type QueryErrorCode = (typeof queryErrorCodes)[number];
 

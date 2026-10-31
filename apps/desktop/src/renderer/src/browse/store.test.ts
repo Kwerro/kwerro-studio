@@ -81,3 +81,39 @@ describe('tree expansion', () => {
     expect(useBrowseUi.getState().expanded).toEqual({});
   });
 });
+
+describe('query editor mode when opening', () => {
+  const tab = (name: string) =>
+    useBrowseUi.getState().tabs.find((open) => open.collection === name);
+
+  it('opens in Fields mode, or in Script mode from the context menu', () => {
+    const { openTab } = useBrowseUi.getState();
+    openTab(target('orders'));
+    openTab(target('first names'), { mode: 'script' });
+    expect(tab('orders')).toMatchObject({ editorMode: 'fields', script: '' });
+    expect(tab('first names')).toMatchObject({
+      editorMode: 'script',
+      script: 'db.getCollection("first names").find({})',
+    });
+  });
+
+  it('switches an open tab to Script mode, writing its typed query as a script', () => {
+    const { openTab, updateTab } = useBrowseUi.getState();
+    openTab(target('orders'));
+    const id = collectionKey(A, 'shop', 'orders');
+    updateTab(id, (open) => ({ draft: { ...open.draft, filter: '{ total: { $gt: 5 } }' } }));
+    openTab(target('orders'), { mode: 'script' });
+    expect(tab('orders')).toMatchObject({
+      editorMode: 'script',
+      script: 'db.orders.find({ total: { $gt: 5 } })',
+    });
+    expect(tabNames()).toEqual(['orders']);
+  });
+
+  it('leaves the mode alone when a tab is opened again by a click', () => {
+    const { openTab } = useBrowseUi.getState();
+    openTab(target('orders'), { mode: 'script' });
+    openTab(target('orders'));
+    expect(tab('orders')?.editorMode).toBe('script');
+  });
+});

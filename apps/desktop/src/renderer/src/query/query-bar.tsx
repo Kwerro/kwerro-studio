@@ -3,39 +3,68 @@
 import { useMemo, useState } from 'react';
 import type { Query } from '@burrowly/shared';
 import { Button, Input, cn } from '@burrowly/ui';
+import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
 import { QueryEditor } from './query-editor';
-import { optionsInUse, queryErrors, syntaxErrorText, type QueryTextPart } from './query-state';
+import {
+  optionsInUse,
+  queryErrors,
+  scriptProblem,
+  syntaxErrorText,
+  type QueryTextPart,
+} from './query-state';
 
 export interface QueryBarProps {
+  /** The tab's collection: a script must name this one, if it names any. */
+  collection: string;
+  mode: QueryEditorMode;
   draft: Query;
+  script: string;
   optionsOpen: boolean;
   running: boolean;
   onDraftChange: (draft: Query) => void;
+  onScriptChange: (script: string) => void;
+  /** Switches the editor mode; false when refused (a script that does not parse). */
+  onModeChange: (mode: QueryEditorMode) => boolean;
   onOptionsOpenChange: (open: boolean) => void;
-  /** Runs the typed query; the bar only calls it when every part parses. */
+  /** Runs the typed query; the bar only calls it when everything parses. */
   onRun: () => void;
   onStop: () => void;
   onReset: () => void;
 }
 
+const nonNegative = (value: string): number => {
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : 0;
+};
+
 /**
- * Fields mode of the query editor: the filter always on show, and the
- * projection, sort, skip and limit in a row that folds away. Syntax errors
- * are underlined as you type; a query with errors is not run.
+ * The query editor of a collection tab, in one of two modes. Fields mode
+ * shows the filter, with the projection, sort, skip and limit in a row that
+ * folds away. Script mode shows the whole query as one shell-style chain.
+ * Syntax errors are underlined as you type; a query with errors is not run.
  */
 export function QueryBar({
+  collection,
+  mode,
   draft,
+  script,
   optionsOpen,
   running,
   onDraftChange,
+  onScriptChange,
+  onModeChange,
   onOptionsOpenChange,
   onRun,
   onStop,
   onReset,
 }: QueryBarProps) {
   const errors = useMemo(() => queryErrors(draft), [draft]);
-  const [notice, setNotice] = useState<QueryTextPart | null>(null);
+  const problem = useMemo(
+    () => (mode === 'script' ? scriptProblem(script, collection) : undefined),
+    [mode, script, collection],
+  );
+  const [notice, setNotice] = useState<string | null>(null);
 
   const markerFor = (part: QueryTextPart) => {
     const error = errors[part];
@@ -43,11 +72,18 @@ export function QueryBar({
   };
 
   const run = () => {
-    const failing = (['filter', 'projection', 'sort'] as const).find((part) => errors[part]);
-    if (failing) {
-      setNotice(failing);
-      if (failing !== 'filter') onOptionsOpenChange(true);
-      return;
+    if (mode === 'script') {
+      if (problem) {
+        setNotice(t('query.notRunScript'));
+        return;
+      }
+    } else {
+      const failing = (['filter', 'projection', 'sort'] as const).find((part) => errors[part]);
+      if (failing) {
+        setNotice(t('query.notRun', { part: t(`query.${failing}`).toLowerCase() }));
+        if (failing !== 'filter') onOptionsOpenChange(true);
+        return;
+      }
     }
     setNotice(null);
     onRun();
@@ -58,11 +94,13 @@ export function QueryBar({
     onDraftChange({ ...draft, ...update });
   };
 
-  const inUse = optionsInUse(draft);
-  const count = (value: string): number => {
-    const number = Number(value);
-    return Number.isSafeInteger(number) && number > 0 ? number : 0;
+  const switchMode = (next: QueryEditorMode) => {
+    if (next === mode) return;
+    setNotice(onModeChange(next) ? null : t('query.cannotSwitch'));
   };
+
+  const inUse = optionsInUse(draft);
+  const label = 'mt-1 w-20 shrink-0 text-xs font-medium text-muted';
 
   return (
     <div
@@ -71,18 +109,36 @@ export function QueryBar({
       className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-2"
     >
       <div className="flex items-start gap-2">
-        <span className="mt-1 w-20 shrink-0 text-xs font-medium text-muted">
-          {t('query.filter')}
-        </span>
-        <QueryEditor
-          className="flex-1"
-          label={t('query.filter')}
-          placeholder={t('query.filterPlaceholder')}
-          value={draft.filter}
-          onChange={(filter) => change({ filter })}
-          onRun={run}
-          error={markerFor('filter')}
-        />
+        {mode === 'fields' ? (
+          <>
+            <span className={label}>{t('query.filter')}</span>
+            <QueryEditor
+              key="filter"
+              className="flex-1"
+              label={t('query.filter')}
+              placeholder={t('query.filterPlaceholder')}
+              value={draft.filter}
+              onChange={(filter) => change({ filter })}
+              onRun={run}
+              error={markerFor('filter')}
+            />
+          </>
+        ) : (
+          <QueryEditor
+            key="script"
+            className="flex-1"
+            label={t('query.script')}
+            placeholder={t('query.scriptPlaceholder')}
+            value={script}
+            onChange={(text) => {
+              setNotice(null);
+              onScriptChange(text);
+            }}
+            onRun={run}
+            error={problem}
+            maxLines={14}
+          />
+        )}
         {running ? (
           <Button size="sm" variant="secondary" onClick={onStop}>
             {t('query.stop')}
@@ -96,18 +152,44 @@ export function QueryBar({
           {t('query.reset')}
         </Button>
       </div>
-      <button
-        type="button"
-        aria-expanded={optionsOpen}
-        onClick={() => onOptionsOpenChange(!optionsOpen)}
-        className="self-start rounded px-1 text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        <span aria-hidden>{optionsOpen ? '▾ ' : '▸ '}</span>
-        {!optionsOpen && inUse.length > 0
-          ? t('query.optionsInUse', { parts: inUse.map((part) => t(`query.${part}`)).join(', ') })
-          : t('query.options')}
-      </button>
-      {optionsOpen && (
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="group"
+          aria-label={t('query.mode')}
+          className="flex rounded-md border border-border"
+        >
+          {queryEditorModes.map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={mode === option}
+              onClick={() => switchMode(option)}
+              className={cn(
+                'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
+                mode === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+              )}
+            >
+              {t(`query.mode.${option}`)}
+            </button>
+          ))}
+        </div>
+        {mode === 'fields' && (
+          <button
+            type="button"
+            aria-expanded={optionsOpen}
+            onClick={() => onOptionsOpenChange(!optionsOpen)}
+            className="rounded px-1 text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <span aria-hidden>{optionsOpen ? '▾ ' : '▸ '}</span>
+            {!optionsOpen && inUse.length > 0
+              ? t('query.optionsInUse', {
+                  parts: inUse.map((part) => t(`query.${part}`)).join(', '),
+                })
+              : t('query.options')}
+          </button>
+        )}
+      </div>
+      {mode === 'fields' && optionsOpen && (
         <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2 md:grid-cols-[5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]">
           <span className="mt-1 text-xs font-medium text-muted">{t('query.projection')}</span>
           <QueryEditor
@@ -140,7 +222,7 @@ export function QueryBar({
               className="h-7! w-32 font-mono text-xs"
               value={draft.skip === 0 ? '' : draft.skip}
               placeholder="0"
-              onChange={(event) => change({ skip: count(event.target.value) })}
+              onChange={(event) => change({ skip: nonNegative(event.target.value) })}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') run();
               }}
@@ -157,7 +239,7 @@ export function QueryBar({
               className="h-7! w-32 font-mono text-xs"
               value={draft.limit === 0 ? '' : draft.limit}
               placeholder={t('query.limitNone')}
-              onChange={(event) => change({ limit: count(event.target.value) })}
+              onChange={(event) => change({ limit: nonNegative(event.target.value) })}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') run();
               }}
@@ -166,8 +248,8 @@ export function QueryBar({
         </div>
       )}
       {notice && (
-        <p role="alert" className={cn('text-xs text-danger')}>
-          {t('query.notRun', { part: t(`query.${notice}`).toLowerCase() })}
+        <p role="alert" className="text-xs text-danger">
+          {notice}
         </p>
       )}
     </div>

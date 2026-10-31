@@ -9,13 +9,20 @@ import {
   isSameRun,
   optionsInUse,
   queryErrors,
-  resetQuery,
-  runQuery,
+  resetQuery as resetIn,
+  runQuery as runIn,
+  scriptProblem,
+  switchEditorMode,
   withResultSort,
 } from './query-state';
 
+const runQuery = (query: TabQuery) => runIn(query, 'users');
+const resetQuery = (query: TabQuery) => resetIn(query, 'users');
+
 const tab = (draft: Partial<Query> = {}, overrides: Partial<TabQuery> = {}): TabQuery => ({
+  editorMode: 'fields',
   draft: { ...emptyQuery, ...draft },
+  script: '',
   applied: noQuery,
   optionsOpen: false,
   sort: [],
@@ -128,5 +135,69 @@ describe('optionsInUse', () => {
   it('lists the optional parts with content', () => {
     expect(optionsInUse(emptyQuery)).toEqual([]);
     expect(optionsInUse({ ...emptyQuery, sort: '{ a: 1 }', limit: 5 })).toEqual(['sort', 'limit']);
+  });
+});
+
+describe('Script mode', () => {
+  const script = (text: string, overrides: Partial<TabQuery> = {}) =>
+    tab({}, { editorMode: 'script', script: text, ...overrides });
+
+  it('runs the script, and the Fields draft follows it', () => {
+    const result = runQuery(script('db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)'));
+    expect(result).toEqual({
+      ok: true,
+      update: {
+        draft: { filter: '{ a: 1 }', projection: '{ a: 1 }', sort: '{ a: -1 }', skip: 0, limit: 3 },
+        applied: { filter: '{ a: 1 }', projection: '{ a: 1 }', skip: 0, limit: 3 },
+        sort: [['a', -1]],
+        skip: 0,
+        previousSkips: [],
+      },
+    });
+  });
+
+  it('refuses a script that does not parse or names another collection', () => {
+    expect(runQuery(script('db.users.drop()'))).toMatchObject({
+      ok: false,
+      script: { error: { code: 'unsupportedMethod' } },
+    });
+    expect(scriptProblem('db.orders.find()', 'users')).toEqual({
+      error: { code: 'notAQueryScript', offset: 3, length: 6 },
+      message: 'This tab shows “users”, but the script names “orders”.',
+    });
+    expect(scriptProblem('find({ a: 1 })', 'users')).toBeUndefined();
+  });
+
+  it('switches from Fields to Script by writing the chain', () => {
+    const fields = tab({ filter: '{ a: 1 }', limit: 5 });
+    expect(switchEditorMode(fields, 'script', 'users')).toEqual({
+      editorMode: 'script',
+      script: 'db.users.find({ a: 1 })\n  .limit(5)',
+    });
+  });
+
+  it('switches from Script to Fields only when the script parses', () => {
+    expect(
+      switchEditorMode(script('db.users.find({ a: 1 }).sort({ a: 1 })'), 'fields', 'users'),
+    ).toEqual({
+      editorMode: 'fields',
+      draft: { filter: '{ a: 1 }', projection: '', sort: '{ a: 1 }', skip: 0, limit: 0 },
+      optionsOpen: true,
+    });
+    expect(switchEditorMode(script('db.users.find({ a: '), 'fields', 'users')).toBeUndefined();
+    expect(switchEditorMode(script('db.orders.find()'), 'fields', 'users')).toBeUndefined();
+  });
+
+  it('rewrites only the script’s sort call on a header click', () => {
+    const update = withResultSort(script('db.users.find({ a: 1 }) // mine\n  .limit(5)'), [
+      ['b', -1],
+    ]);
+    expect(update.script).toBe('db.users.find({ a: 1 }) // mine\n  .limit(5)\n  .sort({ b: -1 })');
+    // A script with errors stays as typed; the results still re-sort.
+    expect(withResultSort(script('db.users.find({'), [['b', 1]])).not.toHaveProperty('script');
+  });
+
+  it('resets to an empty script', () => {
+    expect(resetQuery(script('db.users.find({ a: 1 })')).script).toBe('db.users.find({})');
   });
 });

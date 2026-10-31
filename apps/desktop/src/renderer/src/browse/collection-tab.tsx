@@ -10,7 +10,13 @@ import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { QueryBar } from '../query/query-bar';
-import { isSameRun, resetQuery, runQuery, withResultSort } from '../query/query-state';
+import {
+  isSameRun,
+  resetQuery,
+  runQuery,
+  switchEditorMode,
+  withResultSort,
+} from '../query/query-state';
 import {
   collectionQueryKey,
   resultsQueryKeys,
@@ -123,7 +129,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
 
   const run = () => {
-    const result = runQuery(tab);
+    const result = runQuery(tab, tab.collection);
     if (!result.ok) return;
     if (isSameRun(tab, result.update)) {
       // Nothing changed: running again fetches fresh results.
@@ -140,14 +146,23 @@ function Documents({ tab }: { tab: CollectionTab }) {
   return (
     <>
       <QueryBar
+        collection={tab.collection}
+        mode={tab.editorMode}
         draft={tab.draft}
+        script={tab.script}
         optionsOpen={tab.optionsOpen}
         running={page.isFetching}
         onDraftChange={(draft) => update(() => ({ draft }))}
+        onScriptChange={(script) => update(() => ({ script }))}
+        onModeChange={(mode) => {
+          const change = switchEditorMode(tab, mode, tab.collection);
+          if (change) update(() => change);
+          return change !== undefined;
+        }}
         onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
         onRun={run}
         onStop={stop}
-        onReset={() => update(resetQuery)}
+        onReset={() => update((query) => resetQuery(query, tab.collection))}
       />
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <Button

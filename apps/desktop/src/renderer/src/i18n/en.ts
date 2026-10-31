@@ -34,6 +34,8 @@ export const en = {
   'sidebar.refresh': 'Refresh',
 
   'tree.loading': 'Loading…',
+  'tree.open': 'Open',
+  'tree.openScript': 'Open with query script',
   'tree.loadFailed': 'Could not load: {message}',
   'tree.noDatabases': 'No databases',
   'tree.noCollections': 'No collections',
@@ -116,6 +118,22 @@ export const en = {
   'query.error.invalidSortDirection': 'Sort each field by 1 (ascending) or -1 (descending).',
   'query.error.invalidSortField': 'Sort by field names; they cannot be empty or start with $.',
   'query.error.tooManySortFields': 'Sort by at most 32 fields.',
+  'query.error.notAQueryScript':
+    'Write a query such as db.collection.find({ … }).sort({ … }).limit(50).',
+  'query.error.unsupportedMethod':
+    '“{text}” is not supported here. A query may use find, projection, sort, skip and limit.',
+  'query.error.duplicateMethod': '“{text}” appears twice in this query.',
+  'query.error.expectedDocument': 'This must be a document in braces, such as { field: 1 }.',
+  'query.error.invalidCount': 'Skip and limit take a whole number of 0 or more.',
+  'query.mode': 'Query editor',
+  'query.mode.fields': 'Fields',
+  'query.mode.script': 'Script',
+  'query.script': 'Query script',
+  'query.scriptPlaceholder':
+    'db.collection.find({ field: "value" }).sort({ field: -1 })  ·  Ctrl+Enter to run',
+  'query.otherCollection': 'This tab shows “{collection}”, but the script names “{name}”.',
+  'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
+  'query.notRunScript': 'The query was not run: fix the marked script first.',
 
   'section.label': 'Collection sections',
   'section.documents': 'Documents',

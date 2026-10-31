@@ -642,6 +642,79 @@ test('runs a query typed in the query bar', async () => {
   expect(outside).toEqual([]);
 });
 
+test('edits a query as a script, opened from the context menu', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const chip = panel.getByTestId('sort-chip');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+
+  // Right-click an open collection: its tab switches to Script mode.
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+  await expect(modes.getByRole('button', { name: 'Script' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const script = await queryEditor(bar, 'Query script');
+  await expect.poll(() => editorText(script)).toBe('db.paged.find({})');
+
+  // The whole query as one chain.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }, { label: 1 }).sort({ n: -1 }).limit(3)',
+  );
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–3 of 3');
+  await expect(chip).toHaveText('n ↓');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 9"');
+
+  // Only query methods are accepted; nothing else runs, and Fields refuses the switch.
+  await typeQuery(script, 'db.paged.drop()');
+  await expect(script.locator('.squiggly-error')).toBeVisible();
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'The query was not run: fix the marked script first.',
+  );
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fix the marked script before switching to Fields.',
+  );
+  await expect(range).toHaveText('1–3 of 3');
+
+  // A header click rewrites only the script's sort call.
+  await typeQuery(script, 'db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↑');
+  await expect
+    .poll(() => editorText(script))
+    .toBe('db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)\n  .sort({ label: 1 })');
+
+  // Back to Fields: each part lands in its own field.
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect
+    .poll(async () => editorText(await queryEditor(bar, 'Filter')))
+    .toBe('{ n: { $lt: 10 } }');
+  await expect.poll(async () => editorText(await queryEditor(bar, 'Sort'))).toBe('{ label: 1 }');
+  await expect(bar.getByRole('spinbutton', { name: 'Limit' })).toHaveValue('3');
+
+  // The context menu opens from the keyboard too.
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Open with query script' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(range).toHaveText('1–25 of about 120');
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

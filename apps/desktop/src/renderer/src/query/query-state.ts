@@ -2,11 +2,20 @@
 
 import {
   parseQueryDocument,
+  parseQueryScript,
   parseQuerySort,
+  queryScriptText,
   sortText,
+  withScriptSort,
   type QuerySyntaxError,
 } from '@burrowly/core';
-import type { CountQuery, FindQuery, Query, Sort } from '@burrowly/shared';
+import {
+  emptyQuery,
+  type CountQuery,
+  type FindQuery,
+  type Query,
+  type Sort,
+} from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
 import { t } from '../i18n';
 import type { AppliedQuery, TabQuery } from '../browse/store';
@@ -29,23 +38,89 @@ export function queryErrors(draft: Query): QueryErrors {
   return errors;
 }
 
+/** A problem to underline in an editor, with its explanation. */
+export interface EditorProblem {
+  error: QuerySyntaxError;
+  message: string;
+}
+
+/**
+ * What is wrong with a Script-mode query, if anything: a syntax error, or a
+ * script that names another collection than the tab's.
+ */
+export function scriptProblem(script: string, collection: string): EditorProblem | undefined {
+  const parsed = parseQueryScript(script);
+  if (!parsed.ok) return { error: parsed.error, message: syntaxErrorText(parsed.error, script) };
+  const named = parsed.value.collection;
+  if (named && named.name !== collection) {
+    return {
+      error: { code: 'notAQueryScript', offset: named.offset, length: named.length },
+      message: t('query.otherCollection', { collection, name: named.name }),
+    };
+  }
+  return undefined;
+}
+
+/** The query a script holds, as Fields mode shows it; undefined when it has a problem. */
+function scriptQuery(script: string, collection: string): Query | undefined {
+  const parsed = parseQueryScript(script);
+  if (!parsed.ok || scriptProblem(script, collection)) return undefined;
+  const { filter, projection, sort, skip, limit } = parsed.value;
+  return { filter, projection, sort, skip, limit };
+}
+
 export type RunResult =
-  { ok: true; update: Partial<TabQuery> } | { ok: false; errors: QueryErrors };
+  | { ok: true; update: Partial<TabQuery> }
+  | { ok: false; errors: QueryErrors; script?: EditorProblem };
 
 /**
  * Running the typed query: its filter, projection, skip and limit become the
  * applied query, its sort the sort pairs, and paging starts again at the top.
- * Refused, with the errors, when any part does not parse.
+ * In Script mode the script is read first, and the Fields draft follows it.
+ * Refused, with the errors, when anything does not parse.
  */
-export function runQuery(tab: TabQuery): RunResult {
-  const errors = queryErrors(tab.draft);
-  const sort = parseQuerySort(tab.draft.sort);
+export function runQuery(tab: TabQuery, collection: string): RunResult {
+  let draft = tab.draft;
+  if (tab.editorMode === 'script') {
+    const problem = scriptProblem(tab.script, collection);
+    const query = scriptQuery(tab.script, collection);
+    if (problem || !query) return { ok: false, errors: {}, ...(problem && { script: problem }) };
+    draft = query;
+  }
+  const errors = queryErrors(draft);
+  const sort = parseQuerySort(draft.sort);
   if (!sort.ok || Object.keys(errors).length > 0) return { ok: false, errors };
-  const { filter, projection, skip, limit } = tab.draft;
+  const { filter, projection, skip, limit } = draft;
   return {
     ok: true,
-    update: { applied: { filter, projection, skip, limit }, sort: sort.value, ...firstPage() },
+    update: {
+      ...(tab.editorMode === 'script' && { draft }),
+      applied: { filter, projection, skip, limit },
+      sort: sort.value,
+      ...firstPage(),
+    },
   };
+}
+
+/**
+ * Switching the editor mode. Fields → Script writes the chain from the
+ * fields; Script → Fields reads the script and is refused (undefined) when it
+ * does not parse, so nothing typed is lost.
+ */
+export function switchEditorMode(
+  tab: TabQuery,
+  mode: 'fields' | 'script',
+  collection: string,
+): Partial<TabQuery> | undefined {
+  if (mode === tab.editorMode) return {};
+  if (mode === 'script') {
+    return { editorMode: 'script', script: queryScriptText(tab.draft, collection) };
+  }
+  const draft = scriptQuery(tab.script, collection);
+  if (!draft) return undefined;
+  const usesOptions =
+    draft.projection !== '' || draft.sort !== '' || draft.skip > 0 || draft.limit > 0;
+  return { editorMode: 'fields', draft, optionsOpen: tab.optionsOpen || usesOptions };
 }
 
 /** Whether running would show exactly what is shown now (so only a refresh is needed). */
@@ -57,9 +132,10 @@ export function isSameRun(tab: TabQuery, update: Partial<TabQuery>): boolean {
 }
 
 /** Clears the query: the whole collection, unsorted, from the top. */
-export function resetQuery(tab: TabQuery): Partial<TabQuery> {
+export function resetQuery(tab: TabQuery, collection: string): Partial<TabQuery> {
   return {
-    draft: { filter: '', projection: '', sort: '', skip: 0, limit: 0 },
+    draft: emptyQuery,
+    script: tab.editorMode === 'script' ? queryScriptText(emptyQuery, collection) : '',
     applied: { filter: '', projection: '', skip: 0, limit: 0 },
     sort: [],
     ...firstPage(),
@@ -67,9 +143,19 @@ export function resetQuery(tab: TabQuery): Partial<TabQuery> {
   };
 }
 
-/** A header click or a cleared sort chip: the results re-sort, and the sort field shows it. */
+/**
+ * A header click or a cleared sort chip: the results re-sort, and the sort
+ * field shows it. In Script mode only the script's `.sort(…)` call changes;
+ * a script that does not parse is left as typed.
+ */
 export function withResultSort(tab: TabQuery, sort: Sort): Partial<TabQuery> {
-  return { sort, draft: { ...tab.draft, sort: sortText(sort) }, ...firstPage() };
+  const script = tab.editorMode === 'script' ? withScriptSort(tab.script, sort) : undefined;
+  return {
+    sort,
+    draft: { ...tab.draft, sort: sortText(sort) },
+    ...(script !== undefined && { script }),
+    ...firstPage(),
+  };
 }
 
 const blank = (text: string): boolean => text.trim() === '';

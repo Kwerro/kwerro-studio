@@ -15,7 +15,9 @@ import {
 import { noQuery, type TabQuery } from './store';
 
 const query = (overrides: Partial<TabQuery> = {}): TabQuery => ({
+  editorMode: 'fields',
   draft: emptyQuery,
+  script: '',
   applied: noQuery,
   optionsOpen: false,
   sort: [],

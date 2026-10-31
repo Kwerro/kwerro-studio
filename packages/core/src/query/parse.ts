@@ -39,25 +39,26 @@ interface FieldSpan {
   valueEnd: number;
 }
 
-class ParseFailure extends Error {
+export class ParseFailure extends Error {
   constructor(readonly detail: QuerySyntaxError) {
     super(detail.code);
   }
 }
 
-const IDENTIFIER_START = /[\p{ID_Start}$_]/u;
-const IDENTIFIER_PART = /[\p{ID_Continue}$_\u200c\u200d]/u;
+export const IDENTIFIER_START = /[\p{ID_Start}$_]/u;
+export const IDENTIFIER_PART = /[\p{ID_Continue}$_\u200c\u200d]/u;
 const WHITESPACE = /[\s\ufeff]/;
 const LINE_BREAK = /[\n\r\u2028\u2029]/;
 
-class Parser {
-  private pos = 0;
+/** Reads query text; `ScriptParser` builds on it for Script mode. */
+export class Parser {
+  protected pos = 0;
   private depth = 0;
   /** The fields of the outermost document, recorded for sort validation. */
   readonly topFields: FieldSpan[] = [];
 
   constructor(
-    private readonly text: string,
+    protected readonly text: string,
     private readonly now: () => number,
   ) {}
 
@@ -82,11 +83,11 @@ class Parser {
     return value;
   }
 
-  private peek(offset = 0): string {
+  protected peek(offset = 0): string {
     return this.text.charAt(this.pos + offset);
   }
 
-  private skipSpace(): void {
+  protected skipSpace(): void {
     while (this.pos < this.text.length) {
       const char = this.peek();
       if (WHITESPACE.test(char)) {
@@ -103,7 +104,7 @@ class Parser {
     }
   }
 
-  private expectMore(): void {
+  protected expectMore(): void {
     if (this.pos >= this.text.length) this.fail('unexpectedEnd', this.text.length);
   }
 
@@ -112,7 +113,7 @@ class Parser {
     if (this.depth > QUERY_MAX_DEPTH) this.fail('tooDeep', start);
   }
 
-  private value(): BsonValue {
+  protected value(): BsonValue {
     this.skipSpace();
     this.expectMore();
     const char = this.peek();
@@ -179,7 +180,7 @@ class Parser {
    * After an item: a comma (perhaps trailing) or the closing bracket.
    * Returns whether another item follows; leaves `pos` on the bracket if not.
    */
-  private separator(close: string): boolean {
+  protected separator(close: string): boolean {
     this.skipSpace();
     this.expectMore();
     const char = this.peek();
@@ -213,14 +214,14 @@ class Parser {
     return this.fail('unexpectedToken', this.pos);
   }
 
-  private identifierName(): string {
+  protected identifierName(): string {
     const start = this.pos;
     this.pos += this.peek().length;
     while (this.pos < this.text.length && IDENTIFIER_PART.test(this.peek())) this.pos += 1;
     return this.text.slice(start, this.pos);
   }
 
-  private string(): string {
+  protected string(): string {
     const start = this.pos;
     const quote = this.peek();
     this.pos += 1;
