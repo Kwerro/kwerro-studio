@@ -68,7 +68,8 @@ function awsEnvironment(): Record<string, string> {
 }
 
 test.beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  // Windows runners can take more than the default 10 s to start mongod.
+  mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60_000 } });
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
   // would start Electron as plain Node. Strip it so the real app boots.
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
