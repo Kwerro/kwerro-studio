@@ -8,12 +8,15 @@ restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) fo
 forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
-> (enterprise authentication) and 4 (query) are complete. You can save, test and open connections, with TLS,
-> SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS keychain. You can then browse databases and collections, page through documents as
-> a tree, a table or Extended JSON, and see a collection's statistics, indexes and validation
-> rules. You can query collections in a fields editor or as shell-style scripts with
-> autocomplete, keep a history of queries and save them, and export results to JSON or CSV.
-> Editing documents arrives in Milestone 5. See the roadmap in
+> (enterprise authentication), 4 (query) and 5 (edit) are complete. You can save, test and open
+> connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
+> keychain. You can then browse databases and collections, page through documents as a tree, a
+> table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
+> can query collections in a fields editor or as shell-style scripts with autocomplete, keep a
+> history of queries and save them, and export results to JSON or CSV. You can edit documents
+> in place or as text, insert, clone and delete them, update or delete what a query selects
+> after a preview, and undo single-document changes; read-only connections stay read-only.
+> Aggregation arrives in Milestone 6. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -113,6 +116,9 @@ docs/manual-testing/   checklists for what CI cannot test
 - Reading data happens in the main process too (`BrowseService`). Documents reach the renderer
   one page at a time, as canonical Extended JSON so every BSON type survives, and every read
   has a time limit and can be cancelled. Long lists are virtualized.
+- Every change to data goes through one `WriteService` in main, which refuses read-only
+  connections before anything is sent. The renderer sends documents and updates as text; main
+  parses them again and writes only what changed, checking that nobody changed it meanwhile.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 

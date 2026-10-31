@@ -8,6 +8,30 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 5: Edit.**
+  - **Edit document…** opens a whole document in the editor, in shell syntax that keeps every
+    type (`5` is an Int32, `5.0` a Double, `NumberLong("5")` an Int64). Saving writes only the
+    fields you changed, and only if nobody changed them since you opened the document:
+    otherwise nothing is overwritten and you can reload. Changing `_id` asks first.
+  - **Edit in place** in the tree and table views: change a value and its type, rename,
+    add and remove fields and array items, from the mouse, the keyboard (F2, Enter, Delete,
+    Shift+F10) or the context menu. Changes are staged per document, highlighted, and saved
+    with Ctrl/Cmd+S or Save all.
+  - **Insert**, **clone** and **delete** single documents. A document without an `_id` gets a
+    new ObjectId. Deleting asks for confirmation.
+  - **Bulk update and delete** of what the current query selects: a preview shows how many
+    documents match and a few of them before anything runs. A change to every document needs
+    the collection's name typed. A running change can be stopped on the server, and the
+    result reports how many documents matched and changed.
+  - **Undo** for single-document changes during the session, from the notice after each change
+    or the Changes list, unless the document changed since. Bulk changes cannot be undone.
+  - **Read-only connections are enforced** by the main process: no write reaches the server,
+    and every edit action is hidden. Views are read-only too.
+  - Clear messages for duplicate keys, validation rules, views, capped and time-series
+    collections and shard keys, with the server's own explanation.
+  - A manual test checklist for sharded clusters and older servers
+    (`docs/manual-testing/edit.md`).
+
 - **Milestone 4: Query.**
   - A query bar on every collection tab, edited in Monaco, in two modes:
     - **Fields** (the default) has a filter, plus projection, sort, skip and limit in a
@@ -110,4 +134,8 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Fixed
 
+- Cancelling an export right after it started could leave a `.partial` file behind.
+- Query editors could drop characters typed faster than the window redrew.
+- Closing a dialog opened from a menu or a key left keyboard focus on the page body; it now
+  returns to where it was.
 - Time-outs while browsing were reported as a database error instead of a time-out.

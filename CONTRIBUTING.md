@@ -64,6 +64,11 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
 - The renderer must never import `electron`, `node:*` modules or the MongoDB driver.
 - Nothing a user types is evaluated as JavaScript. Query text goes through the parser in
   `packages/core` and is parsed again in main; `eval` and `new Function` are lint errors.
+- Every change to data goes through `WriteService` in `apps/desktop/src/main/edit`, which
+  checks read-only first. A lint rule forbids the driver's write methods (and write commands
+  in `db.command`) elsewhere in main; tests may seed data directly.
+- Edits are sent as text and parsed in main. Prefer writing only what changed, with a
+  compare-and-set on the old values, over replacing documents.
 - The renderer never names a file to write: main shows the Save or Open dialog and works only
   with the path the user chose there.
 

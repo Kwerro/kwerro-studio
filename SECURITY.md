@@ -69,6 +69,19 @@ impact, should be reported to those projects.
 - Query text, document values and export paths are never logged; only error codes and
   counts. Query history and saved queries are kept in `queries.json`, readable by the user
   only, and history can be turned off per connection.
+- Every write goes through one service in the main process, which re-reads the connection's
+  profile and refuses read-only connections before anything reaches the server; a lint rule
+  forbids write calls anywhere else in main. Edited documents, values and updates cross IPC as
+  text and are parsed again in main, never evaluated.
+- Single-document saves and undo are compare-and-set: they write only if what they change is
+  still as the user saw it. Destructive actions are confirmed; bulk changes show a preview,
+  need the collection's name to reach every document, have a server-side time limit and can
+  be stopped.
+- As with refused queries, the server's message for a refused write (duplicate key,
+  validation rules) is shown to the user, shortened, and never logged. Logs of writes keep
+  only operation names, error codes and counts.
+- Undo keeps before-images of documents in memory only, never on disk, and forgets them when
+  the connection disconnects.
 - Exports are written only to a file the user picks in a dialog shown by main; the renderer
   never names a path. Exported files are readable by the user only, and a cancelled or failed
   export leaves no file behind.
