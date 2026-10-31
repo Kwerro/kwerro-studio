@@ -3,7 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Query } from '@burrowly/shared';
 import type { QueryErrorCode } from './errors';
-import { parseQueryScript, queryScriptText, withScriptSort, type QueryScript } from './script';
+import {
+  parseQueryScript,
+  parseQueryScripts,
+  queryScriptText,
+  statementsAt,
+  withScriptSort,
+  type QueryScript,
+} from './script';
 
 function script(text: string): QueryScript {
   const result = parseQueryScript(text);
@@ -184,5 +191,76 @@ describe('withScriptSort', () => {
 
   it('leaves a script that does not parse alone', () => {
     expect(withScriptSort('db.users.find({ a: }', [['n', 1]])).toBeUndefined();
+  });
+});
+
+describe('parseQueryScripts', () => {
+  const text = [
+    'db.users.find({ a: 1 })',
+    '  .limit(5);',
+    '',
+    '// the second one',
+    'db.users.find({ b: 2 }).sort({ b: -1 })',
+    'find({ c: 3 }); find({ d: 4 })',
+  ].join('\n');
+
+  it('reads every query, with where each starts and ends', () => {
+    const { statements, errors } = parseQueryScripts(text);
+    expect(errors).toEqual([]);
+    expect(statements.map((statement) => statement.filter)).toEqual([
+      '{ a: 1 }',
+      '{ b: 2 }',
+      '{ c: 3 }',
+      '{ d: 4 }',
+    ]);
+    const [first, second] = statements;
+    expect(text.slice(first?.start, first?.end)).toBe('db.users.find({ a: 1 })\n  .limit(5)');
+    expect(text.slice(second?.start, second?.end)).toBe('db.users.find({ b: 2 }).sort({ b: -1 })');
+  });
+
+  it('keeps reading after a broken query, from the next line that starts one', () => {
+    const broken =
+      'db.users.find({ a: 1 })\ndb.users.find({ b: })\n  .limit(2)\ndb.users.drop()\nfind({ c: 3 })';
+    const { statements, errors } = parseQueryScripts(broken);
+    expect(statements.map((statement) => statement.filter)).toEqual(['{ a: 1 }', '{ c: 3 }']);
+    expect(errors.map((error) => error.code)).toEqual(['unexpectedToken', 'unsupportedMethod']);
+  });
+
+  it('reads nothing from empty text', () => {
+    expect(parseQueryScripts(' \n// just a note\n')).toEqual({ statements: [], errors: [] });
+  });
+
+  it('still refuses several queries where only one is expected', () => {
+    expect(parseQueryScript('find({}) find({})')).toMatchObject({
+      ok: false,
+      error: { code: 'trailingInput' },
+    });
+  });
+});
+
+describe('statementsAt', () => {
+  const text = 'find({ a: 1 })\n\nfind({ b: 2 })\n  .limit(1)\n\nfind({ c: 3 })';
+  const { statements } = parseQueryScripts(text);
+  const filters = (start: number, end = start) =>
+    statementsAt(statements, { start, end }).map((statement) => statement.filter);
+  const at = (needle: string) => text.indexOf(needle);
+
+  it('runs the query the cursor is in, including its continuation lines', () => {
+    expect(filters(at('b: 2'))).toEqual(['{ b: 2 }']);
+    expect(filters(at('.limit'))).toEqual(['{ b: 2 }']);
+    expect(filters(at('find({ c'))).toEqual(['{ c: 3 }']);
+    expect(filters(text.length)).toEqual(['{ c: 3 }']);
+  });
+
+  it('on a blank line, runs the query above it, else the one below', () => {
+    expect(filters(at('\n\nfind({ b') + 1)).toEqual(['{ a: 1 }']);
+    const leading = parseQueryScripts('\n\nfind({ z: 1 })').statements;
+    expect(statementsAt(leading, { start: 0, end: 0 }).map((s) => s.filter)).toEqual(['{ z: 1 }']);
+  });
+
+  it('runs every query a selection touches', () => {
+    expect(filters(at('a: 1'), at('b: 2'))).toEqual(['{ a: 1 }', '{ b: 2 }']);
+    expect(filters(0, text.length)).toEqual(['{ a: 1 }', '{ b: 2 }', '{ c: 3 }']);
+    expect(filters(at('.limit'), at('.limit') + 3)).toEqual(['{ b: 2 }']);
   });
 });

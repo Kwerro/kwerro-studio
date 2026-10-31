@@ -45,3 +45,12 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+/* Script mode: the query Ctrl/Cmd+Enter would run (decorations set by the query editor). */
+.burrowly-run-span {
+  background: color-mix(in srgb, var(--bw-color-primary) 7%, transparent);
+}
+
+.burrowly-run-gutter {
+  border-left: 2px solid var(--bw-color-primary);
+}

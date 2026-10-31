@@ -19,6 +19,8 @@ const query = (overrides: Partial<TabQuery> = {}): TabQuery => ({
   draft: emptyQuery,
   script: '',
   applied: noQuery,
+  results: [],
+  activeResult: 0,
   optionsOpen: false,
   sort: [],
   skip: 0,

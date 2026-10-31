@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { QUERY_TEXT_MAX_LENGTH, type Query, type Sort } from '@burrowly/shared';
-import type { QueryParseResult } from './errors';
+import type { QueryParseResult, QuerySyntaxError } from './errors';
 import { sortText } from './format';
 import {
   IDENTIFIER_START,
@@ -25,6 +25,8 @@ import {
  */
 
 export interface QueryScript extends Query {
+  /** Where the statement starts. */
+  start: number;
   /** The collection the script names, if it names one, and where. */
   collection?: { name: string; offset: number; length: number };
   /** Where the `.sort(…)` call is written, from its dot to its closing parenthesis. */
@@ -33,14 +35,80 @@ export interface QueryScript extends Query {
   end: number;
 }
 
+/** Every query in a script, and the syntax errors of those that could not be read. */
+export interface QueryScripts {
+  statements: QueryScript[];
+  errors: QuerySyntaxError[];
+}
+
+/** A line that starts a query: a parser that hit an error picks up again there. */
+const STATEMENT_START = /^[ \t]*(?:db\b|find\s*\()/;
+
 type Method = 'sort' | 'projection' | 'skip' | 'limit';
 const METHODS = new Set<string>(['sort', 'projection', 'skip', 'limit']);
 
 class ScriptParser extends Parser {
+  /** The whole text as at most one query (empty text is the whole collection). */
   script(): QueryScript {
-    const result: QueryScript = { filter: '', projection: '', sort: '', skip: 0, limit: 0, end: 0 };
     this.skipSpace();
-    if (this.pos === this.text.length) return result;
+    if (this.pos === this.text.length) {
+      return { filter: '', projection: '', sort: '', skip: 0, limit: 0, start: 0, end: 0 };
+    }
+    const result = this.statement();
+    this.skipSpace();
+    if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
+    return result;
+  }
+
+  /**
+   * Every query in the text, one after another (a new query starts where a
+   * chain ends; a semicolon may close each). After an error the parser
+   * resumes at the next line that starts a query, so one broken query does
+   * not hide the others.
+   */
+  statements(): QueryScripts {
+    const statements: QueryScript[] = [];
+    const errors: QuerySyntaxError[] = [];
+    for (;;) {
+      try {
+        this.skipSpace();
+        if (this.pos >= this.text.length) break;
+        statements.push(this.statement());
+      } catch (error: unknown) {
+        if (!(error instanceof ParseFailure)) throw error;
+        errors.push(error.detail);
+        if (!this.resume(error.detail.offset)) break;
+      }
+    }
+    return { statements, errors };
+  }
+
+  /** Moves to the next line after `offset` that starts a query; false when there is none. */
+  private resume(offset: number): boolean {
+    let lineBreak = this.text.indexOf('\n', offset);
+    while (lineBreak !== -1) {
+      const lineStart = lineBreak + 1;
+      if (STATEMENT_START.test(this.text.slice(lineStart, lineStart + 200))) {
+        this.pos = lineStart;
+        return true;
+      }
+      lineBreak = this.text.indexOf('\n', lineStart);
+    }
+    this.pos = this.text.length;
+    return false;
+  }
+
+  /** One query, from `db` or `find` to the end of its chain (and a semicolon, if any). */
+  private statement(): QueryScript {
+    const result: QueryScript = {
+      filter: '',
+      projection: '',
+      sort: '',
+      skip: 0,
+      limit: 0,
+      start: this.pos,
+      end: this.pos,
+    };
     if (!IDENTIFIER_START.test(this.peek())) this.fail('notAQueryScript', this.pos);
 
     const firstStart = this.pos;
@@ -78,8 +146,6 @@ class ScriptParser extends Parser {
       result.end = this.pos;
     }
     if (this.peek() === ';') this.pos += 1;
-    this.skipSpace();
-    if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
     return result;
   }
 
@@ -259,6 +325,53 @@ export function parseQueryScript(
     if (error instanceof ParseFailure) return { ok: false, error: error.detail };
     throw error;
   }
+}
+
+/** Reads a script that may hold several queries. */
+export function parseQueryScripts(text: string, options: QueryParseOptions = {}): QueryScripts {
+  if (text.length > QUERY_TEXT_MAX_LENGTH) {
+    return {
+      statements: [],
+      errors: [
+        {
+          code: 'tooLong',
+          offset: QUERY_TEXT_MAX_LENGTH,
+          length: text.length - QUERY_TEXT_MAX_LENGTH,
+        },
+      ],
+    };
+  }
+  return new ScriptParser(text, options.now ?? Date.now).statements();
+}
+
+/**
+ * The queries to run for a selection in the script: those it touches, or
+ * with only a cursor, the query the cursor is in (on a line between queries,
+ * the one above it, else the first below).
+ */
+export function statementsAt(
+  statements: QueryScript[],
+  selection: { start: number; end: number },
+): QueryScript[] {
+  if (selection.end > selection.start) {
+    return statements.filter(
+      (statement) => statement.start < selection.end && statementEnd(statement) > selection.start,
+    );
+  }
+  const cursor = selection.start;
+  const inside = statements.find(
+    (statement) => statement.start <= cursor && cursor <= statementEnd(statement),
+  );
+  if (inside) return [inside];
+  const above = statements.filter((statement) => statementEnd(statement) < cursor).at(-1);
+  const below = statements.find((statement) => statement.start > cursor);
+  const chosen = above ?? below;
+  return chosen ? [chosen] : [];
+}
+
+/** Where a statement's text ends, including a closing semicolon. */
+function statementEnd(statement: QueryScript): number {
+  return statement.end + 1;
 }
 
 /** Collection names written `db.name`; others use `db.getCollection("…")`. */

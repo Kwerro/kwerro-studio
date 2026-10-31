@@ -594,7 +594,7 @@ test('runs a query typed in the query bar', async () => {
   // A syntax error is marked as you type, and the query is not run.
   await typeQuery(filter, '{ n: 1 + 1 }');
   await expect(filter.locator('.squiggly-error')).toBeVisible();
-  await bar.getByRole('button', { name: 'Run' }).click();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(bar.getByRole('alert')).toHaveText(
     'The query was not run: fix the marked filter first.',
   );
@@ -602,7 +602,7 @@ test('runs a query typed in the query bar', async () => {
 
   // A query the server refuses shows the server's explanation.
   await typeQuery(filter, '{ n: { $gtt: 1 } }');
-  await bar.getByRole('button', { name: 'Run' }).click();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(panel.getByRole('alert').last()).toContainText(
     'The server refused this query: unknown operator: $gtt',
   );
@@ -614,7 +614,7 @@ test('runs a query typed in the query bar', async () => {
   const sort = await queryEditor(bar, 'Sort');
   await typeQuery(sort, '{ n: -1 }');
   await bar.getByRole('spinbutton', { name: 'Limit' }).fill('5');
-  await bar.getByRole('button', { name: 'Run' }).click();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
   // No filter: the total is the collection's estimate, cut to the limit.
   await expect(range).toHaveText('1–5 of about 5');
   await expect(chip).toHaveText('n ↓');
@@ -675,7 +675,7 @@ test('edits a query as a script, opened from the context menu', async () => {
   // Only query methods are accepted; nothing else runs, and Fields refuses the switch.
   await typeQuery(script, 'db.paged.drop()');
   await expect(script.locator('.squiggly-error')).toBeVisible();
-  await bar.getByRole('button', { name: 'Run' }).click();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(bar.getByRole('alert')).toHaveText(
     'The query was not run: fix the marked script first.',
   );
@@ -712,6 +712,64 @@ test('edits a query as a script, opened from the context menu', async () => {
   await expect(page.getByRole('menu')).toHaveCount(0);
 
   await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(range).toHaveText('1–25 of about 120');
+});
+
+test('runs the query at the cursor, a selection of queries, or all of them', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  // The script editor starts tall enough for several queries.
+  expect((await script.boundingBox())?.height ?? 0).toBeGreaterThan(150);
+
+  await typeQuery(
+    script,
+    'find({ n: { $lt: 3 } })\nfind({ n: { $gte: 118 } })\nfind({ label: "item 50" })',
+  );
+  const line = (text: string) => script.locator('.view-line', { hasText: text });
+
+  // Ctrl/Cmd+Enter runs the query the cursor is in.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–1 of 1');
+  await line('$lt').click();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–3 of 3');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  await expect(results).toHaveCount(0);
+
+  // A selection over two queries runs both, each with its own result.
+  await line('$gte').click({ modifiers: ['Shift'] });
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(results.getByRole('tab')).toHaveCount(2);
+
+  // Run All runs every query; each result shows its first page's size.
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByRole('tab')).toHaveText(['Line 13', 'Line 22', 'Line 31']);
+  await expect(range).toHaveText('1–3 of 3');
+  await results.getByRole('tab', { name: /^Line 2/ }).click();
+  await expect(results.getByRole('tab', { name: /^Line 2/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Fields mode holds one query.
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fields mode holds one query, and this script has 3. Run them here, or keep one.',
+  );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
   await expect(range).toHaveText('1–25 of about 120');
 });
 

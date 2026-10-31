@@ -26,6 +26,16 @@ export type QueryEditorMode = (typeof queryEditorModes)[number];
 /** The parts of the last query run, apart from its sort (which is `sort`). */
 export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
 
+/** One of several results from running many queries at once, with where it was paged to. */
+export interface ResultView {
+  /** The line its query starts on in the script. */
+  line: number;
+  applied: AppliedQuery;
+  sort: Sort;
+  skip: number;
+  previousSkips: number[];
+}
+
 /** Which documents a tab shows and how; every view of the tab reads the same page. */
 export interface TabQuery {
   editorMode: QueryEditorMode;
@@ -35,6 +45,13 @@ export interface TabQuery {
   script: string;
   /** The query whose results are shown. */
   applied: AppliedQuery;
+  /**
+   * Results of a script run of several queries, shown side by side; empty
+   * after a single query. The one shown lives in `applied`, `sort`, `skip`
+   * and `previousSkips`; its saved copy here is refreshed when another is shown.
+   */
+  results: ResultView[];
+  activeResult: number;
   /** Whether the projection, sort, skip and limit fields are shown. */
   optionsOpen: boolean;
   /** The sort of the results shown, as ordered pairs (from the query or a header click). */
@@ -64,6 +81,8 @@ const initialQuery: TabQuery = {
   draft: emptyQuery,
   script: '',
   applied: noQuery,
+  results: [],
+  activeResult: 0,
   optionsOpen: false,
   sort: [],
   skip: 0,

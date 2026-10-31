@@ -134,6 +134,15 @@ export const en = {
   'query.otherCollection': 'This tab shows “{collection}”, but the script names “{name}”.',
   'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
+  'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
+  'query.tooManyQueries': 'Run at most {max} queries at once.',
+  'query.cannotSwitchMany':
+    'Fields mode holds one query, and this script has {count}. Run them here, or keep one.',
+  'query.runAll': 'Run All',
+  'query.runHint':
+    '{mod}+Enter runs the query at the cursor, or every query you select. {mod}+Shift+Enter runs all.',
+  'query.results': 'Results',
+  'query.resultLine': 'Line {line}',
 
   'section.label': 'Collection sections',
   'section.documents': 'Documents',

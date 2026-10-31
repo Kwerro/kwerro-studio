@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { parseCanonical, type BsonValue } from '@burrowly/core';
 import { countQuery, findQuery } from '../query/query-state';
 import { hasMoreInWindow, pageWindow } from './page-state';
@@ -42,16 +42,12 @@ export const resultsQueryKeys = (tab: CollectionTab) =>
     [...collectionQueryKey(tab), 'count'],
   ] as const;
 
-/**
- * The page a tab shows, parsed once and shared by every view. The previous
- * page stays on screen while the next one loads, and pages that are no
- * longer shown are dropped from memory soon after.
- */
-export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
+/** How a page of a tab's documents is fetched, cached and cancelled. */
+function documentPageOptions(tab: CollectionTab) {
   const { connectionId, database, collection, sort, applied } = tab;
   const range = pageWindow(tab);
   const query = findQuery(applied);
-  return useQuery({
+  return queryOptions({
     queryKey: [...collectionQueryKey(tab), 'page', query ?? null, sort, range] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
@@ -71,10 +67,30 @@ export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
           hasMore: hasMoreInWindow(tab, documents.length, page.hasMore),
         };
       }),
-    enabled,
-    placeholderData: keepPreviousData,
     staleTime: Infinity,
     gcTime: 15_000,
+  });
+}
+
+/**
+ * The page a tab shows, parsed once and shared by every view. The previous
+ * page stays on screen while the next one loads, and pages that are no
+ * longer shown are dropped from memory soon after.
+ */
+export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
+  return useQuery({ ...documentPageOptions(tab), enabled, placeholderData: keepPreviousData });
+}
+
+/**
+ * The first page of every result of a script run of several queries, so
+ * all of them run at once, and switching between them shows each at once.
+ * The one on screen shares its cache entry with `useDocumentPage`.
+ */
+export function useResultPages(tab: CollectionTab) {
+  return useQueries({
+    queries: tab.results.map((view, index) =>
+      documentPageOptions(index === tab.activeResult ? tab : { ...tab, ...view }),
+    ),
   });
 }
 

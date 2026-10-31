@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import type { QuerySyntaxError } from '@burrowly/core';
 import { cn } from '@burrowly/ui';
 import { loadMonaco } from './monaco-loader';
+import type { EditorProblem } from './query-state';
 
 type Monaco = Awaited<ReturnType<typeof loadMonaco>>['monaco'];
 type Editor = ReturnType<Monaco['editor']['create']>;
@@ -11,44 +11,64 @@ type Editor = ReturnType<Monaco['editor']['create']>;
 const LINE_HEIGHT = 20;
 const PADDING = 6;
 
+/** A range of the text, in UTF-16 code units: a selection, or a cursor when empty. */
+export interface TextRange {
+  start: number;
+  end: number;
+}
+
 export interface QueryEditorProps {
   value: string;
   onChange: (value: string) => void;
-  /** Ctrl/Cmd+Enter. */
-  onRun: () => void;
+  /** Ctrl/Cmd+Enter, with what is selected (or where the cursor is). */
+  onRun: (selection: TextRange) => void;
+  /** Ctrl/Cmd+Shift+Enter; without it the keys run like Ctrl/Cmd+Enter. */
+  onRunAll?: () => void;
+  /** Called as the cursor or selection moves. */
+  onSelectionChange?: (selection: TextRange) => void;
   /** Read by screen readers; also names the editor for tests. */
   label: string;
   placeholder: string;
-  /** A syntax error to underline, with the message to show on hover. */
-  error?: { error: QuerySyntaxError; message: string } | undefined;
-  /** Lines shown before the editor scrolls. */
+  /** Problems to underline, each with the message shown on hover. */
+  problems?: EditorProblem[] | undefined;
+  /** Text to mark as what Ctrl/Cmd+Enter would run. */
+  highlight?: TextRange | undefined;
+  /** Lines shown at least, and at most before the editor scrolls. */
+  minLines?: number;
   maxLines?: number;
+  lineNumbers?: boolean;
   className?: string;
 }
 
 /**
- * One Monaco editor for a part of a query. Grows with its content up to
- * `maxLines`. Until Monaco has loaded, the text shows in a plain box of the
- * same size. Tab moves focus on, as in any form field.
+ * One Monaco editor for a query or a part of one. Grows with its content
+ * from `minLines` to `maxLines`. Until Monaco has loaded, the text shows in a
+ * plain box of the same size. Tab moves focus on, as in any form field.
  */
 export function QueryEditor({
   value,
   onChange,
   onRun,
+  onRunAll,
+  onSelectionChange,
   label,
   placeholder,
-  error,
+  problems,
+  highlight,
+  minLines = 1,
   maxLines = 8,
+  lineNumbers = false,
   className,
 }: QueryEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const editorRef = useRef<{ monaco: Monaco; editor: Editor } | null>(null);
+  const decorations = useRef<{ set: (ranges: unknown[]) => void } | null>(null);
   const [ready, setReady] = useState(false);
   const [lines, setLines] = useState(1);
   // Callbacks change on every render; the editor reads the latest through refs.
-  const latest = useRef({ onChange, onRun, value });
+  const latest = useRef({ onChange, onRun, onRunAll, onSelectionChange, value });
   useEffect(() => {
-    latest.current = { onChange, onRun, value };
+    latest.current = { onChange, onRun, onRunAll, onSelectionChange, value };
   });
 
   useEffect(() => {
@@ -65,10 +85,11 @@ export function QueryEditor({
         tabFocusMode: true,
         fixedOverflowWidgets: true,
         minimap: { enabled: false },
-        lineNumbers: 'off',
+        lineNumbers: lineNumbers ? 'on' : 'off',
+        lineNumbersMinChars: 3,
         glyphMargin: false,
         folding: false,
-        lineDecorationsWidth: 6,
+        lineDecorationsWidth: lineNumbers ? 8 : 6,
         overviewRulerLanes: 0,
         hideCursorInOverviewRuler: true,
         renderLineHighlight: 'none',
@@ -84,23 +105,50 @@ export function QueryEditor({
         // Field names come from the schema completion provider, not from words in the text.
         wordBasedSuggestions: 'off',
       });
+      const selection = (): TextRange => {
+        const range = editor.getSelection();
+        if (!range) return { start: 0, end: 0 };
+        return {
+          start: model.getOffsetAt(range.getStartPosition()),
+          end: model.getOffsetAt(range.getEndPosition()),
+        };
+      };
       // addAction, not addCommand: commands are global and would run in the last editor made.
       editor.addAction({
         id: 'burrowly.runQuery',
         label: 'Run query',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-        run: () => latest.current.onRun(),
+        run: () => latest.current.onRun(selection()),
+      });
+      editor.addAction({
+        id: 'burrowly.runAll',
+        label: 'Run all queries',
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+        run: () => {
+          const { onRunAll: runAll, onRun: runOne } = latest.current;
+          if (runAll) runAll();
+          else runOne(selection());
+        },
       });
       const changes = model.onDidChangeContent(() => {
         const text = model.getValue();
         if (text !== latest.current.value) latest.current.onChange(text);
         setLines(model.getLineCount());
       });
+      const moves = editor.onDidChangeCursorSelection(() =>
+        latest.current.onSelectionChange?.(selection()),
+      );
+      const collection = editor.createDecorationsCollection();
+      decorations.current = {
+        set: (ranges) => collection.set(ranges as Parameters<typeof collection.set>[0]),
+      };
       editorRef.current = { monaco, editor };
       setLines(model.getLineCount());
       setReady(true);
       cleanup = () => {
         changes.dispose();
+        moves.dispose();
+        collection.clear();
         editor.dispose();
         model.dispose();
       };
@@ -108,9 +156,10 @@ export function QueryEditor({
     return () => {
       disposed = true;
       editorRef.current = null;
+      decorations.current = null;
       cleanup();
     };
-    // The editor is made once; label and placeholder are fixed for its life.
+    // The editor is made once; its label, placeholder and gutter are fixed for its life.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -128,34 +177,55 @@ export function QueryEditor({
     const model = current?.editor.getModel();
     if (!current || !model) return;
     const { monaco } = current;
-    if (!error) {
-      monaco.editor.setModelMarkers(model, 'burrowly', []);
+    monaco.editor.setModelMarkers(
+      model,
+      'burrowly',
+      (problems ?? []).map(({ error, message }) => {
+        const start = model.getPositionAt(error.offset);
+        const end = model.getPositionAt(error.offset + Math.max(error.length, 1));
+        const empty = end.lineNumber === start.lineNumber && end.column === start.column;
+        return {
+          severity: monaco.MarkerSeverity.Error,
+          message,
+          startLineNumber: start.lineNumber,
+          startColumn: start.column,
+          endLineNumber: end.lineNumber,
+          endColumn: empty ? end.column + 1 : end.column,
+        };
+      }),
+    );
+  }, [problems, ready, value]);
+
+  useEffect(() => {
+    const current = editorRef.current;
+    const model = current?.editor.getModel();
+    if (!current || !model || !decorations.current) return;
+    if (!highlight) {
+      decorations.current.set([]);
       return;
     }
-    const { offset, length } = error.error;
-    const start = model.getPositionAt(offset);
-    const end = model.getPositionAt(offset + Math.max(length, 1));
-    monaco.editor.setModelMarkers(model, 'burrowly', [
+    const start = model.getPositionAt(highlight.start);
+    const end = model.getPositionAt(highlight.end);
+    decorations.current.set([
       {
-        severity: monaco.MarkerSeverity.Error,
-        message: error.message,
-        startLineNumber: start.lineNumber,
-        startColumn: start.column,
-        endLineNumber: end.lineNumber,
-        endColumn:
-          end.lineNumber === start.lineNumber && end.column === start.column
-            ? end.column + 1
-            : end.column,
+        range: new current.monaco.Range(start.lineNumber, 1, end.lineNumber, 1),
+        options: {
+          isWholeLine: true,
+          className: 'burrowly-run-span',
+          linesDecorationsClassName: 'burrowly-run-gutter',
+        },
       },
     ]);
-  }, [error, ready, value]);
+  }, [highlight, ready, value]);
 
-  const height = Math.min(Math.max(lines, 1), maxLines) * LINE_HEIGHT + PADDING;
+  const shown = Math.min(Math.max(lines, minLines), Math.max(maxLines, minLines));
+  const height = shown * LINE_HEIGHT + PADDING;
+  const invalid = (problems?.length ?? 0) > 0;
   return (
     <div
       className={cn(
         'relative min-w-0 rounded-md border bg-surface focus-within:outline-2 focus-within:outline-focus',
-        error ? 'border-danger' : 'border-border',
+        invalid ? 'border-danger' : 'border-border',
         className,
       )}
       style={{ height }}

@@ -5,13 +5,15 @@ import type { Query } from '@burrowly/shared';
 import { Button, Input, cn } from '@burrowly/ui';
 import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
-import { QueryEditor } from './query-editor';
+import { QueryEditor, type TextRange } from './query-editor';
 import {
   optionsInUse,
   queryErrors,
-  scriptProblem,
+  runSpan,
+  scriptProblems,
   syntaxErrorText,
   type QueryTextPart,
+  type RunTarget,
 } from './query-state';
 
 export interface QueryBarProps {
@@ -24,11 +26,11 @@ export interface QueryBarProps {
   running: boolean;
   onDraftChange: (draft: Query) => void;
   onScriptChange: (script: string) => void;
-  /** Switches the editor mode; false when refused (a script that does not parse). */
-  onModeChange: (mode: QueryEditorMode) => boolean;
+  /** Switches the editor mode; returns why it was refused, or null. */
+  onModeChange: (mode: QueryEditorMode) => string | null;
   onOptionsOpenChange: (open: boolean) => void;
-  /** Runs the typed query; the bar only calls it when everything parses. */
-  onRun: () => void;
+  /** Runs what the target selects; returns why nothing ran, or null. */
+  onRun: (target: RunTarget) => string | null;
   onStop: () => void;
   onReset: () => void;
 }
@@ -38,10 +40,13 @@ const nonNegative = (value: string): number => {
   return Number.isSafeInteger(number) && number > 0 ? number : 0;
 };
 
+const modifierKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl';
+
 /**
  * The query editor of a collection tab, in one of two modes. Fields mode
  * shows the filter, with the projection, sort, skip and limit in a row that
- * folds away. Script mode shows the whole query as one shell-style chain.
+ * folds away. Script mode shows queries as shell-style chains: Run takes the
+ * query at the cursor (or every query selected), Run All takes them all.
  * Syntax errors are underlined as you type; a query with errors is not run.
  */
 export function QueryBar({
@@ -60,34 +65,24 @@ export function QueryBar({
   onReset,
 }: QueryBarProps) {
   const errors = useMemo(() => queryErrors(draft), [draft]);
-  const problem = useMemo(
-    () => (mode === 'script' ? scriptProblem(script, collection) : undefined),
+  const problems = useMemo(
+    () => (mode === 'script' ? scriptProblems(script, collection) : []),
     [mode, script, collection],
   );
   const [notice, setNotice] = useState<string | null>(null);
+  // Where the cursor was last in the script, for the Run button.
+  const [selection, setSelection] = useState<TextRange>({ start: 0, end: 0 });
+  const highlight = useMemo(
+    () => (mode === 'script' ? runSpan(script, selection) : undefined),
+    [mode, script, selection],
+  );
 
-  const markerFor = (part: QueryTextPart) => {
+  const markersFor = (part: QueryTextPart) => {
     const error = errors[part];
-    return error ? { error, message: syntaxErrorText(error, draft[part]) } : undefined;
+    return error ? [{ error, message: syntaxErrorText(error, draft[part]) }] : undefined;
   };
 
-  const run = () => {
-    if (mode === 'script') {
-      if (problem) {
-        setNotice(t('query.notRunScript'));
-        return;
-      }
-    } else {
-      const failing = (['filter', 'projection', 'sort'] as const).find((part) => errors[part]);
-      if (failing) {
-        setNotice(t('query.notRun', { part: t(`query.${failing}`).toLowerCase() }));
-        if (failing !== 'filter') onOptionsOpenChange(true);
-        return;
-      }
-    }
-    setNotice(null);
-    onRun();
-  };
+  const run = (target: RunTarget) => setNotice(onRun(target));
 
   const change = (update: Partial<Query>) => {
     setNotice(null);
@@ -95,12 +90,12 @@ export function QueryBar({
   };
 
   const switchMode = (next: QueryEditorMode) => {
-    if (next === mode) return;
-    setNotice(onModeChange(next) ? null : t('query.cannotSwitch'));
+    if (next !== mode) setNotice(onModeChange(next));
   };
 
   const inUse = optionsInUse(draft);
   const label = 'mt-1 w-20 shrink-0 text-xs font-medium text-muted';
+  const fieldRun = () => run({ start: 0, end: 0 });
 
   return (
     <div
@@ -119,8 +114,8 @@ export function QueryBar({
               placeholder={t('query.filterPlaceholder')}
               value={draft.filter}
               onChange={(filter) => change({ filter })}
-              onRun={run}
-              error={markerFor('filter')}
+              onRun={fieldRun}
+              problems={markersFor('filter')}
             />
           </>
         ) : (
@@ -135,22 +130,34 @@ export function QueryBar({
               onScriptChange(text);
             }}
             onRun={run}
-            error={problem}
-            maxLines={14}
+            onRunAll={() => run('all')}
+            onSelectionChange={setSelection}
+            problems={problems}
+            highlight={highlight}
+            minLines={8}
+            maxLines={24}
+            lineNumbers
           />
         )}
-        {running ? (
-          <Button size="sm" variant="secondary" onClick={onStop}>
-            {t('query.stop')}
+        <div className="flex shrink-0 flex-col gap-2">
+          {running ? (
+            <Button size="sm" variant="secondary" onClick={onStop}>
+              {t('query.stop')}
+            </Button>
+          ) : (
+            <Button size="sm" onClick={() => (mode === 'script' ? run(selection) : fieldRun())}>
+              {t('query.run')}
+            </Button>
+          )}
+          {mode === 'script' && !running && (
+            <Button size="sm" variant="secondary" onClick={() => run('all')}>
+              {t('query.runAll')}
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={onReset}>
+            {t('query.reset')}
           </Button>
-        ) : (
-          <Button size="sm" onClick={run}>
-            {t('query.run')}
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={onReset}>
-          {t('query.reset')}
-        </Button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <div
@@ -173,7 +180,7 @@ export function QueryBar({
             </button>
           ))}
         </div>
-        {mode === 'fields' && (
+        {mode === 'fields' ? (
           <button
             type="button"
             aria-expanded={optionsOpen}
@@ -187,6 +194,8 @@ export function QueryBar({
                 })
               : t('query.options')}
           </button>
+        ) : (
+          <p className="text-xs text-muted">{t('query.runHint', { mod: modifierKey })}</p>
         )}
       </div>
       {mode === 'fields' && optionsOpen && (
@@ -197,8 +206,8 @@ export function QueryBar({
             placeholder={t('query.projectionPlaceholder')}
             value={draft.projection}
             onChange={(projection) => change({ projection })}
-            onRun={run}
-            error={markerFor('projection')}
+            onRun={fieldRun}
+            problems={markersFor('projection')}
             maxLines={5}
           />
           <span className="mt-1 text-xs font-medium text-muted md:text-right">
@@ -209,8 +218,8 @@ export function QueryBar({
             placeholder={t('query.sortPlaceholder')}
             value={draft.sort}
             onChange={(sort) => change({ sort })}
-            onRun={run}
-            error={markerFor('sort')}
+            onRun={fieldRun}
+            problems={markersFor('sort')}
             maxLines={5}
           />
           <label className="contents">
@@ -224,7 +233,7 @@ export function QueryBar({
               placeholder="0"
               onChange={(event) => change({ skip: nonNegative(event.target.value) })}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') run();
+                if (event.key === 'Enter') fieldRun();
               }}
             />
           </label>
@@ -241,7 +250,7 @@ export function QueryBar({
               placeholder={t('query.limitNone')}
               onChange={(event) => change({ limit: nonNegative(event.target.value) })}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') run();
+                if (event.key === 'Enter') fieldRun();
               }}
             />
           </label>

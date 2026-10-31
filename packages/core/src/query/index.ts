@@ -5,4 +5,12 @@ export * from './parse';
 export { queryHelperNames } from './helpers';
 export { doubleText, parseIsoDate } from './scalars';
 export { keyText, sortText } from './format';
-export { parseQueryScript, queryScriptText, withScriptSort, type QueryScript } from './script';
+export {
+  parseQueryScript,
+  parseQueryScripts,
+  queryScriptText,
+  statementsAt,
+  withScriptSort,
+  type QueryScript,
+  type QueryScripts,
+} from './script';

@@ -14,14 +14,17 @@ import {
   isSameRun,
   resetQuery,
   runQuery,
+  selectResult,
   switchEditorMode,
   withResultSort,
+  type RunTarget,
 } from '../query/query-state';
 import {
   collectionQueryKey,
   resultsQueryKeys,
   useDocumentCount,
   useDocumentPage,
+  useResultPages,
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
@@ -128,9 +131,12 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const shown = page.data?.documents.length ?? 0;
   const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
 
-  const run = () => {
-    const result = runQuery(tab, tab.collection);
-    if (!result.ok) return;
+  const run = (target: RunTarget): string | null => {
+    const result = runQuery(tab, tab.collection, target);
+    if (!result.ok) {
+      if (result.openOptions) update(() => ({ optionsOpen: true }));
+      return result.notice;
+    }
     if (isSameRun(tab, result.update)) {
       // Nothing changed: running again fetches fresh results.
       for (const queryKey of resultsQueryKeys(tab))
@@ -138,6 +144,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
     } else {
       update(() => result.update);
     }
+    return null;
   };
   const stop = () => {
     for (const queryKey of resultsQueryKeys(tab)) void queryClient.cancelQueries({ queryKey });
@@ -156,14 +163,21 @@ function Documents({ tab }: { tab: CollectionTab }) {
         onScriptChange={(script) => update(() => ({ script }))}
         onModeChange={(mode) => {
           const change = switchEditorMode(tab, mode, tab.collection);
-          if (change) update(() => change);
-          return change !== undefined;
+          if (!change.ok) return change.notice;
+          update(() => change.update);
+          return null;
         }}
         onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
         onRun={run}
         onStop={stop}
         onReset={() => update((query) => resetQuery(query, tab.collection))}
       />
+      {tab.results.length > 1 && (
+        <ResultStrip
+          tab={tab}
+          onSelect={(index) => update((query) => selectResult(query, index))}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <Button
           size="sm"
@@ -292,6 +306,52 @@ function DocumentViewFor({
     case 'json':
       return <JsonView documents={documents} firstNumber={firstNumber} mode={tab.jsonMode} />;
   }
+}
+
+/**
+ * One tab per query of a script run of several. Every query runs at once;
+ * each label shows how many documents its first page holds, or that it failed.
+ */
+function ResultStrip({ tab, onSelect }: { tab: CollectionTab; onSelect: (index: number) => void }) {
+  const pages = useResultPages(tab);
+  return (
+    <div
+      role="tablist"
+      aria-label={t('query.results')}
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 py-1.5"
+    >
+      {tab.results.map((view, index) => {
+        const result = pages[index];
+        const status = result?.isError
+          ? '!'
+          : result?.data
+            ? formatCount(result.data.documents.length) + (result.data.hasMore ? '+' : '')
+            : '…';
+        const selected = index === tab.activeResult;
+        return (
+          <button
+            key={`${view.line}-${index}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            onClick={() => onSelect(index)}
+            className={cn(
+              'flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus',
+              selected ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+            )}
+          >
+            {t('query.resultLine', { line: String(view.line) })}
+            <span
+              className={cn('tabular-nums', result?.isError && 'text-danger')}
+              data-testid="result-status"
+            >
+              {status}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function ViewSwitch({
