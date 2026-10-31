@@ -4,12 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { linesToText, toJsonLines } from '../ejson/json-lines';
 import { parseCanonical, type BsonValue } from '../ejson/value';
 import type { QueryErrorCode } from './errors';
-import {
-  QUERY_MAX_DEPTH,
-  QUERY_TEXT_MAX_LENGTH,
-  parseQueryDocument,
-  parseQuerySort,
-} from './parse';
+import { QUERY_TEXT_MAX_LENGTH } from '@burrowly/shared';
+import { QUERY_MAX_DEPTH, parseQueryDocument, parseQuerySort } from './parse';
 import { parseIsoDate } from './scalars';
 
 const NOW = Date.UTC(2026, 9, 31, 12, 0, 0);

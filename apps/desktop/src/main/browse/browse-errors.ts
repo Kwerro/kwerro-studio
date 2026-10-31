@@ -18,6 +18,22 @@ const NETWORK_ERRORS = new Set([
 interface ErrorLike {
   name?: unknown;
   code?: unknown;
+  codeName?: unknown;
+}
+
+/**
+ * The server's numeric error code. Reads that keep BSON types (promoteValues
+ * off) also decode the server's error reply that way, so the code can arrive
+ * as an Int32 or Double instance rather than a number.
+ */
+function numericCode(error: unknown): number | undefined {
+  const { code } = (error ?? {}) as ErrorLike;
+  if (typeof code === 'number') return code;
+  if (typeof code === 'object' && code !== null && '_bsontype' in code) {
+    const value = Number(code.valueOf());
+    return Number.isFinite(value) ? value : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -27,7 +43,8 @@ interface ErrorLike {
  */
 export function toBrowseError(error: unknown): UserFacingError {
   if (error instanceof UserFacingError) return error;
-  const { name, code } = (error ?? {}) as ErrorLike;
+  const { name } = (error ?? {}) as ErrorLike;
+  const code = numericCode(error);
   if (name === 'AbortError' || name === 'MongoAbortError') {
     return new UserFacingError('CANCELLED', 'The operation was cancelled.');
   }
@@ -56,9 +73,43 @@ export function toBrowseError(error: unknown): UserFacingError {
   return new UserFacingError('DATABASE_ERROR', 'The server could not complete the request.');
 }
 
+/**
+ * Server errors caused by the query itself: an unknown operator, an invalid
+ * regex, `$where` code that does not parse, a projection mixing inclusion and
+ * exclusion. Numbered assertions ("Location…" errors) are how the server
+ * reports most query validation failures.
+ */
+const QUERY_REJECTIONS = new Set([
+  2, // BadValue
+  9, // FailedToParse
+  14, // TypeMismatch
+  139, // JSInterpreterFailure
+  168, // InvalidPipelineOperator
+]);
+
+/**
+ * The user-facing error for a server that refused a query because of what it
+ * says, or undefined for any other failure. Server messages quote the query,
+ * so only the code is inspected.
+ */
+export function queryRejection(error: unknown): UserFacingError | undefined {
+  const { codeName } = (error ?? {}) as ErrorLike;
+  const code = numericCode(error);
+  const rejected =
+    (typeof code === 'number' && QUERY_REJECTIONS.has(code)) ||
+    (typeof codeName === 'string' && codeName.startsWith('Location'));
+  return rejected
+    ? new UserFacingError(
+        'INVALID_QUERY',
+        'The server refused this query. Check its operators, values and projection.',
+      )
+    : undefined;
+}
+
 /** A code that is safe to log: the server's numeric code or the driver error's class. */
 export function loggableErrorCode(error: unknown): string | number | undefined {
-  const { name, code } = (error ?? {}) as ErrorLike;
-  if (typeof code === 'number') return code;
+  const code = numericCode(error);
+  if (code !== undefined) return code;
+  const { name } = (error ?? {}) as ErrorLike;
   return typeof name === 'string' ? name : undefined;
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { BrowseService } from './browse/browse-service';
+import { ReadOperations } from './browse/read-operations';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
 import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-store';
@@ -127,7 +128,9 @@ if (!app.requestSingleInstanceLock()) {
       onStateChanged: (state) => sendEvent('connections:state-changed', state),
     });
     app.once('before-quit', () => void sessions.closeAll());
-    const browse = new BrowseService({ sessions, logger });
+    // One registry of running reads, so browse:cancel stops any of them.
+    const operations = new ReadOperations({ sessions, logger });
+    const browse = new BrowseService({ sessions, logger, operations });
     registerIpcHandlers(
       createHandlers({
         appInfo: {

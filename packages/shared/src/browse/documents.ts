@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import { CountQuerySchema, FindQuerySchema } from '../query/query';
 import { CollectionNameSchema, DatabaseNameSchema, collectionTypes } from './namespaces';
 
 /** The most documents one page may hold. */
@@ -47,6 +48,8 @@ export const FindDocumentsRequestSchema = z.strictObject({
   sort: SortSchema,
   skip: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   limit: z.number().int().min(1).max(MAX_PAGE_SIZE),
+  /** The query bar's filter and projection; absent when browsing the whole collection. */
+  query: FindQuerySchema.optional(),
 });
 export type FindDocumentsRequest = z.infer<typeof FindDocumentsRequestSchema>;
 
@@ -64,6 +67,8 @@ export const CountDocumentsRequestSchema = z.strictObject({
   ...NamespaceRequestShape,
   /** Views and time-series collections have no metadata count, so they are counted. */
   type: z.enum(collectionTypes),
+  /** Count only what the query bar selects; absent for the whole collection. */
+  query: CountQuerySchema.optional(),
 });
 export type CountDocumentsRequest = z.infer<typeof CountDocumentsRequestSchema>;
 

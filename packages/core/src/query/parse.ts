@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Sort } from '@burrowly/shared';
+import { QUERY_TEXT_MAX_LENGTH, type Sort } from '@burrowly/shared';
 import type { BsonDocument, BsonValue } from '../ejson/value';
 import type { QueryErrorCode, QueryParseResult, QuerySyntaxError } from './errors';
 import { callHelper, isHelper } from './helpers';
@@ -19,8 +19,6 @@ import { fromWrapper } from './wrappers';
  * keep their exact text.
  */
 
-/** The longest query text accepted (the IPC contract has the same limit). */
-export const QUERY_TEXT_MAX_LENGTH = 65_536;
 /** How deeply documents and arrays may nest; the server's own limit is 100 too. */
 export const QUERY_MAX_DEPTH = 100;
 /** The most fields a sort may name (the IPC contract has the same limit). */

@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { defaultConnectionForm } from '../connections/profile';
+import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
 import { PING_MESSAGE_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
 
 describe('ipcContract', () => {
@@ -136,8 +137,35 @@ describe('document channels', () => {
       },
     ],
     ['a sort given as an object', { sort: { name: 1 } }],
+    ['a query missing its projection', { query: { filter: '{}' } }],
+    [
+      'a query with sort text (sort travels as pairs)',
+      { query: { filter: '', projection: '', sort: '' } },
+    ],
+    ['a parsed query instead of text', { query: { filter: { a: 1 }, projection: '' } }],
+    [
+      'an over-long filter',
+      { query: { filter: 'x'.repeat(QUERY_TEXT_MAX_LENGTH + 1), projection: '' } },
+    ],
   ])('rejects a page request with %s', (_label, overrides) => {
     expect(find(overrides)).toBe(false);
+  });
+
+  it('accepts a page request with a query', () => {
+    expect(find({ query: { filter: '{ a: 1 }', projection: '' } })).toBe(true);
+    expect(find({ query: { filter: 'x'.repeat(QUERY_TEXT_MAX_LENGTH), projection: '' } })).toBe(
+      true,
+    );
+  });
+
+  it('counts within a query’s skip and limit', () => {
+    const { request } = ipcContract['browse:count'];
+    const count = (query: unknown) =>
+      request.safeParse({ ...base, type: 'collection', query }).success;
+    expect(count({ filter: '{}', skip: 10, limit: 0 })).toBe(true);
+    expect(count({ filter: '{}', skip: -1, limit: 0 })).toBe(false);
+    expect(count({ filter: '{}', skip: 0, limit: 0.5 })).toBe(false);
+    expect(count({ filter: '{}', projection: '', skip: 0, limit: 0 })).toBe(false);
   });
 
   it('requires a collection type to count', () => {
