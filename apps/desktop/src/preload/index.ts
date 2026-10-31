@@ -57,6 +57,7 @@ const api: BurrowlyApi = {
     connect: (request) => invoke('connections:connect', request),
     disconnect: (request) => invoke('connections:disconnect', request),
     states: () => invoke('connections:states', undefined),
+    authSupport: () => invoke('connections:auth-support', undefined),
     onStateChanged: (listener) => subscribe('connections:state-changed', listener),
   },
   dialog: {

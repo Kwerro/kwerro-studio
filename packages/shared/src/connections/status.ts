@@ -34,6 +34,18 @@ export const connectionErrorCodes = [
   'SSH_KEY_FILE_NOT_FOUND',
   'SSH_HOST_KEY_MISMATCH',
   'MISSING_SECRET',
+  /** MONGODB-AWS found no credentials: none in the chain, or no such profile. */
+  'AWS_CREDENTIALS_NOT_FOUND',
+  /** MONGODB-AWS uses an SSO profile whose session has expired or was never started. */
+  'AWS_SSO_LOGIN_REQUIRED',
+  /** The server does not offer the chosen mechanism (e.g. Kerberos on a community server). */
+  'AUTH_MECHANISM_UNAVAILABLE',
+  /** GSSAPI was chosen but the Kerberos module cannot load; `detail` is a `KerberosUnavailableReason`. */
+  'KERBEROS_UNAVAILABLE',
+  /** The Kerberos library refused: no or expired ticket, unknown principal or service, KDC unreachable. */
+  'KERBEROS_FAILED',
+  /** Kerberos password sign-in was chosen on a platform that supports only tickets (macOS, Linux). */
+  'KERBEROS_PASSWORD_UNSUPPORTED',
   'INVALID_CONFIGURATION',
   'CANCELLED',
   'UNKNOWN',
@@ -89,3 +101,26 @@ export const TestConnectionResultSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), error: ConnectionErrorSchema }),
 ]);
 export type TestConnectionResult = z.infer<typeof TestConnectionResultSchema>;
+
+/**
+ * Why the Kerberos module could not load: the build does not include it (e.g.
+ * Windows on Arm), the system GSSAPI library is missing (Linux), or it failed
+ * for another reason.
+ */
+export const kerberosUnavailableReasons = [
+  'notInstalled',
+  'systemLibraryMissing',
+  'loadFailed',
+] as const;
+export type KerberosUnavailableReason = (typeof kerberosUnavailableReasons)[number];
+
+/** Which optional sign-in methods work on this computer, so the editor can say so up front. */
+export const AuthSupportSchema = z.object({
+  kerberos: z.object({
+    available: z.boolean(),
+    reason: z.enum(kerberosUnavailableReasons).optional(),
+    /** Signing in with a principal's password; Windows only. Elsewhere a ticket from `kinit` is needed. */
+    passwordSignIn: z.boolean(),
+  }),
+});
+export type AuthSupport = z.infer<typeof AuthSupportSchema>;

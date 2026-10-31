@@ -5,11 +5,18 @@ copyright: Copyright © Burrowly contributors. Licensed under GPL-3.0-or-later.
 directories:
   output: release/${version}
   buildResources: build
-# All runtime code is bundled into out/ by electron-vite; ship no node_modules.
+# All runtime code is bundled into out/ by electron-vite; ship no node_modules
+# except the native modules staged by scripts/native-modules.mjs for this
+# platform and architecture.
 files:
   - out/**
   - package.json
   - '!node_modules/**'
+  - from: native/${platform}-${arch}/node_modules
+    to: node_modules
+# Native addons cannot be loaded from inside the asar.
+asarUnpack:
+  - '**/*.node'
 extraResources:
   - from: ../../LICENSE
     to: LICENSE
@@ -37,8 +44,14 @@ nsis:
   artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
 
 linux:
+  executableName: burrowly
   category: Development
   maintainer: Burrowly contributors
   synopsis: A free, open-source GUI for MongoDB
   target: [AppImage, deb, rpm]
   artifactName: ${productName}-${version}-linux-${arch}.${ext}
+deb:
+  # Kerberos (GSSAPI) sign-in loads MIT Kerberos at run time. Recommended, not
+  # required: without it the app runs and only GSSAPI connections report it.
+  # The rpm needs nothing: krb5-libs is in every Fedora and RHEL install.
+  recommends: [libgssapi-krb5-2]

@@ -67,10 +67,18 @@ jobs:
         if: runner.os != 'Linux'
         run: pnpm test:e2e
 
+      # Every architecture this platform ships, so a missing prebuild or a
+      # failing source build (Windows arm64) shows up here, not at release.
+      - name: Stage native modules
+        run: pnpm --filter @burrowly/desktop native:stage --strict
+
       - name: Package (unpacked, unsigned)
         run: pnpm --filter @burrowly/desktop exec electron-builder --dir --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Native modules load in the packaged app
+        run: node scripts/check-packaged-native.mjs
 
       - name: Upload E2E report
         if: failure()

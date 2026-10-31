@@ -29,8 +29,7 @@ export type ConnectionColor = (typeof connectionColors)[number];
 
 /**
  * `none` means no credentials. `DEFAULT` lets the server negotiate a SCRAM
- * variant. `PLAIN` is LDAP. `GSSAPI` (Kerberos) and `MONGODB-AWS` are modelled
- * now so profiles stay stable, and are wired up in the Enterprise authentication milestone.
+ * variant. `PLAIN` is LDAP. `GSSAPI` is Kerberos and `MONGODB-AWS` is AWS IAM.
  */
 export const authMechanisms = [
   'none',
@@ -89,10 +88,67 @@ export const HostSchema = z.strictObject({
 });
 export type Host = z.infer<typeof HostSchema>;
 
+/**
+ * Where `MONGODB-AWS` gets credentials. `default` is the AWS SDK's chain
+ * (environment, SSO cache, web identity, shared config and credentials files,
+ * ECS and EC2 roles). `profile` is one named profile from the shared files,
+ * including SSO and assume-role profiles. `accessKeys` uses the access key ID
+ * in `username`, with the secret access key saved as the `password` secret
+ * and an optional `awsSessionToken`.
+ */
+export const awsCredentialSources = ['default', 'profile', 'accessKeys'] as const;
+export type AwsCredentialSource = (typeof awsCredentialSources)[number];
+
+export const AwsAuthSchema = z
+  .strictObject({
+    source: z.enum(awsCredentialSources),
+    profile: z
+      .string()
+      .trim()
+      .max(128)
+      .regex(/^[\w.@+=,/-]*$/)
+      .optional(),
+  })
+  .refine((aws) => aws.source !== 'profile' || Boolean(aws.profile), {
+    path: ['profile'],
+    message: 'Enter the AWS profile name.',
+  });
+export type AwsAuth = z.infer<typeof AwsAuthSchema>;
+
+/**
+ * How `GSSAPI` gets a Kerberos ticket: one the system already holds (`kinit`,
+ * or the signed-in Windows user), or by logging in with the `password` secret.
+ */
+export const kerberosCredentials = ['ticket', 'password'] as const;
+export type KerberosCredential = (typeof kerberosCredentials)[number];
+
+export const KerberosAuthSchema = z.strictObject({
+  credential: z.enum(kerberosCredentials),
+});
+export type KerberosAuth = z.infer<typeof KerberosAuthSchema>;
+
+/** The `authMechanismProperties` the Kerberos form offers. */
+export const kerberosProperties = [
+  'SERVICE_NAME',
+  'SERVICE_REALM',
+  'SERVICE_HOST',
+  'CANONICALIZE_HOST_NAME',
+] as const;
+
+/** Values for `CANONICALIZE_HOST_NAME`; the driver also accepts `true` and `false`. */
+export const canonicalizeHostNameModes = ['none', 'forward', 'forwardAndReverse'] as const;
+
 export const ConnectionAuthSchema = z.strictObject({
   mechanism: z.enum(authMechanisms),
   username: z.string().max(1024).optional(),
   authSource: z.string().max(255).optional(),
+  /**
+   * AWS IAM settings. Absent means a URI did not say, and the defaults apply
+   * (see `awsCredentialSource` in `@burrowly/core`).
+   */
+  aws: AwsAuthSchema.optional(),
+  /** Kerberos settings. Absent means the defaults apply (an existing ticket). */
+  kerberos: KerberosAuthSchema.optional(),
   /**
    * `authMechanismProperties` such as Kerberos `SERVICE_NAME`. The AWS session
    * token is a secret and is never stored here.

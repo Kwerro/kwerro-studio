@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { redactUris } from '@burrowly/core';
+import { redactSecrets } from '@burrowly/core';
 import type { ConnectionError, ConnectionErrorCode } from '@burrowly/shared';
 
 /** A failure the service has already classified (pre-checks, SSH, cancellation). */
@@ -35,6 +35,7 @@ interface ErrorLike {
   message?: unknown;
   cause?: unknown;
   reason?: unknown;
+  dependencyName?: unknown;
 }
 
 /**
@@ -63,6 +64,21 @@ function classifyOne(error: ErrorLike): ConnectionErrorCode | undefined {
   const code = error.code;
   const message = typeof error.message === 'string' ? error.message : '';
 
+  if (name === 'MongoMissingDependencyError' && error.dependencyName === 'kerberos') {
+    return 'KERBEROS_UNAVAILABLE';
+  }
+  // AWS SDK credential lookups (also wrapped by the driver as MongoAWSError).
+  if (name === 'TokenProviderError' || /aws sso login|SSO session/i.test(message)) {
+    return 'AWS_SSO_LOGIN_REQUIRED';
+  }
+  if (
+    name === 'CredentialsProviderError' ||
+    (name === 'MongoMissingCredentialsError' && /MONGODB-AWS/.test(message))
+  ) {
+    return 'AWS_CREDENTIALS_NOT_FOUND';
+  }
+  if (code === 334 || error.codeName === 'MechanismUnavailable')
+    return 'AUTH_MECHANISM_UNAVAILABLE';
   if (
     code === 18 ||
     error.codeName === 'AuthenticationFailed' ||
@@ -93,6 +109,11 @@ function classifyOne(error: ErrorLike): ConnectionErrorCode | undefined {
 
 /** The order to report causes in when several are present: the most actionable first. */
 const PRIORITY: ConnectionErrorCode[] = [
+  'KERBEROS_UNAVAILABLE',
+  'KERBEROS_FAILED',
+  'AWS_SSO_LOGIN_REQUIRED',
+  'AWS_CREDENTIALS_NOT_FOUND',
+  'AUTH_MECHANISM_UNAVAILABLE',
   'AUTH_FAILED',
   'HOST_NOT_FOUND',
   'TLS_FAILED',
@@ -102,6 +123,21 @@ const PRIORITY: ConnectionErrorCode[] = [
 ];
 
 /**
+ * The error the Kerberos library raised during a GSSAPI sign-in, if any. The
+ * driver passes these through unchanged: a plain `Error` with only a GSSAPI
+ * or SSPI message, so they are recognised by shape and only where GSSAPI was
+ * in use. Driver and network errors all have their own class or a code.
+ */
+export function kerberosFailure(error: unknown): ConnectionFailure | undefined {
+  const found = collectErrors(error).find(
+    (e) => e.name === 'Error' && e.code === undefined && e.codeName === undefined,
+  );
+  if (!found) return undefined;
+  const message = typeof found.message === 'string' ? found.message.trim() : '';
+  return new ConnectionFailure('KERBEROS_FAILED', message || undefined);
+}
+
+/**
  * Maps any failure from connecting into a stable code plus a redacted,
  * length-limited technical detail. Never includes credentials.
  */
@@ -109,7 +145,7 @@ export function classifyConnectionError(error: unknown): ConnectionError {
   if (error instanceof ConnectionFailure) {
     return error.message === error.code
       ? { code: error.code }
-      : { code: error.code, detail: redactUris(error.message).slice(0, DETAIL_MAX_LENGTH) };
+      : { code: error.code, detail: redactSecrets(error.message).slice(0, DETAIL_MAX_LENGTH) };
   }
 
   const errors = collectErrors(error);
@@ -123,5 +159,5 @@ export function classifyConnectionError(error: unknown): ConnectionError {
   const message = errors
     .map((e) => (typeof e.message === 'string' ? e.message : ''))
     .find((text) => text.length > 0);
-  return message ? { code, detail: redactUris(message).slice(0, DETAIL_MAX_LENGTH) } : { code };
+  return message ? { code, detail: redactSecrets(message).slice(0, DETAIL_MAX_LENGTH) } : { code };
 }

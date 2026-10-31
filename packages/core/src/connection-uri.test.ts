@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { ConnectionString } from 'mongodb-connection-string-url';
 import { describe, expect, it } from 'vitest';
 import { defaultConnectionForm, type ConnectionForm } from '@burrowly/shared';
 import { ConnectionUriError, formToUri, uriToForm, type UriSecrets } from './connection-uri';
@@ -76,8 +77,52 @@ describe('uriToForm', () => {
     const { form, secrets } = uriToForm(
       'mongodb://h/?authMechanism=MONGODB-AWS&authMechanismProperties=AWS_SESSION_TOKEN:tok,X:1',
     );
-    expect(form.auth).toEqual({ mechanism: 'MONGODB-AWS', mechanismProperties: { X: '1' } });
+    expect(form.auth).toEqual({
+      mechanism: 'MONGODB-AWS',
+      mechanismProperties: { X: '1' },
+      aws: { source: 'accessKeys' },
+    });
     expect(secrets).toEqual({ awsSessionToken: 'tok' });
+  });
+
+  it('reads access keys from an older AWS URI into the form and secrets', () => {
+    const { form, secrets } = uriToForm(
+      'mongodb://AKIAEXAMPLE:s%2Fecret@h/?authMechanism=MONGODB-AWS&authSource=%24external',
+    );
+    expect(form.auth).toEqual({
+      mechanism: 'MONGODB-AWS',
+      username: 'AKIAEXAMPLE',
+      authSource: '$external',
+      aws: { source: 'accessKeys' },
+    });
+    expect(secrets).toEqual({ password: 's/ecret' });
+  });
+
+  it('leaves the AWS source unset when the URI carries no credentials', () => {
+    const { form, secrets } = uriToForm('mongodb+srv://c.example.net/?authMechanism=MONGODB-AWS');
+    expect(form.auth).toEqual({ mechanism: 'MONGODB-AWS' });
+    expect(secrets).toEqual({});
+  });
+
+  it('reads Kerberos options, and a password only when the URI has one', () => {
+    const ticket = uriToForm(
+      'mongodb://alice%40EXAMPLE.COM@h/?authMechanism=GSSAPI' +
+        '&authMechanismProperties=SERVICE_NAME:mongo,SERVICE_REALM:EXAMPLE.COM,CANONICALIZE_HOST_NAME:forward',
+    );
+    expect(ticket.form.auth).toEqual({
+      mechanism: 'GSSAPI',
+      username: 'alice@EXAMPLE.COM',
+      mechanismProperties: {
+        SERVICE_NAME: 'mongo',
+        SERVICE_REALM: 'EXAMPLE.COM',
+        CANONICALIZE_HOST_NAME: 'forward',
+      },
+    });
+    expect(ticket.secrets).toEqual({});
+
+    const password = uriToForm('mongodb://alice%40EXAMPLE.COM:pw@h/?authMechanism=GSSAPI');
+    expect(password.form.auth.kerberos).toEqual({ credential: 'password' });
+    expect(password.secrets).toEqual({ password: 'pw' });
   });
 
   it('accepts option names in any case', () => {
@@ -174,6 +219,62 @@ describe('formToUri', () => {
   });
 });
 
+describe('formToUri for AWS and Kerberos', () => {
+  const aws = (auth: Partial<ConnectionForm['auth']>): ConnectionForm => ({
+    ...defaultConnectionForm(),
+    auth: { mechanism: 'MONGODB-AWS', ...auth },
+  });
+  const kerberos = (auth: Partial<ConnectionForm['auth']>): ConnectionForm => ({
+    ...defaultConnectionForm(),
+    auth: { mechanism: 'GSSAPI', username: 'alice@EXAMPLE.COM', ...auth },
+  });
+
+  it('never puts AWS credentials in the URI, even when secrets are passed', () => {
+    const uri = formToUri(
+      aws({
+        username: 'AKIAEXAMPLE',
+        aws: { source: 'accessKeys' },
+        mechanismProperties: { X: '1' },
+      }),
+      { secrets: { password: 'secret-key', awsSessionToken: 'session-token' } },
+    );
+    expect(uri).toBe(
+      'mongodb://localhost:27017/?authMechanism=MONGODB-AWS&authMechanismProperties=X%3A1',
+    );
+    expect(uri).not.toMatch(/AKIA|secret-key|session-token/);
+  });
+
+  it('leaves the AWS profile name out of the URI', () => {
+    const uri = formToUri(aws({ aws: { source: 'profile', profile: 'prod' } }));
+    expect(uri).toBe('mongodb://localhost:27017/?authMechanism=MONGODB-AWS');
+  });
+
+  it('sends a Kerberos password only in password mode', () => {
+    const secrets = { password: 'pw' };
+    expect(formToUri(kerberos({}), { secrets })).toBe(
+      'mongodb://alice%40EXAMPLE.COM@localhost:27017/?authMechanism=GSSAPI',
+    );
+    expect(formToUri(kerberos({ kerberos: { credential: 'password' } }), { secrets })).toBe(
+      'mongodb://alice%40EXAMPLE.COM:pw@localhost:27017/?authMechanism=GSSAPI',
+    );
+  });
+
+  it('writes Kerberos properties in order', () => {
+    const uri = formToUri(
+      kerberos({
+        mechanismProperties: {
+          SERVICE_NAME: 'mongo',
+          SERVICE_REALM: 'EXAMPLE.COM',
+          CANONICALIZE_HOST_NAME: 'forwardAndReverse',
+        },
+      }),
+    );
+    expect(new ConnectionString(uri).searchParams.get('authMechanismProperties')).toBe(
+      'SERVICE_NAME:mongo,SERVICE_REALM:EXAMPLE.COM,CANONICALIZE_HOST_NAME:forwardAndReverse',
+    );
+  });
+});
+
 describe('round trip', () => {
   it.each([
     ['local', 'mongodb://localhost:27017', {}],
@@ -188,10 +289,11 @@ describe('round trip', () => {
       'mongodb://user%40EXAMPLE.COM@h/?authMechanism=GSSAPI&authMechanismProperties=SERVICE_NAME:mongo',
       {},
     ],
+    ['AWS', 'mongodb+srv://c.example.net/?authMechanism=MONGODB-AWS&authSource=%24external', {}],
     [
-      'AWS with a session token',
-      'mongodb://AKIA:secret@h/?authMechanism=MONGODB-AWS&authMechanismProperties=AWS_SESSION_TOKEN:t%2Bk',
-      { password: 'secret', awsSessionToken: 't+k' },
+      'Kerberos with a password',
+      'mongodb://user%40EXAMPLE.COM:pw@h/?authMechanism=GSSAPI&authMechanismProperties=SERVICE_REALM:EXAMPLE.COM',
+      { password: 'pw' },
     ],
     [
       'TLS client certificate',

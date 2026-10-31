@@ -240,13 +240,45 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Atlas Search indexes are not listed.
 >   - Memory use is not yet tracked in CI.
 
-### Milestone 3: Enterprise authentication
-- [ ] **AWS IAM** (`MONGODB-AWS`): access keys, session tokens, AWS profiles/SSO and instance or task roles, via `@aws-sdk/credential-providers` (pure JS; mind the bundle size)
-- [ ] **Kerberos** (`GSSAPI`): service name, realm and canonicalization options, via the native `kerberos` module
-- [ ] Packaging support for native modules: rebuild for Electron's ABI on every platform and architecture (including the universal macOS build), externalize them from the Vite bundle and unpack them from the asar
-- [ ] Tests: option and URI building in CI; manual or nightly verification against an Atlas cluster with IAM and a MongoDB Enterprise server with a KDC, since neither runs in CI
+### Milestone 3: Enterprise authentication ✅ (completed 2026-10-31)
+- [x] **AWS IAM** (`MONGODB-AWS`): access keys, session tokens, AWS profiles/SSO and instance or task roles, via `@aws-sdk/credential-providers` (pure JS; mind the bundle size)
+- [x] **Kerberos** (`GSSAPI`): service name, realm and canonicalization options, via the native `kerberos` module
+- [x] Packaging support for native modules: rebuild for Electron's ABI on every platform and architecture (including the universal macOS build), externalize them from the Vite bundle and unpack them from the asar
+- [x] Tests: option and URI building in CI; manual or nightly verification against an Atlas cluster with IAM and a MongoDB Enterprise server with a KDC, since neither runs in CI
 
 > Split out of Milestone 1: both need infrastructure that the core connection work does not (a native module and a large SDK), and neither can be tested end to end against the community server used in CI.
+
+> Milestone 3 notes:
+> - **Profile model.** `auth.aws` holds the credential source (`default` chain, named `profile`, or `accessKeys`) and `auth.kerberos` holds how to get a ticket (`ticket` or `password`). Both are optional; when absent the defaults apply.
+>   - The AWS access key ID is the `username`. The AWS secret key and the Kerberos password reuse the `password` secret; the session token stays the `awsSessionToken` secret. Nothing new is stored in plain text.
+>   - A connection string cannot say where AWS credentials come from or that Kerberos uses a password. Pasting one with the same mechanism keeps these from the form.
+> - **AWS IAM.** The mongodb 7 driver refuses AWS credentials in the URI, so they go in through `AWS_CREDENTIAL_PROVIDER`.
+>   - Burrowly builds the provider per source: the SDK's default chain, `fromIni` for a named profile (so environment keys do not override the chosen profile), or the saved keys.
+>   - Credentials are looked up once before connecting, so a missing profile or an expired SSO session is reported without contacting the server, and cached for the driver until 5 minutes before they expire.
+>   - The SDK is bundled. Its SSO, STS and sign-in clients are lazy chunks (about 570 KB in `out/main/chunks`).
+> - **Kerberos.** `kerberos` is an optional native module (Node-API, so no Electron rebuild).
+>   - It is loaded only when a GSSAPI connection or the editor needs it. A build or platform where it cannot load still runs; only GSSAPI reports `KERBEROS_UNAVAILABLE`, with a fix for the cause (not in this build, missing system library on Linux, other).
+>   - **Password sign-in is Windows-only.** The module reads a user and password only in its SSPI (Windows) build; on macOS and Linux it ignores them and uses the ticket cache. The editor offers the option only on Windows, and elsewhere a saved password mode gives `KERBEROS_PASSWORD_UNSUPPORTED` instead of signing in as whoever holds the cached ticket.
+>   - The driver passes Kerberos library errors through as plain errors with only a GSSAPI message. Burrowly labels them `KERBEROS_FAILED`, only for GSSAPI and only from the connect step.
+> - **Packaging.** `kerberos` is the only module left outside the Vite bundle.
+>   - `scripts/native-modules.mjs stage` puts it in `apps/desktop/native/<platform>-<arch>/` for each packaged architecture, from the release prebuilds checked against pinned SHA-256 sums, or compiled with node-gyp where there is none (Windows on Arm). electron-builder copies it into the app and unpacks `*.node` from the asar.
+>   - The macOS prebuild is already universal, so the universal build merges cleanly.
+>   - CI stages with `--strict` and then runs `scripts/check-packaged-native.mjs`, which loads the module inside each packaged app.
+>   - The `.deb` recommends `libgssapi-krb5-2`; Fedora and RHEL always have `krb5-libs`.
+> - **New dependencies:** `kerberos` 7.0.0 (Apache-2.0, optional, native) and `@aws-sdk/credential-providers` 3.1152.0 (Apache-2.0, bundled), both pinned exactly.
+> - **New IPC:** `connections:auth-support`, read-only: whether Kerberos can load here, why not, and whether password sign-in is offered.
+> - **New error codes:** `AWS_CREDENTIALS_NOT_FOUND`, `AWS_SSO_LOGIN_REQUIRED`, `AUTH_MECHANISM_UNAVAILABLE`, `KERBEROS_UNAVAILABLE`, `KERBEROS_FAILED` and `KERBEROS_PASSWORD_UNSUPPORTED`, each with a translated message and fix.
+> - **Redaction.** Error details and logs also strip AWS access key IDs and `AWS_SESSION_TOKEN` values. Tests check that no key, secret, token or principal password appears in any detail or log line.
+> - **Tests.**
+>   - Unit tests for the profile model, URI building, the credential providers (with the real SDK against temporary AWS config files), error classification, the module check and the editor model.
+>   - Integration tests against real `mongod` with the real SDK and the real Kerberos library (empty ticket cache): what reaches the server, single credential lookups, every error code, and no secret in details or logs.
+>   - E2E tests: the bundled SDK and the native module inside Electron, and setting up both methods in the editor.
+>   - `tools/kerberos-lab`: a Docker realm (MIT KDC) and Kerberos-enabled MongoDB Enterprise for real sign-in by hand, plus an opt-in integration test (`BURROWLY_KERBEROS_LAB=1`). Real sign-in verified on macOS: in development, in the built Electron app, in the packaged arm64 app, and in the universal app's x64 half under Rosetta.
+>   - Checklist for what CI cannot cover: [docs/manual-testing/enterprise-auth.md](docs/manual-testing/enterprise-auth.md).
+> - **Not verified yet:**
+>   - AWS IAM against a real Atlas cluster (checklist A1–A10).
+>   - Kerberos on Windows, including password sign-in, and on Linux packages (checklist K8–K11).
+>   - Windows on Arm compiling `kerberos` in CI, and the packaged-module check on the Linux and Windows runners. If Windows on Arm cannot compile it, that build ships without Kerberos and says so.
 
 ### Milestone 4: Query
 - [ ] Filter/projection/sort/limit bar with Monaco JSON editor and autocomplete (field names from sampled schema)

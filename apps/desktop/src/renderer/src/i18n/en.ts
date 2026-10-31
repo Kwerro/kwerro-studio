@@ -258,6 +258,28 @@ export const en = {
     'Its host key differs from the one trusted before. This happens after a server is reinstalled, but can also mean someone is intercepting the connection. Trust the new key only if you expected the change.',
   'connError.MISSING_SECRET.title': 'A password is needed',
   'connError.MISSING_SECRET.hint': 'No password is saved for this connection.',
+  'connError.AWS_CREDENTIALS_NOT_FOUND.title': 'No AWS credentials found',
+  'connError.AWS_CREDENTIALS_NOT_FOUND.hint':
+    'Check the AWS profile name, or that ~/.aws/credentials or ~/.aws/config has credentials for it. Apps opened from the Dock or Finder do not see AWS variables set in your shell, so prefer a named profile.',
+  'connError.AWS_SSO_LOGIN_REQUIRED.title': 'AWS sign-in needed',
+  'connError.AWS_SSO_LOGIN_REQUIRED.hint':
+    'The AWS SSO session for this profile has expired or was never started. Run “aws sso login --profile <name>” in a terminal, then connect again.',
+  'connError.AUTH_MECHANISM_UNAVAILABLE.title': 'The server does not offer this sign-in method',
+  'connError.AUTH_MECHANISM_UNAVAILABLE.hint':
+    'AWS IAM needs MongoDB Atlas, and Kerberos needs MongoDB Enterprise with Kerberos enabled. Check the authentication mechanism and the server.',
+  'connError.KERBEROS_UNAVAILABLE.title': 'Kerberos is not available on this computer',
+  'connError.KERBEROS_UNAVAILABLE.hint.notInstalled':
+    'This build of Burrowly does not include Kerberos support (for example, Windows on Arm). Install the x64 build, or choose another sign-in method.',
+  'connError.KERBEROS_UNAVAILABLE.hint.systemLibraryMissing':
+    'The system Kerberos library is missing. Install it (Debian or Ubuntu: “sudo apt install libgssapi-krb5-2”; Fedora or RHEL: “sudo dnf install krb5-libs”), then restart Burrowly.',
+  'connError.KERBEROS_UNAVAILABLE.hint.loadFailed':
+    'The Kerberos module could not be loaded. Reinstall Burrowly; if that does not help, report the details shown below.',
+  'connError.KERBEROS_FAILED.title': 'Kerberos sign-in failed',
+  'connError.KERBEROS_FAILED.hint':
+    'Check that you hold a valid ticket for the principal (run “kinit <principal>”, then “klist”; on Windows, sign in to the domain), and that the realm and service name match the server.',
+  'connError.KERBEROS_PASSWORD_UNSUPPORTED.title': 'Kerberos password sign-in needs Windows',
+  'connError.KERBEROS_PASSWORD_UNSUPPORTED.hint':
+    'On macOS and Linux, Burrowly uses the ticket the system already holds. Run “kinit <principal>” in a terminal, then sign in with the existing ticket.',
   'connError.INVALID_CONFIGURATION.title': 'The settings are not valid',
   'connError.INVALID_CONFIGURATION.hint':
     'The driver rejected an option. Check the advanced options and the connection string.',
@@ -317,6 +339,8 @@ export const en = {
   'editor.error.optionKey': 'Option names are letters, digits and underscores.',
   'editor.error.required': 'This field is required.',
   'editor.error.invalid': 'This value is not valid.',
+  'editor.error.awsProfile': 'Profile names are letters, digits and the characters . _ - @ + = , /',
+  'editor.error.mechanismProperty': 'Commas and colons are not allowed here.',
 
   'color.none': 'No color',
   'color.red': 'Red',
@@ -334,6 +358,8 @@ export const en = {
   'uri.hint':
     'Paste a mongodb:// or mongodb+srv:// URI. A password in it is moved to secure storage, and the URI shown never includes it.',
   'uri.sshNote': 'SSH tunnel settings are not part of a connection string; edit them in Form mode.',
+  'uri.authNote':
+    'Where AWS credentials come from and whether Kerberos uses a password are not part of a connection string; they are kept from Form mode.',
   'uri.error.INVALID_SCHEME': 'The URI must start with mongodb:// or mongodb+srv://.',
   'uri.error.INVALID_SRV': 'A mongodb+srv URI takes exactly one host and no port.',
   'uri.error.INVALID_HOST': 'A host in the URI is not valid.',
@@ -363,16 +389,51 @@ export const en = {
   'auth.mech.SCRAM-SHA-1': 'SCRAM-SHA-1',
   'auth.mech.MONGODB-X509': 'X.509 certificate',
   'auth.mech.PLAIN': 'LDAP (PLAIN)',
-  'auth.mech.GSSAPI': 'Kerberos (coming later)',
-  'auth.mech.MONGODB-AWS': 'AWS IAM (coming later)',
-  'auth.notYetSupported':
-    'Burrowly cannot connect with this method yet. It is planned for a later release.',
+  'auth.mech.GSSAPI': 'Kerberos (GSSAPI)',
+  'auth.mech.MONGODB-AWS': 'AWS IAM',
   'auth.x509Hint': 'Uses the client certificate from the TLS tab.',
   'auth.username': 'Username',
   'auth.usernameOptional': 'Username (optional)',
   'auth.password': 'Password',
   'auth.authSource': 'Authentication database',
   'auth.authSourceHint': 'Usually admin. Leave blank for the default.',
+  'auth.aws.source': 'AWS credentials',
+  'auth.aws.source.default': 'Default chain',
+  'auth.aws.source.profile': 'Named profile',
+  'auth.aws.source.accessKeys': 'Access keys',
+  'auth.aws.defaultHint':
+    'Uses the AWS SDK default chain: environment variables, SSO, ~/.aws files, then the EC2 or ECS role. Apps opened from the Dock or Finder do not see variables set in your shell.',
+  'auth.aws.profile': 'Profile name',
+  'auth.aws.profileHint':
+    'A profile from ~/.aws/config or ~/.aws/credentials, including SSO profiles.',
+  'auth.aws.accessKeyId': 'Access key ID',
+  'auth.aws.secretAccessKey': 'Secret access key',
+  'auth.aws.sessionToken': 'Session token (optional)',
+  'auth.aws.sessionTokenHint':
+    'Only for temporary credentials. Leave blank to be asked when connecting, or if not needed.',
+  'auth.kerberos.principal': 'Principal',
+  'auth.kerberos.principalHint': 'Your Kerberos user, e.g. alice@EXAMPLE.COM.',
+  'auth.kerberos.credential': 'Sign in with',
+  'auth.kerberos.credential.ticket': 'Existing ticket',
+  'auth.kerberos.credential.password': 'Password',
+  'auth.kerberos.ticketHint':
+    'Uses the ticket the system holds: run “kinit <principal>” first on macOS and Linux; on Windows, the signed-in domain user.',
+  'auth.kerberos.passwordWindowsOnly':
+    'Password sign-in works only on Windows. On macOS and Linux, run “kinit <principal>” and use the existing ticket.',
+  'auth.kerberos.password': 'Principal password',
+  'auth.kerberos.serviceName': 'Service name',
+  'auth.kerberos.serviceNameHint': 'The server’s Kerberos service. Leave blank for mongodb.',
+  'auth.kerberos.serviceRealm': 'Service realm (optional)',
+  'auth.kerberos.serviceHost': 'Service host (optional)',
+  'auth.kerberos.serviceHostHint': 'Overrides the host name in the service principal.',
+  'auth.kerberos.canonicalize': 'Canonicalize host name',
+  'auth.kerberos.canonicalize.default': 'No (default)',
+  'auth.kerberos.canonicalize.none': 'No',
+  'auth.kerberos.canonicalize.forward': 'Forward (CNAME)',
+  'auth.kerberos.canonicalize.forwardAndReverse': 'Forward and reverse (CNAME, then PTR)',
+  'auth.kerberos.unavailable': 'Kerberos is not available on this computer.',
+  'secret.awsSecretAccessKey': 'AWS secret access key',
+  'secret.kerberosPassword': 'Kerberos password',
 
   'tls.mode': 'TLS',
   'tls.mode.default': 'Default',

@@ -8,6 +8,23 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 3: Enterprise authentication.**
+  - **AWS IAM** (`MONGODB-AWS`) with credentials from the AWS SDK default chain (environment,
+    SSO, `~/.aws` files, EC2 and ECS roles), a named profile (including SSO and assume-role
+    profiles) or access keys with an optional session token. Missing credentials and expired
+    SSO sessions are reported before contacting the server, with the command to fix them.
+  - **Kerberos** (`GSSAPI`) with a ticket from `kinit` or the Windows sign-in, and the service
+    name, realm, host and host name canonicalization. Password sign-in is offered on Windows,
+    where the Kerberos library supports it.
+  - The native `kerberos` module is packaged for every platform and architecture, including
+    the universal macOS build. Where it cannot load, the app still runs and only Kerberos
+    connections explain why and how to fix it. The `.deb` recommends `libgssapi-krb5-2`.
+  - Clear messages for a server that does not offer the chosen method, missing AWS
+    credentials, AWS SSO sign-in, and Kerberos failures.
+  - AWS access key IDs and session tokens are redacted from error details and logs.
+  - A Kerberos lab (`tools/kerberos-lab`) for testing real sign-in with Docker, and a manual
+    test checklist (`docs/manual-testing/enterprise-auth.md`).
+
 - **Milestone 2: Browse.**
   - Sidebar tree of connections, databases (with sizes) and collections, views and time-series
     collections, loaded as nodes are expanded. Expanding a closed connection connects it.

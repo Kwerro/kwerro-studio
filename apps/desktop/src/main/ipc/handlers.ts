@@ -23,7 +23,10 @@ export function createHandlers(deps: {
   appInfo: AppInfoSource;
   now: () => Date;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
-  sessions: Pick<ConnectionService, 'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states'>;
+  sessions: Pick<
+    ConnectionService,
+    'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states' | 'authSupport'
+  >;
   /** Shows the native Open dialog; null when cancelled. */
   openFile: (purpose: FilePurpose) => Promise<string | null>;
   browse: Pick<
@@ -67,6 +70,7 @@ export function createHandlers(deps: {
     'connections:connect': (request) => deps.sessions.connect(request),
     'connections:disconnect': ({ id }) => deps.sessions.disconnect(id),
     'connections:states': () => deps.sessions.states(),
+    'connections:auth-support': () => deps.sessions.authSupport(),
     'dialog:open-file': async ({ purpose }) => ({ path: await deps.openFile(purpose) }),
     'browse:list-databases': (request) => deps.browse.listDatabases(request),
     'browse:list-collections': (request) => deps.browse.listCollections(request),

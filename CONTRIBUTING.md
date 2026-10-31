@@ -20,6 +20,13 @@ pnpm install
 pnpm dev
 ```
 
+Burrowly bundles every dependency except the native `kerberos` module. `pnpm install` fetches
+its prebuilt binary for your platform. Where there is none, it is compiled, which needs a C++
+toolchain and Python for node-gyp, plus the Kerberos headers on Linux (`libkrb5-dev` on Debian
+and Ubuntu, `krb5-devel` on Fedora). A failed build only disables Kerberos.
+`pnpm package` and `pnpm package:dir` stage the module for each target architecture first
+(`scripts/native-modules.mjs`).
+
 Before pushing, run the same checks CI runs:
 
 ```sh
@@ -65,7 +72,9 @@ and similar permissive licenses. **Not allowed:** GPLv2-only, AGPL, SSPL, BSL, p
 "source-available" licenses. `pnpm licenses:check` enforces this in CI.
 
 Runtime libraries that ship in the app go in `apps/desktop` `dependencies` (they are bundled
-by electron-vite); build tools go in `devDependencies`. After changing runtime dependencies, run
+by electron-vite); build tools go in `devDependencies`. A native module needs more: list it in
+`NATIVE_MODULES` in `electron.vite.config.ts`, stage it in `scripts/native-modules.mjs` with
+pinned checksums, and keep the app working when it cannot load. After changing runtime dependencies, run
 `pnpm licenses:notices` and commit the updated `THIRD_PARTY_NOTICES.md`.
 
 ## Commits

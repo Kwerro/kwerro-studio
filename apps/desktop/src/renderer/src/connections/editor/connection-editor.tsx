@@ -305,6 +305,9 @@ export function ConnectionEditor({
               )}
             </Field>
             <p className="text-xs text-muted">{t('uri.sshNote')}</p>
+            {(state.auth.mechanism === 'MONGODB-AWS' || state.auth.mechanism === 'GSSAPI') && (
+              <p className="text-xs text-muted">{t('uri.authNote')}</p>
+            )}
           </div>
         ) : (
           <Tabs value={tab} onValueChange={(value) => setTab(value as EditorTab)}>

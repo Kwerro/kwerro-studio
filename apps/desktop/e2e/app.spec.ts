@@ -1,30 +1,87 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Locator,
+} from '@playwright/test';
 import {
   SSH_PASSWORD,
   SSH_USER,
   startTestSshServer,
 } from '../src/main/connections/ssh-test-server';
 
+/**
+ * Selects a radio by clicking its label. The inputs are visually hidden, so a
+ * forced click on one lands on whatever is at its position, which misses once
+ * a smaller window has scrolled the dialog. The label is a real target that
+ * Playwright scrolls into view and checks.
+ */
+async function choose(scope: Locator, name: string): Promise<void> {
+  const radio = scope.getByRole('radio', { name });
+  await radio.locator('xpath=ancestor::label[1]').click();
+  await expect(radio).toBeChecked();
+}
+
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
 const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
+const awsDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-aws-'));
+
+/**
+ * The app sees only these AWS settings: a profile with keys, an SSO profile
+ * that was never signed in, and keys in the environment for the default chain.
+ */
+function awsEnvironment(): Record<string, string> {
+  writeFileSync(
+    join(awsDir, 'config'),
+    [
+      '[profile burrowly-e2e-sso]',
+      'sso_session = burrowly-e2e-session',
+      'sso_account_id = 123456789012',
+      'sso_role_name = Dev',
+      '',
+      '[sso-session burrowly-e2e-session]',
+      'sso_start_url = https://burrowly-e2e.awsapps.com/start',
+      'sso_region = us-east-1',
+    ].join('\n'),
+  );
+  writeFileSync(
+    join(awsDir, 'credentials'),
+    '[burrowly-e2e-keys]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = e2e-secret\n',
+  );
+  return {
+    AWS_CONFIG_FILE: join(awsDir, 'config'),
+    AWS_SHARED_CREDENTIALS_FILE: join(awsDir, 'credentials'),
+    AWS_EC2_METADATA_DISABLED: 'true',
+    AWS_ACCESS_KEY_ID: 'AKIAI44QH8DHBEXAMPLE',
+    AWS_SECRET_ACCESS_KEY: 'e2e-environment-secret',
+  };
+}
 
 test.beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
   // would start Electron as plain Node. Strip it so the real app boots.
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
+  for (const key of Object.keys(env)) if (key.startsWith('AWS_')) delete env[key];
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...env, BURROWLY_USER_DATA_DIR: userDataDir },
+    env: {
+      ...env,
+      ...awsEnvironment(),
+      // An empty Kerberos credentials cache, whoever runs the tests.
+      KRB5CCNAME: `FILE:${join(userDataDir, 'krb5cc-empty')}`,
+      BURROWLY_USER_DATA_DIR: userDataDir,
+    },
   });
 });
 
@@ -32,6 +89,7 @@ test.afterAll(async () => {
   await app?.close();
   await mongod?.stop();
   rmSync(userDataDir, { recursive: true, force: true });
+  rmSync(awsDir, { recursive: true, force: true });
 });
 
 test('boots and shows build info over IPC', async () => {
@@ -240,7 +298,7 @@ test('manages a connection end to end through the UI', async () => {
   const editor = page.getByRole('dialog', { name: 'New connection' });
   await editor.getByLabel('Name', { exact: true }).fill('UI flow');
   await editor.getByLabel('Folder').fill('E2E / UI');
-  await editor.getByRole('radio', { name: 'Teal' }).check({ force: true });
+  await choose(editor, 'Teal');
   await editor.getByLabel('Host', { exact: true }).fill('127.0.0.1');
   await editor.getByLabel('Port', { exact: true }).fill(port);
 
@@ -285,11 +343,11 @@ test('takes a pasted connection string and keeps its password out of the profile
   await page.getByRole('button', { name: 'New connection' }).first().click();
   const editor = page.getByRole('dialog', { name: 'New connection' });
   await editor.getByLabel('Name', { exact: true }).fill('From URI');
-  await editor.getByRole('radio', { name: 'Connection string' }).check({ force: true });
+  await choose(editor, 'Connection string');
   await editor
     .getByRole('textbox', { name: 'Connection string' })
     .fill('mongodb://uri-user:uri-secret@db1.example.com:27018/?replicaSet=rs0&appName=e2e');
-  await editor.getByRole('radio', { name: 'Form' }).check({ force: true });
+  await choose(editor, 'Form');
   await expect(editor.getByLabel('Host', { exact: true })).toHaveValue('db1.example.com');
   await editor.getByRole('tab', { name: 'Authentication' }).click();
   await expect(editor.getByLabel('Username')).toHaveValue('uri-user');
@@ -610,4 +668,140 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
   }
+});
+
+test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const codes = await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const sources = [
+      { source: 'default' },
+      { source: 'profile', profile: 'burrowly-e2e-keys' },
+      { source: 'profile', profile: 'burrowly-e2e-missing' },
+      { source: 'profile', profile: 'burrowly-e2e-sso' },
+    ] as const;
+    const results = [];
+    for (const aws of sources) {
+      const result = await api.connections.test({
+        testId: crypto.randomUUID(),
+        profile: {
+          name: 'AWS',
+          folder: '',
+          color: 'none',
+          readOnly: false,
+          editorMode: 'form',
+          connection: {
+            scheme: 'mongodb',
+            hosts: [{ host: '127.0.0.1', port }],
+            auth: { mechanism: 'MONGODB-AWS', aws },
+            tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+            options: [],
+          },
+        },
+        secrets: {},
+      });
+      results.push(result.ok ? 'ok' : result.error.code);
+    }
+    return results;
+  }, port);
+  // Found credentials reach the server, which (being a community server) refuses the mechanism.
+  expect(codes).toEqual([
+    'AUTH_MECHANISM_UNAVAILABLE',
+    'AUTH_MECHANISM_UNAVAILABLE',
+    'AWS_CREDENTIALS_NOT_FOUND',
+    'AWS_SSO_LOGIN_REQUIRED',
+  ]);
+});
+
+test('Kerberos: the native module loads in Electron and reaches the GSSAPI library', async () => {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const { support, code } = await page.evaluate(async (port) => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const result = await api.connections.test({
+      testId: crypto.randomUUID(),
+      profile: {
+        name: 'Kerberos',
+        folder: '',
+        color: 'none',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: '127.0.0.1', port }],
+          auth: { mechanism: 'GSSAPI', username: 'alice@BURROWLY.TEST' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: {},
+    });
+    return {
+      support: await api.connections.authSupport(),
+      code: result.ok ? 'ok' : result.error.code,
+    };
+  }, port);
+  expect(support.kerberos).toEqual({
+    available: true,
+    passwordSignIn: process.platform === 'win32',
+  });
+  // With no ticket the library refuses before any sign-in message reaches the server.
+  expect(code).toBe('KERBEROS_FAILED');
+});
+
+test('sets up AWS IAM and Kerberos in the editor', async () => {
+  const page = await app.firstWindow();
+  const port = String(new URL(mongod.getUri()).port);
+  const newConnection = async (name: string) => {
+    await page.getByRole('button', { name: 'New connection' }).first().click();
+    const editor = page.getByRole('dialog', { name: 'New connection' });
+    await editor.getByLabel('Name', { exact: true }).fill(name);
+    await editor.getByLabel('Host', { exact: true }).fill('127.0.0.1');
+    await editor.getByLabel('Port', { exact: true }).fill(port);
+    await editor.getByRole('tab', { name: 'Authentication' }).click();
+    return editor;
+  };
+
+  // AWS IAM with a named profile, which survives a trip through the connection string.
+  let editor = await newConnection('AWS UI');
+  await editor.getByLabel('Method').selectOption('MONGODB-AWS');
+  await choose(editor, 'Named profile');
+  await editor.getByLabel('Profile name').fill('burrowly-e2e-keys');
+  await choose(editor, 'Connection string');
+  await expect(editor.getByText(/kept from Form mode/)).toBeVisible();
+  await choose(editor, 'Form');
+  await editor.getByRole('tab', { name: 'Authentication' }).click();
+  await expect(editor.getByLabel('Profile name')).toHaveValue('burrowly-e2e-keys');
+  await editor.getByRole('button', { name: 'Test connection' }).click();
+  // The profile's keys were found; the community server refuses the mechanism.
+  await expect(page.getByTestId('editor-status')).toContainText(
+    'The server does not offer this sign-in method',
+  );
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+  const saved = await page.evaluate(async () => {
+    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const { connections } = await api.connections.list();
+    const found = connections.find((c) => c.profile.name === 'AWS UI');
+    if (found?.profile.id) await api.connections.delete({ id: found.profile.id });
+    return found?.profile.connection.auth;
+  });
+  expect(saved).toEqual({
+    mechanism: 'MONGODB-AWS',
+    aws: { source: 'profile', profile: 'burrowly-e2e-keys' },
+  });
+
+  // Kerberos: password sign-in is offered on Windows only.
+  editor = await newConnection('Kerberos UI');
+  await editor.getByLabel('Method').selectOption('GSSAPI');
+  await editor.getByLabel('Principal').fill('alice@BURROWLY.TEST');
+  await editor.getByLabel('Service name').fill('mongodb');
+  await expect(editor.getByRole('radio', { name: 'Password' })).toHaveCount(
+    process.platform === 'win32' ? 1 : 0,
+  );
+  await editor.getByRole('button', { name: 'Test connection' }).click();
+  await expect(page.getByTestId('editor-status')).toContainText('Kerberos sign-in failed');
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).toBeHidden();
 });

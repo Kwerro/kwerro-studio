@@ -51,7 +51,12 @@ impact, should be reported to those projects.
   trusts it. The local SOCKS5 proxy behind each tunnel listens on loopback only, with random
   credentials.
 - Connection errors shown to users and written to logs are redacted and never include
-  connection strings.
+  connection strings, AWS access key IDs or session tokens.
+- AWS credentials never go into connection strings. Saved AWS secret keys and Kerberos
+  passwords are stored like any other password. Burrowly reads AWS profiles and Kerberos
+  tickets from the system where they already are; it never copies or stores them.
+- The native `kerberos` module is downloaded at build time from its GitHub release, checked
+  against pinned SHA-256 sums, and loaded only when a Kerberos connection needs it.
 - Database reads run only in the main process. Their errors are reported by code: server
   messages, which can quote document values, are never shown or logged, and document contents
   are never written to logs.

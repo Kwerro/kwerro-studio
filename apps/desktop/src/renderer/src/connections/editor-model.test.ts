@@ -9,6 +9,7 @@ import {
   newEditorState,
   normalizeFolder,
   saveRequest,
+  setMechanismProperty,
   stateToUri,
   tabOf,
   testRequest,
@@ -106,7 +107,7 @@ describe('toDraft', () => {
           { host: 'ok', port: '27017' },
           { host: '', port: 'abc' },
         ],
-        auth: { mechanism: 'DEFAULT', username: '', authSource: '' },
+        auth: { ...newEditorState().auth, mechanism: 'DEFAULT' },
         options: [
           { key: '', value: '' },
           { key: 'tls', value: 'true' },
@@ -251,6 +252,118 @@ describe('URI mode', () => {
       ok: false,
       error: 'uri.error.INVALID_SCHEME',
     });
+  });
+});
+
+describe('AWS IAM and Kerberos', () => {
+  const aws = (patch: Partial<EditorState['auth']>): EditorState => {
+    const state = valid();
+    return { ...state, auth: { ...state.auth, mechanism: 'MONGODB-AWS', ...patch } };
+  };
+  const kerberos = (patch: Partial<EditorState['auth']>): EditorState => {
+    const state = valid();
+    return {
+      ...state,
+      auth: { ...state.auth, mechanism: 'GSSAPI', username: 'alice@EXAMPLE.COM', ...patch },
+    };
+  };
+
+  it('saves where AWS credentials come from, and a username only as an access key ID', () => {
+    const profile = aws({ username: 'leftover', aws: { source: 'profile', profile: ' prod ' } });
+    expect(draftOf(profile).connection.auth).toEqual({
+      mechanism: 'MONGODB-AWS',
+      aws: { source: 'profile', profile: 'prod' },
+    });
+    const keys = aws({
+      username: 'AKIAIOSFODNN7EXAMPLE',
+      aws: { source: 'accessKeys', profile: '' },
+    });
+    expect(draftOf(keys).connection.auth).toEqual({
+      mechanism: 'MONGODB-AWS',
+      username: 'AKIAIOSFODNN7EXAMPLE',
+      aws: { source: 'accessKeys' },
+    });
+    expect(visibleSecrets(keys)).toEqual(new Set(['password', 'awsSessionToken']));
+    expect(visibleSecrets(aws({}))).toEqual(new Set());
+  });
+
+  it('asks for the profile name or access key ID the source needs', () => {
+    expect(toDraft(aws({ aws: { source: 'profile', profile: '' } }))).toEqual({
+      ok: false,
+      errors: { 'auth.aws.profile': 'editor.error.required' },
+    });
+    expect(toDraft(aws({ aws: { source: 'profile', profile: 'bad name' } }))).toEqual({
+      ok: false,
+      errors: { 'auth.aws.profile': 'editor.error.awsProfile' },
+    });
+    expect(toDraft(aws({ aws: { source: 'accessKeys', profile: '' } }))).toEqual({
+      ok: false,
+      errors: { 'auth.username': 'editor.error.required' },
+    });
+  });
+
+  it('saves Kerberos settings and properties, and asks for the principal', () => {
+    let state = kerberos({ kerberosCredential: 'password' });
+    state = setMechanismProperty(state, 'SERVICE_NAME', ' mongo ');
+    state = setMechanismProperty(state, 'CANONICALIZE_HOST_NAME', 'forward');
+    expect(draftOf(state).connection.auth).toEqual({
+      mechanism: 'GSSAPI',
+      username: 'alice@EXAMPLE.COM',
+      kerberos: { credential: 'password' },
+      mechanismProperties: { SERVICE_NAME: 'mongo', CANONICALIZE_HOST_NAME: 'forward' },
+    });
+    expect(visibleSecrets(state)).toEqual(new Set(['password']));
+    expect(visibleSecrets(kerberos({}))).toEqual(new Set());
+
+    state = setMechanismProperty(state, 'SERVICE_NAME', '');
+    expect(state.auth.mechanismProperties).toEqual({ CANONICALIZE_HOST_NAME: 'forward' });
+    expect(toDraft(kerberos({ username: '' }))).toEqual({
+      ok: false,
+      errors: { 'auth.username': 'editor.error.required' },
+    });
+    expect(toDraft(setMechanismProperty(kerberos({}), 'SERVICE_REALM', 'A,B'))).toEqual({
+      ok: false,
+      errors: { 'auth.mechanismProperties.SERVICE_REALM': 'editor.error.mechanismProperty' },
+    });
+  });
+
+  it('does not send Kerberos properties with another mechanism', () => {
+    const state = setMechanismProperty(kerberos({}), 'SERVICE_NAME', 'mongo');
+    const switched = { ...state, auth: { ...state.auth, mechanism: 'MONGODB-AWS' as const } };
+    expect(draftOf(switched).connection.auth.mechanismProperties).toBeUndefined();
+  });
+
+  it('round-trips saved AWS and Kerberos settings', () => {
+    for (const state of [
+      aws({ aws: { source: 'profile', profile: 'prod' } }),
+      setMechanismProperty(kerberos({ kerberosCredential: 'password' }), 'SERVICE_REALM', 'R'),
+    ]) {
+      const draft = draftOf(state);
+      const reloaded = editorStateFrom(stored({ connection: draft.connection }));
+      expect(draftOf(reloaded).connection).toEqual(draft.connection);
+    }
+  });
+
+  it('keeps settings a URI cannot hold when the URI is applied', () => {
+    const profile = aws({ aws: { source: 'profile', profile: 'prod' } });
+    const viaUri = applyUri(profile, stateToUri(profile));
+    expect(viaUri.ok && viaUri.state.auth.aws).toEqual({ source: 'profile', profile: 'prod' });
+
+    const password = kerberos({ kerberosCredential: 'password' });
+    const kept = applyUri(password, stateToUri(password));
+    expect(kept.ok && kept.state.auth.kerberosCredential).toBe('password');
+
+    // A URI with keys in it says so itself.
+    const keys = applyUri(
+      profile,
+      'mongodb://AKIAIOSFODNN7EXAMPLE:secret@h/?authMechanism=MONGODB-AWS',
+    );
+    expect(keys.ok && keys.state.auth.aws.source).toBe('accessKeys');
+    expect(keys.ok && keys.state.secrets.password.value).toBe('secret');
+
+    // Another mechanism starts from its defaults.
+    const other = applyUri(profile, 'mongodb://alice@h/?authMechanism=GSSAPI');
+    expect(other.ok && other.state.auth.kerberosCredential).toBe('ticket');
   });
 });
 

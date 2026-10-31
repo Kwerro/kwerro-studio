@@ -14,10 +14,12 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",
     "test:e2e": "playwright test",
-    "package": "electron-vite build && electron-builder",
-    "package:dir": "electron-vite build && electron-builder --dir"
+    "native:stage": "node ../../scripts/native-modules.mjs stage",
+    "package": "electron-vite build && pnpm native:stage && electron-builder",
+    "package:dir": "electron-vite build && pnpm native:stage && electron-builder --dir"
   },
   "dependencies": {
+    "@aws-sdk/credential-providers": "3.1152.0",
     "@burrowly/core": "workspace:*",
     "@burrowly/shared": "workspace:*",
     "@burrowly/ui": "workspace:*",
@@ -44,5 +46,8 @@
     "mongodb-memory-server": "^11.3.0",
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.5"
+  },
+  "optionalDependencies": {
+    "kerberos": "7.0.0"
   }
 }

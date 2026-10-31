@@ -18,11 +18,27 @@ const URI_USERINFO_PATTERN = /([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi;
 const URI_SENSITIVE_PARAM_PATTERN =
   /([?&](?:password|tlsCertificateKeyFilePassword|authMechanismProperties|sshPassword|passphrase)=)[^&\s]*/gi;
 
+// AWS access key IDs: long-term (AKIA), temporary (ASIA) and other IAM unique-ID prefixes.
+const AWS_ACCESS_KEY_ID_PATTERN = /\b(?:AKIA|ASIA|ABIA|ACCA|AIDA|AROA)[A-Z0-9]{16}\b/g;
+
+// An AWS session token written as a mechanism property or setting, e.g. `AWS_SESSION_TOKEN:...`.
+const AWS_SESSION_TOKEN_PATTERN = /(AWS_SESSION_TOKEN\s*[:=]\s*)[^,&\s]+/gi;
+
 /** Removes credentials embedded in URIs anywhere inside a string. */
 export function redactUris(text: string): string {
   return text
     .replace(URI_USERINFO_PATTERN, `$1${REDACTED}@`)
     .replace(URI_SENSITIVE_PARAM_PATTERN, `$1${REDACTED}`);
+}
+
+/**
+ * Removes every credential Burrowly can recognise inside a string: URI
+ * credentials, AWS access key IDs and AWS session tokens.
+ */
+export function redactSecrets(text: string): string {
+  return redactUris(text)
+    .replace(AWS_ACCESS_KEY_ID_PATTERN, REDACTED)
+    .replace(AWS_SESSION_TOKEN_PATTERN, `$1${REDACTED}`);
 }
 
 export function isSensitiveKey(key: string): boolean {
@@ -35,7 +51,7 @@ export function isSensitiveKey(key: string): boolean {
  */
 export function redact(value: unknown, depth = 0): unknown {
   if (depth > 8) return REDACTED;
-  if (typeof value === 'string') return redactUris(value);
+  if (typeof value === 'string') return redactSecrets(value);
   if (Array.isArray(value)) return value.map((item) => redact(item, depth + 1));
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  ConnectionAuth,
   ConnectionError,
   ConnectionErrorCode,
   ConnectionStatus,
+  KerberosUnavailableReason,
   SecretKind,
 } from '@burrowly/shared';
 import type { MessageKey } from '../i18n';
@@ -42,6 +44,30 @@ const errorMessages: Record<ConnectionErrorCode, { title: MessageKey; hint: Mess
     title: 'connError.MISSING_SECRET.title',
     hint: 'connError.MISSING_SECRET.hint',
   },
+  AWS_CREDENTIALS_NOT_FOUND: {
+    title: 'connError.AWS_CREDENTIALS_NOT_FOUND.title',
+    hint: 'connError.AWS_CREDENTIALS_NOT_FOUND.hint',
+  },
+  AWS_SSO_LOGIN_REQUIRED: {
+    title: 'connError.AWS_SSO_LOGIN_REQUIRED.title',
+    hint: 'connError.AWS_SSO_LOGIN_REQUIRED.hint',
+  },
+  AUTH_MECHANISM_UNAVAILABLE: {
+    title: 'connError.AUTH_MECHANISM_UNAVAILABLE.title',
+    hint: 'connError.AUTH_MECHANISM_UNAVAILABLE.hint',
+  },
+  KERBEROS_UNAVAILABLE: {
+    title: 'connError.KERBEROS_UNAVAILABLE.title',
+    hint: 'connError.KERBEROS_UNAVAILABLE.hint.loadFailed',
+  },
+  KERBEROS_FAILED: {
+    title: 'connError.KERBEROS_FAILED.title',
+    hint: 'connError.KERBEROS_FAILED.hint',
+  },
+  KERBEROS_PASSWORD_UNSUPPORTED: {
+    title: 'connError.KERBEROS_PASSWORD_UNSUPPORTED.title',
+    hint: 'connError.KERBEROS_PASSWORD_UNSUPPORTED.hint',
+  },
   INVALID_CONFIGURATION: {
     title: 'connError.INVALID_CONFIGURATION.title',
     hint: 'connError.INVALID_CONFIGURATION.hint',
@@ -50,8 +76,26 @@ const errorMessages: Record<ConnectionErrorCode, { title: MessageKey; hint: Mess
   UNKNOWN: { title: 'connError.UNKNOWN.title', hint: 'connError.UNKNOWN.hint' },
 };
 
+/** The fix for a Kerberos module that cannot load depends on why, which is different on each OS. */
+const kerberosUnavailableHints: Record<KerberosUnavailableReason, MessageKey> = {
+  notInstalled: 'connError.KERBEROS_UNAVAILABLE.hint.notInstalled',
+  systemLibraryMissing: 'connError.KERBEROS_UNAVAILABLE.hint.systemLibraryMissing',
+  loadFailed: 'connError.KERBEROS_UNAVAILABLE.hint.loadFailed',
+};
+
+/** What to do about a Kerberos module that cannot load, given why (a code's `detail`). */
+export function kerberosUnavailableHint(reason: string | undefined): MessageKey {
+  return reason && Object.hasOwn(kerberosUnavailableHints, reason)
+    ? kerberosUnavailableHints[reason as KerberosUnavailableReason]
+    : kerberosUnavailableHints.loadFailed;
+}
+
 export function errorMessageKeys(error: ConnectionError): { title: MessageKey; hint: MessageKey } {
-  return errorMessages[error.code];
+  const keys = errorMessages[error.code];
+  if (error.code === 'KERBEROS_UNAVAILABLE') {
+    return { ...keys, hint: kerberosUnavailableHint(error.detail) };
+  }
+  return keys;
 }
 
 export const statusMessages: Record<ConnectionStatus, MessageKey> = {
@@ -69,6 +113,13 @@ export const secretLabels: Record<SecretKind, MessageKey> = {
   sshPassword: 'secret.sshPassword',
   sshPassphrase: 'secret.sshPassphrase',
 };
+
+/** What a secret is called for these auth settings: the `password` secret means different things. */
+export function secretLabel(kind: SecretKind, auth: Pick<ConnectionAuth, 'mechanism'>): MessageKey {
+  if (kind === 'password' && auth.mechanism === 'MONGODB-AWS') return 'secret.awsSecretAccessKey';
+  if (kind === 'password' && auth.mechanism === 'GSSAPI') return 'secret.kerberosPassword';
+  return secretLabels[kind];
+}
 
 /** The secret a MISSING_SECRET error asks for (its detail names it). */
 export function missingSecretKind(error: ConnectionError | undefined): SecretKind | undefined {

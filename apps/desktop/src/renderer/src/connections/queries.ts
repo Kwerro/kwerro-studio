@@ -63,3 +63,12 @@ export function useConnectionStateSync(): void {
     };
   }, [client]);
 }
+
+/** Which optional sign-in methods work on this computer; fixed while the app runs. */
+export function useAuthSupport() {
+  return useQuery({
+    queryKey: ['auth-support'],
+    queryFn: () => window.burrowly.connections.authSupport(),
+    staleTime: Infinity,
+  });
+}

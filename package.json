@@ -42,7 +42,8 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "electron",
-      "esbuild"
+      "esbuild",
+      "kerberos"
     ]
   }
 }
