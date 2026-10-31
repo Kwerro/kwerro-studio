@@ -7,15 +7,24 @@ import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { loggableErrorCode, toBrowseError } from './browse-errors';
 
+/** How a kind of operation reports failures: its error mapping and the prefix of its log events. */
+export interface OperationErrors {
+  toError: (error: unknown) => UserFacingError;
+  logPrefix: string;
+}
+
+const READ_ERRORS: OperationErrors = { toError: toBrowseError, logPrefix: 'browse' };
+
 export interface ReadOperationsOptions {
   sessions: Pick<ConnectionService, 'client'>;
   logger: Logger;
 }
 
 /**
- * Runs reads against open connections and keeps the cancellable ones by the
- * renderer's request id. Shared by every service that reads documents, so
- * `browse:cancel` stops any of them.
+ * Runs operations against open connections and keeps the cancellable ones by
+ * the renderer's request id. Shared by every service that reads documents, so
+ * `browse:cancel` stops any of them; writes use it too, with their own error
+ * mapping.
  */
 export class ReadOperations {
   private readonly running = new Map<string, AbortController>();
@@ -32,6 +41,7 @@ export class ReadOperations {
     connectionId: string,
     work: (client: MongoClient, signal: AbortSignal) => Promise<T>,
     requestId?: string,
+    errors: OperationErrors = READ_ERRORS,
   ): Promise<T> {
     const controller = new AbortController();
     if (requestId) {
@@ -50,12 +60,15 @@ export class ReadOperations {
     } catch (error: unknown) {
       const userError = controller.signal.aborted
         ? new UserFacingError('CANCELLED', 'The operation was cancelled.')
-        : toBrowseError(error);
+        : errors.toError(error);
       const fields = { operation, code: userError.code, cause: loggableErrorCode(error) };
       const { logger } = this.options;
-      if (userError.code === 'CANCELLED') logger.debug('browse.cancelled', fields);
-      else if (userError.code === 'INVALID_QUERY') logger.info('browse.invalid_query', fields);
-      else logger.warn('browse.failed', fields);
+      const prefix = errors.logPrefix;
+      if (userError.code === 'CANCELLED') logger.debug(`${prefix}.cancelled`, fields);
+      else if (userError.code === 'INVALID_QUERY') logger.info(`${prefix}.invalid_query`, fields);
+      else if (userError.code === 'WRITE_REFUSED' || userError.code === 'CONFLICT') {
+        logger.info(`${prefix}.refused`, fields);
+      } else logger.warn(`${prefix}.failed`, fields);
       throw userError;
     } finally {
       if (requestId && this.running.get(requestId) === controller) this.running.delete(requestId);

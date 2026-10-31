@@ -4,6 +4,7 @@ import type { AppInfo, ExportFormat, FilePurpose, IpcChannel } from '@burrowly/s
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
+import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
@@ -59,6 +60,19 @@ export function createHandlers(deps: {
   /** Shows the native Save dialog for an export; null when cancelled. */
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
+  writes: Pick<
+    WriteService,
+    | 'targetInfo'
+    | 'updateDocument'
+    | 'insertDocument'
+    | 'deleteDocument'
+    | 'bulkPreview'
+    | 'bulkRun'
+    | 'cancel'
+    | 'undoList'
+    | 'undo'
+    | 'forgetConnection'
+  >;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -90,6 +104,7 @@ export function createHandlers(deps: {
     },
     'connections:delete': async ({ id }) => {
       await deps.sessions.disconnect(id);
+      deps.writes.forgetConnection(id);
       const result = await deps.connections.delete(id);
       await deps.queries.deleteConnection(id);
       return result;
@@ -132,5 +147,14 @@ export function createHandlers(deps: {
       return deps.exporter.export(request, path);
     },
     'export:cancel': ({ exportId }) => deps.exporter.cancel(exportId),
+    'edit:target-info': (request) => deps.writes.targetInfo(request),
+    'edit:update-document': (request) => deps.writes.updateDocument(request),
+    'edit:insert-document': (request) => deps.writes.insertDocument(request),
+    'edit:delete-document': (request) => deps.writes.deleteDocument(request),
+    'edit:bulk-preview': (request) => deps.writes.bulkPreview(request),
+    'edit:bulk-run': (request) => deps.writes.bulkRun(request),
+    'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
+    'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
+    'edit:undo': ({ undoId }) => deps.writes.undo(undoId),
   };
 }

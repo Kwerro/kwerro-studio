@@ -38,6 +38,23 @@ import type {
   SavedQuery,
   SaveQueryRequest,
 } from '../query/history';
+import type {
+  DeleteDocumentRequest,
+  DeleteDocumentResponse,
+  InsertDocumentRequest,
+  InsertDocumentResponse,
+  UpdateDocumentRequest,
+  UpdateDocumentResponse,
+} from '../edit/documents';
+import type {
+  BulkPreviewRequest,
+  BulkPreviewResponse,
+  BulkRunRequest,
+  BulkRunResponse,
+  EditCancelRequest,
+} from '../edit/bulk';
+import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
+import type { UndoListRequest, UndoListResponse, UndoRequest, UndoResponse } from '../edit/undo';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -129,6 +146,29 @@ export interface BurrowlyApi {
     cancel(request: ExportCancelRequest): Promise<CancelResponse>;
     /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
     onProgress(listener: (progress: ExportProgress) => void): () => void;
+  };
+  edit: {
+    /** What the server allows on a collection: its kind, capped, shard key, in-place edits. */
+    targetInfo(request: EditTargetRequest): Promise<EditTargetResponse>;
+    /**
+     * Saves an edited document: only what changed, and only if nobody changed
+     * those fields since it was read (else the outcome is `conflict`).
+     */
+    updateDocument(request: UpdateDocumentRequest): Promise<UpdateDocumentResponse>;
+    /** Inserts one document; one without an `_id` gets an ObjectId. */
+    insertDocument(request: InsertDocumentRequest): Promise<InsertDocumentResponse>;
+    /** Deletes one document by `_id`. */
+    deleteDocument(request: DeleteDocumentRequest): Promise<DeleteDocumentResponse>;
+    /** How many documents a bulk update or delete would touch, with a few of them. Changes nothing. */
+    bulkPreview(request: BulkPreviewRequest): Promise<BulkPreviewResponse>;
+    /** Runs a previewed bulk change; rejects as cancelled after `cancel`. */
+    bulkRun(request: BulkRunRequest): Promise<BulkRunResponse>;
+    /** Stops a running bulk change on the server. Changes made before the stop remain. */
+    cancel(request: EditCancelRequest): Promise<CancelResponse>;
+    /** The connection's single-document changes this session that can still be undone. */
+    undoList(request: UndoListRequest): Promise<UndoListResponse>;
+    /** Takes back one change, unless the document changed since. */
+    undo(request: UndoRequest): Promise<UndoResponse>;
   };
 }
 

@@ -9,6 +9,18 @@ export interface MenuItem {
   onSelect: () => void;
   disabled?: boolean;
   destructive?: boolean;
+  /** A second, quieter line: e.g. why the item is disabled. */
+  hint?: string;
+}
+
+function ItemContent({ item }: { item: MenuItem }) {
+  if (!item.hint) return item.label;
+  return (
+    <span className="flex max-w-72 flex-col">
+      <span>{item.label}</span>
+      <span className="text-xs text-muted">{item.hint}</span>
+    </span>
+  );
 }
 
 export interface MenuProps {
@@ -40,7 +52,7 @@ export function Menu({ trigger, items }: MenuProps) {
               onSelect={item.onSelect}
               className={itemClass(item)}
             >
-              {item.label}
+              <ItemContent item={item} />
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>
@@ -73,7 +85,7 @@ export function ContextMenu({ children, items }: ContextMenuProps) {
               onSelect={item.onSelect}
               className={itemClass(item)}
             >
-              {item.label}
+              <ItemContent item={item} />
             </ContextMenuPrimitive.Item>
           ))}
         </ContextMenuPrimitive.Content>

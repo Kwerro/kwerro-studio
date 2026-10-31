@@ -20,6 +20,12 @@ export const ipcErrorCodes = [
   'UNAVAILABLE',
   'DATABASE_ERROR',
   'INVALID_QUERY',
+  /** The connection is read-only; nothing was sent to the server. */
+  'READ_ONLY',
+  /** The document changed since it was read; nothing was overwritten. */
+  'CONFLICT',
+  /** The server refused a write (validation rules, a duplicate key, the collection's kind). */
+  'WRITE_REFUSED',
   'INTERNAL',
 ] as const;
 export type IpcErrorCode = (typeof ipcErrorCodes)[number];

@@ -1,0 +1,693 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { randomUUID } from 'node:crypto';
+import { BSON, ObjectId, type Collection, type Document, type MongoClient } from 'mongodb';
+import {
+  diffDocuments,
+  documentId,
+  inlineLiteralText,
+  parseDocumentText,
+  sameValue,
+  type BsonDocument,
+  type BsonValue,
+} from '@burrowly/core';
+import {
+  BULK_SAMPLE_SIZE,
+  type BulkKind,
+  type BulkPreviewResponse,
+  type BulkRunResponse,
+  type CancelResponse,
+  type CollectionType,
+  type DeleteDocumentResponse,
+  type InsertDocumentResponse,
+  type EditTargetRequest,
+  type EditTargetResponse,
+  type IpcParsedRequest,
+  type UndoListResponse,
+  type UndoOutcome,
+  type UpdateDocumentResponse,
+  type UpdateOutcome,
+} from '@burrowly/shared';
+import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
+import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
+import type { OperationErrors, ReadOperations } from '../browse/read-operations';
+import type { ConnectionStore } from '../connections/connection-store';
+import { UserFacingError } from '../ipc/user-facing-error';
+import type { Logger } from '../logger';
+import { position, queryDocument } from '../query/query-documents';
+import { bulkUpdate } from './bulk-plan';
+import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
+import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
+import { toWriteError } from './write-errors';
+
+const DEFAULT_MAX_TIME_MS = 30_000;
+
+/** MongoDB 5.0, the first with `$getField`, which compare-and-set saves need. */
+const DOCUMENT_EDITS_MIN_WIRE_VERSION = 13;
+
+/** Time-series collections keep their documents (and their shard key) here. */
+const BUCKETS_PREFIX = 'system.buckets.';
+
+const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit' };
+/** Previews read with the user's filter: the server's refusal of the filter is shown. */
+const PREVIEW_ERRORS: OperationErrors = {
+  toError: (error) => queryRejection(error) ?? toBrowseError(error),
+  logPrefix: 'edit',
+};
+
+/** Server-side limit of a bulk change. */
+const BULK_MAX_TIME_MS = 5 * 60_000;
+/** Counting what a bulk change matches; after this the count is unknown. */
+const PREVIEW_COUNT_MAX_TIME_MS = 5_000;
+/** How long a preview may be run after it was shown. */
+const PREVIEW_LIFETIME_MS = 5 * 60_000;
+/** The server's code for an operation stopped by killOp. */
+const INTERRUPTED = 11601;
+
+/** A bulk change as previewed: exactly what runs when the user confirms it. */
+interface BulkPreview {
+  connectionId: string;
+  database: string;
+  collection: string;
+  kind: BulkKind;
+  filter: Document;
+  update: Document | Document[] | undefined;
+  wholeCollection: boolean;
+  expiresAt: number;
+}
+
+export interface WriteServiceOptions {
+  /** The current time in ms, for preview expiry. */
+  now?: () => number;
+  /** The saved profile is read again before every write, so read-only applies at once. */
+  profiles: Pick<ConnectionStore, 'profile'>;
+  /** Shared with the readers: one registry of running operations, one cancel path. */
+  operations: ReadOperations;
+  logger: Logger;
+  /** Server-side time limit for a single-document write. */
+  maxTimeMs?: number;
+  /** Server-side time limit for a bulk change (5 minutes). */
+  bulkMaxTimeMs?: number;
+  /** The session's undoable changes; one is made when not given. */
+  journal?: UndoJournal;
+}
+
+/** Aborts an `_id` change whose old document no longer matches. */
+class NotReplaced extends Error {}
+
+/**
+ * Reads document text from the renderer. Messages give a position, never
+ * the text, which holds the user's data.
+ */
+function readDocument(text: string, which: 'original' | 'edited'): BsonDocument {
+  const parsed = parseDocumentText(text);
+  if (!parsed.ok) {
+    const { line, column } = position(text, parsed.error.offset);
+    throw new UserFacingError(
+      'INVALID_REQUEST',
+      which === 'edited'
+        ? `The document is not valid (line ${line}, column ${column}).`
+        : 'The document as it was read could not be understood. Reload it and try again.',
+    );
+  }
+  return parsed.value;
+}
+
+/**
+ * A bulk change that stopped part way is not undone: say so. A server
+ * interruption is how a killed operation ends.
+ */
+function partial(error: unknown): unknown {
+  const code = error instanceof UserFacingError ? error.code : undefined;
+  if (code === 'CANCELLED' || numericCode(error) === INTERRUPTED) {
+    return new UserFacingError(
+      'CANCELLED',
+      'Stopped. Documents changed before the stop stay changed; refresh to see them.',
+    );
+  }
+  if (code === 'TIMEOUT') {
+    return new UserFacingError(
+      'TIMEOUT',
+      'The change took longer than 5 minutes and was stopped. Documents changed before then stay changed.',
+    );
+  }
+  return error;
+}
+
+const DUPLICATE_KEY = 11000;
+
+function placeOf({ connectionId, database, collection }: ChangePlace): ChangePlace {
+  return { connectionId, database, collection };
+}
+
+/** How an edit's outcome reads when it was an undo. */
+function undoOutcome(outcome: UpdateOutcome): UndoOutcome {
+  switch (outcome) {
+    case 'saved':
+    case 'unchanged':
+      return 'undone';
+    case 'conflict':
+      return 'changed';
+    case 'gone':
+      return 'gone';
+  }
+}
+
+/** Reads the `_id` of one document, as the renderer wrote it. */
+function readId(text: string): BsonValue {
+  const parsed = parseDocumentText(`{ _id: ${text} }`);
+  const [field, extra] = parsed.ok ? parsed.value.fields : [];
+  if (!field || extra || field[0] !== '_id') {
+    throw new UserFacingError('INVALID_REQUEST', 'The _id of the document is not valid.');
+  }
+  return field[1];
+}
+
+function collectionType(type: unknown): CollectionType {
+  return type === 'view' || type === 'timeseries' ? type : 'collection';
+}
+
+/**
+ * The one way Burrowly changes data. Every write goes through `write`, which
+ * refuses read-only connections before anything reaches the server. Code
+ * elsewhere in main may not call the driver's write methods (an ESLint rule
+ * enforces it), so this check cannot be skipped.
+ */
+export class WriteService {
+  private readonly previews = new Map<string, BulkPreview>();
+  /** Running bulk changes by request id: where they run and the comment that finds them. */
+  private readonly bulkRuns = new Map<string, { connectionId: string; comment: string }>();
+
+  private readonly journal: UndoJournal;
+
+  constructor(private readonly options: WriteServiceOptions) {
+    this.journal = options.journal ?? new UndoJournal();
+  }
+
+  /** What the server allows on a collection, for turning off edit actions it would refuse. */
+  targetInfo({
+    connectionId,
+    database,
+    collection,
+  }: EditTargetRequest): Promise<EditTargetResponse> {
+    return this.options.operations.run('edit_target_info', connectionId, async (client) => {
+      const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
+      const entry = await this.collectionEntry(client, database, collection);
+      const type = collectionType(entry['type']);
+      const options = (entry['options'] ?? {}) as Document;
+      const sharded = hello['msg'] === 'isdbgrid';
+      const keyCollection = type === 'timeseries' ? `${BUCKETS_PREFIX}${collection}` : collection;
+      return {
+        type,
+        capped: options['capped'] === true,
+        shardKey: sharded ? await this.shardKey(client, `${database}.${keyCollection}`) : [],
+        documentEdits:
+          typeof hello['maxWireVersion'] === 'number' &&
+          hello['maxWireVersion'] >= DOCUMENT_EDITS_MIN_WIRE_VERSION,
+      };
+    });
+  }
+
+  /**
+   * Saves the difference between the document as the user read it and as
+   * they edited it. Only the changed paths are written, and only while they
+   * still hold what the user saw: if anyone changed them meanwhile, nothing
+   * is written and the outcome says so. A new `_id` copies the document
+   * under it and deletes the old one, once the user confirmed it.
+   */
+  async updateDocument(
+    request: IpcParsedRequest<'edit:update-document'>,
+  ): Promise<UpdateDocumentResponse> {
+    const original = readDocument(request.original, 'original');
+    const edited = readDocument(request.edited, 'edited');
+    const id = documentId(original);
+    if (!id) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This document has no _id, so it cannot be saved.',
+      );
+    }
+    const newId = documentId(edited);
+    if (!newId) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'A document needs an _id. Put the _id field back.',
+      );
+    }
+    const place = placeOf(request);
+    // Text lengths stand in for the memory the versions hold.
+    const size = (request.original.length + request.edited.length) * 2;
+    if (!sameValue(id, newId)) {
+      if (!request.confirmIdChange) {
+        throw new UserFacingError('INVALID_REQUEST', 'Changing the _id must be confirmed first.');
+      }
+      const outcome = await this.replaceId(place, original, edited, id);
+      if (outcome !== 'saved') return { outcome };
+      const action = { kind: 'idChange', id, newId, before: original, after: edited } as const;
+      return { outcome, undoId: this.journal.add(place, action, size) };
+    }
+    const outcome = await this.applyUpdate(place, id, original, edited);
+    if (outcome !== 'saved') return { outcome };
+    const action = { kind: 'update', id, before: original, after: edited } as const;
+    return { outcome, undoId: this.journal.add(place, action, size) };
+  }
+
+  /** Writes what changed from `original` to `edited`, while those paths still hold `original`. */
+  private async applyUpdate(
+    place: ChangePlace,
+    id: BsonValue,
+    original: BsonDocument,
+    edited: BsonDocument,
+  ): Promise<UpdateOutcome> {
+    const changes = diffDocuments(original, edited);
+    if (changes.length === 0) return 'unchanged';
+    const plan = planUpdate(id, original, edited, changes);
+    return this.write('update_document', place.connectionId, async (client) => {
+      const target = client.db(place.database).collection(place.collection);
+      const result = await target.updateOne(plan.filter, plan.update, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      return result.matchedCount > 0 ? 'saved' : await this.missedBecause(target, id);
+    });
+  }
+
+  /**
+   * Gives a document a new `_id`: inserts the edited document and deletes
+   * the old one, only while the old one is exactly as the user read it.
+   * On a replica set or sharded cluster both happen in one transaction; on
+   * a standalone server the copy is removed again if the old one changed.
+   */
+  private async replaceId(
+    place: ChangePlace,
+    original: BsonDocument,
+    edited: BsonDocument,
+    id: BsonValue,
+  ): Promise<UpdateOutcome> {
+    // The whole document is compared, so all of it must be comparable.
+    if (holdsIntegerLikeNames(original)) throw unverifiable();
+    const unchanged: Document = {
+      _id: driverValue(id),
+      $expr: { $eq: ['$$ROOT', { $literal: driverValue(original) }] },
+    };
+    const replacement = driverValue(edited) as Document;
+    return this.write('change_document_id', place.connectionId, async (client) => {
+      const target = client.db(place.database).collection(place.collection);
+      const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
+      let replaced = false;
+      if (typeof hello['setName'] === 'string' || hello['msg'] === 'isdbgrid') {
+        const session = client.startSession();
+        try {
+          await session.withTransaction(
+            async () => {
+              await target.insertOne(replacement, { session });
+              const { deletedCount } = await target.deleteOne(unchanged, { session });
+              if (deletedCount === 0) throw new NotReplaced();
+            },
+            { maxCommitTimeMS: this.maxTimeMs },
+          );
+          replaced = true;
+        } catch (error: unknown) {
+          if (!(error instanceof NotReplaced)) throw error;
+        } finally {
+          await session.endSession();
+        }
+      } else {
+        await target.insertOne(replacement, { maxTimeMS: this.maxTimeMs });
+        const { deletedCount } = await target.deleteOne(unchanged, { maxTimeMS: this.maxTimeMs });
+        replaced = deletedCount > 0;
+        if (!replaced) {
+          const copy: unknown = replacement['_id'];
+          await target.deleteOne({ _id: copy } as Document, {
+            maxTimeMS: this.maxTimeMs,
+          });
+        }
+      }
+      return replaced ? 'saved' : await this.missedBecause(target, id);
+    });
+  }
+
+  /**
+   * Inserts one document, as written: every type and the field order are
+   * kept. A document without an `_id` gets a new ObjectId, as its first field.
+   */
+  async insertDocument(
+    request: IpcParsedRequest<'edit:insert-document'>,
+  ): Promise<InsertDocumentResponse> {
+    const written = readDocument(request.document, 'edited');
+    const given = documentId(written);
+    const id: BsonValue = given ?? { type: 'objectId', hex: new ObjectId().toHexString() };
+    const complete: BsonDocument = given
+      ? written
+      : { type: 'document', fields: [['_id', id], ...written.fields] };
+    const stored = driverValue(complete) as Document;
+    await this.write('insert_document', request.connectionId, (client) =>
+      // The _id is always there; the driver must not add one of its own.
+      client
+        .db(request.database)
+        .collection(request.collection)
+        .insertOne(stored, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true }),
+    );
+    const action = { kind: 'insert', id, document: complete } as const;
+    return {
+      id: BSON.EJSON.stringify({ _id: driverValue(id) }, { relaxed: false }),
+      undoId: this.journal.add(placeOf(request), action, request.document.length * 2),
+    };
+  }
+
+  /** Deletes one document by `_id`; `gone` when it was not there any more. */
+  async deleteDocument(
+    request: IpcParsedRequest<'edit:delete-document'>,
+  ): Promise<DeleteDocumentResponse> {
+    const id = readId(request.id);
+    // An _id document whose field order is unknown would not match the stored one.
+    if (holdsIntegerLikeNames(id)) throw unverifiable();
+    const deleted = await this.write('delete_document', request.connectionId, (client) =>
+      client
+        .db(request.database)
+        .collection(request.collection)
+        .findOneAndDelete({ _id: driverValue(id) } as Document, {
+          ...PRESERVE_TYPES,
+          maxTimeMS: this.maxTimeMs,
+        }),
+    );
+    if (!deleted) return { outcome: 'gone' };
+    // The deleted version, as the server returned it, is what undo inserts again.
+    const action = { kind: 'delete', id, document: deleted } as const;
+    const size = BSON.calculateObjectSize(deleted);
+    return { outcome: 'deleted', undoId: this.journal.add(placeOf(request), action, size) };
+  }
+
+  /** The connection's single-document changes this session that can still be undone. */
+  undoList(connectionId: string): UndoListResponse {
+    return {
+      entries: this.journal.list(connectionId).map((entry) => ({
+        undoId: entry.undoId,
+        kind: entry.kind,
+        database: entry.database,
+        collection: entry.collection,
+        id: inlineLiteralText(entry.id),
+        at: new Date(entry.at).toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Takes back one single-document change, through the same checks as any
+   * edit: only if the document is still as the change left it. Undoing is a
+   * write, so it is refused on a read-only connection.
+   */
+  async undo(undoId: string): Promise<{ outcome: UndoOutcome }> {
+    const entry = this.journal.get(undoId);
+    if (!entry) return { outcome: 'expired' };
+    const outcome = await this.reverse(entry);
+    // A document that is gone, or a change already undone, has nothing left to undo.
+    if (outcome === 'undone' || outcome === 'gone') this.journal.remove(undoId);
+    this.options.logger.info('edit.undo', { kind: entry.kind, outcome });
+    return { outcome };
+  }
+
+  /** Forgets a connection's undoable changes, when it disconnects or is deleted. */
+  forgetConnection(connectionId: string): void {
+    this.journal.forget(connectionId);
+  }
+
+  private async reverse(entry: UndoEntry): Promise<UndoOutcome> {
+    switch (entry.kind) {
+      case 'update':
+        return undoOutcome(await this.applyUpdate(entry, entry.id, entry.after, entry.before));
+      case 'idChange':
+        return undoOutcome(await this.replaceId(entry, entry.after, entry.before, entry.newId));
+      case 'insert': {
+        // Inserted exactly as recorded, so the whole document can be compared.
+        const unchanged: Document = {
+          _id: driverValue(entry.id),
+          $expr: { $eq: ['$$ROOT', { $literal: driverValue(entry.document) }] },
+        };
+        return this.write('undo_insert', entry.connectionId, async (client) => {
+          const target = client.db(entry.database).collection(entry.collection);
+          const { deletedCount } = await target.deleteOne(unchanged, { maxTimeMS: this.maxTimeMs });
+          return deletedCount > 0
+            ? 'undone'
+            : undoOutcome(await this.missedBecause(target, entry.id));
+        });
+      }
+      case 'delete':
+        return this.write('undo_delete', entry.connectionId, async (client) => {
+          try {
+            await client
+              .db(entry.database)
+              .collection(entry.collection)
+              .insertOne(entry.document, { maxTimeMS: this.maxTimeMs, forceServerObjectId: true });
+            return 'undone';
+          } catch (error: unknown) {
+            if (numericCode(error) === DUPLICATE_KEY) return 'exists';
+            throw error;
+          }
+        });
+    }
+  }
+
+  /**
+   * What a bulk update or delete would touch: how many documents the filter
+   * matches, how many the collection holds, and a few of the matches. Changes
+   * nothing. The parsed filter and update are kept under the returned id, so
+   * that exactly this change runs once confirmed.
+   */
+  async bulkPreview(request: IpcParsedRequest<'edit:bulk-preview'>): Promise<BulkPreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const filter = queryDocument(request.filter, 'filter') ?? {};
+    const update = request.kind === 'update' ? bulkUpdate(request.update ?? '') : undefined;
+    const counted = await this.options.operations.run(
+      'bulk_preview',
+      request.connectionId,
+      async (client) => {
+        const target = client.db(request.database).collection(request.collection);
+        const [matched, total, samples] = await Promise.all([
+          target
+            .countDocuments(filter, { maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS })
+            .catch((error: unknown) => {
+              // Counting is an aggregation, where the server refuses $where.
+              const whereRefused = queryRejection(error) !== undefined && mentionsWhere(filter);
+              if (toBrowseError(error).code === 'TIMEOUT' || whereRefused) return null;
+              throw error;
+            }),
+          target.estimatedDocumentCount({ maxTimeMS: this.maxTimeMs }).catch(() => null),
+          target
+            .find(filter, { ...PRESERVE_TYPES, limit: BULK_SAMPLE_SIZE, maxTimeMS: this.maxTimeMs })
+            .toArray(),
+        ]);
+        return {
+          matched,
+          total,
+          samples: samples.map((document) => BSON.EJSON.stringify(document, { relaxed: false })),
+        };
+      },
+      undefined,
+      PREVIEW_ERRORS,
+    );
+    const { matched, total } = counted;
+    // Unknown counts are treated as everything: the user confirms by name.
+    const wholeCollection =
+      Object.keys(filter).length === 0 || matched === null || (total !== null && matched >= total);
+    const now = this.now();
+    for (const [id, preview] of this.previews)
+      if (preview.expiresAt <= now) this.previews.delete(id);
+    const previewId = randomUUID();
+    this.previews.set(previewId, {
+      connectionId: request.connectionId,
+      database: request.database,
+      collection: request.collection,
+      kind: request.kind,
+      filter,
+      update,
+      wholeCollection,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, ...counted, wholeCollection };
+  }
+
+  /**
+   * Runs a previewed bulk change, once. A change that reaches every document
+   * needs the collection's name as confirmation. It can be stopped with
+   * `cancel`; whatever it changed before then stays changed.
+   */
+  async bulkRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IpcParsedRequest<'edit:bulk-run'>): Promise<BulkRunResponse> {
+    const preview = this.previews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.previews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Preview the change again.',
+      );
+    }
+    if (preview.wholeCollection && confirmation !== preview.collection) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the collection name, ${preview.collection}, to confirm a change to every document.`,
+      );
+    }
+    this.previews.delete(previewId);
+    const { connectionId, kind, filter, update } = preview;
+    const comment = `burrowly-bulk:${requestId}`;
+    this.bulkRuns.set(requestId, { connectionId, comment });
+    try {
+      const result = await this.write(
+        `bulk_${kind}`,
+        connectionId,
+        async (client) => {
+          const target = client.db(preview.database).collection(preview.collection);
+          const options = { maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS, comment };
+          if (update) {
+            const { matchedCount, modifiedCount } = await target.updateMany(
+              filter,
+              update,
+              options,
+            );
+            return { matched: matchedCount, changed: modifiedCount };
+          }
+          const { deletedCount } = await target.deleteMany(filter, options);
+          return { matched: deletedCount, changed: deletedCount };
+        },
+        requestId,
+      );
+      this.options.logger.info('edit.bulk_done', { kind, ...result });
+      return result;
+    } catch (error: unknown) {
+      throw partial(error);
+    } finally {
+      this.bulkRuns.delete(requestId);
+    }
+  }
+
+  /**
+   * Stops a running bulk change: the server operation is killed (users may
+   * kill their own operations) and the request rejects as cancelled.
+   */
+  async cancel(requestId: string): Promise<CancelResponse> {
+    const run = this.bulkRuns.get(requestId);
+    const response = this.options.operations.cancel(requestId);
+    if (run) {
+      await this.killOperations(run.connectionId, run.comment).catch((error: unknown) => {
+        this.options.logger.warn('edit.kill_failed', { code: numericCode(error) ?? 'unknown' });
+      });
+    }
+    return response;
+  }
+
+  private killOperations(connectionId: string, comment: string): Promise<void> {
+    return this.options.operations.run('bulk_kill', connectionId, async (client) => {
+      const admin = client.db('admin');
+      const operations = await admin
+        .aggregate([
+          { $currentOp: { allUsers: false, idleConnections: false } },
+          { $match: { 'command.comment': comment } },
+        ])
+        .toArray();
+      for (const operation of operations) {
+        await admin.command({ killOp: 1, op: operation['opid'] as unknown });
+      }
+    });
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  /** Why a compare-and-set matched nothing: the document changed, or it is gone. */
+  private async missedBecause(target: Collection, id: BsonValue): Promise<UpdateOutcome> {
+    const found = await target.findOne({ _id: driverValue(id) } as Document, {
+      projection: { _id: 1 },
+      maxTimeMS: this.maxTimeMs,
+    });
+    this.options.logger.info('edit.not_saved', { reason: found ? 'conflict' : 'gone' });
+    return found ? 'conflict' : 'gone';
+  }
+
+  /**
+   * Runs a write with the connection's live client, after checking that the
+   * connection is not read-only. Server refusals map to WRITE_REFUSED.
+   */
+  protected async write<T>(
+    operation: string,
+    connectionId: string,
+    work: (client: MongoClient, signal: AbortSignal) => Promise<T>,
+    requestId?: string,
+  ): Promise<T> {
+    await this.assertWritable(connectionId);
+    return this.options.operations.run(operation, connectionId, work, requestId, WRITE_ERRORS);
+  }
+
+  protected get maxTimeMs(): number {
+    return this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS;
+  }
+
+  protected async assertWritable(connectionId: string): Promise<void> {
+    const profile = await this.options.profiles.profile(connectionId);
+    if (!profile) {
+      throw new UserFacingError('NOT_FOUND', 'This connection no longer exists.');
+    }
+    if (profile.readOnly) {
+      this.options.logger.info('edit.refused_read_only');
+      throw new UserFacingError(
+        'READ_ONLY',
+        'This connection is read-only. Turn off "Read-only" in its settings to change data.',
+      );
+    }
+  }
+
+  /**
+   * The collection's listing with its options. Users who may only list the
+   * collections they can read get the name and type alone, without options.
+   */
+  private async collectionEntry(
+    client: MongoClient,
+    database: string,
+    collection: string,
+  ): Promise<Document> {
+    const db = client.db(database);
+    let entries: Document[];
+    try {
+      entries = await db
+        .listCollections({ name: collection }, { maxTimeMS: this.maxTimeMs })
+        .toArray();
+    } catch (error: unknown) {
+      if (toBrowseError(error).code !== 'UNAUTHORIZED') throw error;
+      entries = await db
+        .listCollections(
+          { name: collection },
+          { nameOnly: true, authorizedCollections: true, maxTimeMS: this.maxTimeMs },
+        )
+        .toArray();
+    }
+    const [entry] = entries;
+    if (!entry) throw new UserFacingError('NOT_FOUND', 'This collection no longer exists.');
+    return entry;
+  }
+
+  /**
+   * The shard key's fields from the cluster's metadata: empty when the
+   * collection is not sharded, null when the user may not read it.
+   */
+  private async shardKey(client: MongoClient, namespace: string): Promise<string[] | null> {
+    try {
+      const entry = await client
+        .db('config')
+        .collection('collections')
+        .findOne({ _id: namespace } as Document, {
+          projection: { key: 1, unsplittable: 1, dropped: 1 },
+          maxTimeMS: this.maxTimeMs,
+        });
+      // Since 8.0 the metadata also tracks unsharded collections, as unsplittable.
+      if (!entry || entry['dropped'] === true || entry['unsplittable'] === true) return [];
+      const key = entry['key'] as Document | undefined;
+      return key ? Object.keys(key) : [];
+    } catch (error: unknown) {
+      if (toBrowseError(error).code === 'UNAUTHORIZED') return null;
+      throw error;
+    }
+  }
+}

@@ -6,3 +6,4 @@ export * from './ipc/api';
 export * from './connections';
 export * from './browse';
 export * from './query';
+export * from './edit';

@@ -53,7 +53,10 @@ function get(fields: Fields, key: string): BsonValue | undefined {
  * undefined for ordinary documents, the value for a wrapper, and an error code
  * for a wrapper key with the wrong shape: such a key has no other meaning.
  */
-export function fromWrapper(fields: Fields): BsonValue | QueryErrorCode | undefined {
+export function fromWrapper(
+  fields: Fields,
+  allowUndefined = false,
+): BsonValue | QueryErrorCode | undefined {
   const [first] = fields;
   if (!first || !WRAPPER_KEYS.has(first[0])) return undefined;
   const [key, value] = first;
@@ -107,7 +110,10 @@ export function fromWrapper(fields: Fields): BsonValue | QueryErrorCode | undefi
         ? { type: key === '$minKey' ? 'minKey' : 'maxKey' }
         : 'invalidExtendedJson';
     case '$undefined':
-      return 'undefinedNotSupported';
+      if (!allowUndefined) return 'undefinedNotSupported';
+      return value.type === 'boolean' && value.value
+        ? { type: 'undefined' }
+        : 'invalidExtendedJson';
     case '$date':
       return date(value);
     case '$binary': {

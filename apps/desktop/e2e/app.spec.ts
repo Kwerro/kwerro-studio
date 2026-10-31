@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { MongoClient } from 'mongodb';
+import { Double, Long, MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -68,7 +68,8 @@ function awsEnvironment(): Record<string, string> {
 }
 
 test.beforeAll(async () => {
-  mongod = await MongoMemoryServer.create();
+  // Windows runners can take more than the default 10 s to start mongod.
+  mongod = await MongoMemoryServer.create({ instance: { launchTimeout: 60_000 } });
   // Some hosts (e.g. editor extension terminals) export ELECTRON_RUN_AS_NODE, which
   // would start Electron as plain Node. Strip it so the real app boots.
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
@@ -127,7 +128,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'export', 'query', 'system'],
+    apiKeys: ['app', 'browse', 'connections', 'dialog', 'edit', 'export', 'query', 'system'],
   });
 });
 
@@ -1152,6 +1153,431 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await panel.getByRole('button', { name: 'Next page' }).click();
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
+  }
+});
+
+/** Saves a connection to the test server through the API; returns its id. */
+async function saveTestConnection(name: string, readOnly: boolean, id?: string): Promise<string> {
+  const page = await app.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  return page.evaluate(
+    async ({ name, readOnly, id, port }) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const saved = await api.connections.save({
+        profile: {
+          ...(id && { id }),
+          name,
+          folder: '',
+          color: 'none',
+          readOnly,
+          editorMode: 'form',
+          connection: {
+            scheme: 'mongodb',
+            hosts: [{ host: '127.0.0.1', port }],
+            auth: { mechanism: 'none' },
+            tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+            options: [],
+          },
+        },
+        secrets: {},
+      });
+      return saved.profile.id;
+    },
+    { name, readOnly, id, port },
+  );
+}
+
+test('says why a tab cannot change data: read-only connections and views', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const edits = seed.db('edits');
+    await edits.collection('items').insertOne({ name: 'first' });
+    await edits.createCollection('items_view', { viewOn: 'items', pipeline: [] });
+  } finally {
+    await seed.close();
+  }
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Edit E2E', true);
+  await page.reload();
+
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const openCollection = async (name: string, item = name) => {
+    const database = tree.getByRole('treeitem', { name: /^edits/ });
+    if ((await database.getAttribute('aria-expanded')) !== 'true') await database.click();
+    await tree.getByRole('treeitem', { name: item, exact: true }).click();
+    await expect(
+      page.getByRole('tabpanel').getByRole('heading', { name: `edits.${name}` }),
+    ).toBeVisible();
+  };
+  await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
+  await openCollection('items');
+  const notice = page.getByRole('tabpanel').getByRole('note');
+  await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.readOnly');
+  await expect(notice).toContainText('Read-only');
+  // No edit actions at all: a document's context menu has nothing to offer.
+  await page.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+
+  // Read-only switched off: the collection may be edited, the view still may not.
+  await saveTestConnection('Edit E2E', false, id);
+  await page.reload();
+  await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
+  await openCollection('items_view', 'items_view View');
+  await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.view');
+  await openCollection('items');
+  await expect(page.getByRole('treeitem', { name: /^name first/ })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('edits a whole document, keeping its types, and never overwrites changes made meanwhile', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed
+    .db('edits')
+    .collection<{ _id: string; name: string; n: Long; score: Double }>('items');
+  try {
+    await items.insertOne({
+      _id: 'ada',
+      name: 'Ada',
+      n: Long.fromNumber(5),
+      score: new Double(2),
+    });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    await expect(panel.getByRole('heading', { name: 'edits.items' })).toBeVisible();
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ _id: "ada" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByRole('treeitem', { name: /^name Ada/ })).toBeVisible();
+
+    // Right-click a document: its editor shows every type in shell syntax.
+    await panel.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit document…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit document' });
+    const editor = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(editor)).toContain('n: NumberLong("5")');
+    await expect.poll(() => editorText(editor)).toContain('score: 2.0');
+
+    await typeQuery(editor, '{ _id: "ada", name: "Augusta", n: NumberLong("5"), score: 2.0 }');
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByRole('status').filter({ hasText: 'Document saved.' })).toBeVisible();
+    // The page refreshed in place, with the tab's query kept.
+    await expect(panel.getByRole('treeitem', { name: /^name Augusta/ })).toBeVisible();
+    await expect.poll(() => editorText(filter)).toBe('{ _id: "ada" }');
+    const saved = await items.findOne({ _id: 'ada' }, { promoteValues: false });
+    expect(saved?.['n']).toBeInstanceOf(Long);
+    expect(saved?.['score']).toBeInstanceOf(Double);
+
+    // From the keyboard: Shift+F10 on a row opens the same menu.
+    await panel.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Edit document…' }).click();
+    const again = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(again)).toContain('"Augusta"');
+    await typeQuery(again, '{ _id: "ada", name: "Countess", n: NumberLong("5"), score: 2.0 }');
+    // Someone else renames her first: nothing is overwritten.
+    await items.updateOne({ _id: 'ada' }, { $set: { name: 'Lady' } });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(
+      'Someone changed these fields since you opened the document. Nothing was saved.',
+    );
+    expect((await items.findOne({ _id: 'ada' }))?.['name']).toBe('Lady');
+    await dialog.getByRole('button', { name: 'Reload, dropping my edits' }).click();
+    const reloaded = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(reloaded)).toContain('"Lady"');
+
+    // A new _id needs its own confirmation, then replaces the document.
+    await typeQuery(reloaded, '{ _id: "lovelace", name: "Lady", n: NumberLong("5"), score: 2.0 }');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Change the _id?' });
+    await confirm.getByRole('button', { name: 'Change _id' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await items.countDocuments({ _id: 'ada' })).toBe(0);
+    expect(await items.findOne({ _id: 'lovelace' })).toMatchObject({ name: 'Lady' });
+  } finally {
+    await seed.close();
+  }
+});
+
+test('edits values, types and fields in place, staged until saved', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection<{ _id: string } & Record<string, unknown>>('items');
+  try {
+    await items.insertOne({
+      _id: 'grace',
+      name: 'Grace',
+      year: 1906,
+      tags: ['navy'],
+      address: { city: 'New York' },
+    });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ _id: "grace" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    await expect(tree.getByRole('treeitem', { name: /^name Grace/ })).toBeVisible();
+    const valueBox = tree.getByRole('textbox', { name: 'Value' });
+
+    // Double-click a value, type, Enter.
+    await tree.getByRole('treeitem', { name: /^name Grace/ }).dblclick();
+    await valueBox.fill('Grace Hopper');
+    await valueBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^name Grace Hopper String/ })).toBeVisible();
+
+    // F2 from the keyboard, and a new type.
+    await tree.getByRole('treeitem', { name: /^year 1906/ }).focus();
+    await page.keyboard.press('F2');
+    await tree.getByRole('combobox', { name: 'Type' }).selectOption('int64');
+    await valueBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^year 1906 Int64/ })).toBeFocused();
+
+    // Delete removes a field; the context menu renames one.
+    await tree.getByRole('treeitem', { name: /^tags/ }).focus();
+    await page.keyboard.press('Delete');
+    await expect(tree.getByRole('treeitem', { name: /^tags/ })).toHaveCount(0);
+    await tree.getByRole('treeitem', { name: /^address/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Rename field' }).click();
+    const nameBox = tree.getByRole('textbox', { name: 'Field name' });
+    await nameBox.fill('home');
+    await nameBox.press('Enter');
+    await expect(tree.getByRole('treeitem', { name: /^home/ })).toBeVisible();
+
+    // A new field with its type, from the document's menu.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Add field…' }).click();
+    const add = page.getByRole('dialog', { name: 'Add a field' });
+    await add.getByRole('textbox', { name: 'Field name' }).fill('born');
+    await add.getByRole('combobox', { name: 'Type' }).selectOption('date');
+    await add.getByRole('textbox', { name: 'Value' }).fill('1906-12-09');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(
+      tree.getByRole('treeitem', { name: /^born 1906-12-09T00:00:00.000Z Date/ }),
+    ).toBeVisible();
+
+    // Nothing reaches the server until Save.
+    const strip = panel.getByRole('region', { name: 'Unsaved changes' });
+    await expect(strip).toContainText('1 document has unsaved changes.');
+    expect(await items.findOne({ _id: 'grace' })).toMatchObject({ name: 'Grace', year: 1906 });
+
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(strip).toHaveCount(0);
+    await expect(panel.getByRole('status').filter({ hasText: 'Document saved.' })).toBeVisible();
+    const saved = await items.findOne({ _id: 'grace' }, { promoteValues: false });
+    expect(saved).toMatchObject({
+      name: 'Grace Hopper',
+      home: { city: 'New York' },
+      born: new Date('1906-12-09T00:00:00Z'),
+    });
+    expect(saved?.['year']).toBeInstanceOf(Long);
+    expect(saved).not.toHaveProperty('tags');
+
+    // In the table: a double-clicked cell, then Discard all.
+    await panel.getByRole('button', { name: 'Table', exact: true }).click();
+    const table = panel.getByRole('table', { name: 'Documents as a table' });
+    await table.getByRole('cell', { name: 'Grace Hopper' }).dblclick();
+    await table.getByRole('textbox', { name: 'Value' }).fill('Amazing Grace');
+    await table.getByRole('textbox', { name: 'Value' }).press('Enter');
+    await expect(table.getByRole('cell', { name: 'Amazing Grace' })).toBeVisible();
+    await strip.getByRole('button', { name: 'Discard all' }).click();
+    await expect(table.getByRole('cell', { name: 'Grace Hopper' })).toBeVisible();
+    expect((await items.findOne({ _id: 'grace' }))?.['name']).toBe('Grace Hopper');
+    await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  } finally {
+    await seed.close();
+  }
+});
+
+test('inserts, clones and deletes documents, each confirmed', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection('items');
+  try {
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    const range = panel.getByTestId('page-range');
+    const notice = (text: string) => panel.getByRole('status').filter({ hasText: text });
+    await typeQuery(await queryEditor(panel, 'Filter'), '{ kind: "copy" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByText('No documents match this query.')).toBeVisible();
+
+    // A new document, typed from scratch: it gets an ObjectId.
+    await panel.getByRole('button', { name: 'Insert document' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Insert a document' });
+    const editor = await queryEditor(dialog, 'Document');
+    await page.keyboard.type('kind: "copy", n: NumberLong("3")');
+    await expect.poll(() => editorText(editor)).toContain('kind: "copy", n: NumberLong("3")');
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(dialog).toHaveCount(0);
+    await expect(notice('Document inserted.')).toBeVisible();
+    await expect(range).toHaveText('1–1 of 1');
+    const inserted = await items.findOne({ kind: 'copy' }, { promoteValues: false });
+    expect(inserted?.['n']).toBeInstanceOf(Long);
+    expect(inserted?._id.constructor.name).toBe('ObjectId');
+
+    // A clone starts as the document without its _id.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Clone document…' }).click();
+    const clone = page.getByRole('dialog', { name: 'Clone a document' });
+    const copy = await queryEditor(clone, 'Document');
+    await expect.poll(() => editorText(copy)).toContain('kind: "copy"');
+    expect(await editorText(copy)).not.toContain('_id');
+    await clone.getByRole('button', { name: 'Insert' }).click();
+    await expect(clone).toHaveCount(0);
+    await expect(range).toHaveText('1–2 of 2');
+
+    // Delete asks first, from the keyboard or the menu.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Delete');
+    const confirm = page.getByRole('alertdialog', { name: 'Delete this document?' });
+    await expect(confirm).toContainText('from items');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    // Focus returns to the row, so the keyboard can carry on.
+    await expect(tree.getByRole('treeitem', { name: /^Document 1/ })).toBeFocused();
+    expect(await items.countDocuments({ kind: 'copy' })).toBe(2);
+    await page.keyboard.press('Delete');
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(notice('Document deleted.')).toBeVisible();
+    await expect(range).toHaveText('1–1 of 1');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete document…' }).click();
+    await confirm.getByRole('button', { name: 'Delete' }).click();
+    await expect(panel.getByText('No documents match this query.')).toBeVisible();
+    expect(await items.countDocuments({ kind: 'copy' })).toBe(0);
+  } finally {
+    await seed.close();
+  }
+});
+
+test('updates and deletes what a query selects, after a preview and confirmation', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection('items');
+  try {
+    await items.insertMany(Array.from({ length: 6 }, (_, n) => ({ kind: 'bulk', n })));
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ kind: "bulk" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByTestId('page-range')).toHaveText('1–6 of 6');
+
+    // Update: compose, preview (count and samples), run.
+    await panel.getByRole('button', { name: /^Bulk/ }).click();
+    await page.getByRole('menuitem', { name: 'Update matching documents…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Update matching documents' });
+    await expect(dialog).toContainText('{ kind: "bulk" }');
+    await typeQuery(await queryEditor(dialog, 'Update'), '{ $set: { done: true } }');
+    await dialog.getByRole('button', { name: 'Preview' }).click();
+    const preview = dialog.getByTestId('bulk-preview');
+    await expect(preview).toContainText('This matches 6 documents.');
+    await expect(preview.getByRole('listitem')).toHaveCount(5);
+    await expect(preview).toContainText('Bulk changes cannot be undone.');
+    expect(await items.countDocuments({ done: true })).toBe(0);
+    await dialog.getByRole('button', { name: 'Update them' }).click();
+    await expect(dialog).toContainText('Matched 6 documents and updated 6.');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(await items.countDocuments({ done: true })).toBe(6);
+
+    // Delete every document: the collection name must be typed first.
+    await typeQuery(filter, '');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await panel.getByRole('button', { name: /^Bulk/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete matching documents…' }).click();
+    const remove = page.getByRole('dialog', { name: 'Delete matching documents' });
+    await expect(remove).toContainText('every document in items');
+    const run = remove.getByRole('button', { name: 'Delete them' });
+    await expect(run).toBeDisabled();
+    await remove.getByRole('textbox', { name: /Type items to confirm/ }).fill('items');
+    await run.click();
+    await expect(remove).toContainText(/Deleted \d+ documents\./);
+    await remove.getByRole('button', { name: 'Close' }).click();
+    expect(await items.countDocuments()).toBe(0);
+    await expect(panel.getByText('This collection has no documents.')).toBeVisible();
+  } finally {
+    await seed.close();
+  }
+});
+
+test('undoes single-document changes this session, unless the document changed since', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection<{ _id: string; name: string }>('items');
+  try {
+    await items.insertOne({ _id: 'u1', name: 'Ada' });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    const status = panel.getByRole('status').filter({ hasText: /\./ });
+    await typeQuery(await queryEditor(panel, 'Filter'), '{ _id: "u1" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    const rename = async (name: string) => {
+      await tree.getByRole('treeitem', { name: /^name / }).dblclick();
+      await tree.getByRole('textbox', { name: 'Value' }).fill(name);
+      await tree.getByRole('textbox', { name: 'Value' }).press('Enter');
+    };
+
+    // Undo right after a save, from the notice.
+    await rename('Augusta');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(status.filter({ hasText: 'Document saved.' })).toBeVisible();
+    await status.getByRole('button', { name: 'Undo' }).click();
+    await expect(status.filter({ hasText: 'Change undone.' })).toBeVisible();
+    await expect(tree.getByRole('treeitem', { name: /^name Ada/ })).toBeVisible();
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Ada');
+
+    // A deleted document comes back from the Changes list.
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Delete');
+    await page
+      .getByRole('alertdialog', { name: 'Delete this document?' })
+      .getByRole('button', { name: 'Delete' })
+      .click();
+    await expect(status.filter({ hasText: 'Document deleted.' })).toBeVisible();
+    expect(await items.countDocuments({ _id: 'u1' })).toBe(0);
+    await panel.getByRole('button', { name: 'Changes' }).click();
+    const changes = page.getByRole('dialog', { name: 'Changes this session' });
+    await changes.getByRole('button', { name: 'Undo: Deleted items "u1"' }).click();
+    await expect(status.filter({ hasText: 'Change undone.' })).toBeVisible();
+    expect(await items.findOne({ _id: 'u1' })).toEqual({ _id: 'u1', name: 'Ada' });
+    await page.keyboard.press('Escape');
+
+    // Changed since: undo refuses and leaves the newer value.
+    await rename('Countess');
+    await tree.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(status.filter({ hasText: 'Document saved.' })).toBeVisible();
+    await items.updateOne({ _id: 'u1' }, { $set: { name: 'Lady' } });
+    await status.getByRole('button', { name: 'Undo' }).click();
+    await expect(
+      status.filter({ hasText: 'Not undone: the document changed since. Nothing was written.' }),
+    ).toBeVisible();
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Lady');
+
+    // Closing a tab with unsaved changes asks first.
+    await page.reload();
+    await page
+      .getByRole('tree', { name: 'Connections' })
+      .getByRole('treeitem', { name: /Edit E2E/ })
+      .dblclick();
+    const database = page.getByRole('treeitem', { name: /^edits/ });
+    if ((await database.getAttribute('aria-expanded')) !== 'true') await database.click();
+    await page.getByRole('treeitem', { name: 'items', exact: true }).click();
+    await expect(tree.getByRole('treeitem', { name: /^name Lady/ })).toBeVisible();
+    await rename('Unsaved');
+    const tabs = page.getByRole('tablist', { name: 'Open collections' });
+    await tabs.getByRole('button', { name: 'Close items' }).click();
+    const ask = page.getByRole('alertdialog', { name: 'Close items with unsaved changes?' });
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await expect(tabs.getByRole('tab', { name: 'items' })).toBeVisible();
+    await tabs.getByRole('button', { name: 'Close items' }).click();
+    await ask.getByRole('button', { name: 'Close and discard' }).click();
+    await expect(tabs.getByRole('tab', { name: 'items' })).toHaveCount(0);
+    expect((await items.findOne({ _id: 'u1' }))?.name).toBe('Lady');
+  } finally {
+    await seed.close();
   }
 });
 

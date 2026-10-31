@@ -81,7 +81,7 @@ function asQueryError(error: unknown): never {
 }
 
 /** Whether a filter uses `$where` anywhere (it may sit inside `$or` or `$and`). */
-function mentionsWhere(value: unknown): boolean {
+export function mentionsWhere(value: unknown): boolean {
   if (Array.isArray(value)) return value.some(mentionsWhere);
   if (value instanceof Map) return [...value.values()].some(mentionsWhere);
   if (typeof value !== 'object' || value === null || '_bsontype' in value) return false;

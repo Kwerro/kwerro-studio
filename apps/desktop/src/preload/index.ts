@@ -86,6 +86,17 @@ const api: BurrowlyApi = {
     cancel: (request) => invoke('export:cancel', request),
     onProgress: (listener) => subscribe('export:progress', listener),
   },
+  edit: {
+    targetInfo: (request) => invoke('edit:target-info', request),
+    updateDocument: (request) => invoke('edit:update-document', request),
+    insertDocument: (request) => invoke('edit:insert-document', request),
+    deleteDocument: (request) => invoke('edit:delete-document', request),
+    bulkPreview: (request) => invoke('edit:bulk-preview', request),
+    bulkRun: (request) => invoke('edit:bulk-run', request),
+    cancel: (request) => invoke('edit:cancel', request),
+    undoList: (request) => invoke('edit:undo-list', request),
+    undo: (request) => invoke('edit:undo', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

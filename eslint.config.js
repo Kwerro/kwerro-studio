@@ -6,6 +6,52 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const NO_EVAL = {
+  selector: "CallExpression[callee.name='eval'], NewExpression[callee.name='Function']",
+  message: 'eval and new Function are forbidden (CSP and security policy).',
+};
+
+/** Driver methods that change data or schema. */
+const DRIVER_WRITES = [
+  'insertOne',
+  'insertMany',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'bulkWrite',
+  'drop',
+  'dropDatabase',
+  'dropCollection',
+  'createCollection',
+  'createIndex',
+  'createIndexes',
+  'dropIndex',
+  'dropIndexes',
+  'renameCollection',
+].join('|');
+
+/** Server commands that change data or schema, as the first key of `db.command({...})`. */
+const COMMAND_WRITES = [
+  'insert',
+  'update',
+  'delete',
+  'findAndModify',
+  'findandmodify',
+  'bulkWrite',
+  'drop',
+  'dropDatabase',
+  'create',
+  'createIndexes',
+  'dropIndexes',
+  'renameCollection',
+  'applyOps',
+].join('|');
+
 export default tseslint.config(
   {
     ignores: [
@@ -44,13 +90,7 @@ export default tseslint.config(
       // Also catches window.eval(…) and Function(…) without `new`.
       'no-eval': 'error',
       'no-new-func': 'error',
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "CallExpression[callee.name='eval'], NewExpression[callee.name='Function']",
-          message: 'eval and new Function are forbidden (CSP and security policy).',
-        },
-      ],
+      'no-restricted-syntax': ['error', NO_EVAL],
     },
   },
   {
@@ -61,6 +101,30 @@ export default tseslint.config(
   {
     files: ['apps/desktop/src/main/**/*.ts', 'apps/desktop/src/preload/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // One write path: only the write service in main/edit may change data, so the
+    // read-only check in front of it cannot be skipped. Tests seed data directly.
+    files: ['apps/desktop/src/main/**/*.ts'],
+    ignores: [
+      'apps/desktop/src/main/edit/**',
+      '**/*.test.ts',
+      'apps/desktop/src/main/test-mongod.ts',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        NO_EVAL,
+        {
+          selector: `CallExpression[callee.type='MemberExpression'][callee.property.name=/^(${DRIVER_WRITES})$/]`,
+          message: 'Writes go through WriteService in main/edit (read-only enforcement).',
+        },
+        {
+          selector: `CallExpression[callee.property.name='command'] > ObjectExpression:first-child > Property:first-child[key.name=/^(${COMMAND_WRITES})$/]`,
+          message: 'Write commands go through WriteService in main/edit (read-only enforcement).',
+        },
+      ],
+    },
   },
   {
     files: ['apps/desktop/src/renderer/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],

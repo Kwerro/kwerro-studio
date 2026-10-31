@@ -195,7 +195,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 > - **New IPC.** The `connections:*` channels, the `connections:state-changed` push event and `dialog:open-file`. The file dialog is shown by main, and only the chosen path is returned.
 > - **Tests.** Unit tests (Vitest), integration tests against real `mongod` and an in-process SSH server (`pnpm test:integration`), and Playwright E2E tests, including the full flow through the UI.
 > - **Not in this milestone:**
->   - Enforcing read-only mode (the flag is stored and shown; enforcement arrives with Milestone 5).
+>   - Enforcing read-only mode (the flag is stored and shown; enforcement arrived with Milestone 5).
 >   - Kerberos and AWS IAM (Milestone 3).
 >   - Component-level renderer tests (would need jsdom and Testing Library).
 > - **Platforms.** Developed and verified on macOS. Windows and Linux rely on the CI matrix, and SSH agent auth via Pageant on Windows has not been tried by hand.
@@ -359,10 +359,58 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 >   - Named query sessions that are saved and reopened (section 4) are not part of this milestone.
 
-### Milestone 5: Edit
-- [ ] Inline and form-based document editing with BSON type awareness
-- [ ] Insert, clone, delete; bulk update and delete with preview and confirmation
-- [ ] Undo support where possible (session-level)
+### Milestone 5: Edit ✅ (completed 2026-11-01)
+- [x] Inline and form-based document editing with BSON type awareness
+- [x] Insert, clone, delete; bulk update and delete with preview and confirmation
+- [x] Undo support where possible (session-level)
+- [x] Read-only connections enforced in the main process (deferred from Milestone 1)
+
+> Milestone 5 notes:
+> - **One write path.** A `WriteService` in `main/edit` makes every change. Before each write it reads the connection's saved profile again and refuses a read-only connection with `READ_ONLY`, before anything reaches the server, so switching a profile to read-only applies at once. An ESLint rule forbids the driver's write methods, and write commands passed to `db.command`, anywhere else in main. Milestone 6.5 reuses this service, the preview and confirmation flow, the cancel path and the error mapping.
+> - **Text in, parsed in main.** The renderer sends documents, values and updates as text (shell syntax or Extended JSON). Main parses them again with the core parser and never evaluates them. A new literal writer in `packages/core` turns any value back into text that reads back to exactly the same type: `5` is an Int32, `5.0` a Double, Int64 is always `NumberLong("…")`.
+> - **Saving an edit.**
+>   - Main compares the document as the user read it with the edited version and writes only the paths that changed, with `$set` and `$unset`. Field names that dotted paths cannot reach (with a `.`, starting with `$`, or empty) are written whole at the top level by a pipeline with `$setField` and `$unsetField`. Nothing is replaced, so fields the user did not touch keep their exact bytes and order.
+>   - Each changed path must still hold the value and type the user started from: a compare-and-set through `$getField`, `$literal` and `$type` in the update's filter. Changes others made to those paths are never overwritten; the outcome is `conflict` and the editor offers to reload. Changes to other fields are kept.
+>   - A value holding a sub-document with integer-like field names cannot be compared exactly (see the Milestone 2 limitation), so replacing it whole is refused; fields inside it can still be edited.
+>   - In-place edits need MongoDB 5.0 or later (`$getField`). Insert, delete and bulk changes work on older servers.
+>   - A new `_id` needs its own confirmation. The edited document is inserted and the original deleted only while it is exactly as read: in one transaction on replica sets and sharded clusters; on a standalone server the copy is removed again if the original changed.
+> - **Editing in the UI.**
+>   - **Edit document…** opens the whole document, read again by `_id`, in Monaco. Ctrl/Cmd+S saves.
+>   - In the tree: double-click, F2 or Enter on a value edits it in place with a type picker. Delete removes a field or item. The context menu (right-click, Shift+F10 or the Menu key) renames fields, adds fields and array items, saves or discards a document, edits, clones and deletes. In the table, double-click a top-level value.
+>   - In-place changes are staged per document and saved together. Changed rows are highlighted, and a strip offers Save all and Discard all and explains conflicts. Closing a tab with unsaved changes asks first.
+>   - `_id` and shard key fields are not edited in place. Projected results are edited only through Edit document…, which reads the full document.
+>   - Read-only connections and views hide every edit action; other reasons (no `_id`, old server, a skip or limit for bulk changes) show the action disabled with the reason.
+> - **Insert, clone and delete.** Insert writes the document as typed; one without an `_id` gets a new ObjectId as its first field. Clone opens a copy without `_id`. Delete asks for confirmation and removes the document by `_id` with `findOneAndDelete`, keeping what it deleted for undo.
+> - **Bulk changes.**
+>   - Update (operators or a pipeline) and delete act on the shown result's filter. They are off when the query has a skip or limit.
+>   - `edit:bulk-preview` returns how many documents match (unknown after 5 s, or with `$where`), the collection's size and five samples, and changes nothing. Main keeps the parsed change for five minutes under a preview id, and `edit:bulk-run` takes only that id, so exactly what was previewed runs, once.
+>   - No filter, a filter matching as many documents as the collection holds, or an unknown count needs the collection's name typed as confirmation.
+>   - Each run is tagged with a comment. Stop finds it with `$currentOp` and ends it with `killOp` (users may kill their own operations). The server-side limit is 5 minutes. A stopped or timed-out change says that what it changed so far stays changed. Results report matched and changed counts.
+> - **Undo.** Main keeps a journal of this session's single-document changes in memory only: 100 entries or 32 MB, oldest first, forgotten when the connection disconnects or is deleted. Undo goes through the same compare-and-set as any edit, so it never overwrites a newer change; the outcome says `changed`, `gone`, `exists` (a deleted document's `_id` was reused) or `expired`. An Undo button follows each change, and a Changes list holds the session's changes. Bulk changes cannot be undone, and both their dialog and the list say so.
+> - **Errors.**
+>   - Duplicate keys, validation rules, views, capped and time-series collections, and shard keys map to `WRITE_REFUSED` with an explanation of what to do, plus the server's message shortened to 300 characters. As with refused queries, it is shown to the user and never logged.
+>   - Logs keep only operation names, error codes and counts. Conflicts and missing documents are outcomes, not errors, because the renderer cannot read error codes.
+> - **New IPC:**
+>   - `edit:target-info`, `edit:update-document`, `edit:insert-document`, `edit:delete-document`, `edit:bulk-preview`, `edit:bulk-run`, `edit:cancel`, `edit:undo-list` and `edit:undo`. There are no new push events.
+>   - New error codes `READ_ONLY`, `CONFLICT` (reserved; conflicts are reported as outcomes) and `WRITE_REFUSED`.
+> - **No new dependencies**, and no change to the CSP or credential handling.
+> - **New UI pieces:** `MenuItem.hint` for the reason an item is off. `Dialog` and `ConfirmDialog` return focus to where it was when they opened.
+> - **Fixes along the way:**
+>   - Cancelling an export right after it started could leave a `.partial` file behind.
+>   - The Monaco editor could drop keys typed faster than the page re-rendered.
+>   - E2E start-up gives `mongod` 60 s, for Windows runners.
+> - **Tests.**
+>   - Unit tests for the literal writer (every BSON type reads back exactly), the diff, path operations, typed value input, the update plan, the bulk parser, error mapping, the undo journal and the edit rules.
+>   - Integration tests against real `mongod` (standalone and replica set): every type kept through edits, inserts and undo; only changed paths written, and stored field order kept (checked in the raw bytes); conflicts, including a change of type alone; unusual field names; `_id` changes with and without a transaction; validation, duplicate keys, views, capped and time-series collections; bulk previews, confirmation, single use, expiry, Stop (checked with `$currentOp`) and time limits; undo outcomes; and read-only connections sending no write command.
+>   - Playwright E2E tests for the read-only notice, the document editor (conflict, reload, `_id` change), in-place editing in the tree and table, insert, clone and delete, bulk update and delete with confirmation by name, undo, and closing a tab with unsaved changes.
+> - **Known limitations:**
+>   - Sharded clusters, servers older than 5.0, and time-series and capped behaviour on other server versions are not covered by CI; see `docs/manual-testing/edit.md`.
+>   - Moving fields in the editor does not reorder them on the server. A renamed or added field goes to the end, as the server applies these changes.
+>   - Undoing the delete of a document with integer-like field names restores those fields first (see Milestone 2).
+>   - A single-document write cannot be stopped once sent; it has a 30-second server-side limit.
+>   - Table cells are edited with the mouse; keyboard users edit through the tree, which has every action. The JSON view has no context menu.
+>   - Bulk updates show no "after" preview.
+>   - Not verified by hand on Windows and Linux; those rely on CI.
 
 ### Milestone 6: Aggregation
 - [ ] Stage-by-stage pipeline builder with live preview per stage

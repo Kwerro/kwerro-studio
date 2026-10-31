@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { BsonValue } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
-import { flattenDocuments, type ValueRow } from './document-rows';
+import { documentIndexOf, flattenDocuments, type ValueRow } from './document-rows';
 import { useTreeNavigation } from './use-tree-navigation';
 import { ValueText } from './value-display';
 import { typeLabel } from './value-text';
@@ -15,6 +15,29 @@ const INDENT_PX = 16;
 
 const isExpandable = (row: ValueRow): boolean => row.expandable;
 const isExpanded = (row: ValueRow): boolean => row.expanded;
+
+/** In-place editing of the tree's rows; each call names the row and its document's position. */
+export interface TreeEditing {
+  /** The context menu of a row; empty for none. */
+  actions: (row: ValueRow, index: number) => MenuItem[];
+  /** The editor shown instead of a row's value or name while it is edited. */
+  editorFor: (row: ValueRow, index: number) => { kind: 'value' | 'name'; node: ReactNode } | null;
+  /** F2, Enter on a value, or a double-click. */
+  edit: (row: ValueRow, index: number) => void;
+  /** The Delete key. */
+  remove: (row: ValueRow, index: number) => void;
+  /** Ctrl/Cmd+S: saves the document of the row. */
+  save: (index: number) => void;
+  /** The row's value differs from the saved document. */
+  isChanged: (row: ValueRow, index: number) => boolean;
+  /** The document has unsaved changes. */
+  isEdited: (index: number) => boolean;
+  /** The key of the row being edited; focus returns to it when the editor closes. */
+  editingKey: string | null;
+}
+
+const isTypingTarget = (element: HTMLElement): boolean =>
+  element.getAttribute('role') !== 'treeitem';
 
 function Label({ row }: { row: ValueRow }) {
   const { label } = row;
@@ -37,9 +60,12 @@ function Label({ row }: { row: ValueRow }) {
 export function DocumentTreeView({
   documents,
   firstNumber,
+  editing,
 }: {
   documents: BsonValue[];
   firstNumber: number;
+  /** Absent when nothing can be changed here. */
+  editing?: TreeEditing;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
@@ -69,6 +95,18 @@ export function DocumentTreeView({
     activate: toggle,
   });
 
+  const editingKey = editing?.editingKey ?? null;
+  const lastEditing = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = lastEditing.current;
+    lastEditing.current = editingKey;
+    if (previous && !editingKey) {
+      scrollRef.current
+        ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(previous)}"]`)
+        ?.focus();
+    }
+  });
+
   return (
     <div className="flex h-full flex-col bg-surface font-mono text-xs">
       <div
@@ -83,7 +121,31 @@ export function DocumentTreeView({
         ref={scrollRef}
         role="tree"
         aria-label={t('tree.label')}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          const element = event.target as HTMLElement;
+          // Keys typed into an editor belong to the editor.
+          if (isTypingTarget(element)) return;
+          const row = rows.find((entry) => entry.key === element.dataset['key']);
+          if (editing && row) {
+            const index = documentIndexOf(row.key);
+            if (isContextMenuKey(event)) {
+              event.preventDefault();
+              openContextMenu(element);
+              return;
+            }
+            const save = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
+            const editKey =
+              event.key === 'F2' || (event.key === 'Enter' && !row.expandable && row.depth > 0);
+            if (save || editKey || event.key === 'Delete') {
+              event.preventDefault();
+              if (save) editing.save(index);
+              else if (editKey) editing.edit(row, index);
+              else editing.remove(row, index);
+              return;
+            }
+          }
+          onKeyDown(event);
+        }}
         className="min-h-0 flex-1 overflow-auto"
         data-testid="tree-view"
       >
@@ -95,7 +157,11 @@ export function DocumentTreeView({
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index];
             if (!row) return null;
-            return (
+            const index = documentIndexOf(row.key);
+            const editor = editing?.editorFor(row, index) ?? null;
+            const changed = editing?.isChanged(row, index) ?? false;
+            const edited = row.depth === 0 && (editing?.isEdited(index) ?? false);
+            const element = (
               <div
                 key={row.key}
                 role="treeitem"
@@ -105,13 +171,22 @@ export function DocumentTreeView({
                 aria-posinset={row.position}
                 aria-setsize={row.setSize}
                 aria-expanded={row.expandable ? row.expanded : undefined}
-                onFocus={() => setFocusedKey(row.key)}
-                onClick={() => toggle(row)}
+                onFocus={(event) => {
+                  if (event.target === event.currentTarget) setFocusedKey(row.key);
+                }}
+                onClick={(event) => {
+                  if (!isTypingTarget(event.target as HTMLElement)) toggle(row);
+                }}
+                onDoubleClick={() => {
+                  if (editing && !row.expandable && row.depth > 0) editing.edit(row, index);
+                }}
                 style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                 className={cn(
                   'absolute top-0 left-0 grid w-full grid-cols-[minmax(12rem,2fr)_3fr_7rem] items-center gap-3 px-4',
                   'cursor-default hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                   row.depth === 0 && 'border-t border-border',
+                  (changed || edited) && 'bg-warning-soft',
+                  editor && 'z-10',
                 )}
               >
                 <span
@@ -128,13 +203,36 @@ export function DocumentTreeView({
                   >
                     ▶
                   </span>
-                  <span className="truncate">
-                    <Label row={row} />
-                  </span>
+                  {editor?.kind === 'name' ? (
+                    editor.node
+                  ) : (
+                    <span className="truncate">
+                      <Label row={row} />
+                      {edited && (
+                        <span className="ml-2 font-sans text-[10px] text-warning uppercase">
+                          {t('edit.inline.edited')}
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </span>
-                <ValueText value={row.value} />
-                <span className="truncate font-sans text-muted">{typeLabel(row.value)}</span>
+                {editor?.kind === 'value' ? (
+                  <span className="col-span-2 flex min-w-0">{editor.node}</span>
+                ) : (
+                  <>
+                    <ValueText value={row.value} />
+                    <span className="truncate font-sans text-muted">{typeLabel(row.value)}</span>
+                  </>
+                )}
               </div>
+            );
+            const items = editing?.actions(row, index) ?? [];
+            return items.length === 0 ? (
+              element
+            ) : (
+              <ContextMenu key={row.key} items={items}>
+                {element}
+              </ContextMenu>
             );
           })}
         </div>

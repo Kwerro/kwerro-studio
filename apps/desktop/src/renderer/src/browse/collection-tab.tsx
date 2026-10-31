@@ -1,15 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EJsonMode } from '@burrowly/core';
+import { fieldOf, inlineLiteralText, type BsonValue, type EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
-import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
+import {
+  Button,
+  ConfirmDialog,
+  Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Menu,
+  cn,
+} from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
-import { t } from '../i18n';
+import { t, type MessageKey } from '../i18n';
 import { schemaOfDocuments } from '@burrowly/core';
 import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
@@ -34,8 +44,21 @@ import {
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { AddValueDialog } from '../edit/add-value-dialog';
+import { EditDocumentDialog } from '../edit/edit-document-dialog';
+import { EditNotice } from '../edit/edit-notice';
+import { useEditability, useShardKey } from '../edit/edit-queries';
+import { tabEditNotice } from '../edit/editability';
+import { DraftStrip } from '../edit/draft-strip';
+import { draftKey, useDrafts } from '../edit/drafts';
+import { BulkDialog } from '../edit/bulk-dialog';
+import { ChangesPopover } from '../edit/changes-popover';
+import { UNDO_OUTCOMES, undoListKey } from '../edit/undo-queries';
+import { InsertDocumentDialog } from '../edit/insert-document-dialog';
+import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
+import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
 import { ExportDialog } from './export-dialog';
-import { DocumentTreeView } from './document-tree-view';
+import { DocumentTreeView, type TreeEditing } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
   cycleSort,
@@ -45,7 +68,7 @@ import {
   shownRange,
   withPageSize,
 } from './page-state';
-import { collectionsQuery } from './queries';
+import { browseKey, collectionsQuery } from './queries';
 import { isOpen } from './sidebar-tree';
 import {
   collectionSections,
@@ -56,7 +79,7 @@ import {
   type DocumentView,
   type TabQuery,
 } from './store';
-import { TableView } from './table-view';
+import { TableView, type TableEditing } from './table-view';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -137,6 +160,7 @@ function Sections({ tab }: { tab: CollectionTab }) {
 function Documents({ tab }: { tab: CollectionTab }) {
   const page = useDocumentPage(tab, true);
   const count = useDocumentCount(tab, true);
+  const editable = useEditability(tab);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
@@ -172,6 +196,73 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 
   const [exporting, setExporting] = useState(false);
+  const [editing, setEditing] = useState<BsonValue | null>(null);
+  /** What the last change did, with the id that undoes it when it can be. */
+  const [editNotice, setEditNotice] = useState<{ key: MessageKey; undoId?: string } | null>(null);
+  const notify = (key: MessageKey, undoId?: string) =>
+    setEditNotice(undoId ? { key, undoId } : { key });
+  useEffect(() => {
+    if (!editNotice) return;
+    // Long enough to reach Undo; Changes keeps it afterwards.
+    const timer = setTimeout(() => setEditNotice(null), editNotice.undoId ? 10_000 : 4_000);
+    return () => clearTimeout(timer);
+  }, [editNotice]);
+  const editTarget = shownTarget(tab);
+  /** A new document, or a copy of the one with this _id. */
+  const [inserting, setInserting] = useState<{ cloneOf?: BsonValue } | null>(null);
+  const [deleting, setDeleting] = useState<BsonValue | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
+  const inline = useInlineEditing({
+    tab,
+    documents: page.data?.documents,
+    editable,
+    shardKey: useShardKey(tab),
+    editDocument: setEditing,
+    cloneDocument: (cloneOf) => setInserting({ cloneOf }),
+    deleteDocument: setDeleting,
+    onNotice: notify,
+  });
+  const writeTarget = {
+    connectionId: editTarget.connectionId,
+    database: editTarget.database,
+    collection: editTarget.collection,
+  };
+  /** After a write: the page refreshes in place, with the same query, page and expanded rows. */
+  const refreshAfterWrite = () => {
+    for (const queryKey of resultsQueryKeys(editTarget)) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+    void queryClient.invalidateQueries({ queryKey: undoListKey(tab.connectionId) });
+  };
+  const undo = async (undoId: string) => {
+    setWriteError(null);
+    try {
+      const { outcome } = await window.burrowly.edit.undo({ undoId });
+      notify(UNDO_OUTCOMES[outcome]);
+      // Undo may touch another collection of the connection; refresh them all.
+      void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+      void queryClient.invalidateQueries({ queryKey: undoListKey(tab.connectionId) });
+    } catch (error: unknown) {
+      setWriteError(t('edit.undo.failed', { message: errorMessage(error) }));
+    }
+  };
+  const deleteDocument = async (id: BsonValue) => {
+    setWriteError(null);
+    try {
+      const { outcome, undoId } = await window.burrowly.edit.deleteDocument({
+        ...writeTarget,
+        id: inlineLiteralText(id),
+      });
+      notify(outcome === 'deleted' ? 'edit.deleted' : 'edit.alreadyGone', undoId);
+      useDrafts.getState().remove(tab.id, [draftKey(editTarget.collection, id)]);
+      refreshAfterWrite();
+    } catch (error: unknown) {
+      setWriteError(t('edit.delete.failed', { message: errorMessage(error) }));
+    }
+  };
+  const tabOff = tabEditNotice(editable) !== null;
+  const insertOff = tabOff ? undefined : editable.insert;
+  const [bulk, setBulk] = useState<'update' | 'delete' | null>(null);
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -282,11 +373,30 @@ function Documents({ tab }: { tab: CollectionTab }) {
         </label>
         <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
         <div className="ml-auto flex items-center gap-2">
+          {editNotice && (
+            <span className="flex items-center gap-1 text-xs text-success" role="status">
+              {t(editNotice.key)}
+              {editNotice.undoId && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const { undoId } = editNotice;
+                    setEditNotice(null);
+                    if (undoId) void undo(undoId);
+                  }}
+                >
+                  {t('edit.undo')}
+                </Button>
+              )}
+            </span>
+          )}
           {page.isFetching && (
             <span className="text-xs text-muted" role="status">
               {t('page.loading')}
             </span>
           )}
+          <EditNotice editable={editable} />
           {tab.view === 'json' && (
             <JsonModeSwitch
               mode={tab.jsonMode}
@@ -294,6 +404,47 @@ function Documents({ tab }: { tab: CollectionTab }) {
             />
           )}
           <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+          {insertOff !== undefined && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={insertOff !== null}
+              title={insertOff ? t(insertOff) : undefined}
+              onClick={() => setInserting({})}
+            >
+              {t('edit.insert.open')}
+            </Button>
+          )}
+          {!tabOff && (
+            <ChangesPopover
+              connectionId={tab.connectionId}
+              onUndo={(undoId) => void undo(undoId)}
+            />
+          )}
+          {!tabOff && (
+            <Menu
+              trigger={
+                <Button size="sm" variant="secondary">
+                  {t('edit.bulk.menu')} ▾
+                </Button>
+              }
+              items={[
+                {
+                  label: t('edit.bulk.updateOpen'),
+                  onSelect: () => setBulk('update'),
+                  disabled: editable.bulkUpdate !== null,
+                  ...(editable.bulkUpdate && { hint: t(editable.bulkUpdate) }),
+                },
+                {
+                  label: t('edit.bulk.deleteOpen'),
+                  onSelect: () => setBulk('delete'),
+                  disabled: editable.bulkDelete !== null,
+                  destructive: true,
+                  ...(editable.bulkDelete && { hint: t(editable.bulkDelete) }),
+                },
+              ]}
+            />
+          )}
           <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
             {t('export.open')}
           </Button>
@@ -314,6 +465,71 @@ function Documents({ tab }: { tab: CollectionTab }) {
         <p role="status" className="bg-warning-soft px-4 py-1.5 text-xs text-warning">
           {t('page.truncated')}
         </p>
+      )}
+      {writeError && (
+        <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
+          {writeError}
+        </p>
+      )}
+      <DraftStrip inline={inline} />
+      {inserting && (
+        <InsertDocumentDialog
+          target={writeTarget}
+          {...(inserting.cloneOf !== undefined && { cloneOf: inserting.cloneOf })}
+          onClose={() => setInserting(null)}
+          onDone={(undoId) => {
+            setInserting(null);
+            notify('edit.inserted', undoId);
+            refreshAfterWrite();
+          }}
+        />
+      )}
+      {bulk && (
+        <BulkDialog
+          target={writeTarget}
+          kind={bulk}
+          filter={tab.applied.filter}
+          onClose={(changed) => {
+            setBulk(null);
+            if (changed) refreshAfterWrite();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={t('edit.delete.title')}
+        description={t('edit.delete.description', {
+          id: deleting ? inlineLiteralText(deleting) : '',
+          collection: editTarget.collection,
+        })}
+        confirmLabel={t('edit.delete.confirm')}
+        cancelLabel={t('edit.document.cancel')}
+        onConfirm={() => {
+          if (deleting) void deleteDocument(deleting);
+          setDeleting(null);
+        }}
+        destructive
+      />
+      {inline.adding && (
+        <AddValueDialog
+          kind={inline.adding.kind}
+          isTaken={(name) => (inline.adding ? inline.isTaken(inline.adding, name) : false)}
+          onAdd={inline.finishAdd}
+          onClose={inline.cancelAdd}
+        />
+      )}
+      {editing && (
+        <EditDocumentDialog
+          target={writeTarget}
+          id={editing}
+          onClose={() => setEditing(null)}
+          onDone={({ outcome, undoId }) => {
+            setEditing(null);
+            notify(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged', undoId);
+            refreshAfterWrite();
+          }}
+        />
       )}
       {exporting && (
         <ExportDialog
@@ -339,7 +555,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
         ) : (
           <DocumentViewFor
             tab={tab}
-            documents={page.data.documents}
+            documents={inline.shown}
+            inline={inline}
             onSort={(field, additive) =>
               update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
             }
@@ -350,20 +567,94 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 }
 
+/** The tree's in-place editing, wired to the tab's staged changes. */
+function treeEditing(inline: InlineEditing): TreeEditing {
+  return {
+    actions: (row, index) => inline.actionsFor({ index, path: row.path }),
+    editorFor: (row, index) => {
+      const { editing } = inline;
+      if (!editing || !samePlace(editing, { index, path: row.path })) return null;
+      if (editing.kind === 'value') {
+        return {
+          kind: 'value',
+          node: (
+            <InlineValueEditor
+              value={row.value}
+              onCommit={inline.commitValue}
+              onCancel={inline.cancelEdit}
+            />
+          ),
+        };
+      }
+      const parent = { index, path: row.path.slice(0, -1) };
+      return {
+        kind: 'name',
+        node: (
+          <InlineNameEditor
+            name={String(row.path.at(-1))}
+            isTaken={(name) => inline.isTaken(parent, name)}
+            onCommit={inline.commitName}
+            onCancel={inline.cancelEdit}
+          />
+        ),
+      };
+    },
+    edit: (row, index) => inline.startEdit({ index, path: row.path, kind: 'value' }),
+    remove: (row, index) => inline.remove({ index, path: row.path }),
+    save: inline.saveDocument,
+    isChanged: (row, index) => inline.isChanged({ index, path: row.path }),
+    isEdited: inline.isEdited,
+    editingKey: inline.editingKey,
+  };
+}
+
+/** The table's in-place editing of top-level values. */
+function tableEditing(inline: InlineEditing): TableEditing {
+  return {
+    actions: (index) => inline.actionsFor({ index, path: [] }),
+    editorFor: (index, field) => {
+      const { editing } = inline;
+      const document = inline.shown[index];
+      const value = document && fieldOf(document, field);
+      if (!editing || !value || editing.kind !== 'value') return null;
+      if (!samePlace(editing, { index, path: [field] })) return null;
+      return (
+        <InlineValueEditor
+          value={value}
+          onCommit={inline.commitValue}
+          onCancel={inline.cancelEdit}
+        />
+      );
+    },
+    edit: (index, field) => inline.startEdit({ index, path: [field], kind: 'value' }),
+    isChanged: (index, field) => inline.isChanged({ index, path: [field] }),
+    isEdited: inline.isEdited,
+  };
+}
+
 function DocumentViewFor({
   tab,
   documents,
+  inline,
   onSort,
 }: {
   tab: CollectionTab;
   documents: DocumentPage['documents'];
+  inline: InlineEditing;
   onSort: (field: string, additive: boolean) => void;
 }) {
   const firstNumber = tab.skip + 1;
   switch (tab.view) {
     case 'tree':
       // A new page starts with fresh expansion state.
-      return <DocumentTreeView key={tab.skip} documents={documents} firstNumber={firstNumber} />;
+      return (
+        <DocumentTreeView
+          key={tab.skip}
+          documents={documents}
+          firstNumber={firstNumber}
+          editing={treeEditing(inline)}
+        />
+      );
     case 'table':
       return (
         <TableView
@@ -371,6 +662,7 @@ function DocumentViewFor({
           firstNumber={firstNumber}
           sort={tab.sort}
           onSort={onSort}
+          editing={tableEditing(inline)}
         />
       );
     case 'json':

@@ -25,6 +25,12 @@ export interface QueryEditorProps {
   onRun: (selection: TextRange) => void;
   /** Ctrl/Cmd+Shift+Enter; without it the keys run like Ctrl/Cmd+Enter. */
   onRunAll?: () => void;
+  /**
+   * Bound to Ctrl/Cmd+S when given at mount, e.g. to save a document being
+   * edited. Gets the text as the editor holds it, which can be ahead of the
+   * last `onChange` rendered.
+   */
+  onSave?: (text: string) => void;
   /** Called as the cursor or selection moves. */
   onSelectionChange?: (selection: TextRange) => void;
   /** Called when the editor gets focus. */
@@ -52,11 +58,15 @@ export interface QueryEditorProps {
  * from `minLines` to `maxLines`. Until Monaco has loaded, the text shows in a
  * plain box of the same size. Tab moves focus on, as in any form field.
  */
+/** How many emitted texts are remembered while waiting to be rendered back. */
+const MAX_PENDING_EMITS = 200;
+
 export function QueryEditor({
   value,
   onChange,
   onRun,
   onRunAll,
+  onSave,
   onSelectionChange,
   onFocus,
   completion,
@@ -74,19 +84,34 @@ export function QueryEditor({
   const editorRef = useRef<{ monaco: Monaco; editor: Editor } | null>(null);
   const decorations = useRef<{ set: (ranges: unknown[]) => void } | null>(null);
   const [ready, setReady] = useState(false);
+  /**
+   * Texts sent through onChange and not yet rendered back. Fast typing can
+   * outrun rendering; an older text coming back must not undo newer keys.
+   */
+  const emitted = useRef<string[]>([]);
   const [lines, setLines] = useState(1);
   // Callbacks change on every render; the editor reads the latest through refs.
   const latest = useRef({
     onChange,
     onRun,
     onRunAll,
+    onSave,
     onSelectionChange,
     onFocus,
     completion,
     value,
   });
   useEffect(() => {
-    latest.current = { onChange, onRun, onRunAll, onSelectionChange, onFocus, completion, value };
+    latest.current = {
+      onChange,
+      onRun,
+      onRunAll,
+      onSave,
+      onSelectionChange,
+      onFocus,
+      completion,
+      value,
+    };
   });
 
   useEffect(() => {
@@ -156,9 +181,21 @@ export function QueryEditor({
           else runOne(selection());
         },
       });
+      if (latest.current.onSave) {
+        editor.addAction({
+          id: 'burrowly.save',
+          label: 'Save',
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+          run: () => latest.current.onSave?.(model.getValue()),
+        });
+      }
       const changes = model.onDidChangeContent(() => {
         const text = model.getValue();
-        if (text !== latest.current.value) latest.current.onChange(text);
+        if (text !== latest.current.value) {
+          emitted.current.push(text);
+          if (emitted.current.length > MAX_PENDING_EMITS) emitted.current.shift();
+          latest.current.onChange(text);
+        }
         setLines(model.getLineCount());
       });
       const moves = editor.onDidChangeCursorSelection(() =>
@@ -195,7 +232,15 @@ export function QueryEditor({
   useEffect(() => {
     const current = editorRef.current;
     const model = current?.editor.getModel();
-    if (!current || !model || model.getValue() === value) return;
+    if (!current || !model) return;
+    // A text this editor emitted itself, rendered after more typing: the model is newer.
+    const own = emitted.current.indexOf(value);
+    if (own !== -1) {
+      emitted.current.splice(0, own + 1);
+      return;
+    }
+    emitted.current = [];
+    if (model.getValue() === value) return;
     current.editor.executeEdits('burrowly', [{ range: model.getFullModelRange(), text: value }]);
     current.editor.pushUndoStop();
   }, [value, ready]);

@@ -39,6 +39,28 @@ import {
   SavedQuerySchema,
   SaveQueryRequestSchema,
 } from '../query/history';
+import {
+  DeleteDocumentRequestSchema,
+  DeleteDocumentResponseSchema,
+  InsertDocumentRequestSchema,
+  InsertDocumentResponseSchema,
+  UpdateDocumentRequestSchema,
+  UpdateDocumentResponseSchema,
+} from '../edit/documents';
+import {
+  BulkPreviewRequestSchema,
+  BulkPreviewResponseSchema,
+  BulkRunRequestSchema,
+  BulkRunResponseSchema,
+  EditCancelRequestSchema,
+} from '../edit/bulk';
+import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
+import {
+  UndoListRequestSchema,
+  UndoListResponseSchema,
+  UndoRequestSchema,
+  UndoResponseSchema,
+} from '../edit/undo';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
   ConnectionDraftSchema,
@@ -238,6 +260,42 @@ export const ipcContract = {
   'export:cancel': {
     request: ExportCancelRequestSchema,
     response: CancelResponseSchema,
+  },
+  'edit:target-info': {
+    request: EditTargetRequestSchema,
+    response: EditTargetResponseSchema,
+  },
+  'edit:update-document': {
+    request: UpdateDocumentRequestSchema,
+    response: UpdateDocumentResponseSchema,
+  },
+  'edit:insert-document': {
+    request: InsertDocumentRequestSchema,
+    response: InsertDocumentResponseSchema,
+  },
+  'edit:delete-document': {
+    request: DeleteDocumentRequestSchema,
+    response: DeleteDocumentResponseSchema,
+  },
+  'edit:bulk-preview': {
+    request: BulkPreviewRequestSchema,
+    response: BulkPreviewResponseSchema,
+  },
+  'edit:bulk-run': {
+    request: BulkRunRequestSchema,
+    response: BulkRunResponseSchema,
+  },
+  'edit:cancel': {
+    request: EditCancelRequestSchema,
+    response: CancelResponseSchema,
+  },
+  'edit:undo-list': {
+    request: UndoListRequestSchema,
+    response: UndoListResponseSchema,
+  },
+  'edit:undo': {
+    request: UndoRequestSchema,
+    response: UndoResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

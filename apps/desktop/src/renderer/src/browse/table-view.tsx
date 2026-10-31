@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useMemo, useRef, type MouseEvent } from 'react';
+import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { fieldOf, type BsonValue } from '@burrowly/core';
 import type { Sort } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { tableColumns } from './document-rows';
@@ -21,16 +21,31 @@ const COLUMN_WIDTH = 200;
  * summary. Clicking a header sorts by that field; Shift-click adds it to the
  * current sort.
  */
+/** In-place editing of top-level values; each call names the document's position and the field. */
+export interface TableEditing {
+  /** The context menu of a row; empty for none. */
+  actions: (index: number) => MenuItem[];
+  /** The editor shown in a cell while it is edited. */
+  editorFor: (index: number, field: string) => ReactNode;
+  /** A double-click on a cell. */
+  edit: (index: number, field: string) => void;
+  isChanged: (index: number, field: string) => boolean;
+  isEdited: (index: number) => boolean;
+}
+
 export function TableView({
   documents,
   firstNumber,
   sort,
   onSort,
+  editing,
 }: {
   documents: BsonValue[];
   firstNumber: number;
   sort: Sort;
   onSort: (field: string, additive: boolean) => void;
+  /** Absent when nothing can be changed here. */
+  editing?: TableEditing;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const columns = useMemo(() => tableColumns(documents), [documents]);
@@ -102,7 +117,7 @@ export function TableView({
           {rowVirtualizer.getVirtualItems().map((row) => {
             const document = documents[row.index];
             if (!document) return null;
-            return (
+            const element = (
               <div
                 key={row.key}
                 role="row"
@@ -117,25 +132,52 @@ export function TableView({
                   style={{ width: NUMBER_WIDTH }}
                 >
                   {formatCount(firstNumber + row.index)}
+                  {editing?.isEdited(row.index) && (
+                    <span className="ml-1 text-warning" title={t('edit.inline.edited')}>
+                      •<span className="sr-only">{t('edit.inline.edited')}</span>
+                    </span>
+                  )}
                 </div>
                 <div className="relative flex-1">
                   {visibleColumns.map((column) => {
                     const field = columns[column.index];
                     const value = field === undefined ? undefined : fieldOf(document, field);
+                    const editor =
+                      field === undefined ? null : editing?.editorFor(row.index, field);
+                    const changed =
+                      field !== undefined && (editing?.isChanged(row.index, field) ?? false);
                     return (
                       <div
                         key={column.key}
                         role="cell"
                         aria-colindex={column.index + 2}
-                        className="absolute top-0 flex h-full items-center border-r border-border/60 px-2 font-mono"
-                        style={{ left: column.start, width: column.size }}
+                        onDoubleClick={() => {
+                          if (field !== undefined && value) editing?.edit(row.index, field);
+                        }}
+                        className={cn(
+                          'absolute top-0 flex h-full items-center border-r border-border/60 px-2 font-mono',
+                          changed && 'bg-warning-soft',
+                          editor != null && 'z-10 overflow-visible',
+                        )}
+                        style={{
+                          left: column.start,
+                          width: editor != null ? Math.max(column.size, 320) : column.size,
+                        }}
                       >
-                        {value && <ValueText value={value} />}
+                        {editor != null ? editor : value && <ValueText value={value} />}
                       </div>
                     );
                   })}
                 </div>
               </div>
+            );
+            const items = editing?.actions(row.index) ?? [];
+            return items.length === 0 ? (
+              element
+            ) : (
+              <ContextMenu key={row.key} items={items}>
+                {element}
+              </ContextMenu>
             );
           })}
         </div>
