@@ -25,6 +25,7 @@
     "@burrowly/ui": "workspace:*",
     "@tanstack/react-query": "^5.104.3",
     "@tanstack/react-virtual": "3.14.20",
+    "monaco-editor": "0.57.0",
     "mongodb": "^7.7.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

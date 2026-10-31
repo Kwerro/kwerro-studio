@@ -19,6 +19,7 @@ export const ipcErrorCodes = [
   'CANCELLED',
   'UNAVAILABLE',
   'DATABASE_ERROR',
+  'INVALID_QUERY',
   'INTERNAL',
 ] as const;
 export type IpcErrorCode = (typeof ipcErrorCodes)[number];

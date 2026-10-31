@@ -4,3 +4,4 @@ export * from './redact';
 export * from './connection-uri';
 export * from './connection-secrets';
 export * from './ejson';
+export * from './query';

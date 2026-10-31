@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
+import type { ExportRequest } from '@burrowly/shared';
 import type { Logger } from '../logger';
 import { createIpcHandler, type IpcHandler } from './create-handler';
 import { createHandlers } from './handlers';
@@ -12,8 +13,10 @@ function makeLogger(): Logger {
   return { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 }
 
-function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
-  const handlers = createHandlers({
+type HandlerDeps = Parameters<typeof createHandlers>[0];
+
+function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
+  return {
     appInfo: {
       name: 'Burrowly',
       version: '0.0.0',
@@ -42,7 +45,26 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
       listIndexes: vi.fn(),
       collectionOptions: vi.fn(),
     },
-  });
+    schema: { sample: vi.fn() },
+    queries: {
+      record: vi.fn(() => Promise.resolve()),
+      listHistory: vi.fn(),
+      deleteHistory: vi.fn(),
+      clearConnectionHistory: vi.fn(() => Promise.resolve()),
+      listSaved: vi.fn(),
+      save: vi.fn(),
+      deleteSaved: vi.fn(),
+      deleteConnection: vi.fn(() => Promise.resolve()),
+    },
+    saveExportFile: vi.fn(),
+    exporter: { export: vi.fn(), cancel: vi.fn() },
+    logger: makeLogger(),
+    ...overrides,
+  };
+}
+
+function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
+  const handlers = createHandlers(makeDeps({ logger }));
   return createIpcHandler('system:ping', handler ?? handlers['system:ping'], {
     logger,
     isTrustedSender: (url) => url === trusted.senderUrl,
@@ -106,39 +128,125 @@ describe('UserFacingError', () => {
 
 describe('app:get-info handler', () => {
   it('normalises unknown platforms and missing versions', () => {
-    const handlers = createHandlers({
-      appInfo: {
-        name: 'Burrowly',
-        version: '1.2.3',
-        platform: 'freebsd',
-        arch: 'arm64',
-        versions: { node: '24.0.0' },
-      },
-      now: () => new Date(),
-      connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
-      openFile: vi.fn(),
-      sessions: {
-        test: vi.fn(),
-        cancelTest: vi.fn(),
-        connect: vi.fn(),
-        disconnect: vi.fn(),
-        states: vi.fn(),
-        authSupport: vi.fn(),
-      },
-      browse: {
-        listDatabases: vi.fn(),
-        listCollections: vi.fn(),
-        find: vi.fn(),
-        count: vi.fn(),
-        cancel: vi.fn(),
-        collectionStats: vi.fn(),
-        listIndexes: vi.fn(),
-        collectionOptions: vi.fn(),
-      },
-    });
+    const handlers = createHandlers(
+      makeDeps({
+        appInfo: {
+          name: 'Burrowly',
+          version: '1.2.3',
+          platform: 'freebsd',
+          arch: 'arm64',
+          versions: { node: '24.0.0' },
+        },
+      }),
+    );
     expect(handlers['app:get-info'](undefined)).toMatchObject({
       platform: 'other',
       versions: { electron: 'unknown', chrome: 'unknown', node: '24.0.0' },
     });
+  });
+});
+
+describe('query history handlers', () => {
+  const connectionId = '11111111-1111-4111-8111-111111111111';
+  const find = {
+    requestId: '22222222-2222-4222-8222-222222222222',
+    connectionId,
+    database: 'app',
+    collection: 'users',
+    sort: [],
+    skip: 0,
+    limit: 50,
+  };
+  const page = { documents: [], hasMore: false, truncatedBySize: false };
+  const query = { mode: 'script', script: 'find({ a: 1 })' } as const;
+
+  it('records a query once its page is read, without passing it to the read', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.browse.find).mockResolvedValue(page);
+    await expect(
+      createHandlers(deps)['browse:find']({ ...find, recordHistory: query }),
+    ).resolves.toEqual(page);
+    expect(deps.browse.find).toHaveBeenCalledWith(find);
+    expect(deps.queries.record).toHaveBeenCalledWith(find, query);
+  });
+
+  it('records nothing when the read fails or no history is asked for', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.browse.find).mockRejectedValueOnce(new Error('refused'));
+    await expect(
+      createHandlers(deps)['browse:find']({ ...find, recordHistory: query }),
+    ).rejects.toThrow('refused');
+    vi.mocked(deps.browse.find).mockResolvedValue(page);
+    await createHandlers(deps)['browse:find'](find);
+    expect(deps.queries.record).not.toHaveBeenCalled();
+  });
+
+  it('still returns the page when history cannot be written', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.browse.find).mockResolvedValue(page);
+    vi.mocked(deps.queries.record).mockRejectedValue(
+      Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
+    );
+    await expect(
+      createHandlers(deps)['browse:find']({ ...find, recordHistory: query }),
+    ).resolves.toEqual(page);
+    expect(deps.logger.warn).toHaveBeenCalledWith('queries.history_not_recorded', {
+      code: 'ENOSPC',
+    });
+  });
+
+  it('forgets a connection’s history when it is switched off, and all of it on delete', async () => {
+    const deps = makeDeps();
+    const handlers = createHandlers(deps);
+    const stored = (rememberHistory: boolean) =>
+      ({ profile: { id: connectionId, rememberHistory } }) as Awaited<
+        ReturnType<HandlerDeps['connections']['save']>
+      >;
+    vi.mocked(deps.connections.save).mockResolvedValueOnce(stored(true));
+    await handlers['connections:save']({} as never);
+    expect(deps.queries.clearConnectionHistory).not.toHaveBeenCalled();
+    vi.mocked(deps.connections.save).mockResolvedValueOnce(stored(false));
+    await handlers['connections:save']({} as never);
+    expect(deps.queries.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
+
+    vi.mocked(deps.connections.delete).mockResolvedValue({ deleted: true });
+    await handlers['connections:delete']({ id: connectionId });
+    expect(deps.queries.deleteConnection).toHaveBeenCalledWith(connectionId);
+  });
+});
+
+describe('export handlers', () => {
+  const request: ExportRequest = {
+    exportId: '33333333-3333-4333-8333-333333333333',
+    connectionId: '11111111-1111-4111-8111-111111111111',
+    database: 'app',
+    collection: 'users',
+    query: { filter: '', projection: '', skip: 0, limit: 0 },
+    sort: [],
+    format: 'csv',
+    jsonMode: 'relaxed',
+    formulaProtection: true,
+  };
+
+  it('asks main for the file, never the renderer, and exports to it', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.saveExportFile).mockResolvedValue('/chosen/users.csv');
+    vi.mocked(deps.exporter.export).mockResolvedValue({ path: '/chosen/users.csv', documents: 3 });
+    await expect(createHandlers(deps)['export:start'](request)).resolves.toEqual({
+      path: '/chosen/users.csv',
+      documents: 3,
+    });
+    expect(deps.saveExportFile).toHaveBeenCalledWith('users', 'csv');
+    expect(deps.exporter.export).toHaveBeenCalledWith(request, '/chosen/users.csv');
+  });
+
+  it('exports nothing when the Save dialog is closed', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.saveExportFile).mockResolvedValue(null);
+    await expect(createHandlers(deps)['export:start'](request)).resolves.toEqual({
+      path: null,
+      documents: 0,
+    });
+    expect(deps.exporter.export).not.toHaveBeenCalled();
   });
 });

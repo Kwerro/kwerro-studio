@@ -40,6 +40,7 @@ function stored(overrides: Partial<StoredConnection['profile']> = {}): StoredCon
       folder: 'Prod',
       color: 'red',
       readOnly: true,
+      rememberHistory: false,
       editorMode: 'uri',
       connection: {
         ...defaultConnectionForm(),
@@ -74,6 +75,7 @@ describe('toDraft', () => {
       folder: '',
       color: 'none',
       readOnly: false,
+      rememberHistory: true,
       editorMode: 'form',
       connection: defaultConnectionForm(),
     });

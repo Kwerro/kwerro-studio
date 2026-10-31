@@ -2,7 +2,7 @@
 
 import { useRef, type CSSProperties } from 'react';
 import type { StoredConnection } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { colorSwatches } from '../connections/colors';
 import { statusMessages } from '../connections/connection-text';
 import { StatusDot } from '../connections/status-indicator';
@@ -62,17 +62,30 @@ export function NavigatorTree({
     }
   };
 
+  const target = (row: Extract<TreeRow, { kind: 'collection' }>) => ({
+    connectionId: row.connectionId,
+    database: row.database,
+    collection: row.collection.name,
+    type: row.collection.type,
+  });
+
   const activate = (row: TreeRow): void => {
     if (row.kind === 'connection') select(row.connection.profile.id);
-    else if (row.kind === 'collection') {
-      openTab({
-        connectionId: row.connectionId,
-        database: row.database,
-        collection: row.collection.name,
-        type: row.collection.type,
-      });
-    } else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
+    else if (row.kind === 'collection') openTab(target(row));
+    else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
   };
+
+  /** Collections offer to open in Fields mode (as a click does) or in Script mode. */
+  const menuFor = (row: TreeRow): MenuItem[] | undefined =>
+    row.kind === 'collection'
+      ? [
+          { label: t('tree.open'), onSelect: () => openTab(target(row)) },
+          {
+            label: t('tree.openScript'),
+            onSelect: () => openTab(target(row), { mode: 'script' }),
+          },
+        ]
+      : undefined;
 
   const { virtualizer, tabbableKey, onKeyDown, setFocusedKey } = useTreeNavigation({
     rows,
@@ -116,6 +129,7 @@ export function NavigatorTree({
               onDoubleClick={() => {
                 if (row.kind === 'connection') setRowExpanded(row, true);
               }}
+              menu={menuFor(row)}
             />
           );
         })}
@@ -133,6 +147,7 @@ function TreeItem({
   onActivate,
   onToggle,
   onDoubleClick,
+  menu,
 }: {
   row: TreeRow;
   tabbable: boolean;
@@ -142,10 +157,11 @@ function TreeItem({
   onActivate: () => void;
   onToggle: () => void;
   onDoubleClick: () => void;
+  menu?: MenuItem[] | undefined;
 }) {
   const expandable = isExpandable(row);
   const notice = row.kind === 'notice';
-  return (
+  const item = (
     <div
       role="treeitem"
       data-key={row.key}
@@ -159,6 +175,12 @@ function TreeItem({
       onFocus={onFocus}
       onClick={notice ? undefined : onActivate}
       onDoubleClick={onDoubleClick}
+      onKeyDown={(event) => {
+        if (!menu || !isContextMenuKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        openContextMenu(event.currentTarget);
+      }}
       style={{ ...style, paddingLeft: 4 + row.depth * INDENT_PX }}
       className={cn(
         'absolute top-0 left-0 flex w-full items-center gap-1.5 rounded pr-2 text-left text-sm select-none',
@@ -184,6 +206,7 @@ function TreeItem({
       <RowContent row={row} />
     </div>
   );
+  return menu ? <ContextMenu items={menu}>{item}</ContextMenu> : item;
 }
 
 function RowContent({ row }: { row: TreeRow }) {

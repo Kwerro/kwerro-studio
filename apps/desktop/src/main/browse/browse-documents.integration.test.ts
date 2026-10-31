@@ -19,7 +19,7 @@ import {
   UUID,
   type Document,
 } from 'mongodb';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { type MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   defaultConnectionForm,
@@ -29,6 +29,7 @@ import {
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger } from '../connections/test-helpers';
 import { BrowseService } from './browse-service';
+import { startMongod } from '../test-mongod';
 
 /*
  * Document paging against a real mongod: BSON types, stable paging over many
@@ -43,7 +44,7 @@ let seed: MongoClient;
 let connections: ConnectionService;
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongod();
   seed = new MongoClient(server.getUri());
   const db = seed.db('docs');
 
@@ -66,6 +67,7 @@ beforeAll(async () => {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: { ...defaultConnectionForm(), hosts: [{ host: '127.0.0.1', port }] },
     createdAt: '2026-10-30T00:00:00.000Z',

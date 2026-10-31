@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { MongoClient } from 'mongodb';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { type MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   defaultConnectionForm,
@@ -11,6 +11,7 @@ import {
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger } from '../connections/test-helpers';
 import { BrowseService } from './browse-service';
+import { startMongod } from '../test-mongod';
 
 /*
  * Runs against a real mongod with access control, seeded with a collection,
@@ -26,7 +27,7 @@ let server: MongoMemoryServer;
 let port: number;
 
 beforeAll(async () => {
-  server = await MongoMemoryServer.create({
+  server = await startMongod({
     auth: { enable: true, customRootName: ROOT_USER, customRootPwd: ROOT_PASSWORD },
   });
   port = Number(new URL(server.getUri()).port);
@@ -65,6 +66,7 @@ function profileFor(username: string, authSource: string): ConnectionProfile {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: {
       ...defaultConnectionForm(),

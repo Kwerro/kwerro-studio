@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
@@ -127,7 +127,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'system'],
+    apiKeys: ['app', 'browse', 'connections', 'dialog', 'export', 'query', 'system'],
   });
 });
 
@@ -544,6 +544,491 @@ test('shows the same page as a tree and as a sortable table', async () => {
 
   await panel.getByRole('button', { name: 'Clear sort' }).click();
   await expect(chip).toHaveText('_id ↑');
+});
+
+/** A query editor by its label, once Monaco has loaded in it. */
+async function queryEditor(scope: Locator, label: string): Promise<Locator> {
+  const editor = scope.locator(`[data-query-editor="${label}"]`);
+  await expect(editor.locator('.monaco-editor')).toBeVisible();
+  return editor;
+}
+
+/** Replaces an editor's text by typing, as a user would. */
+async function typeQuery(editor: Locator, text: string): Promise<void> {
+  await editor.click();
+  const page = editor.page();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(text);
+}
+
+/** The text an editor shows (Monaco renders spaces as no-break spaces). */
+async function editorText(editor: Locator): Promise<string> {
+  const text = await editor.locator('.view-lines').innerText();
+  return text.replace(/\u00a0/g, ' ').trim();
+}
+
+test('runs a query typed in the query bar', async () => {
+  const page = await app.firstWindow();
+  const outside: string[] = [];
+  const watch = (request: { url: () => string }) => {
+    if (!/^(file|data|blob|devtools):/.test(request.url())) outside.push(request.url());
+  };
+  page.on('request', watch);
+
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const chip = panel.getByTestId('sort-chip');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  const json = panel.getByTestId('json-view');
+
+  // A filter, run with Ctrl/Cmd+Enter.
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: { $gte: 100 }, label: /^item/ }');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–20 of 20');
+  await expect(json).toContainText('"label": "item 100"');
+
+  // A syntax error is marked as you type, and the query is not run.
+  await typeQuery(filter, '{ n: 1 + 1 }');
+  await expect(filter.locator('.squiggly-error')).toBeVisible();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'The query was not run: fix the marked filter first.',
+  );
+  await expect(range).toHaveText('1–20 of 20');
+
+  // A query the server refuses shows the server's explanation.
+  await typeQuery(filter, '{ n: { $gtt: 1 } }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByRole('alert').last()).toContainText(
+    'The server refused this query: unknown operator: $gtt',
+  );
+
+  // Projection, sort and limit in the options row.
+  await typeQuery(filter, '{}');
+  await bar.getByRole('button', { name: /^Options/ }).click();
+  await typeQuery(await queryEditor(bar, 'Projection'), '{ label: 1 }');
+  const sort = await queryEditor(bar, 'Sort');
+  await typeQuery(sort, '{ n: -1 }');
+  await bar.getByRole('spinbutton', { name: 'Limit' }).fill('5');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  // No filter: the total is the collection's estimate, cut to the limit.
+  await expect(range).toHaveText('1–5 of about 5');
+  await expect(chip).toHaveText('n ↓');
+  await expect(json).toContainText('"label": "item 119"');
+  await expect(json).not.toContainText('"n":');
+
+  // A header click re-sorts the results and writes the sort field.
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↑');
+  await expect.poll(() => editorText(sort)).toBe('{ label: 1 }');
+
+  // The folded options row says what is in use; Reset clears everything.
+  await bar.getByRole('button', { name: /^Options/ }).click();
+  await expect(bar.getByRole('button', { name: /^Options/ })).toHaveText(
+    '▸ Options · Projection, Sort, Limit',
+  );
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(range).toHaveText('1–25 of about 120');
+  await expect(chip).toHaveText('_id ↑');
+  await expect.poll(() => editorText(filter)).toBe('');
+
+  page.off('request', watch);
+  expect(outside).toEqual([]);
+});
+
+test('edits a query as a script, opened from the context menu', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const chip = panel.getByTestId('sort-chip');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+
+  // Right-click an open collection: its tab switches to Script mode.
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+  await expect(modes.getByRole('button', { name: 'Script' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const script = await queryEditor(bar, 'Query script');
+  await expect.poll(() => editorText(script)).toBe('db.paged.find({})');
+
+  // The whole query as one chain.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }, { label: 1 }).sort({ n: -1 }).limit(3)',
+  );
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–3 of 3');
+  await expect(chip).toHaveText('n ↓');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 9"');
+
+  // Only query methods are accepted; nothing else runs, and Fields refuses the switch.
+  await typeQuery(script, 'db.paged.drop()');
+  await expect(script.locator('.squiggly-error')).toBeVisible();
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'The query was not run: fix the marked script first.',
+  );
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fix the marked script before switching to Fields.',
+  );
+  await expect(range).toHaveText('1–3 of 3');
+
+  // A header click rewrites only the script's sort call.
+  await typeQuery(script, 'db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↑');
+  await expect
+    .poll(() => editorText(script))
+    .toBe('db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)\n  .sort({ label: 1 })');
+
+  // Back to Fields: each part lands in its own field.
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect
+    .poll(async () => editorText(await queryEditor(bar, 'Filter')))
+    .toBe('{ n: { $lt: 10 } }');
+  await expect.poll(async () => editorText(await queryEditor(bar, 'Sort'))).toBe('{ label: 1 }');
+  await expect(bar.getByRole('spinbutton', { name: 'Limit' })).toHaveValue('3');
+
+  // The context menu opens from the keyboard too.
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByRole('menuitem', { name: 'Open with query script' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(range).toHaveText('1–25 of about 120');
+});
+
+test('runs the query at the cursor, a selection of queries, or all of them', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  // The script editor starts tall enough for several queries.
+  expect((await script.boundingBox())?.height ?? 0).toBeGreaterThan(150);
+
+  await typeQuery(
+    script,
+    'find({ n: { $lt: 3 } })\nfind({ n: { $gte: 118 } })\nfind({ label: "item 50" })',
+  );
+  const line = (text: string) => script.locator('.view-line', { hasText: text });
+
+  // Ctrl/Cmd+Enter runs the query the cursor is in.
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–1 of 1');
+  await line('$lt').click();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–3 of 3');
+  // Each run shows its results in tabs named by the query.
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const labels = results.getByTestId('result-label');
+  await expect(labels).toHaveText(['paged.find({ n: { $lt: 3 } })']);
+
+  // A selection over two queries runs both, each with its own result.
+  await line('$gte').click({ modifiers: ['Shift'] });
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(results.getByRole('tab')).toHaveCount(2);
+
+  // Run All runs every query; each result shows its first page's size.
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(labels).toHaveText([
+    'paged.find({ n: { $lt: 3 } })',
+    'paged.find({ n: { $gte: 118 } })',
+    'paged.find({ label: "item 50" })',
+  ]);
+  await expect(results.getByTestId('result-status')).toHaveText(['3', '2', '1']);
+  await expect(range).toHaveText('1–3 of 3');
+  const second = results.getByRole('tab', { name: /\$gte/ });
+  await second.click();
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Fields mode holds one query.
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fields mode holds one query, and this script has 3. Run them here, or keep one.',
+  );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+  await expect(range).toHaveText('1–25 of about 120');
+});
+
+test('suggests field names from a sample, operators, helpers and methods', async () => {
+  // A field only beyond the first page: only the server-side sample can know it.
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    await seed
+      .db('shop')
+      .collection<{ _id: number; n: number; label: string; onlyInSample: boolean }>('paged')
+      .insertOne({ _id: 999, n: 999, label: 'late', onlyInSample: true });
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  // An earlier test already sampled this collection; Refresh samples it again.
+  await panel.getByRole('button', { name: 'Refresh' }).click();
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  /** Asks for suggestions until one appears (the sample may still be on its way). */
+  const expectSuggestion = async (label: string) => {
+    await expect(async () => {
+      await page.keyboard.press('Control+Space');
+      await expect(suggestion(label)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  };
+
+  await typeQuery(script, 'db.paged.find({ only');
+  await expectSuggestion('onlyInSample');
+  await page.keyboard.press('Escape');
+
+  // A field, then a helper, accepted from the list.
+  await typeQuery(script, 'db.paged.find({ la');
+  await expectSuggestion('label');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type(': ISO');
+  await expectSuggestion('ISODate');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('2024-01-01');
+  await expect
+    .poll(() => editorText(script))
+    // Typing { closed the brace at once, so } follows the cursor with no space.
+    .toBe('db.paged.find({ label: ISODate("2024-01-01")})');
+
+  // Operators inside a field's document, and the chain's methods after find(…).
+  await typeQuery(script, 'db.paged.find({ n: { $g');
+  await expectSuggestion('$gte');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.find({}).');
+  await expectSuggestion('limit');
+  await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
+test('runs queries on other collections of the database, each in a named tab', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+
+  await typeQuery(script, 'db.orders.find({})\ndb.paged.find({ n: { $lt: 2 } })');
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-label')).toHaveText([
+    'orders.find({})',
+    'paged.find({ n: { $lt: 2 } })',
+  ]);
+  // The first tab shows the orders collection, though this is the paged tab.
+  await expect(range).not.toHaveText('1–2 of 2');
+  await expect(panel.getByRole('heading', { level: 2 })).toHaveText('shop.paged');
+
+  // Hovering a tab shows its whole query.
+  const pagedResult = results.getByRole('tab', { name: /paged\.find/ });
+  await expect(pagedResult).toHaveAttribute('title', 'db.paged.find({ n: { $lt: 2 } })');
+  await pagedResult.click();
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Closing a tab shows its neighbour; the last one cannot be closed.
+  await results.getByRole('button', { name: 'Close orders.find({})' }).click();
+  await expect(results.getByTestId('result-label')).toHaveText(['paged.find({ n: { $lt: 2 } })']);
+  await expect(results.getByRole('button', { name: /^Close/ })).toHaveCount(0);
+  await expect(range).toHaveText('1–2 of 2');
+
+  // Fields mode edits only the tab's own collection.
+  await typeQuery(script, 'db.orders.find({})');
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'Fields mode queries this tab’s collection “paged”, and this script queries “orders”.',
+  );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('keeps a history of queries run, and saved queries, per collection', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  const filter = await queryEditor(bar, 'Filter');
+
+  // A query that ran is at the top of the collection's history.
+  await typeQuery(filter, '{ n: { $lt: 3 } }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–3 of 3');
+  await bar.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  const entries = history.getByRole('list', { name: 'History' }).getByRole('listitem');
+  await expect(entries.first()).toContainText('db.paged.find({ n: { $lt: 3 } })');
+  // The script run by the previous test is there too.
+  await expect(history).toContainText('db.paged.find({ n: { $lt: 2 } })');
+
+  // Picking an entry puts it in the editor without running it.
+  await page.keyboard.press('Escape');
+  await typeQuery(filter, '{}');
+  await bar.getByRole('button', { name: 'History' }).click();
+  await entries.first().getByRole('button').first().click();
+  await expect(history).toBeHidden();
+  await expect.poll(() => editorText(filter)).toBe('{ n: { $lt: 3 } }');
+  await expect(range).toHaveText('1–3 of 3');
+
+  // Save it under a name.
+  await bar.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save query' });
+  await saveDialog.getByLabel('Name').fill('Small n');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+
+  // In Script mode, a saved query is added to the script, with the cursor on it.
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, '');
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  const saved = page.getByRole('dialog', { name: 'Saved' });
+  await expect(saved.getByRole('listitem')).toHaveCount(1);
+  await saved.getByRole('button', { name: /^Small n/ }).click();
+  await expect.poll(() => editorText(script)).toBe('db.paged.find({ n: { $lt: 3 } })');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(panel.getByRole('tablist', { name: 'Results' })).toContainText(
+    'paged.find({ n: { $lt: 3 } })',
+  );
+  await expect(range).toHaveText('1–3 of 3');
+
+  // In Script mode, Save keeps the whole script, every query in it.
+  const both = 'db.paged.find({ n: 1 })\ndb.orders.find({})';
+  await typeQuery(script, both);
+  await bar.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog.locator('pre')).toHaveText(both);
+  await saveDialog.getByLabel('Name').fill('Both');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+  await typeQuery(script, '');
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: /^Both/ }).click();
+  await expect.poll(() => editorText(script)).toBe(both);
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(
+    panel.getByRole('tablist', { name: 'Results' }).getByTestId('result-label'),
+  ).toHaveText(['paged.find({ n: 1 })', 'orders.find({})']);
+
+  // Saved queries and history entries can be deleted.
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: 'Delete saved query Both' }).click();
+  await saved.getByRole('button', { name: 'Delete saved query Small n' }).click();
+  await expect(saved).toContainText('No saved queries yet.');
+  await page.keyboard.press('Escape');
+  await bar.getByRole('button', { name: 'History' }).click();
+  await history.getByRole('button', { name: 'Clear history' }).click();
+  await history.getByRole('button', { name: 'Clear all?' }).click();
+  await expect(history).toContainText('Queries you run on this collection appear here.');
+  await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
+/** Makes main's Save dialog answer with this path (or a cancel), as a user would. */
+async function answerSaveDialog(path: string | null): Promise<void> {
+  await app.evaluate(({ dialog }, filePath) => {
+    const answer =
+      filePath === null ? { canceled: true, filePath: '' } : { canceled: false, filePath };
+    dialog.showSaveDialog = () => Promise.resolve(answer);
+  }, path);
+}
+
+test('exports the documents a query selects to JSON and CSV files', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: { $lt: 3 }, label: { $exists: true } }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–3 of 3');
+
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-export-'));
+  try {
+    // JSON, relaxed.
+    const jsonFile = join(dir, 'small.json');
+    await answerSaveDialog(jsonFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export documents' });
+    await expect(dialog).toContainText('the query selects');
+    await dialog.getByText('Relaxed', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${jsonFile}`);
+    const documents = JSON.parse(readFileSync(jsonFile, 'utf8')) as { n: number; label: string }[];
+    expect(documents.map(({ n, label }) => [n, label])).toEqual([
+      [0, 'item 0'],
+      [1, 'item 1'],
+      [2, 'item 2'],
+    ]);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // CSV; closing the Save dialog exports nothing.
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('CSV', { exact: true }).click();
+    await expect(dialog.getByLabel('Protect against spreadsheet formulas')).toBeChecked();
+    await answerSaveDialog(null);
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('button', { name: 'Export…' })).toBeEnabled();
+    const csvFile = join(dir, 'small.csv');
+    await answerSaveDialog(csvFile);
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${csvFile}`);
+    const [header, ...rows] = readFileSync(csvFile, 'utf8').trimEnd().split('\r\n');
+    expect(header?.split(',')).toEqual(expect.arrayContaining(['_id', 'n', 'label']));
+    expect(rows).toHaveLength(3);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(readdirSync(dir).sort()).toEqual(['small.csv', 'small.json']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
 });
 
 test('shows statistics, indexes and validation rules of a collection', async () => {

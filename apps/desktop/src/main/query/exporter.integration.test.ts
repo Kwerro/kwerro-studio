@@ -1,0 +1,491 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { randomUUID } from 'node:crypto';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  Binary,
+  BSON,
+  BSONRegExp,
+  Code,
+  DBRef,
+  Decimal128,
+  Double,
+  Int32,
+  Long,
+  MaxKey,
+  MinKey,
+  MongoClient,
+  ObjectId,
+  Timestamp,
+  UUID,
+  type Document,
+} from 'mongodb';
+import type { MongoMemoryServer } from 'mongodb-memory-server';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  defaultConnectionForm,
+  type ConnectionProfile,
+  type ExportProgress,
+  type ExportRequest,
+} from '@burrowly/shared';
+import { ReadOperations } from '../browse/read-operations';
+import { ConnectionService } from '../connections/connection-service';
+import { makeLogger, useTempDir } from '../connections/test-helpers';
+import type { Logger } from '../logger';
+import { startMongod } from '../test-mongod';
+import { Exporter } from './exporter';
+
+/*
+ * Exports against a real mongod: every BSON type in JSON and CSV, queries,
+ * formula protection, refused queries, time limits, cancellation, and
+ * 100,000 documents with bounded memory. `pnpm test:integration`.
+ */
+
+const CONNECTION_ID = '00000000-0000-4000-8000-000000000002';
+const MANY = 100_000;
+/** About 2 KB per document, so the 100,000 come to about 200 MB of JSON. */
+const PAYLOAD = 'x'.repeat(2_000);
+const SECRET = 'ada.lovelace@example.com';
+
+const tempDir = useTempDir();
+let server: MongoMemoryServer;
+let seed: MongoClient;
+let connections: ConnectionService;
+
+const typed = {
+  _id: new ObjectId('64b7f0c2a1b2c3d4e5f60718'),
+  int32: new Int32(7),
+  int64: Long.fromString('9007199254740993'),
+  double: new Double(1),
+  negativeZero: new Double(-0),
+  notANumber: new Double(NaN),
+  infinity: new Double(Infinity),
+  decimal: Decimal128.fromString('12345678901234567890.123456789'),
+  before1970: new Date('1901-12-13T20:45:52.000Z'),
+  farFuture: new Date('9999-12-31T23:59:59.999Z'),
+  binary: new Binary(Buffer.from([0, 1, 2, 255]), 0),
+  uuid: new UUID('0f8f6a4e-7b1c-4c4e-9a43-4c2e6f1d2b3a'),
+  regex: new BSONRegExp('^a.c$', 'imsux'),
+  timestamp: new Timestamp({ t: 1_700_000_000, i: 3 }),
+  min: new MinKey(),
+  max: new MaxKey(),
+  code: new Code('function () { return 1; }'),
+  ref: new DBRef('other', new ObjectId('64b7f0c2a1b2c3d4e5f60719')),
+  nested: { list: [new Int32(1), 'two', null, true, { deep: new Long(3) }], city: 'Paris' },
+  text: 'naïve ☕ 文字, "quoted"\nsecond line',
+  formula: '=HYPERLINK("http://example.com")',
+  isNull: null,
+  flag: false,
+};
+
+beforeAll(async () => {
+  server = await startMongod();
+  seed = new MongoClient(server.getUri());
+  const db = seed.db('export');
+  await db.collection('types').insertOne(typed);
+  await db.collection<Document & { _id: Int32 }>('people').insertMany([
+    { _id: new Int32(1), name: 'Ada', email: SECRET, age: new Int32(36) },
+    { _id: new Int32(2), name: 'Grace', age: new Int32(85), address: { city: 'Arlington' } },
+    { _id: new Int32(3), name: 'Linus', age: new Int32(54), extra: '-1' },
+  ]);
+  const many = db.collection<{ _id: Int32 }>('many');
+  for (let start = 0; start < MANY; start += 10_000) {
+    await many.insertMany(
+      Array.from({ length: 10_000 }, (_, i) => ({
+        _id: new Int32(start + i),
+        payload: PAYLOAD,
+        // A field that appears only near the end: CSV must still have its column.
+        ...(start + i === MANY - 1 && { last: true }),
+      })),
+      { ordered: false },
+    );
+  }
+
+  const port = Number(new URL(server.getUri()).port);
+  const profile: ConnectionProfile = {
+    id: CONNECTION_ID,
+    name: 'Test',
+    folder: '',
+    color: 'none',
+    readOnly: true,
+    rememberHistory: true,
+    editorMode: 'form',
+    connection: { ...defaultConnectionForm(), hosts: [{ host: '127.0.0.1', port }] },
+    createdAt: '2026-10-31T00:00:00.000Z',
+    updatedAt: '2026-10-31T00:00:00.000Z',
+  };
+  connections = new ConnectionService({
+    store: {
+      getWithSecrets: () => Promise.resolve({ profile, secrets: {} }),
+      pinHostKey: () => Promise.resolve(),
+    },
+    logger: makeLogger(),
+    onStateChanged: () => undefined,
+    timeoutMs: 3_000,
+  });
+  await connections.connect({ id: CONNECTION_ID });
+}, 300_000);
+
+afterAll(async () => {
+  await connections?.closeAll();
+  await seed?.close();
+  await server?.stop();
+});
+
+function exporter(
+  options: {
+    maxTimeMs?: number;
+    logger?: Logger;
+    onProgress?: (progress: ExportProgress) => void;
+    sessions?: ConstructorParameters<typeof ReadOperations>[0]['sessions'];
+  } = {},
+) {
+  const logger = options.logger ?? makeLogger();
+  return new Exporter({
+    operations: new ReadOperations({ sessions: options.sessions ?? connections, logger }),
+    logger,
+    onProgress: options.onProgress ?? (() => undefined),
+    ...(options.maxTimeMs !== undefined && { maxTimeMs: options.maxTimeMs }),
+  });
+}
+
+function request(collection: string, overrides: Partial<ExportRequest> = {}): ExportRequest {
+  return {
+    exportId: randomUUID(),
+    connectionId: CONNECTION_ID,
+    database: 'export',
+    collection,
+    query: { filter: '', projection: '', skip: 0, limit: 0 },
+    sort: [],
+    format: 'json',
+    jsonMode: 'canonical',
+    formulaProtection: true,
+    ...overrides,
+  };
+}
+
+async function exportTo(name: string, overrides: Parameters<typeof request>, service = exporter()) {
+  const dir = await tempDir();
+  const path = join(dir, name);
+  const result = await service.export(request(...overrides), path);
+  return { dir, path, result, text: await readFile(path, 'utf8') };
+}
+
+/** CSV rows as cells, read the way a spreadsheet would (quotes, commas, line breaks). */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (char === '\r' && text[i + 1] === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+      i++;
+    } else cell += char;
+  }
+  return rows;
+}
+
+describe('JSON export', () => {
+  it('keeps every BSON type in canonical Extended JSON', async () => {
+    const { text, result } = await exportTo('types.json', ['types']);
+    expect(result.documents).toBe(1);
+    expect(text).toBe(`[\n${BSON.EJSON.stringify(typed, { relaxed: false })}\n]\n`);
+    const [parsed] = BSON.EJSON.parse(text, { relaxed: false }) as Document[];
+    expect(parsed?.['int32']).toBeInstanceOf(Int32);
+    expect(parsed?.['int64']).toBeInstanceOf(Long);
+    expect((parsed?.['regex'] as BSONRegExp).options).toBe('imsux');
+  });
+
+  it('writes relaxed Extended JSON when asked', async () => {
+    const { text } = await exportTo('types.json', ['types', { jsonMode: 'relaxed' }]);
+    expect(text).toBe(`[\n${BSON.EJSON.stringify(typed, { relaxed: true })}\n]\n`);
+    expect(text).toContain('"int32":7');
+  });
+
+  it('exports what the query selects, in its order', async () => {
+    const { text, result } = await exportTo('people.json', [
+      'people',
+      {
+        query: { filter: '{ age: { $gt: 40 } }', projection: '{ name: 1 }', skip: 0, limit: 0 },
+        sort: [['age', -1]],
+        jsonMode: 'relaxed',
+      },
+    ]);
+    expect(result.documents).toBe(2);
+    expect(JSON.parse(text)).toEqual([
+      { _id: 2, name: 'Grace' },
+      { _id: 3, name: 'Linus' },
+    ]);
+
+    const limited = await exportTo('limited.json', [
+      'people',
+      { query: { filter: '', projection: '', skip: 1, limit: 1 }, jsonMode: 'relaxed' },
+    ]);
+    expect((JSON.parse(limited.text) as { name: string }[]).map((d) => d.name)).toEqual(['Grace']);
+  });
+
+  it('writes an empty array when nothing matches', async () => {
+    const { text, result } = await exportTo('none.json', [
+      'people',
+      { query: { filter: '{ name: "nobody" }', projection: '', skip: 0, limit: 0 } },
+    ]);
+    expect(result.documents).toBe(0);
+    expect(text).toBe('[]\n');
+  });
+});
+
+describe('CSV export', () => {
+  it('writes every BSON type as a cell, with nested fields as columns', async () => {
+    const { text } = await exportTo('types.csv', ['types', { format: 'csv' }]);
+    const [header, row] = parseCsv(text);
+    const cells = Object.fromEntries(header!.map((name, i) => [name, row![i]]));
+    expect(cells).toEqual({
+      _id: '64b7f0c2a1b2c3d4e5f60718',
+      int32: '7',
+      int64: '9007199254740993',
+      double: '1',
+      negativeZero: '0',
+      notANumber: 'NaN',
+      infinity: 'Infinity',
+      decimal: '12345678901234567890.123456789',
+      before1970: '1901-12-13T20:45:52.000Z',
+      farFuture: '9999-12-31T23:59:59.999Z',
+      binary: '{"$binary":{"base64":"AAEC/w==","subType":"00"}}',
+      uuid: '{"$binary":{"base64":"D49qTnscTE6aQ0wubx0rOg==","subType":"04"}}',
+      regex: '{"$regularExpression":{"pattern":"^a.c$","options":"imsux"}}',
+      timestamp: '{"$timestamp":{"t":1700000000,"i":3}}',
+      min: '{"$minKey":1}',
+      max: '{"$maxKey":1}',
+      code: '{"$code":"function () { return 1; }"}',
+      ref: '{"$ref":"other","$id":{"$oid":"64b7f0c2a1b2c3d4e5f60719"}}',
+      'nested.list': '[1,"two",null,true,{"deep":3}]',
+      'nested.city': 'Paris',
+      text: 'naïve ☕ 文字, "quoted"\nsecond line',
+      formula: '\'=HYPERLINK("http://example.com")',
+      isNull: 'null',
+      flag: 'false',
+    });
+  });
+
+  it('has a column for every field of any document, empty where one is missing', async () => {
+    const { text } = await exportTo('people.csv', ['people', { format: 'csv' }]);
+    expect(parseCsv(text)).toEqual([
+      ['_id', 'name', 'email', 'age', 'address.city', 'extra'],
+      ['1', 'Ada', SECRET, '36', '', ''],
+      ['2', 'Grace', '', '85', 'Arlington', ''],
+      ['3', 'Linus', '', '54', '', "'-1"],
+    ]);
+  });
+
+  it('leaves formulas as they are when protection is off', async () => {
+    const { text } = await exportTo('types.csv', [
+      'types',
+      { format: 'csv', formulaProtection: false },
+    ]);
+    expect(text).toContain(',"=HYPERLINK(""http://example.com"")",');
+  });
+
+  it('writes an empty file when nothing matches', async () => {
+    const { text } = await exportTo('none.csv', [
+      'people',
+      { format: 'csv', query: { filter: '{ name: "nobody" }', projection: '', skip: 0, limit: 0 } },
+    ]);
+    expect(text).toBe('');
+  });
+});
+
+describe('failures leave no file behind', () => {
+  it('refuses a query that does not parse, or that the server refuses', async () => {
+    const dir = await tempDir();
+    const service = exporter();
+    await expect(
+      service.export(
+        request('people', { query: { filter: '{ a: ', projection: '', skip: 0, limit: 0 } }),
+        join(dir, 'bad.json'),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    await expect(
+      service.export(
+        request('people', {
+          format: 'csv',
+          query: { filter: '{ a: { $gtt: 1 } }', projection: '', skip: 0, limit: 0 },
+        }),
+        join(dir, 'bad.csv'),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('stops at the server-side time limit', async () => {
+    const dir = await tempDir();
+    const started = Date.now();
+    await expect(
+      exporter({ maxTimeMs: 300 }).export(
+        request('many', {
+          query: { filter: '{ $where: "sleep(1) || true" }', projection: '', skip: 0, limit: 0 },
+        }),
+        join(dir, 'slow.json'),
+      ),
+    ).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it.each(['json', 'csv'] as const)('cancels a %s export', async (format) => {
+    const dir = await tempDir();
+    const service = exporter();
+    const exportRequest = request('many', { format });
+    const progress = new Promise<void>((resolve) => {
+      // Cancel once documents are being written.
+      const watch = setInterval(() => {
+        void readdir(dir).then((names) => {
+          if (names.length > 0) {
+            clearInterval(watch);
+            resolve();
+          }
+        });
+      }, 5);
+    });
+    const pending = service.export(exportRequest, join(dir, `many.${format}`));
+    await progress;
+    expect(service.cancel(exportRequest.exportId)).toEqual({ cancelled: true });
+    await expect(pending).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('runs two exports at once, and refuses a third', async () => {
+    const dir = await tempDir();
+    const service = exporter();
+    const first = request('many');
+    const second = request('many', { format: 'csv' });
+    const running = [
+      service.export(first, join(dir, 'a.json')),
+      service.export(second, join(dir, 'b.csv')),
+    ];
+    await expect(service.export(request('people'), join(dir, 'c.json'))).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    service.cancel(first.exportId);
+    service.cancel(second.exportId);
+    await Promise.allSettled(running);
+    // Once they are done, exporting works again.
+    await service.export(request('people'), join(dir, 'c.json'));
+    expect(await readdir(dir)).toEqual(['c.json']);
+  });
+});
+
+describe('large exports', () => {
+  it.each(['json', 'csv'] as const)(
+    'exports 100,000 documents as %s with bounded memory, reporting progress',
+    async (format) => {
+      const progress: number[] = [];
+      const service = exporter({ onProgress: ({ documents }) => progress.push(documents) });
+      const baseline = process.memoryUsage().heapUsed;
+      let peak = baseline;
+      const sampler = setInterval(() => {
+        peak = Math.max(peak, process.memoryUsage().heapUsed);
+      }, 10);
+      const dir = await tempDir();
+      const path = join(dir, `many.${format}`);
+      const started = performance.now();
+      try {
+        const result = await service.export(request('many', { format }), path);
+        expect(result.documents).toBe(MANY);
+      } finally {
+        clearInterval(sampler);
+      }
+      const elapsed = performance.now() - started;
+      const size = (await stat(path)).size;
+      const growth = peak - baseline;
+      console.info(
+        `${format} export of ${MANY} documents: ${Math.round(elapsed)} ms, ` +
+          `${Math.round(size / 1e6)} MB file, heap +${Math.round(growth / 1e6)} MB`,
+      );
+      // The file is about 200 MB; holding the documents would take more than that.
+      expect(size).toBeGreaterThan(200_000_000);
+      expect(growth).toBeLessThan(128 * 1024 * 1024);
+      expect(progress.length).toBeGreaterThan(0);
+      expect(progress).toEqual([...progress].sort((a, b) => a - b));
+
+      const text = await readFile(path, 'utf8');
+      if (format === 'csv') {
+        const header = text.slice(0, text.indexOf('\r\n'));
+        expect(header).toBe('_id,payload,last');
+        expect(text.endsWith(`${MANY - 1},${PAYLOAD},true\r\n`)).toBe(true);
+      } else {
+        expect(text.endsWith(`"payload":"${PAYLOAD}","last":true}\n]\n`)).toBe(true);
+      }
+      expect(await readdir(dir)).toEqual([`many.${format}`]);
+    },
+    120_000,
+  );
+});
+
+describe('read-only and private', () => {
+  it('sends nothing but reads, and logs no documents, queries or paths', async () => {
+    const monitored = new MongoClient(server.getUri(), { monitorCommands: true });
+    const sent: string[] = [];
+    monitored.on('commandStarted', (event) => sent.push(event.commandName));
+    await monitored.connect();
+    const logger = makeLogger();
+    try {
+      const service = exporter({ sessions: { client: () => monitored }, logger });
+      const dir = await tempDir();
+      for (const format of ['json', 'csv'] as const) {
+        await service.export(
+          request('people', {
+            format,
+            query: { filter: `{ email: "${SECRET}" }`, projection: '', skip: 0, limit: 0 },
+          }),
+          join(dir, `private-${format}`),
+        );
+      }
+      await service
+        .export(
+          request('people', {
+            query: {
+              filter: `{ email: { $gtt: "${SECRET}" } }`,
+              projection: '',
+              skip: 0,
+              limit: 0,
+            },
+          }),
+          join(dir, 'refused'),
+        )
+        .catch(() => undefined);
+    } finally {
+      await monitored.close();
+    }
+    const commands = new Set(sent);
+    for (const name of ['hello', 'isMaster', 'ismaster', 'ping', 'endSessions', 'buildInfo']) {
+      commands.delete(name);
+    }
+    expect([...commands].every((name) => ['find', 'getMore', 'killCursors'].includes(name))).toBe(
+      true,
+    );
+    const logged = JSON.stringify(
+      [logger.debug, logger.info, logger.warn, logger.error].map(
+        (method) => vi.mocked(method).mock.calls,
+      ),
+    );
+    expect(logged).not.toContain(SECRET);
+    expect(logged).not.toContain('private-');
+    expect(logged).toContain('export.completed');
+  });
+});

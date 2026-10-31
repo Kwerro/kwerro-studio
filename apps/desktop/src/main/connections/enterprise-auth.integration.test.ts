@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { type MongoMemoryServer } from 'mongodb-memory-server';
 import type { AWSCredentialProvider } from 'mongodb';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@burrowly/shared';
 import { ConnectionService, type ConnectionServiceOptions } from './connection-service';
 import { makeLogger } from './test-helpers';
+import { startMongod } from '../test-mongod';
 
 /*
  * AWS IAM and Kerberos against a real community mongod. The community server
@@ -29,7 +30,7 @@ const SESSION_TOKEN = 'FwoGZXIvYXdzEXAMPLESESSIONTOKEN';
 
 let server: MongoMemoryServer;
 beforeAll(async () => {
-  server = await MongoMemoryServer.create();
+  server = await startMongod();
 }, 120_000);
 afterAll(async () => {
   await server?.stop();
@@ -69,6 +70,7 @@ function test(
       folder: '',
       color: 'none',
       readOnly: false,
+      rememberHistory: true,
       editorMode: 'form',
       connection: { ...defaultConnectionForm(), hosts: [{ host: '127.0.0.1', port }], auth },
     },
@@ -255,6 +257,7 @@ describe.skipIf(!process.env['BURROWLY_KERBEROS_LAB'])('Kerberos lab (manual)', 
         folder: '',
         color: 'none',
         readOnly: false,
+        rememberHistory: true,
         editorMode: 'form',
         connection: {
           ...defaultConnectionForm(),

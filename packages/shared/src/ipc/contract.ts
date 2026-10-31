@@ -24,6 +24,23 @@ import {
   ListDatabasesResponseSchema,
 } from '../browse/namespaces';
 import {
+  ExportCancelRequestSchema,
+  ExportProgressSchema,
+  ExportRequestSchema,
+  ExportResponseSchema,
+} from '../query/export';
+import {
+  CollectionRefSchema,
+  DeletedCountSchema,
+  HistoryDeleteRequestSchema,
+  HistoryListResponseSchema,
+  SavedDeleteRequestSchema,
+  SavedListResponseSchema,
+  SavedQuerySchema,
+  SaveQueryRequestSchema,
+} from '../query/history';
+import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
+import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
   StoredConnectionSchema,
@@ -80,7 +97,8 @@ export const SaveConnectionRequestSchema = z.strictObject({
   profile: ConnectionDraftSchema,
   secrets: SecretUpdatesSchema,
 });
-export type SaveConnectionRequest = z.infer<typeof SaveConnectionRequestSchema>;
+/** As the renderer sends it: fields with defaults may be left out. */
+export type SaveConnectionRequest = z.input<typeof SaveConnectionRequestSchema>;
 
 export const ConnectionIdRequestSchema = z.strictObject({ id: z.uuid() });
 export type ConnectionIdRequest = z.infer<typeof ConnectionIdRequestSchema>;
@@ -189,11 +207,45 @@ export const ipcContract = {
     request: CollectionOptionsRequestSchema,
     response: CollectionOptionsResponseSchema,
   },
+  'query:sample-schema': {
+    request: SampleSchemaRequestSchema,
+    response: SampleSchemaResponseSchema,
+  },
+  'query:history-list': {
+    request: CollectionRefSchema,
+    response: HistoryListResponseSchema,
+  },
+  'query:history-delete': {
+    request: HistoryDeleteRequestSchema,
+    response: DeletedCountSchema,
+  },
+  'query:saved-list': {
+    request: CollectionRefSchema,
+    response: SavedListResponseSchema,
+  },
+  'query:saved-save': {
+    request: SaveQueryRequestSchema,
+    response: SavedQuerySchema,
+  },
+  'query:saved-delete': {
+    request: SavedDeleteRequestSchema,
+    response: z.object({ deleted: z.boolean() }),
+  },
+  'export:start': {
+    request: ExportRequestSchema,
+    response: ExportResponseSchema,
+  },
+  'export:cancel': {
+    request: ExportCancelRequestSchema,
+    response: CancelResponseSchema,
+  },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
 export type IpcContract = typeof ipcContract;
 export type IpcChannel = keyof IpcContract;
 export type IpcRequest<C extends IpcChannel> = z.input<IpcContract[C]['request']>;
+/** A request once main has validated it, with defaults filled in. */
+export type IpcParsedRequest<C extends IpcChannel> = z.output<IpcContract[C]['request']>;
 export type IpcResponse<C extends IpcChannel> = z.output<IpcContract[C]['response']>;
 
 export const ipcChannels = Object.keys(ipcContract) as IpcChannel[];
@@ -208,6 +260,7 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
  */
 export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
+  'export:progress': ExportProgressSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type IpcEvents = typeof ipcEvents;

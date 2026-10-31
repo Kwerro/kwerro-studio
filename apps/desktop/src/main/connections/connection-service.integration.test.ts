@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { createServer, type Server, type Socket } from 'node:net';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { type MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   defaultConnectionForm,
@@ -12,6 +12,7 @@ import {
 } from '@burrowly/shared';
 import { ConnectionService } from './connection-service';
 import { makeLogger } from './test-helpers';
+import { startMongod } from '../test-mongod';
 
 /*
  * Runs against real mongod processes from mongodb-memory-server (downloaded
@@ -26,8 +27,8 @@ let secured: MongoMemoryServer;
 
 beforeAll(async () => {
   [open, secured] = await Promise.all([
-    MongoMemoryServer.create(),
-    MongoMemoryServer.create({
+    startMongod(),
+    startMongod({
       auth: { enable: true, customRootName: ROOT_USER, customRootPwd: ROOT_PASSWORD },
     }),
   ]);
@@ -58,6 +59,7 @@ function profile(connection: ConnectionForm): ConnectionProfile {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection,
     createdAt: '2026-10-30T00:00:00.000Z',
@@ -258,7 +260,7 @@ describe('ConnectionService (integration)', () => {
   });
 
   it('reports reconnecting while the server is down and recovers on its own', async () => {
-    const server = await MongoMemoryServer.create();
+    const server = await startMongod();
     try {
       const p = profile(
         form(portOf(server), { options: [{ key: 'heartbeatFrequencyMS', value: '500' }] }),

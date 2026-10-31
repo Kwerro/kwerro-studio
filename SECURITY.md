@@ -60,4 +60,16 @@ impact, should be reported to those projects.
 - Database reads run only in the main process. Their errors are reported by code: server
   messages, which can quote document values, are never shown or logged, and document contents
   are never written to logs.
+- Queries are parsed by Burrowly's own parser; nothing typed is ever evaluated as JavaScript,
+  in the renderer or in main. The renderer sends query text, and main parses it again. Queries
+  and exports only read.
+- The one exception to never showing server messages: when the server refuses a query
+  (unknown operator, invalid regex), its message is shown to the user, shortened. It is never
+  logged.
+- Query text, document values and export paths are never logged; only error codes and
+  counts. Query history and saved queries are kept in `queries.json`, readable by the user
+  only, and history can be turned off per connection.
+- Exports are written only to a file the user picks in a dialog shown by main; the renderer
+  never names a path. Exported files are readable by the user only, and a cancelled or failed
+  export leaves no file behind.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.

@@ -280,10 +280,84 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Kerberos on Windows, including password sign-in, and on Linux packages (checklist K8–K11).
 >   - Windows on Arm compiling `kerberos` in CI, and the packaged-module check on the Linux and Windows runners. If Windows on Arm cannot compile it, that build ships without Kerberos and says so.
 
-### Milestone 4: Query
-- [ ] Filter/projection/sort/limit bar with Monaco JSON editor and autocomplete (field names from sampled schema)
-- [ ] Query history and saved queries
-- [ ] Result export (JSON/CSV) from a query
+### Milestone 4: Query ✅ (completed 2026-10-31)
+- [x] Query editor on the collection tab with filter, projection, sort, skip and limit, edited in Monaco, with autocomplete (field names from a sampled schema). Two modes over the same query:
+  - [x] **Fields mode** (default): one editor per part. The filter is always visible and grows to about 8 lines; projection, sort, skip and limit sit in a collapsible Options row with a one-line summary.
+  - [x] **Script mode**: one multi-line editor for a shell-style chain, e.g. `db.users.find({…}, {…}).sort({…}).skip(0).limit(50)`. Only `find`, `projection`, `sort`, `skip` and `limit` are accepted, with literal arguments; anything else (`drop()`, `forEach(…)`) is a syntax error. Nothing is evaluated as JavaScript. Other methods come in Milestone 6.5.
+  - [x] A Fields | Script toggle on each tab. Fields → Script writes the chain; Script → Fields parses it and is refused, with the error shown, if the script does not parse.
+  - [x] Opening from the sidebar tree: click or Enter opens Fields mode; the context menu (right-click, Shift+F10 or the Menu key) offers "Open with query script". On a collection that is already open, it switches that tab to Script mode (one tab per collection).
+  - [x] Several queries in one script, on any collection of the tab's database (`db.orders.find(…)`, `db.getCollection("…")`, `db["…"]`; a bare `find(…)` reads the tab's collection). Ctrl/Cmd+Enter runs the query at the cursor or every query a selection touches; **Run All** (Ctrl/Cmd+Shift+Enter) runs them all, up to 20.
+  - [x] Results in tabs below the editor, one per query, named after the query, with the whole query on hover. Each keeps its own paging and sort, and can be closed.
+- [x] Query history and saved queries
+- [x] Result export (JSON/CSV) from a query
+
+> Milestone 4 notes:
+> - **Query syntax.** Our own recursive-descent parser in `packages/core`, with no dependency and no `eval`:
+>   - JSON relaxed as typed in a shell: unquoted and dotted keys, single quotes, trailing commas, comments.
+>   - Extended JSON wrappers, regex literals, and shell helpers such as `ObjectId("…")`, `ISODate("…")`, `NumberLong("…")` and `UUID("…")`, with literal arguments only.
+>   - Numbers become Int32 when they fit, else Int64 from the exact text, else Double.
+>   - The query text crosses IPC and main parses it again; it never takes a parsed query from the renderer. Nested documents with integer-like keys become a `Map` in main, so their key order is kept.
+>   - ESLint now forbids `eval` and `new Function` everywhere.
+> - **Errors.**
+>   - Syntax errors are underlined as you type and give a line and column; a query with errors is not run.
+>   - When the server refuses a query (codes 2, 9, 14, 139, 168 and `Location*`), the error is `INVALID_QUERY` with the server's own message, shortened to 300 characters. This is the one exception to "server messages are never shown". Query text and server messages are never logged.
+>   - Fixed a Milestone 2 bug: with values not promoted, the driver reports error codes as Int32, so time-outs were reported as `DATABASE_ERROR`.
+> - **Monaco** (`monaco-editor` 0.57.0, MIT, pinned exactly) is bundled, with no CDN, and loaded lazily as its own chunk.
+>   - Its worker runs under the existing CSP (`worker-src 'self'`), so the CSP did not change.
+>   - The suggestion list needs `editor/contrib/suggest/browser/suggestController` and snippets need `features/snippet/register`; `features/suggest/register` alone loads only inline completions.
+>   - Each editor uses `addAction`, not `addCommand`, because commands are global and would run in the last editor made.
+>   - Minification stays off for now, by decision, so the Monaco chunk is about 5.9 MB.
+> - **Tab state.** The tab keeps:
+>   - `draft`: the Fields text, typed but not yet run.
+>   - `script`, `editorMode`, and the query run (`applied`, plus the sort as pairs).
+>   - `results`: the script's result tabs, with `activeResult` and `resultSource` (the collection the shown result reads).
+>   - `runId`, which is part of the cache keys, so running the same query again always fetches fresh results.
+>   - Header clicks write the sort into the Fields draft, or into the script's `.sort(…)` when the script holds one query.
+> - **Paging and counting.** Skip paging stays; keyset paging was rejected because of type bracketing, arrays and mixed `_id` types. The last page of 100,000 filtered documents loads in 17–38 ms.
+>   - A query's skip and limit bound both the count and the pages.
+>   - With a limit but no filter, the total is the collection estimate cut to the limit, shown as "of about N".
+>   - Views and time-series collections queried from a script are recognised from the database's collection list, so they are counted exactly.
+> - **Autocomplete.** Field names come from a `$sample` of 1,000 documents (5 s and 32 MB limits). The sample returns field paths and type counts only, never values.
+>   - The sample is taken when an editor first gets focus, kept for 5 minutes, and taken again by Refresh; until then, the fields of the page on screen are used.
+>   - Each script query completes the fields of the collection it names, sampled on first use.
+>   - Autocomplete also offers query operators, BSON helpers, `$type` names, collection names after `db.`, and chain methods.
+> - **History and saved queries.**
+>   - Both live in `queries.json` (readable by the user only) in the user data folder, kept by a `QueryStore` in main that runs one operation at a time.
+>   - **Recording.** A run's first page carries the query as written (`recordHistory` on `browse:find`), and main records it only once the page has been read. Empty Fields queries, refused queries and header re-sorts are not recorded.
+>   - A script query is filed under the collection it reads.
+>   - **History limits.** Newest first, and running a query again moves it to the top. 50 per collection and 1,000 in all; queries over 16 KB are not kept, and the oldest history goes first to keep the file under 8 MB.
+>   - **Saved queries.** Kept by name, and saving a name again replaces it. 200 per collection; they are never dropped to make room.
+>   - Save keeps the Fields query, or in Script mode the whole script (up to 64 KB).
+>   - Picking a query never runs it. A Fields query, or a one-query script on the tab's collection, fills the fields; anything else is added below the script, with the cursor on it.
+>   - **"Remember query history"** is a new connection setting, on by default (older profiles read as on). Turning it off forgets that connection's history; deleting a connection forgets its history and saved queries.
+> - **Export.**
+>   - Exports every document the shown query selects, not just the page, in its sort order. Main shows the Save dialog (starting in Downloads) and the renderer never names a path.
+>   - **JSON** is an array with one document per line, as relaxed or canonical Extended JSON.
+>   - **CSV** has one column per field path across all documents; arrays and other BSON types are written as relaxed Extended JSON. Formula protection is on by default. CSV is written in two passes through a temporary file, so memory holds only the column names.
+>   - Streams with backpressure: 100,000 documents (a 200 MB file) export in about a second, with under 64 MB of heap growth.
+>   - Files are written as `.partial` and renamed when complete, so cancelling or a failure leaves no file. Exported files are readable by the user only.
+>   - 10-minute server-side time limit, at most two exports at once, with progress events.
+>   - Exports run in the main process, not a worker or utility process (design rule 4), so they can reuse the connection's live client; they stream and never block on a whole result.
+> - **New dependency:** `monaco-editor` 0.57.0 (MIT).
+> - **New IPC:**
+>   - `query:sample-schema`, `query:history-list`, `query:history-delete`, `query:saved-list`, `query:saved-save`, `query:saved-delete`, `export:start` and `export:cancel`.
+>   - The push event `export:progress`.
+>   - `browse:find` gains `query` and `recordHistory`; `browse:count` gains `query`.
+>   - New error code `INVALID_QUERY`.
+>   - Handlers now receive the parsed request, so schema defaults apply.
+> - **New UI pieces:** `ContextMenu` and `Popover` in `@burrowly/ui`, built on the Radix package already in use.
+> - **Tests.**
+>   - Unit tests for the parser, script grammar, completion, query state, history store, export cells and handlers.
+>   - Integration tests against real `mongod` for every BSON type in filters and exports, sampling, cancellation and time limits, refused queries, that only reads reach the server, and 100,000-document exports with bounded memory.
+>   - Playwright E2E tests for both editor modes, the context menu, running at the cursor, autocomplete, cross-collection result tabs, history and saved queries, and export to temporary files. The E2E tests stub main's Save dialog through `app.evaluate`; there is no test backdoor in the app.
+> - **Known limitations:**
+>   - DBPointer cannot be used in a query: the driver's `bson` writes `$dbPointer` as a DBRef document, so main refuses it.
+>   - Filters with `$where` have no count, because counting runs as an aggregation, where the server refuses `$where`.
+>   - Field names that look like integers are still shown first (see Milestone 2).
+>   - CSV uses CRLF line endings without a byte-order mark, so Excel may need the file imported as UTF-8.
+>   - A setting for the default mode on click can come with Milestone 10.
+>   - Not verified by hand on Windows and Linux; those rely on CI.
+>   - Named query sessions that are saved and reopened (section 4) are not part of this milestone.
 
 ### Milestone 5: Edit
 - [ ] Inline and form-based document editing with BSON type awareness
@@ -293,6 +367,29 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 ### Milestone 6: Aggregation
 - [ ] Stage-by-stage pipeline builder with live preview per stage
 - [ ] Raw JSON mode, export pipeline to code (Node, Python, Java, C#)
+
+### Milestone 6.5: Script methods
+Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.
+
+- [ ] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
+- [ ] **More `find` cursor options:** `hint`, `collation`, `comment`, `maxTimeMS`, `min`, `max`, `returnKey`, `showRecordId`, `allowDiskUse`, `batchSize`, `readPref`, `readConcern`, `noCursorTimeout`, `tailable` (capped collections), and `find(filter, projection, options)`. Also `count()`/`size()`/`itcount()` at the end of a chain (a number), and `toArray()`/`pretty()` (accepted, changing nothing).
+- [ ] **Explain:** `.explain()` and `.explain("queryPlanner" | "executionStats" | "allPlansExecution")` on `find`, `aggregate`, `count` and `distinct`, shown in the explain plan viewer (Milestone 9).
+- [ ] **Change streams:** `db.coll.watch(pipeline?, options?)` and `db.watch(…)`, shown as a live list that stops when its tab closes or on Stop, with a cap on how many events are kept.
+- [ ] **Collection information:** `getIndexes`, `getIndexKeys`, `stats` (and `dataSize`, `storageSize`, `totalIndexSize`, `totalSize`), `isCapped`, `latencyStats`, `getShardDistribution`, `getSearchIndexes`.
+- [ ] **Database information:** `db.getCollectionNames`, `db.getCollectionInfos`, `db.stats`, `db.version`, `db.serverStatus`, `db.hostInfo`, `db.getProfilingStatus`, `db.currentOp`, `db.aggregate` (database-level stages such as `$documents`, `$currentOp`, `$listSessions`), `db.getUsers`, `db.getRoles`, `db.getUser`, `db.getRole`.
+- [ ] **Commands:** `db.runCommand({…})` and `db.adminCommand({…})` for an allowlist of read-only commands (e.g. `ping`, `buildInfo`, `listCollections`, `collStats`, `dbStats`, `serverStatus`, `hostInfo`, `connectionStatus`, `getParameter`, `explain`). Other commands are refused and pointed to the Shell.
+- [ ] **Writes**, refused on read-only connections. Before running they show how many documents would be affected, and ask for confirmation as in Milestone 5:
+  - `insertOne`, `insertMany`
+  - `updateOne`, `updateMany`, `replaceOne` (update documents and aggregation-pipeline updates)
+  - `deleteOne`, `deleteMany`
+  - `findOneAndUpdate`, `findOneAndReplace`, `findOneAndDelete`
+  - `bulkWrite`
+  - The deprecated `insert`, `update`, `remove`, `save` and `findAndModify` run as their modern equivalents, with a hint.
+- [ ] **Indexes** (writes, same rules): `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`, `hideIndex`, `unhideIndex`; Atlas Search: `createSearchIndex`, `updateSearchIndex`, `dropSearchIndex`.
+- [ ] **Collections and databases** (writes, same rules): `db.createCollection` (with validators, capped, time-series and clustered options), `db.createView`, `db.coll.renameCollection`, `db.coll.validate`, `db.setProfilingLevel`, `db.killOp`. The destructive `db.coll.drop()` and `db.dropDatabase()` ask you to type the name to confirm.
+- [ ] Autocomplete, syntax checks and hover help for every method and option above, including where each one can appear in a chain.
+
+> Left to the Shell (Milestone 7), not Script mode: user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.
 
 ### Milestone 7: Shell
 - [ ] Integrated MongoDB shell tab (evaluate embedding mongosh's open-source packages versus a custom evaluator; **check licenses first**)

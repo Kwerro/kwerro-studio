@@ -24,7 +24,8 @@ import type {
 import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
-import { loggableErrorCode, toBrowseError } from './browse-errors';
+import { queryDocument } from '../query/query-documents';
+import { loggableErrorCode, queryRejection, toBrowseError } from './browse-errors';
 import {
   toCollectionOptions,
   toCollectionStats,
@@ -33,6 +34,7 @@ import {
   type IndexUsage,
 } from './collection-info';
 import { pageSort } from './paging';
+import { ReadOperations } from './read-operations';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
 /** Counting a view runs its pipeline; give up early and show the count as unknown. */
@@ -44,7 +46,7 @@ const DEFAULT_PAGE_BUDGET = 16 * 1024 * 1024;
  * Keeps every BSON type as its own class, so canonical Extended JSON tells
  * Int32, Int64 and Double apart and keeps regex flags JavaScript lacks.
  */
-const PRESERVE_TYPES = {
+export const PRESERVE_TYPES = {
   promoteValues: false,
   promoteLongs: false,
   promoteBuffers: false,
@@ -61,6 +63,8 @@ export interface BrowseServiceOptions {
   maxTimeMs?: number;
   /** Size limit of one page, in characters of Extended JSON. */
   pageBudget?: number;
+  /** Shared with other readers so one cancel channel stops any of them. */
+  operations?: ReadOperations;
 }
 
 function byName(a: { name: string }, b: { name: string }): number {
@@ -71,16 +75,30 @@ function collectionType(type: unknown): CollectionType {
   return type === 'view' || type === 'timeseries' ? type : 'collection';
 }
 
+/** Rethrows a server's refusal of the query itself as INVALID_QUERY. */
+function asQueryError(error: unknown): never {
+  throw queryRejection(error) ?? error;
+}
+
+/** Whether a filter uses `$where` anywhere (it may sit inside `$or` or `$and`). */
+function mentionsWhere(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(mentionsWhere);
+  if (value instanceof Map) return [...value.values()].some(mentionsWhere);
+  if (typeof value !== 'object' || value === null || '_bsontype' in value) return false;
+  return Object.entries(value).some(([key, field]) => key === '$where' || mentionsWhere(field));
+}
+
 /**
  * Read-only access to databases, collections and documents of open
  * connections. Uses the live client owned by `ConnectionService`; it never
  * opens connections of its own.
  */
 export class BrowseService {
-  /** Operations that can be cancelled, by the renderer's request id. */
-  private readonly running = new Map<string, AbortController>();
+  private readonly operations: ReadOperations;
 
-  constructor(private readonly options: BrowseServiceOptions) {}
+  constructor(private readonly options: BrowseServiceOptions) {
+    this.operations = options.operations ?? new ReadOperations(options);
+  }
 
   listDatabases({ connectionId }: ListDatabasesRequest): Promise<ListDatabasesResponse> {
     return this.run('list_databases', connectionId, async (client) => {
@@ -120,9 +138,10 @@ export class BrowseService {
   }
 
   /**
-   * One page of documents in canonical Extended JSON. Fetches one document
-   * more than asked to learn whether another page follows, and stops early
-   * once the page grows past the size budget.
+   * One page of documents in canonical Extended JSON, filtered and projected
+   * by the query bar if a query is given. Fetches one document more than
+   * asked to learn whether another page follows, and stops early once the
+   * page grows past the size budget.
    */
   find({
     requestId,
@@ -132,28 +151,29 @@ export class BrowseService {
     sort,
     skip,
     limit,
+    query,
   }: FindDocumentsRequest): Promise<FindDocumentsResponse> {
     return this.run(
       'find',
       connectionId,
       async (client, signal) => {
+        const filter = (query && queryDocument(query.filter, 'filter')) ?? {};
+        const projection = query ? queryDocument(query.projection, 'projection') : undefined;
         const budget = this.options.pageBudget ?? DEFAULT_PAGE_BUDGET;
         const cursor = client
           .db(database)
           .collection(collection)
-          .find(
-            {},
-            {
-              ...PRESERVE_TYPES,
-              sort: pageSort(sort),
-              skip,
-              limit: limit + 1,
-              batchSize: limit + 1,
-              maxTimeMS: this.maxTimeMs,
-              allowDiskUse: true,
-              signal,
-            },
-          );
+          .find(filter, {
+            ...PRESERVE_TYPES,
+            ...(projection && { projection }),
+            sort: pageSort(sort),
+            skip,
+            limit: limit + 1,
+            batchSize: limit + 1,
+            maxTimeMS: this.maxTimeMs,
+            allowDiskUse: true,
+            signal,
+          });
         const documents: string[] = [];
         let size = 0;
         let hasMore = false;
@@ -173,6 +193,8 @@ export class BrowseService {
             documents.push(text);
             size += text.length;
           }
+        } catch (error: unknown) {
+          asQueryError(error);
         } finally {
           await cursor.close().catch(() => undefined);
         }
@@ -183,9 +205,10 @@ export class BrowseService {
   }
 
   /**
-   * The number of documents: from metadata for collections (instant, may be
-   * slightly off), counted for views and time-series collections with a
-   * short time limit, after which the count is unknown.
+   * The number of documents. For a whole collection it comes from metadata
+   * (instant, may be slightly off). Views, time-series collections and
+   * filtered queries are counted, with a short time limit after which the
+   * count is unknown. A query's skip and limit bound the count.
    */
   count({
     requestId,
@@ -193,22 +216,36 @@ export class BrowseService {
     database,
     collection,
     type,
+    query,
   }: CountDocumentsRequest): Promise<CountDocumentsResponse> {
     return this.run(
       'count',
       connectionId,
       async (client, signal) => {
         const target = client.db(database).collection(collection);
-        if (type === 'collection') {
-          const count = await target.estimatedDocumentCount({ maxTimeMS: this.maxTimeMs });
+        const filter = query && queryDocument(query.filter, 'filter');
+        const skip = query?.skip ?? 0;
+        const limit = query?.limit ?? 0;
+        if (type === 'collection' && !filter) {
+          const total = await target.estimatedDocumentCount({ maxTimeMS: this.maxTimeMs });
           signal.throwIfAborted();
-          return { count, estimated: true };
+          const after = Math.max(0, total - skip);
+          return { count: limit > 0 ? Math.min(after, limit) : after, estimated: true };
         }
         try {
-          const count = await target.countDocuments({}, { maxTimeMS: COUNT_MAX_TIME_MS, signal });
+          const count = await target.countDocuments(filter ?? {}, {
+            ...(skip > 0 && { skip }),
+            ...(limit > 0 && { limit }),
+            maxTimeMS: COUNT_MAX_TIME_MS,
+            signal,
+          });
           return { count, estimated: false };
         } catch (error: unknown) {
-          if (toBrowseError(error).code !== 'TIMEOUT') throw error;
+          // Counting runs as an aggregation, where the server refuses $where.
+          const unknownCount =
+            toBrowseError(error).code === 'TIMEOUT' ||
+            (queryRejection(error) !== undefined && mentionsWhere(filter));
+          if (!unknownCount) asQueryError(error);
           return { count: null, estimated: false };
         }
       },
@@ -286,54 +323,21 @@ export class BrowseService {
     });
   }
 
-  /** Aborts a running find or count; false when it already finished. */
+  /** Aborts a running read started with this request id; false when it already finished. */
   cancel(requestId: string): CancelResponse {
-    const controller = this.running.get(requestId);
-    if (!controller) return { cancelled: false };
-    controller.abort();
-    return { cancelled: true };
+    return this.operations.cancel(requestId);
   }
 
   private get maxTimeMs(): number {
     return this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS;
   }
 
-  /**
-   * Runs a read with the connection's live client. With a request id the
-   * operation is registered (synchronously, so a cancel sent right after
-   * the request finds it) and can be aborted through `cancel`.
-   */
-  private async run<T>(
+  private run<T>(
     operation: string,
     connectionId: string,
     work: (client: MongoClient, signal: AbortSignal) => Promise<T>,
     requestId?: string,
   ): Promise<T> {
-    const controller = new AbortController();
-    if (requestId) {
-      if (this.running.has(requestId)) {
-        throw new UserFacingError('INVALID_REQUEST', 'This request is already running.');
-      }
-      this.running.set(requestId, controller);
-    }
-    try {
-      const client = this.options.sessions.client(connectionId);
-      if (!client) {
-        throw new UserFacingError('NOT_CONNECTED', 'Connect to this connection first.');
-      }
-      controller.signal.throwIfAborted();
-      return await work(client, controller.signal);
-    } catch (error: unknown) {
-      const userError = controller.signal.aborted
-        ? new UserFacingError('CANCELLED', 'The operation was cancelled.')
-        : toBrowseError(error);
-      const fields = { operation, code: userError.code, cause: loggableErrorCode(error) };
-      // Cancelling is routine (the user moved on); only real failures are warnings.
-      if (userError.code === 'CANCELLED') this.options.logger.debug('browse.cancelled', fields);
-      else this.options.logger.warn('browse.failed', fields);
-      throw userError;
-    } finally {
-      if (requestId && this.running.get(requestId) === controller) this.running.delete(requestId);
-    }
+    return this.operations.run(operation, connectionId, work, requestId);
   }
 }

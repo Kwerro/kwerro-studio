@@ -73,6 +73,19 @@ const api: BurrowlyApi = {
     listIndexes: (request) => invoke('browse:list-indexes', request),
     collectionOptions: (request) => invoke('browse:collection-options', request),
   },
+  query: {
+    sampleSchema: (request) => invoke('query:sample-schema', request),
+    historyList: (request) => invoke('query:history-list', request),
+    historyDelete: (request) => invoke('query:history-delete', request),
+    savedList: (request) => invoke('query:saved-list', request),
+    savedSave: (request) => invoke('query:saved-save', request),
+    savedDelete: (request) => invoke('query:saved-delete', request),
+  },
+  export: {
+    start: (request) => invoke('export:start', request),
+    cancel: (request) => invoke('export:cancel', request),
+    onProgress: (listener) => subscribe('export:progress', listener),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

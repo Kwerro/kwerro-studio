@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
 import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
@@ -9,13 +10,31 @@ import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { schemaOfDocuments } from '@burrowly/core';
+import { QueryBar } from '../query/query-bar';
+import { schemaQueryOptions, useSchema } from '../query/schema-queries';
+import {
+  closeResult,
+  openQuery,
+  queryToSave,
+  resetQuery,
+  runQuery,
+  selectResult,
+  switchEditorMode,
+  withResultSort,
+  type RunTarget,
+} from '../query/query-state';
 import {
   collectionQueryKey,
+  resultsQueryKeys,
+  shownTarget,
   useDocumentCount,
   useDocumentPage,
+  useResultPages,
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { ExportDialog } from './export-dialog';
 import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
@@ -25,8 +44,8 @@ import {
   previousPage,
   shownRange,
   withPageSize,
-  withSort,
 } from './page-state';
+import { collectionsQuery } from './queries';
 import { isOpen } from './sidebar-tree';
 import {
   collectionSections,
@@ -89,7 +108,11 @@ function Sections({ tab }: { tab: CollectionTab }) {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) })}
+          onClick={() => {
+            for (const target of readTargets(tab)) {
+              void queryClient.invalidateQueries({ queryKey: collectionQueryKey(target) });
+            }
+          }}
         >
           {t('page.refresh')}
         </Button>
@@ -115,11 +138,99 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const page = useDocumentPage(tab, true);
   const count = useDocumentCount(tab, true);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
+  const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
   const shown = page.data?.documents.length ?? 0;
+  const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
+  // The collection is sampled for autocomplete once the query editor is first used.
+  const [schemaWanted, setSchemaWanted] = useState(false);
+  const schema = useSchema(tab, schemaWanted);
+  // Fields on screen stand in for a sample only while they are the tab's collection's.
+  const pageDocuments = tab.resultSource ? undefined : page.data?.documents;
+  const pageFields = useMemo(() => schemaOfDocuments(pageDocuments ?? []), [pageDocuments]);
+  const sampled = schema.data && schema.data.fields.length > 0 ? schema.data : undefined;
+
+  // The database's collections: offered after db. in scripts, and their types for counting.
+  const listed = useQuery(collectionsQuery(tab.connectionId, tab.database)).data?.collections;
+  const collections = useMemo(() => listed?.map((entry) => entry.name) ?? [], [listed]);
+  const typeOf = (name: string) =>
+    listed?.find((entry) => entry.name === name)?.type ??
+    (name === tab.collection ? tab.type : 'collection');
+  const fieldsFor = useCallback(
+    async (collection: string) => {
+      const result = await queryClient.fetchQuery(schemaQueryOptions({ ...tab, collection }));
+      return { fields: result.fields, sampled: result.sampled };
+    },
+    // Only where the collection lives matters, not the rest of the tab.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queryClient, tab.connectionId, tab.database],
+  );
+
+  const library = useMemo(
+    () => ({ connectionId: tab.connectionId, database: tab.database, collection: tab.collection }),
+    [tab.connectionId, tab.database, tab.collection],
+  );
+
+  const [exporting, setExporting] = useState(false);
+
+  const run = (target: RunTarget): string | null => {
+    const result = runQuery(tab, tab.collection, target, typeOf);
+    if (!result.ok) {
+      if (result.openOptions) update(() => ({ optionsOpen: true }));
+      return result.notice;
+    }
+    update(() => result.update);
+    return null;
+  };
+  const stop = () => {
+    for (const target of readTargets(tab)) {
+      for (const queryKey of resultsQueryKeys(target)) {
+        void queryClient.cancelQueries({ queryKey });
+      }
+    }
+  };
 
   return (
     <>
+      <QueryBar
+        collection={tab.collection}
+        mode={tab.editorMode}
+        draft={tab.draft}
+        script={tab.script}
+        optionsOpen={tab.optionsOpen}
+        running={page.isFetching}
+        onDraftChange={(draft) => update(() => ({ draft }))}
+        onScriptChange={(script) => update(() => ({ script }))}
+        onModeChange={(mode) => {
+          const change = switchEditorMode(tab, mode, tab.collection);
+          if (!change.ok) return change.notice;
+          update(() => change.update);
+          return null;
+        }}
+        onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
+        onRun={run}
+        onStop={stop}
+        onReset={() => update((query) => resetQuery(query, tab.collection))}
+        fields={sampled?.fields ?? pageFields}
+        sampled={sampled?.sampled ?? 0}
+        collections={collections}
+        fieldsFor={fieldsFor}
+        onEditorFocus={() => setSchemaWanted(true)}
+        library={library}
+        queryToSave={() => queryToSave(tab)}
+        onOpenQuery={(query) => {
+          const opened = openQuery(tab, tab.collection, query);
+          update(() => opened.update);
+          return opened.cursor;
+        }}
+      />
+      {tab.results.length > 0 && (
+        <ResultTabs
+          tab={tab}
+          onSelect={(index) => update((query) => selectResult(query, index))}
+          onClose={(index) => update((query) => closeResult(query, index))}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <Button
           size="sm"
@@ -169,7 +280,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
             ))}
           </Select>
         </label>
-        <SortChip sort={tab.sort} onClear={() => update(() => withSort([]))} />
+        <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
         <div className="ml-auto flex items-center gap-2">
           {page.isFetching && (
             <span className="text-xs text-muted" role="status">
@@ -183,6 +294,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
             />
           )}
           <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+          <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+            {t('export.open')}
+          </Button>
         </div>
       </div>
       {page.isError && (
@@ -201,19 +315,33 @@ function Documents({ tab }: { tab: CollectionTab }) {
           {t('page.truncated')}
         </p>
       )}
+      {exporting && (
+        <ExportDialog
+          source={{
+            connectionId: tab.connectionId,
+            database: tab.database,
+            collection: shownTarget(tab).collection,
+            query: tab.applied,
+            sort: tab.sort,
+          }}
+          filtered={filtered || tab.applied.limit > 0}
+          jsonMode={tab.jsonMode}
+          onClose={() => setExporting(false)}
+        />
+      )}
       <div className="min-h-0 flex-1">
         {page.data === undefined ? (
           !page.isError && <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>
         ) : shown === 0 ? (
           <p className="p-4 text-sm text-muted">
-            {t(tab.skip === 0 ? 'page.empty' : 'page.noMore')}
+            {t(tab.skip > 0 ? 'page.noMore' : filtered ? 'page.noMatch' : 'page.empty')}
           </p>
         ) : (
           <DocumentViewFor
             tab={tab}
             documents={page.data.documents}
             onSort={(field, additive) =>
-              update((query) => withSort(cycleSort(query.sort, field, additive)))
+              update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
             }
           />
         )}
@@ -248,6 +376,88 @@ function DocumentViewFor({
     case 'json':
       return <JsonView documents={documents} firstNumber={firstNumber} mode={tab.jsonMode} />;
   }
+}
+
+/** The tab's collection and every collection its results read, each as a target. */
+function readTargets(tab: CollectionTab): CollectionTab[] {
+  const names = new Set([tab.collection, ...tab.results.map((view) => view.collection)]);
+  return [...names].map((collection) =>
+    collection === tab.collection ? tab : { ...tab, collection },
+  );
+}
+
+/**
+ * The results of a script run, one tab each, named by its query (the whole
+ * query shows on hover). Every query runs at once; each tab shows how many
+ * documents its first page holds, or that it failed. Tabs close down to one.
+ */
+function ResultTabs({
+  tab,
+  onSelect,
+  onClose,
+}: {
+  tab: CollectionTab;
+  onSelect: (index: number) => void;
+  onClose: (index: number) => void;
+}) {
+  const pages = useResultPages(tab);
+  return (
+    <div
+      role="tablist"
+      aria-label={t('query.results')}
+      className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 pt-1.5"
+    >
+      {tab.results.map((view, index) => {
+        const result = pages[index];
+        const status = result?.isError
+          ? '!'
+          : result?.data
+            ? formatCount(result.data.documents.length) + (result.data.hasMore ? '+' : '')
+            : '…';
+        const selected = index === tab.activeResult;
+        return (
+          <div
+            key={`${index}-${view.text}`}
+            role="presentation"
+            className={cn(
+              'flex shrink-0 items-center rounded-t border border-b-0 text-xs',
+              selected ? 'border-border bg-surface' : 'border-transparent',
+            )}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              title={view.text}
+              onClick={() => onSelect(index)}
+              className={cn(
+                'flex items-center gap-1.5 px-2 py-1 font-mono whitespace-nowrap focus-visible:outline-2 focus-visible:outline-focus',
+                selected ? 'font-semibold text-text' : 'text-muted hover:text-text',
+              )}
+            >
+              <span data-testid="result-label">{view.label}</span>
+              <span
+                className={cn('font-sans tabular-nums', result?.isError && 'text-danger')}
+                data-testid="result-status"
+              >
+                {status}
+              </span>
+            </button>
+            {tab.results.length > 1 && (
+              <button
+                type="button"
+                aria-label={t('query.closeResult', { label: view.label })}
+                onClick={() => onClose(index)}
+                className="mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function ViewSwitch({

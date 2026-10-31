@@ -24,6 +24,22 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  ExportCancelRequest,
+  ExportProgress,
+  ExportRequest,
+  ExportResponse,
+} from '../query/export';
+import type {
+  CollectionRef,
+  HistoryDeleteRequest,
+  HistoryListResponse,
+  SavedDeleteRequest,
+  SavedListResponse,
+  SavedQuery,
+  SaveQueryRequest,
+} from '../query/history';
+import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
+import type {
   AuthSupport,
   ConnectionState,
   TestConnectionRequest,
@@ -87,6 +103,32 @@ export interface BurrowlyApi {
     listIndexes(request: ListIndexesRequest): Promise<ListIndexesResponse>;
     /** Creation options, validation rules and, for views, their definition. */
     collectionOptions(request: CollectionOptionsRequest): Promise<CollectionOptionsResponse>;
+  };
+  query: {
+    /**
+     * Field paths and their types from a sample of the collection, for
+     * autocomplete. Never returns values. Cancel it with `browse.cancel`.
+     */
+    sampleSchema(request: SampleSchemaRequest): Promise<SampleSchemaResponse>;
+    /** The queries run on a collection, newest first. */
+    historyList(request: CollectionRef): Promise<HistoryListResponse>;
+    /** Deletes one history entry, or the collection's whole history. */
+    historyDelete(request: HistoryDeleteRequest): Promise<{ deleted: number }>;
+    /** The queries saved for a collection, by name. */
+    savedList(request: CollectionRef): Promise<SavedListResponse>;
+    savedSave(request: SaveQueryRequest): Promise<SavedQuery>;
+    savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
+  };
+  export: {
+    /**
+     * Shows the Save dialog, then writes what the query selects to the file
+     * chosen. Resolves when the file is complete; rejects as cancelled after
+     * `cancel`, leaving no file behind.
+     */
+    start(request: ExportRequest): Promise<ExportResponse>;
+    cancel(request: ExportCancelRequest): Promise<CancelResponse>;
+    /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
+    onProgress(listener: (progress: ExportProgress) => void): () => void;
   };
 }
 

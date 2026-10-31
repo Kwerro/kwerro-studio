@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { defaultConnectionForm } from '../connections/profile';
+import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
 import { PING_MESSAGE_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
 
 describe('ipcContract', () => {
@@ -42,6 +43,7 @@ describe('connection channels', () => {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: defaultConnectionForm(),
   };
@@ -136,13 +138,68 @@ describe('document channels', () => {
       },
     ],
     ['a sort given as an object', { sort: { name: 1 } }],
+    ['a query missing its projection', { query: { filter: '{}' } }],
+    [
+      'a query with sort text (sort travels as pairs)',
+      { query: { filter: '', projection: '', sort: '' } },
+    ],
+    ['a parsed query instead of text', { query: { filter: { a: 1 }, projection: '' } }],
+    [
+      'an over-long filter',
+      { query: { filter: 'x'.repeat(QUERY_TEXT_MAX_LENGTH + 1), projection: '' } },
+    ],
   ])('rejects a page request with %s', (_label, overrides) => {
     expect(find(overrides)).toBe(false);
+  });
+
+  it('accepts a page request with a query', () => {
+    expect(find({ query: { filter: '{ a: 1 }', projection: '' } })).toBe(true);
+    expect(find({ query: { filter: 'x'.repeat(QUERY_TEXT_MAX_LENGTH), projection: '' } })).toBe(
+      true,
+    );
+  });
+
+  it('counts within a query’s skip and limit', () => {
+    const { request } = ipcContract['browse:count'];
+    const count = (query: unknown) =>
+      request.safeParse({ ...base, type: 'collection', query }).success;
+    expect(count({ filter: '{}', skip: 10, limit: 0 })).toBe(true);
+    expect(count({ filter: '{}', skip: -1, limit: 0 })).toBe(false);
+    expect(count({ filter: '{}', skip: 0, limit: 0.5 })).toBe(false);
+    expect(count({ filter: '{}', projection: '', skip: 0, limit: 0 })).toBe(false);
   });
 
   it('requires a collection type to count', () => {
     const { request } = ipcContract['browse:count'];
     expect(request.safeParse({ ...base, type: 'view' }).success).toBe(true);
     expect(request.safeParse(base).success).toBe(false);
+  });
+});
+
+describe('query channels', () => {
+  const base = {
+    requestId: '00000000-0000-4000-8000-000000000002',
+    connectionId: '00000000-0000-4000-8000-000000000001',
+    database: 'shop',
+    collection: 'orders',
+  };
+
+  it('samples a schema by namespace only', () => {
+    const { request } = ipcContract['query:sample-schema'];
+    expect(request.safeParse(base).success).toBe(true);
+    expect(request.safeParse({ ...base, size: 10 }).success).toBe(false);
+    expect(request.safeParse({ ...base, requestId: 'x' }).success).toBe(false);
+  });
+
+  it('returns field names and type counts only', () => {
+    const { response } = ipcContract['query:sample-schema'];
+    const field = { path: 'a.b', count: 3, types: [{ type: 'string', count: 3 }] };
+    expect(response.safeParse({ fields: [field], sampled: 3, truncated: false }).success).toBe(
+      true,
+    );
+    const unknownType = { ...field, types: [{ type: 'text', count: 3 }] };
+    expect(
+      response.safeParse({ fields: [unknownType], sampled: 3, truncated: false }).success,
+    ).toBe(false);
   });
 });
