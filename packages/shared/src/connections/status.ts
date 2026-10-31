@@ -88,7 +88,7 @@ export const TestConnectionRequestSchema = z.strictObject({
   /** Changes on top of the saved secrets (when `profile.id` is set). */
   secrets: SecretUpdatesSchema,
 });
-export type TestConnectionRequest = z.infer<typeof TestConnectionRequestSchema>;
+export type TestConnectionRequest = z.input<typeof TestConnectionRequestSchema>;
 
 export const TestConnectionResultSchema = z.discriminatedUnion('ok', [
   z.object({

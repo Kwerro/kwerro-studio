@@ -67,6 +67,7 @@ beforeAll(async () => {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: { ...defaultConnectionForm(), hosts: [{ host: '127.0.0.1', port }] },
     createdAt: '2026-10-30T00:00:00.000Z',

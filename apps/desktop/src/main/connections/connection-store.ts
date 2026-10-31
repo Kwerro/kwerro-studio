@@ -107,6 +107,11 @@ export class ConnectionStore {
     });
   }
 
+  /** A saved profile, without its secrets. */
+  profile(id: string): Promise<ConnectionProfile | undefined> {
+    return this.serialised(async () => (await this.load()).get(id));
+  }
+
   /** The profile and its decrypted secrets, for the main process only. Never send to the renderer. */
   getWithSecrets(
     id: string,

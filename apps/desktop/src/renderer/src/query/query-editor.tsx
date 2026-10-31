@@ -36,6 +36,8 @@ export interface QueryEditorProps {
   placeholder: string;
   /** Problems to underline, each with the message shown on hover. */
   problems?: EditorProblem[] | undefined;
+  /** Moves the cursor to this offset and focuses the editor, once per new request. */
+  cursor?: { offset: number } | undefined;
   /** Text to mark as what Ctrl/Cmd+Enter would run. */
   highlight?: TextRange | undefined;
   /** Lines shown at least, and at most before the editor scrolls. */
@@ -62,6 +64,7 @@ export function QueryEditor({
   placeholder,
   problems,
   highlight,
+  cursor,
   minLines = 1,
   maxLines = 8,
   lineNumbers = false,
@@ -196,6 +199,17 @@ export function QueryEditor({
     current.editor.executeEdits('burrowly', [{ range: model.getFullModelRange(), text: value }]);
     current.editor.pushUndoStop();
   }, [value, ready]);
+
+  // After the text effect above, so the offset is in the new text.
+  useEffect(() => {
+    const current = editorRef.current;
+    const model = current?.editor.getModel();
+    if (!current || !model || !cursor) return;
+    const position = model.getPositionAt(cursor.offset);
+    current.editor.setPosition(position);
+    current.editor.revealPositionInCenterIfOutsideViewport(position);
+    current.editor.focus();
+  }, [cursor, ready]);
 
   useEffect(() => {
     const current = editorRef.current;

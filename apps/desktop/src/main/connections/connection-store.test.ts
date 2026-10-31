@@ -18,6 +18,7 @@ function draft(overrides: Partial<ConnectionDraft> = {}): ConnectionDraft {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: { ...defaultConnectionForm(), auth: { mechanism: 'DEFAULT', username: 'alice' } },
     ...overrides,

@@ -53,6 +53,7 @@ function profile(
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: {
       ...defaultConnectionForm(),

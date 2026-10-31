@@ -66,6 +66,7 @@ function profileFor(username: string, authSource: string): ConnectionProfile {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: {
       ...defaultConnectionForm(),

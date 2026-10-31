@@ -23,6 +23,15 @@ import type {
   ListDatabasesResponse,
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
+import type {
+  CollectionRef,
+  HistoryDeleteRequest,
+  HistoryListResponse,
+  SavedDeleteRequest,
+  SavedListResponse,
+  SavedQuery,
+  SaveQueryRequest,
+} from '../query/history';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -95,6 +104,14 @@ export interface BurrowlyApi {
      * autocomplete. Never returns values. Cancel it with `browse.cancel`.
      */
     sampleSchema(request: SampleSchemaRequest): Promise<SampleSchemaResponse>;
+    /** The queries run on a collection, newest first. */
+    historyList(request: CollectionRef): Promise<HistoryListResponse>;
+    /** Deletes one history entry, or the collection's whole history. */
+    historyDelete(request: HistoryDeleteRequest): Promise<{ deleted: number }>;
+    /** The queries saved for a collection, by name. */
+    savedList(request: CollectionRef): Promise<SavedListResponse>;
+    savedSave(request: SaveQueryRequest): Promise<SavedQuery>;
+    savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
   };
 }
 

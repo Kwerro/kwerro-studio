@@ -59,6 +59,7 @@ function profile(connection: ConnectionForm): ConnectionProfile {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection,
     createdAt: '2026-10-30T00:00:00.000Z',

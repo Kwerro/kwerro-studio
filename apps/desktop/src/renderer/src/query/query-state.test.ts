@@ -8,8 +8,10 @@ import {
   countQuery,
   closeResult,
   findQuery,
+  openQuery,
   optionsInUse,
   queryErrors,
+  queryToSave,
   resetQuery as resetIn,
   runQuery as runIn,
   runSpan,
@@ -34,6 +36,7 @@ const tab = (draft: Partial<Query> = {}, overrides: Partial<TabQuery> = {}): Tab
   results: [],
   activeResult: 0,
   resultSource: null,
+  record: null,
   runId: 0,
   optionsOpen: false,
   sort: [],
@@ -73,9 +76,23 @@ describe('runQuery in Fields mode', () => {
         results: [],
         activeResult: 0,
         resultSource: null,
+        record: {
+          mode: 'fields',
+          query: {
+            filter: '{ a: 1 }',
+            projection: '{ a: 1 }',
+            sort: '{ b: -1, "2": 1 }',
+            skip: 5,
+            limit: 7,
+          },
+        },
         runId: 1,
       },
     });
+  });
+
+  it('keeps nothing in history for an empty query', () => {
+    expect(runQuery(tab())).toMatchObject({ ok: true, update: { record: null } });
   });
 
   it('refuses a query that does not parse, naming the first part to fix', () => {
@@ -112,6 +129,7 @@ describe('result sort', () => {
         draft: { ...emptyQuery, filter: '{ a: 1 }', sort: '{ "first name": -1 }' },
         skip: 0,
         previousSkips: [],
+        record: null,
       },
     );
     expect(withResultSort(tab({ sort: '{ a: 1 }' }), []).draft).toEqual(emptyQuery);
@@ -191,8 +209,16 @@ describe('Script mode', () => {
             sort: [['a', -1]],
             skip: 0,
             previousSkips: [],
+            record: {
+              mode: 'script',
+              script: 'db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)',
+            },
           },
         ],
+        record: {
+          mode: 'script',
+          script: 'db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)',
+        },
         activeResult: 0,
         runId: 1,
       },
@@ -355,5 +381,76 @@ describe('Script mode', () => {
       results: [],
       resultSource: null,
     });
+  });
+});
+
+describe('saving and opening queries', () => {
+  const script = (text: string, overrides: Partial<TabQuery> = {}) =>
+    tab({}, { editorMode: 'script', script: text, ...overrides });
+
+  it('saves the Fields query, or the queries at the script cursor as written', () => {
+    expect(queryToSave(tab({ filter: '{ a: 1 }' }), CURSOR)).toEqual({
+      mode: 'fields',
+      query: { ...emptyQuery, filter: '{ a: 1 }' },
+    });
+    expect(queryToSave(tab(), CURSOR)).toBeNull();
+
+    const text = 'db.users.find({ a: 1 })\n\ndb.orders.find({\n  b: 2\n})';
+    const second = text.indexOf('b: 2');
+    expect(queryToSave(script(text), { start: second, end: second })).toEqual({
+      mode: 'script',
+      script: 'db.orders.find({\n  b: 2\n})',
+    });
+    expect(queryToSave(script(text), { start: 0, end: text.length })).toEqual({
+      mode: 'script',
+      script: text,
+    });
+    expect(queryToSave(script(''), CURSOR)).toBeNull();
+  });
+
+  it('fills the fields with a Fields query, opening the options it uses', () => {
+    const query = { ...emptyQuery, filter: '{ a: 1 }', limit: 5 };
+    expect(openQuery(tab(), 'users', { mode: 'fields', query })).toEqual({
+      update: { draft: query, optionsOpen: true },
+    });
+  });
+
+  it('fills the fields with a script of one query on the tab’s collection', () => {
+    expect(
+      openQuery(tab(), 'users', { mode: 'script', script: 'db.users.find({ a: 1 })' }),
+    ).toEqual({
+      update: { draft: { ...emptyQuery, filter: '{ a: 1 }' }, optionsOpen: false },
+    });
+  });
+
+  it('opens other scripts in Script mode, below the query typed in the fields', () => {
+    const opened = openQuery(tab({ filter: '{ a: 1 }' }), 'users', {
+      mode: 'script',
+      script: 'db.orders.find({})',
+    });
+    expect(opened.update).toEqual({
+      editorMode: 'script',
+      script: 'db.users.find({ a: 1 })\n\ndb.orders.find({})',
+    });
+    expect(opened.cursor).toBe(opened.update.script?.length);
+  });
+
+  it('adds a query below the script, replacing an empty one', () => {
+    const query = { ...emptyQuery, filter: '{ a: 1 }' };
+    expect(
+      openQuery(script('db.users.find({ b: 1 })\n\n'), 'users', { mode: 'fields', query }).update
+        .script,
+    ).toBe('db.users.find({ b: 1 })\n\ndb.users.find({ a: 1 })');
+    expect(
+      openQuery(script('db.users.find({})'), 'users', { mode: 'fields', query }).update.script,
+    ).toBe('db.users.find({ a: 1 })');
+  });
+
+  it('puts the cursor where Run runs the query just added', () => {
+    const tabState = script('db.users.find({ b: 1 })');
+    const opened = openQuery(tabState, 'users', { mode: 'script', script: 'find({ c: 3 })' });
+    const text = opened.update.script ?? '';
+    const span = runSpan(text, { start: opened.cursor ?? 0, end: opened.cursor ?? 0 });
+    expect(span && text.slice(span.start, span.end)).toBe('find({ c: 3 })');
   });
 });

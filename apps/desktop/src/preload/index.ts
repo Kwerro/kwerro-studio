@@ -75,6 +75,11 @@ const api: BurrowlyApi = {
   },
   query: {
     sampleSchema: (request) => invoke('query:sample-schema', request),
+    historyList: (request) => invoke('query:history-list', request),
+    historyDelete: (request) => invoke('query:history-delete', request),
+    savedList: (request) => invoke('query:saved-list', request),
+    savedSave: (request) => invoke('query:saved-save', request),
+    savedDelete: (request) => invoke('query:saved-delete', request),
   },
 };
 

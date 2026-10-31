@@ -23,6 +23,7 @@ function connection(id: string, name: string, folder = ''): StoredConnection {
       folder,
       color: 'none',
       readOnly: false,
+      rememberHistory: true,
       editorMode: 'form',
       connection: defaultConnectionForm(),
       createdAt: '2026-10-30T00:00:00.000Z',

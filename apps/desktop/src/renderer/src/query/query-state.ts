@@ -17,6 +17,7 @@ import {
   type CountQuery,
   type FindQuery,
   type Query,
+  type QueryText,
   type Sort,
 } from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
@@ -103,13 +104,14 @@ function resultView(
     sort: sort.ok ? sort.value : [],
     skip: 0,
     previousSkips: [],
+    record: { mode: 'script', script: text },
   };
 }
 
 /** The tab fields that show one result. */
 function showing(view: ResultView): Partial<TabQuery> {
-  const { applied, sort, skip, previousSkips, collection, type } = view;
-  return { applied, sort, skip, previousSkips, resultSource: { collection, type } };
+  const { applied, sort, skip, previousSkips, collection, type, record } = view;
+  return { applied, sort, skip, previousSkips, resultSource: { collection, type }, record };
 }
 
 /**
@@ -148,6 +150,7 @@ export function runQuery(
         results: [],
         activeResult: 0,
         resultSource: null,
+        record: isEmptyQuery(tab.draft) ? null : { mode: 'fields', query: tab.draft },
         runId: tab.runId + 1,
       },
     };
@@ -276,11 +279,9 @@ export function switchEditorMode(
         limit: statement.limit,
       }
     : emptyQuery;
-  const usesOptions =
-    draft.projection !== '' || draft.sort !== '' || draft.skip > 0 || draft.limit > 0;
   return {
     ok: true,
-    update: { editorMode: 'fields', draft, optionsOpen: tab.optionsOpen || usesOptions },
+    update: { editorMode: 'fields', draft, optionsOpen: tab.optionsOpen || usesOptions(draft) },
   };
 }
 
@@ -295,6 +296,7 @@ export function resetQuery(tab: TabQuery, collection: string): Partial<TabQuery>
     results: [],
     activeResult: 0,
     resultSource: null,
+    record: null,
     optionsOpen: tab.optionsOpen,
   };
 }
@@ -314,10 +316,80 @@ export function withResultSort(tab: TabQuery, sort: Sort): Partial<TabQuery> {
     draft: { ...tab.draft, sort: sortText(sort) },
     ...(script !== undefined && { script }),
     ...firstPage(),
+    // Re-sorting from a header is not a run to keep in history.
+    record: null,
   };
 }
 
 const blank = (text: string): boolean => text.trim() === '';
+
+/** Whether a Fields query selects everything, as shown: nothing worth keeping in history. */
+export function isEmptyQuery(query: Query): boolean {
+  return (
+    blank(query.filter) &&
+    blank(query.projection) &&
+    blank(query.sort) &&
+    query.skip === 0 &&
+    query.limit === 0
+  );
+}
+
+const usesOptions = (query: Query): boolean =>
+  !blank(query.projection) || !blank(query.sort) || query.skip > 0 || query.limit > 0;
+
+/**
+ * What Save keeps: the Fields query, or in Script mode the queries the
+ * cursor or selection is on, as written. Null when there is nothing to save.
+ */
+export function queryToSave(
+  tab: TabQuery,
+  selection: { start: number; end: number },
+): QueryText | null {
+  if (tab.editorMode === 'fields') {
+    return isEmptyQuery(tab.draft) ? null : { mode: 'fields', query: tab.draft };
+  }
+  const span = runSpan(tab.script, selection);
+  const script = span && tab.script.slice(span.start, span.end).trim();
+  return script ? { mode: 'script', script } : null;
+}
+
+/** The result of opening a query from history or the saved list. */
+export interface OpenedQuery {
+  update: Partial<TabQuery>;
+  /** Where to put the cursor in the script: on the query just added. */
+  cursor?: number;
+}
+
+/**
+ * Opening a query from history or the saved list into the editor, without
+ * running it. In Fields mode a Fields query, or a script of one query on
+ * the tab's collection, fills the fields. Anything else goes to Script mode,
+ * added below the queries already there (an empty script is replaced), so
+ * nothing typed is lost.
+ */
+export function openQuery(tab: TabQuery, collection: string, query: QueryText): OpenedQuery {
+  if (tab.editorMode === 'fields') {
+    const draft = query.mode === 'fields' ? query.query : singleQueryOn(query.script, collection);
+    if (draft) {
+      return { update: { draft, optionsOpen: tab.optionsOpen || usesOptions(draft) } };
+    }
+  }
+  const text = query.mode === 'script' ? query.script : queryScriptText(query.query, collection);
+  const current = tab.editorMode === 'script' ? tab.script : queryScriptText(tab.draft, collection);
+  const keep = current.trim() !== '' && current.trim() !== queryScriptText(emptyQuery, collection);
+  const script = keep ? `${current.trimEnd()}\n\n${text}` : text;
+  return { update: { editorMode: 'script', script }, cursor: script.length };
+}
+
+/** The Fields query of a script holding one query on the collection; undefined otherwise. */
+function singleQueryOn(script: string, collection: string): Query | undefined {
+  const { statements, errors } = parseQueryScripts(script);
+  const [only] = statements;
+  if (errors.length > 0 || statements.length !== 1 || !only) return undefined;
+  if (collectionOf(only, collection) !== collection) return undefined;
+  const { filter, projection, sort, skip, limit } = only;
+  return { filter, projection, sort, skip, limit };
+}
 
 /** The applied query as `browse:find` takes it; undefined when it changes nothing. */
 export function findQuery(applied: AppliedQuery): FindQuery | undefined {

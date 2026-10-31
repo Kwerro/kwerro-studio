@@ -50,6 +50,7 @@ export interface EditorState {
   folder: string;
   color: ConnectionColor;
   readOnly: boolean;
+  rememberHistory: boolean;
   editorMode: 'uri' | 'form';
   scheme: ConnectionForm['scheme'];
   hosts: HostInput[];
@@ -144,6 +145,7 @@ export function newEditorState(): EditorState {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     ...fieldsFromForm(defaultConnectionForm()),
     ssh: {
@@ -166,6 +168,7 @@ export function editorStateFrom({ profile, savedSecrets }: StoredConnection): Ed
     folder: profile.folder,
     color: profile.color,
     readOnly: profile.readOnly,
+    rememberHistory: profile.rememberHistory,
     editorMode: profile.editorMode,
     ...fieldsFromForm(profile.connection),
     ssh: ssh
@@ -296,6 +299,7 @@ function toCandidate(state: EditorState): ConnectionDraft {
     folder: normalizeFolder(state.folder),
     color: state.color,
     readOnly: state.readOnly,
+    rememberHistory: state.rememberHistory,
     editorMode: state.editorMode,
     connection: toForm(state),
   };

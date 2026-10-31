@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import { QueryTextSchema } from '../query/history';
 import { CountQuerySchema, FindQuerySchema } from '../query/query';
 import { CollectionNameSchema, DatabaseNameSchema, collectionTypes } from './namespaces';
 
@@ -50,6 +51,12 @@ export const FindDocumentsRequestSchema = z.strictObject({
   limit: z.number().int().min(1).max(MAX_PAGE_SIZE),
   /** The query bar's filter and projection; absent when browsing the whole collection. */
   query: FindQuerySchema.optional(),
+  /**
+   * The query as the user wrote it, kept in the collection's history once
+   * this page is read (unless the connection does not remember history).
+   * Sent with the first page of a run only.
+   */
+  recordHistory: QueryTextSchema.optional(),
 });
 export type FindDocumentsRequest = z.infer<typeof FindDocumentsRequestSchema>;
 

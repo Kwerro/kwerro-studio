@@ -2,7 +2,13 @@
 
 import { create } from 'zustand';
 import { queryScriptText, type EJsonMode } from '@burrowly/core';
-import { emptyQuery, type CollectionType, type Query, type Sort } from '@burrowly/shared';
+import {
+  emptyQuery,
+  type CollectionType,
+  type Query,
+  type QueryText,
+  type Sort,
+} from '@burrowly/shared';
 import { useConnectionsUi } from '../connections/store';
 
 /** What to open: a collection (or view) of a connection. */
@@ -42,6 +48,8 @@ export interface ResultView extends ResultSource {
   sort: Sort;
   skip: number;
   previousSkips: number[];
+  /** Its query, kept in history once its first page is read. */
+  record: QueryText;
 }
 
 /** Which documents a tab shows and how; every view of the tab reads the same page. */
@@ -62,6 +70,11 @@ export interface TabQuery {
   activeResult: number;
   /** The collection the shown result reads from; null for the tab's own collection. */
   resultSource: ResultSource | null;
+  /**
+   * The shown result's query as the user wrote it, kept in the collection's
+   * history once its first page is read; null when there is nothing to keep.
+   */
+  record: QueryText | null;
   /** Counts runs, so running the same query again fetches fresh results. */
   runId: number;
   /** Whether the projection, sort, skip and limit fields are shown. */
@@ -96,6 +109,7 @@ const initialQuery: TabQuery = {
   results: [],
   activeResult: 0,
   resultSource: null,
+  record: null,
   runId: 0,
   optionsOpen: false,
   sort: [],

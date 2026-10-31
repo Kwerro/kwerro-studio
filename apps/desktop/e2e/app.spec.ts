@@ -880,6 +880,72 @@ test('runs queries on other collections of the database, each in a named tab', a
   await expect(results).toHaveCount(0);
 });
 
+test('keeps a history of queries run, and saved queries, per collection', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  const filter = await queryEditor(bar, 'Filter');
+
+  // A query that ran is at the top of the collection's history.
+  await typeQuery(filter, '{ n: { $lt: 3 } }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–3 of 3');
+  await bar.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  const entries = history.getByRole('list', { name: 'History' }).getByRole('listitem');
+  await expect(entries.first()).toContainText('db.paged.find({ n: { $lt: 3 } })');
+  // The script run by the previous test is there too.
+  await expect(history).toContainText('db.paged.find({ n: { $lt: 2 } })');
+
+  // Picking an entry puts it in the editor without running it.
+  await page.keyboard.press('Escape');
+  await typeQuery(filter, '{}');
+  await bar.getByRole('button', { name: 'History' }).click();
+  await entries.first().getByRole('button').first().click();
+  await expect(history).toBeHidden();
+  await expect.poll(() => editorText(filter)).toBe('{ n: { $lt: 3 } }');
+  await expect(range).toHaveText('1–3 of 3');
+
+  // Save it under a name.
+  await bar.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save query' });
+  await saveDialog.getByLabel('Name').fill('Small n');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+
+  // In Script mode, a saved query is added to the script, with the cursor on it.
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, '');
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  const saved = page.getByRole('dialog', { name: 'Saved' });
+  await expect(saved.getByRole('listitem')).toHaveCount(1);
+  await saved.getByRole('button', { name: /^Small n/ }).click();
+  await expect.poll(() => editorText(script)).toBe('db.paged.find({ n: { $lt: 3 } })');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(panel.getByRole('tablist', { name: 'Results' })).toContainText(
+    'paged.find({ n: { $lt: 3 } })',
+  );
+  await expect(range).toHaveText('1–3 of 3');
+
+  // Saved queries and history entries can be deleted.
+  await bar.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: 'Delete saved query Small n' }).click();
+  await expect(saved).toContainText('No saved queries yet.');
+  await page.keyboard.press('Escape');
+  await bar.getByRole('button', { name: 'History' }).click();
+  await history.getByRole('button', { name: 'Clear history' }).click();
+  await history.getByRole('button', { name: 'Clear all?' }).click();
+  await expect(history).toContainText('Queries you run on this collection appear here.');
+  await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

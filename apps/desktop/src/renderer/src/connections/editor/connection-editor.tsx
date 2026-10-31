@@ -274,6 +274,13 @@ export function ConnectionEditor({
             checked={state.readOnly}
             onChange={(event) => setState((s) => ({ ...s, readOnly: event.target.checked }))}
           />
+          <Checkbox
+            className="max-w-xs"
+            label={t('editor.rememberHistory')}
+            hint={t('editor.rememberHistoryHint')}
+            checked={state.rememberHistory}
+            onChange={(event) => setState((s) => ({ ...s, rememberHistory: event.target.checked }))}
+          />
         </div>
 
         <RadioGroup

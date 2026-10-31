@@ -4,7 +4,9 @@ import type { AppInfo, FilePurpose, IpcChannel } from '@burrowly/shared';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
+import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
+import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
 
 export interface AppInfoSource {
@@ -42,6 +44,18 @@ export function createHandlers(deps: {
     | 'collectionOptions'
   >;
   schema: Pick<SchemaSampler, 'sample'>;
+  queries: Pick<
+    QueryStore,
+    | 'record'
+    | 'listHistory'
+    | 'deleteHistory'
+    | 'clearConnectionHistory'
+    | 'listSaved'
+    | 'save'
+    | 'deleteSaved'
+    | 'deleteConnection'
+  >;
+  logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
 } {
@@ -62,10 +76,19 @@ export function createHandlers(deps: {
       receivedAt: deps.now().toISOString(),
     }),
     'connections:list': () => deps.connections.list(),
-    'connections:save': (request) => deps.connections.save(request),
+    'connections:save': async (request) => {
+      const saved = await deps.connections.save(request);
+      // Switching history off forgets what was kept.
+      if (!saved.profile.rememberHistory) {
+        await deps.queries.clearConnectionHistory(saved.profile.id);
+      }
+      return saved;
+    },
     'connections:delete': async ({ id }) => {
       await deps.sessions.disconnect(id);
-      return deps.connections.delete(id);
+      const result = await deps.connections.delete(id);
+      await deps.queries.deleteConnection(id);
+      return result;
     },
     'connections:test': (request) => deps.sessions.test(request),
     'connections:cancel-test': ({ testId }) => deps.sessions.cancelTest(testId),
@@ -76,12 +99,28 @@ export function createHandlers(deps: {
     'dialog:open-file': async ({ purpose }) => ({ path: await deps.openFile(purpose) }),
     'browse:list-databases': (request) => deps.browse.listDatabases(request),
     'browse:list-collections': (request) => deps.browse.listCollections(request),
-    'browse:find': (request) => deps.browse.find(request),
+    'browse:find': async ({ recordHistory, ...request }) => {
+      const page = await deps.browse.find(request);
+      if (recordHistory) {
+        // The page is read either way; a history that cannot be written must not hide it.
+        await deps.queries.record(request, recordHistory).catch((error: unknown) => {
+          deps.logger.warn('queries.history_not_recorded', {
+            code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+          });
+        });
+      }
+      return page;
+    },
     'browse:count': (request) => deps.browse.count(request),
     'browse:cancel': ({ requestId }) => deps.browse.cancel(requestId),
     'browse:collection-stats': (request) => deps.browse.collectionStats(request),
     'browse:list-indexes': (request) => deps.browse.listIndexes(request),
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
+    'query:history-list': (request) => deps.queries.listHistory(request),
+    'query:history-delete': (request) => deps.queries.deleteHistory(request),
+    'query:saved-list': (request) => deps.queries.listSaved(request),
+    'query:saved-save': (request) => deps.queries.save(request),
+    'query:saved-delete': ({ id }) => deps.queries.deleteSaved(id),
   };
 }

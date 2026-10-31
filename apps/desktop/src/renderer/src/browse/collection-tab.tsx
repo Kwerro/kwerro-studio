@@ -15,6 +15,8 @@ import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
 import {
   closeResult,
+  openQuery,
+  queryToSave,
   resetQuery,
   runQuery,
   selectResult,
@@ -162,6 +164,11 @@ function Documents({ tab }: { tab: CollectionTab }) {
     [queryClient, tab.connectionId, tab.database],
   );
 
+  const library = useMemo(
+    () => ({ connectionId: tab.connectionId, database: tab.database, collection: tab.collection }),
+    [tab.connectionId, tab.database, tab.collection],
+  );
+
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
     if (!result.ok) {
@@ -205,6 +212,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
         collections={collections}
         fieldsFor={fieldsFor}
         onEditorFocus={() => setSchemaWanted(true)}
+        library={library}
+        queryToSave={(selection) => queryToSave(tab, selection)}
+        onOpenQuery={(query) => {
+          const opened = openQuery(tab, tab.collection, query);
+          update(() => opened.update);
+          return opened.cursor;
+        }}
       />
       {tab.results.length > 0 && (
         <ResultTabs

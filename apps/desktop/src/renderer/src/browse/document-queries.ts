@@ -55,6 +55,8 @@ function documentPageOptions(tab: CollectionTab) {
   const { connectionId, database, collection, sort, applied } = tab;
   const range = pageWindow(tab);
   const query = findQuery(applied);
+  // The first page of a run tells main to keep the query in history once it is read.
+  const recordHistory = tab.skip === 0 ? tab.record : null;
   return queryOptions({
     queryKey: [...collectionQueryKey(tab), 'page', tab.runId, query ?? null, sort, range] as const,
     queryFn: ({ signal }) =>
@@ -67,6 +69,7 @@ function documentPageOptions(tab: CollectionTab) {
           sort,
           ...range,
           ...(query && { query }),
+          ...(recordHistory && { recordHistory }),
         });
         const documents = page.documents.map(parseCanonical);
         return {

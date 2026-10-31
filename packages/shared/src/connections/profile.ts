@@ -240,6 +240,8 @@ export const ConnectionProfileSchema = z.strictObject({
   color: z.enum(connectionColors),
   /** Blocks every write from the UI for this connection. */
   readOnly: z.boolean(),
+  /** Keeps the queries run on this connection in its query history. Absent in older files. */
+  rememberHistory: z.boolean().default(true),
   /** Which editor mode the user last used; does not change what is stored. */
   editorMode: z.enum(['uri', 'form']),
   connection: ConnectionFormSchema,

@@ -18,6 +18,7 @@ function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile 
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: defaultConnectionForm(),
     createdAt: now,

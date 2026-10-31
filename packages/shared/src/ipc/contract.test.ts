@@ -43,6 +43,7 @@ describe('connection channels', () => {
     folder: '',
     color: 'none',
     readOnly: false,
+    rememberHistory: true,
     editorMode: 'form',
     connection: defaultConnectionForm(),
   };

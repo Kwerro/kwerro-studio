@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
@@ -133,6 +134,11 @@ if (!app.requestSingleInstanceLock()) {
     const operations = new ReadOperations({ sessions, logger });
     const browse = new BrowseService({ sessions, logger, operations });
     const schema = new SchemaSampler({ operations, logger });
+    const queries = new QueryStore({
+      file: join(userData, 'queries.json'),
+      logger,
+      remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
+    });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -155,6 +161,8 @@ if (!app.requestSingleInstanceLock()) {
         },
         browse,
         schema,
+        queries,
+        logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },
     );

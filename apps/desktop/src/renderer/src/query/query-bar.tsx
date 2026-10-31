@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import type { Query, SchemaField } from '@burrowly/shared';
+import type { CollectionRef, Query, QueryText, SchemaField } from '@burrowly/shared';
 import { Button, Input, cn } from '@burrowly/ui';
 import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from './completion-registry';
+import { QueryLibrary } from './query-library';
 import { QueryEditor, type TextRange } from './query-editor';
 import {
   optionsInUse,
@@ -42,6 +43,12 @@ export interface QueryBarProps {
   fieldsFor: CompletionSource['fieldsFor'];
   /** Any editor got focus: the time to sample the collection's fields. */
   onEditorFocus: () => void;
+  /** Where history and saved queries are kept: the tab's collection. */
+  library: CollectionRef;
+  /** What Save keeps, given the script cursor or selection; null for nothing. */
+  queryToSave: (selection: TextRange) => QueryText | null;
+  /** Puts a query from history or the saved list in the editor; returns where the script cursor goes. */
+  onOpenQuery: (query: QueryText) => number | undefined;
 }
 
 const nonNegative = (value: string): number => {
@@ -77,6 +84,9 @@ export function QueryBar({
   collections,
   fieldsFor,
   onEditorFocus,
+  library,
+  queryToSave,
+  onOpenQuery,
 }: QueryBarProps) {
   const sources = useMemo(() => {
     const source = (kind: CompletionSource['kind']): CompletionSource => ({
@@ -99,6 +109,8 @@ export function QueryBar({
   const [notice, setNotice] = useState<string | null>(null);
   // Where the cursor was last in the script, for the Run button.
   const [selection, setSelection] = useState<TextRange>({ start: 0, end: 0 });
+  // A new object each time, so opening the same query twice moves the cursor again.
+  const [cursor, setCursor] = useState<{ offset: number }>();
   const highlight = useMemo(
     () => (mode === 'script' ? runSpan(script, selection) : undefined),
     [mode, script, selection],
@@ -165,6 +177,7 @@ export function QueryBar({
             onSelectionChange={setSelection}
             problems={problems}
             highlight={highlight}
+            cursor={cursor}
             minLines={8}
             maxLines={24}
             lineNumbers
@@ -228,6 +241,16 @@ export function QueryBar({
         ) : (
           <p className="text-xs text-muted">{t('query.runHint', { mod: modifierKey })}</p>
         )}
+        <QueryLibrary
+          target={library}
+          toSave={() => queryToSave(selection)}
+          onOpen={(query) => {
+            setNotice(null);
+            const offset = onOpenQuery(query);
+            if (offset !== undefined) setCursor({ offset });
+          }}
+          onNotice={setNotice}
+        />
       </div>
       {mode === 'fields' && optionsOpen && (
         <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2 md:grid-cols-[5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]">
