@@ -147,6 +147,10 @@ function extractTarGz(archive, outDir) {
 /** Builds the addon from the installed package's sources in a scratch copy. */
 function buildFromSource(sourceDir, arch, outDir) {
   const nodeGyp = findNodeGyp();
+  const { version } = JSON.parse(
+    readFileSync(join(dirname(nodeGyp), '..', 'package.json'), 'utf8'),
+  );
+  console.log(`Building kerberos for ${process.platform}-${arch} with node-gyp ${version}.`);
   const work = mkdtempSync(join(tmpdir(), 'burrowly-kerberos-'));
   try {
     for (const entry of ['package.json', 'binding.gyp', 'src']) {
@@ -173,8 +177,29 @@ function buildFromSource(sourceDir, arch, outDir) {
 }
 
 /** node-gyp as shipped with npm (or pnpm, which sets npm_config_node_gyp). */
+/**
+ * The node-gyp that electron-builder rebuilds native modules with (through
+ * @electron/rebuild). It is newer than the one pnpm 9 and older npm bundle
+ * (10.x), which do not recognise Visual Studio 2026 on current Windows
+ * runners. Undefined if the chain cannot be resolved.
+ */
+function electronBuilderNodeGyp() {
+  try {
+    let from = join(APP_DIR, 'package.json');
+    for (const pkg of ['electron-builder/package.json', 'app-builder-lib/package.json']) {
+      from = createRequire(from).resolve(pkg);
+    }
+    // @electron/rebuild exports no package.json; its entry point resolves the same.
+    from = createRequire(from).resolve('@electron/rebuild');
+    return createRequire(from).resolve('node-gyp/bin/node-gyp.js');
+  } catch {
+    return undefined;
+  }
+}
+
 function findNodeGyp() {
   const candidates = [
+    electronBuilderNodeGyp(),
     process.env.npm_config_node_gyp,
     join(
       dirname(process.execPath),
