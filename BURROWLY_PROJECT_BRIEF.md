@@ -281,9 +281,19 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Windows on Arm compiling `kerberos` in CI, and the packaged-module check on the Linux and Windows runners. If Windows on Arm cannot compile it, that build ships without Kerberos and says so.
 
 ### Milestone 4: Query
-- [ ] Filter/projection/sort/limit bar with Monaco JSON editor and autocomplete (field names from sampled schema)
+- [ ] Query editor on the collection tab with filter, projection, sort, skip and limit, edited in Monaco, with autocomplete (field names from a sampled schema). Two modes over the same query:
+  - [ ] **Fields mode** (default): one editor per part. The filter is always visible and grows to about 8 lines; projection, sort, skip and limit sit in a collapsible Options row with a one-line summary.
+  - [ ] **Script mode**: one multi-line editor for a shell-style chain, e.g. `db.users.find({…}, {…}).sort({…}).skip(0).limit(50)`. Only `find`, `projection`, `sort`, `skip` and `limit` are accepted, with literal arguments; anything else (`drop()`, `forEach(…)`) is a syntax error. Nothing is evaluated as JavaScript.
+  - [ ] A Fields | Script toggle on each tab. Fields → Script writes the chain; Script → Fields parses it and is refused, with the error shown, if the script does not parse.
+  - [ ] Opening from the sidebar tree: click or Enter opens Fields mode; the context menu (right-click, Shift+F10 or the Menu key) offers "Open with query script". On a collection that is already open, it switches that tab to Script mode (one tab per collection).
 - [ ] Query history and saved queries
 - [ ] Result export (JSON/CSV) from a query
+
+> Milestone 4 plan notes (agreed 2026-10-31):
+> - **Query syntax.** Our own parser in `packages/core`: JSON relaxed as typed in a shell (unquoted and dotted keys, single quotes, trailing commas, comments), Extended JSON wrappers, regex literals, and shell helpers such as `ObjectId("…")` and `ISODate("…")` with literal arguments only. The query text crosses IPC and main parses it again.
+> - **Errors.** Syntax errors point at a line and column. When the server refuses a query (unknown operator, invalid regex, mixed projection), its own message is shown to the user, shortened if long; query text and server messages are never logged.
+> - **Monaco** is bundled (no CDN) and loaded lazily; its worker runs under the existing CSP (`worker-src 'self'`), so the CSP does not change.
+> - The default mode for a click stays Fields; a setting to change it can come with Milestone 10.
 
 ### Milestone 5: Edit
 - [ ] Inline and form-based document editing with BSON type awareness
