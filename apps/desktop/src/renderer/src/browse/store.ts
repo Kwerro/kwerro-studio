@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import type { EJsonMode } from '@burrowly/core';
-import type { CollectionType, Sort } from '@burrowly/shared';
+import { emptyQuery, type CollectionType, type Query, type Sort } from '@burrowly/shared';
 import { useConnectionsUi } from '../connections/store';
 
 /** What to open: a collection (or view) of a connection. */
@@ -19,9 +19,20 @@ export type DocumentView = (typeof documentViews)[number];
 export const collectionSections = ['documents', 'stats', 'indexes', 'validation'] as const;
 export type CollectionSection = (typeof collectionSections)[number];
 
+/** The parts of the last query run, apart from its sort (which is `sort`). */
+export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
+
 /** Which documents a tab shows and how; every view of the tab reads the same page. */
 export interface TabQuery {
+  /** The query bar's text as typed, which may not have been run yet. */
+  draft: Query;
+  /** The query whose results are shown. */
+  applied: AppliedQuery;
+  /** Whether the projection, sort, skip and limit fields are shown. */
+  optionsOpen: boolean;
+  /** The sort of the results shown, as ordered pairs (from the query or a header click). */
   sort: Sort;
+  /** Where the page shown starts, counted within the query's results. */
   skip: number;
   /** Where each earlier page started, so "previous" returns exactly there. */
   previousSkips: number[];
@@ -39,7 +50,12 @@ export interface CollectionTab extends CollectionTarget, TabQuery {
 
 export const DEFAULT_PAGE_SIZE = 50;
 
+export const noQuery: AppliedQuery = { filter: '', projection: '', skip: 0, limit: 0 };
+
 const initialQuery: TabQuery = {
+  draft: emptyQuery,
+  applied: noQuery,
+  optionsOpen: false,
   sort: [],
   skip: 0,
   previousSkips: [],

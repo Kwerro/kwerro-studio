@@ -50,10 +50,21 @@ describe('queryRejection', () => {
     [{ code: 139, codeName: 'JSInterpreterFailure' }],
     [{ code: 168, codeName: 'InvalidPipelineOperator' }],
     [{ code: 31254, codeName: 'Location31254' }],
-  ])('reports %o as a refused query', (error) => {
-    const refused = queryRejection(Object.assign(new Error('unknown operator: $secret'), error));
-    expect(refused).toMatchObject({ code: 'INVALID_QUERY' });
-    expect(refused?.message).not.toContain('secret');
+  ])('reports %o as a refused query, with the server’s explanation', (error) => {
+    const refused = queryRejection(Object.assign(new Error('unknown   operator:\n $gtt'), error));
+    expect(refused).toMatchObject({
+      code: 'INVALID_QUERY',
+      message: 'The server refused this query: unknown operator: $gtt',
+    });
+  });
+
+  it('shortens long explanations and copes with none', () => {
+    const long = queryRejection(Object.assign(new Error('x'.repeat(1_000)), { code: 2 }));
+    expect(long?.message).toHaveLength('The server refused this query: '.length + 300);
+    expect(long?.message.endsWith('…')).toBe(true);
+    expect(queryRejection(Object.assign(new Error(''), { code: 2 }))?.message).toBe(
+      'The server refused this query. Check its operators, values and projection.',
+    );
   });
 
   it.each([

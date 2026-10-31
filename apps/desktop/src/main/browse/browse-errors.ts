@@ -39,7 +39,8 @@ function numericCode(error: unknown): number | undefined {
 /**
  * Maps a driver error from a read operation to a user-facing error. Only the
  * error's class and numeric code are inspected: server messages can quote
- * document values, so they never reach the user or the logs.
+ * document values, so they never reach the user or the logs. (The one
+ * exception is `queryRejection`, whose messages quote the user's own query.)
  */
 export function toBrowseError(error: unknown): UserFacingError {
   if (error instanceof UserFacingError) return error;
@@ -87,10 +88,14 @@ const QUERY_REJECTIONS = new Set([
   168, // InvalidPipelineOperator
 ]);
 
+/** How much of the server's explanation a refused query shows. */
+const SERVER_MESSAGE_MAX_LENGTH = 300;
+
 /**
  * The user-facing error for a server that refused a query because of what it
- * says, or undefined for any other failure. Server messages quote the query,
- * so only the code is inspected.
+ * says, or undefined for any other failure. The server's own explanation
+ * ("unknown operator: $gtt") is shown, shortened: it quotes only the query the
+ * user typed. It goes to the user alone; logs keep only the code.
  */
 export function queryRejection(error: unknown): UserFacingError | undefined {
   const { codeName } = (error ?? {}) as ErrorLike;
@@ -98,12 +103,24 @@ export function queryRejection(error: unknown): UserFacingError | undefined {
   const rejected =
     (typeof code === 'number' && QUERY_REJECTIONS.has(code)) ||
     (typeof codeName === 'string' && codeName.startsWith('Location'));
-  return rejected
-    ? new UserFacingError(
-        'INVALID_QUERY',
-        'The server refused this query. Check its operators, values and projection.',
-      )
-    : undefined;
+  if (!rejected) return undefined;
+  const explanation = serverMessage(error);
+  return new UserFacingError(
+    'INVALID_QUERY',
+    explanation
+      ? `The server refused this query: ${explanation}`
+      : 'The server refused this query. Check its operators, values and projection.',
+  );
+}
+
+function serverMessage(error: unknown): string | undefined {
+  const { errmsg, message } = (error ?? {}) as { errmsg?: unknown; message?: unknown };
+  const raw = typeof errmsg === 'string' ? errmsg : typeof message === 'string' ? message : '';
+  const text = raw.replace(/\s+/g, ' ').trim();
+  if (!text) return undefined;
+  return text.length > SERVER_MESSAGE_MAX_LENGTH
+    ? `${text.slice(0, SERVER_MESSAGE_MAX_LENGTH - 1)}…`
+    : text;
 }
 
 /** A code that is safe to log: the server's numeric code or the driver error's class. */

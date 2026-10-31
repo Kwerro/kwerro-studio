@@ -33,6 +33,25 @@ export function withSort(sort: Sort): Partial<TabQuery> {
   return { sort, ...firstPage() };
 }
 
+/**
+ * The skip and limit to fetch the page with. The query's own skip and limit
+ * mark out a window of results, and pages move within it: the last page of
+ * a limited query is cut short at the limit.
+ */
+export function pageWindow(query: TabQuery): { skip: number; limit: number } {
+  const { applied } = query;
+  const remaining = applied.limit > 0 ? applied.limit - query.skip : Number.POSITIVE_INFINITY;
+  return {
+    skip: applied.skip + query.skip,
+    limit: Math.max(1, Math.min(query.pageSize, remaining)),
+  };
+}
+
+/** Whether another page follows within the query's limit. */
+export function hasMoreInWindow(query: TabQuery, shown: number, hasMore: boolean): boolean {
+  return hasMore && (query.applied.limit === 0 || query.skip + shown < query.applied.limit);
+}
+
 /** The 1-based range of documents shown, e.g. 51–100. */
 export function shownRange(query: TabQuery, shown: number): { from: number; to: number } {
   return { from: shown === 0 ? 0 : query.skip + 1, to: query.skip + shown };

@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
+import { emptyQuery } from '@burrowly/shared';
 import {
   firstPage,
+  hasMoreInWindow,
   nextPage,
+  pageWindow,
   previousPage,
   shownRange,
   withPageSize,
   withSort,
 } from './page-state';
-import type { TabQuery } from './store';
+import { noQuery, type TabQuery } from './store';
 
 const query = (overrides: Partial<TabQuery> = {}): TabQuery => ({
+  draft: emptyQuery,
+  applied: noQuery,
+  optionsOpen: false,
   sort: [],
   skip: 0,
   previousSkips: [],
@@ -54,5 +60,21 @@ describe('page navigation', () => {
   it('describes the shown range', () => {
     expect(shownRange(query({ skip: 50 }), 50)).toEqual({ from: 51, to: 100 });
     expect(shownRange(query(), 0)).toEqual({ from: 0, to: 0 });
+  });
+});
+
+describe('pageWindow', () => {
+  it('pages from the start of the results without a query', () => {
+    expect(pageWindow(query({ skip: 100 }))).toEqual({ skip: 100, limit: 50 });
+  });
+
+  it('starts at the query’s skip and stops at its limit', () => {
+    const applied = { ...noQuery, skip: 10, limit: 120 };
+    expect(pageWindow(query({ applied }))).toEqual({ skip: 10, limit: 50 });
+    expect(pageWindow(query({ applied, skip: 100 }))).toEqual({ skip: 110, limit: 20 });
+    expect(hasMoreInWindow(query({ applied, skip: 50 }), 50, true)).toBe(true);
+    expect(hasMoreInWindow(query({ applied, skip: 100 }), 20, true)).toBe(false);
+    expect(hasMoreInWindow(query(), 50, true)).toBe(true);
+    expect(hasMoreInWindow(query(), 50, false)).toBe(false);
   });
 });

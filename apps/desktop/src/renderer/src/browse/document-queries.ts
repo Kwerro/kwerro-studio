@@ -2,6 +2,8 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { parseCanonical, type BsonValue } from '@burrowly/core';
+import { countQuery, findQuery } from '../query/query-state';
+import { hasMoreInWindow, pageWindow } from './page-state';
 import { browseKey } from './queries';
 import type { CollectionTab } from './store';
 
@@ -33,15 +35,24 @@ export async function cancellable<T>(
 export const collectionQueryKey = (tab: CollectionTab) =>
   [...browseKey(tab.connectionId), 'collection', tab.database, tab.collection] as const;
 
+/** The documents and the count a tab's query fetches; Stop cancels both. */
+export const resultsQueryKeys = (tab: CollectionTab) =>
+  [
+    [...collectionQueryKey(tab), 'page'],
+    [...collectionQueryKey(tab), 'count'],
+  ] as const;
+
 /**
  * The page a tab shows, parsed once and shared by every view. The previous
  * page stays on screen while the next one loads, and pages that are no
  * longer shown are dropped from memory soon after.
  */
 export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
-  const { connectionId, database, collection, sort, skip, pageSize } = tab;
+  const { connectionId, database, collection, sort, applied } = tab;
+  const range = pageWindow(tab);
+  const query = findQuery(applied);
   return useQuery({
-    queryKey: [...collectionQueryKey(tab), 'page', sort, skip, pageSize] as const,
+    queryKey: [...collectionQueryKey(tab), 'page', query ?? null, sort, range] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
         const page = await window.burrowly.browse.find({
@@ -50,10 +61,15 @@ export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
           database,
           collection,
           sort,
-          skip,
-          limit: pageSize,
+          ...range,
+          ...(query && { query }),
         });
-        return { ...page, documents: page.documents.map(parseCanonical) };
+        const documents = page.documents.map(parseCanonical);
+        return {
+          ...page,
+          documents,
+          hasMore: hasMoreInWindow(tab, documents.length, page.hasMore),
+        };
       }),
     enabled,
     placeholderData: keepPreviousData,
@@ -64,11 +80,19 @@ export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
 
 export function useDocumentCount(tab: CollectionTab, enabled: boolean) {
   const { connectionId, database, collection, type } = tab;
+  const query = countQuery(tab.applied);
   return useQuery({
-    queryKey: [...collectionQueryKey(tab), 'count'] as const,
+    queryKey: [...collectionQueryKey(tab), 'count', query ?? null] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.browse.count({ requestId, connectionId, database, collection, type }),
+        window.burrowly.browse.count({
+          requestId,
+          connectionId,
+          database,
+          collection,
+          type,
+          ...(query && { query }),
+        }),
       ),
     enabled,
     staleTime: 60_000,

@@ -9,8 +9,11 @@ import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { QueryBar } from '../query/query-bar';
+import { isSameRun, resetQuery, runQuery, withResultSort } from '../query/query-state';
 import {
   collectionQueryKey,
+  resultsQueryKeys,
   useDocumentCount,
   useDocumentPage,
   type DocumentPage,
@@ -25,7 +28,6 @@ import {
   previousPage,
   shownRange,
   withPageSize,
-  withSort,
 } from './page-state';
 import { isOpen } from './sidebar-tree';
 import {
@@ -115,11 +117,38 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const page = useDocumentPage(tab, true);
   const count = useDocumentCount(tab, true);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
+  const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
   const shown = page.data?.documents.length ?? 0;
+  const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
+
+  const run = () => {
+    const result = runQuery(tab);
+    if (!result.ok) return;
+    if (isSameRun(tab, result.update)) {
+      // Nothing changed: running again fetches fresh results.
+      for (const queryKey of resultsQueryKeys(tab))
+        void queryClient.invalidateQueries({ queryKey });
+    } else {
+      update(() => result.update);
+    }
+  };
+  const stop = () => {
+    for (const queryKey of resultsQueryKeys(tab)) void queryClient.cancelQueries({ queryKey });
+  };
 
   return (
     <>
+      <QueryBar
+        draft={tab.draft}
+        optionsOpen={tab.optionsOpen}
+        running={page.isFetching}
+        onDraftChange={(draft) => update(() => ({ draft }))}
+        onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
+        onRun={run}
+        onStop={stop}
+        onReset={() => update(resetQuery)}
+      />
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
         <Button
           size="sm"
@@ -169,7 +198,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
             ))}
           </Select>
         </label>
-        <SortChip sort={tab.sort} onClear={() => update(() => withSort([]))} />
+        <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
         <div className="ml-auto flex items-center gap-2">
           {page.isFetching && (
             <span className="text-xs text-muted" role="status">
@@ -206,14 +235,14 @@ function Documents({ tab }: { tab: CollectionTab }) {
           !page.isError && <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>
         ) : shown === 0 ? (
           <p className="p-4 text-sm text-muted">
-            {t(tab.skip === 0 ? 'page.empty' : 'page.noMore')}
+            {t(tab.skip > 0 ? 'page.noMore' : filtered ? 'page.noMatch' : 'page.empty')}
           </p>
         ) : (
           <DocumentViewFor
             tab={tab}
             documents={page.data.documents}
             onSort={(field, additive) =>
-              update((query) => withSort(cycleSort(query.sort, field, additive)))
+              update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
             }
           />
         )}

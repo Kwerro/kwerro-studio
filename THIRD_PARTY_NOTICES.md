@@ -105,6 +105,7 @@ distributed with their own license files (`LICENSE` and
 | @tanstack/virtual-core | MIT | https://tanstack.com/virtual |
 | @types/react | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react |
 | @types/react-dom | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/react-dom |
+| @types/trusted-types | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types |
 | @types/webidl-conversions | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |
 | @types/whatwg-url | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-url |
 | aria-hidden | MIT | https://github.com/theKashey/aria-hidden#readme |
@@ -123,6 +124,7 @@ distributed with their own license files (`LICENSE` and
 | deep-extend | MIT | https://github.com/unclechu/node-deep-extend |
 | detect-libc | Apache-2.0 | https://github.com/lovell/detect-libc#readme |
 | detect-node-es | MIT | https://github.com/thekashey/detect-node |
+| dompurify | (MPL-2.0 OR Apache-2.0) | https://github.com/cure53/DOMPurify |
 | end-of-stream | MIT | https://github.com/mafintosh/end-of-stream |
 | expand-template | (MIT OR WTFPL) | https://github.com/ralphtheninja/expand-template |
 | fs-constants | MIT | https://github.com/mafintosh/fs-constants |
@@ -133,10 +135,12 @@ distributed with their own license files (`LICENSE` and
 | ini | ISC | https://github.com/isaacs/ini#readme |
 | ip-address | MIT | https://github.com/beaugunderson/ip-address#readme |
 | kerberos | Apache-2.0 | https://github.com/mongodb-js/kerberos#readme |
+| marked | MIT | https://marked.js.org |
 | memory-pager | MIT | https://github.com/mafintosh/memory-pager |
 | mimic-response | MIT | https://github.com/sindresorhus/mimic-response#readme |
 | minimist | MIT | https://github.com/minimistjs/minimist |
 | mkdirp-classic | MIT | https://github.com/mafintosh/mkdirp-classic |
+| monaco-editor | MIT | https://github.com/microsoft/monaco-editor |
 | mongodb | Apache-2.0 | https://github.com/mongodb/node-mongodb-native |
 | mongodb-connection-string-url | Apache-2.0 | https://github.com/mongodb-js/mongodb-connection-string-url |
 | nan | MIT | https://github.com/nodejs/nan#readme |

@@ -184,17 +184,39 @@ describe('invalid queries', () => {
   });
 
   it.each([
-    ['an unknown operator', `{ email: "${SECRET}", age: { $gtt: 30 } }`, ''],
-    ['an invalid regex', `{ email: /(${SECRET}/ }`, ''],
-    ['$where code that does not parse', `{ $where: "this.email == '${SECRET}' &&" }`, ''],
-    ['a projection mixing inclusion and exclusion', `{ email: "${SECRET}" }`, '{ n: 1, name: 0 }'],
-  ])('reports %s refused by the server as INVALID_QUERY', async (_label, filter, projection) => {
-    const logger = makeLogger();
-    const pending = browse({ logger }).find(page('', { query: { filter, projection } }));
-    await expect(pending).rejects.toMatchObject({ code: 'INVALID_QUERY' });
-    await expect(pending).rejects.not.toHaveProperty('message', expect.stringContaining(SECRET));
-    expect(JSON.stringify(vi_calls(logger))).not.toContain(SECRET);
-  });
+    [
+      'an unknown operator',
+      `{ email: "${SECRET}", age: { $gtt: 30 } }`,
+      '',
+      'unknown operator: $gtt',
+    ],
+    ['an invalid regex', `{ email: /(${SECRET}/ }`, '', 'Regular expression is invalid'],
+    [
+      '$where code that does not parse',
+      `{ $where: "this.email == '${SECRET}' &&" }`,
+      '',
+      'SyntaxError',
+    ],
+    [
+      'a projection mixing inclusion and exclusion',
+      `{ email: "${SECRET}" }`,
+      '{ n: 1, name: 0 }',
+      'Cannot do exclusion on field name in inclusion projection',
+    ],
+  ])(
+    'reports %s with the server’s explanation, and logs none of it',
+    async (_label, filter, projection, explanation) => {
+      const logger = makeLogger();
+      const pending = browse({ logger }).find(page('', { query: { filter, projection } }));
+      await expect(pending).rejects.toMatchObject({
+        code: 'INVALID_QUERY',
+        message: expect.stringContaining(explanation) as unknown,
+      });
+      const logged = JSON.stringify(vi_calls(logger));
+      expect(logged).not.toContain(SECRET);
+      expect(logged).not.toContain(explanation);
+    },
+  );
 
   it('refuses an invalid count filter too', async () => {
     await expect(

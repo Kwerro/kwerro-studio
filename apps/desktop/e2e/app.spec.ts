@@ -546,6 +546,102 @@ test('shows the same page as a tree and as a sortable table', async () => {
   await expect(chip).toHaveText('_id ↑');
 });
 
+/** A query editor by its label, once Monaco has loaded in it. */
+async function queryEditor(scope: Locator, label: string): Promise<Locator> {
+  const editor = scope.locator(`[data-query-editor="${label}"]`);
+  await expect(editor.locator('.monaco-editor')).toBeVisible();
+  return editor;
+}
+
+/** Replaces an editor's text by typing, as a user would. */
+async function typeQuery(editor: Locator, text: string): Promise<void> {
+  await editor.click();
+  const page = editor.page();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(text);
+}
+
+/** The text an editor shows (Monaco renders spaces as no-break spaces). */
+async function editorText(editor: Locator): Promise<string> {
+  const text = await editor.locator('.view-lines').innerText();
+  return text.replace(/\u00a0/g, ' ').trim();
+}
+
+test('runs a query typed in the query bar', async () => {
+  const page = await app.firstWindow();
+  const outside: string[] = [];
+  const watch = (request: { url: () => string }) => {
+    if (!/^(file|data|blob|devtools):/.test(request.url())) outside.push(request.url());
+  };
+  page.on('request', watch);
+
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const chip = panel.getByTestId('sort-chip');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  const json = panel.getByTestId('json-view');
+
+  // A filter, run with Ctrl/Cmd+Enter.
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: { $gte: 100 }, label: /^item/ }');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–20 of 20');
+  await expect(json).toContainText('"label": "item 100"');
+
+  // A syntax error is marked as you type, and the query is not run.
+  await typeQuery(filter, '{ n: 1 + 1 }');
+  await expect(filter.locator('.squiggly-error')).toBeVisible();
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(bar.getByRole('alert')).toHaveText(
+    'The query was not run: fix the marked filter first.',
+  );
+  await expect(range).toHaveText('1–20 of 20');
+
+  // A query the server refuses shows the server's explanation.
+  await typeQuery(filter, '{ n: { $gtt: 1 } }');
+  await bar.getByRole('button', { name: 'Run' }).click();
+  await expect(panel.getByRole('alert').last()).toContainText(
+    'The server refused this query: unknown operator: $gtt',
+  );
+
+  // Projection, sort and limit in the options row.
+  await typeQuery(filter, '{}');
+  await bar.getByRole('button', { name: /^Options/ }).click();
+  await typeQuery(await queryEditor(bar, 'Projection'), '{ label: 1 }');
+  const sort = await queryEditor(bar, 'Sort');
+  await typeQuery(sort, '{ n: -1 }');
+  await bar.getByRole('spinbutton', { name: 'Limit' }).fill('5');
+  await bar.getByRole('button', { name: 'Run' }).click();
+  // No filter: the total is the collection's estimate, cut to the limit.
+  await expect(range).toHaveText('1–5 of about 5');
+  await expect(chip).toHaveText('n ↓');
+  await expect(json).toContainText('"label": "item 119"');
+  await expect(json).not.toContainText('"n":');
+
+  // A header click re-sorts the results and writes the sort field.
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  await table.getByRole('button', { name: 'label' }).click();
+  await expect(chip).toHaveText('label ↑');
+  await expect.poll(() => editorText(sort)).toBe('{ label: 1 }');
+
+  // The folded options row says what is in use; Reset clears everything.
+  await bar.getByRole('button', { name: /^Options/ }).click();
+  await expect(bar.getByRole('button', { name: /^Options/ })).toHaveText(
+    '▸ Options · Projection, Sort, Limit',
+  );
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(range).toHaveText('1–25 of about 120');
+  await expect(chip).toHaveText('_id ↑');
+  await expect.poll(() => editorText(filter)).toBe('');
+
+  page.off('request', watch);
+  expect(outside).toEqual([]);
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {
