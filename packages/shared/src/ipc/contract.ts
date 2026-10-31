@@ -47,6 +47,13 @@ import {
   UpdateDocumentRequestSchema,
   UpdateDocumentResponseSchema,
 } from '../edit/documents';
+import {
+  BulkPreviewRequestSchema,
+  BulkPreviewResponseSchema,
+  BulkRunRequestSchema,
+  BulkRunResponseSchema,
+  EditCancelRequestSchema,
+} from '../edit/bulk';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import {
@@ -263,6 +270,18 @@ export const ipcContract = {
   'edit:delete-document': {
     request: DeleteDocumentRequestSchema,
     response: DeleteDocumentResponseSchema,
+  },
+  'edit:bulk-preview': {
+    request: BulkPreviewRequestSchema,
+    response: BulkPreviewResponseSchema,
+  },
+  'edit:bulk-run': {
+    request: BulkRunRequestSchema,
+    response: BulkRunResponseSchema,
+  },
+  'edit:cancel': {
+    request: EditCancelRequestSchema,
+    response: CancelResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

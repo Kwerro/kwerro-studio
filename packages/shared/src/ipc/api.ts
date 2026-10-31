@@ -46,6 +46,13 @@ import type {
   UpdateDocumentRequest,
   UpdateDocumentResponse,
 } from '../edit/documents';
+import type {
+  BulkPreviewRequest,
+  BulkPreviewResponse,
+  BulkRunRequest,
+  BulkRunResponse,
+  EditCancelRequest,
+} from '../edit/bulk';
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
@@ -151,6 +158,12 @@ export interface BurrowlyApi {
     insertDocument(request: InsertDocumentRequest): Promise<InsertDocumentResponse>;
     /** Deletes one document by `_id`. */
     deleteDocument(request: DeleteDocumentRequest): Promise<DeleteDocumentResponse>;
+    /** How many documents a bulk update or delete would touch, with a few of them. Changes nothing. */
+    bulkPreview(request: BulkPreviewRequest): Promise<BulkPreviewResponse>;
+    /** Runs a previewed bulk change; rejects as cancelled after `cancel`. */
+    bulkRun(request: BulkRunRequest): Promise<BulkRunResponse>;
+    /** Stops a running bulk change on the server. Changes made before the stop remain. */
+    cancel(request: EditCancelRequest): Promise<CancelResponse>;
   };
 }
 

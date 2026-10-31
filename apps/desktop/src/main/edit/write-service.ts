@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { randomUUID } from 'node:crypto';
 import { BSON, ObjectId, type Collection, type Document, type MongoClient } from 'mongodb';
 import {
   diffDocuments,
@@ -9,23 +10,29 @@ import {
   type BsonDocument,
   type BsonValue,
 } from '@burrowly/core';
-import type {
-  CollectionType,
-  DeleteDocumentResponse,
-  InsertDocumentResponse,
-  EditTargetRequest,
-  EditTargetResponse,
-  IpcParsedRequest,
-  UpdateDocumentResponse,
-  UpdateOutcome,
+import {
+  BULK_SAMPLE_SIZE,
+  type BulkKind,
+  type BulkPreviewResponse,
+  type BulkRunResponse,
+  type CancelResponse,
+  type CollectionType,
+  type DeleteDocumentResponse,
+  type InsertDocumentResponse,
+  type EditTargetRequest,
+  type EditTargetResponse,
+  type IpcParsedRequest,
+  type UpdateDocumentResponse,
+  type UpdateOutcome,
 } from '@burrowly/shared';
-import { toBrowseError } from '../browse/browse-errors';
-import { PRESERVE_TYPES } from '../browse/browse-service';
+import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
+import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
-import { position } from '../query/query-documents';
+import { position, queryDocument } from '../query/query-documents';
+import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { toWriteError } from './write-errors';
 
@@ -38,8 +45,36 @@ const DOCUMENT_EDITS_MIN_WIRE_VERSION = 13;
 const BUCKETS_PREFIX = 'system.buckets.';
 
 const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit' };
+/** Previews read with the user's filter: the server's refusal of the filter is shown. */
+const PREVIEW_ERRORS: OperationErrors = {
+  toError: (error) => queryRejection(error) ?? toBrowseError(error),
+  logPrefix: 'edit',
+};
+
+/** Server-side limit of a bulk change. */
+const BULK_MAX_TIME_MS = 5 * 60_000;
+/** Counting what a bulk change matches; after this the count is unknown. */
+const PREVIEW_COUNT_MAX_TIME_MS = 5_000;
+/** How long a preview may be run after it was shown. */
+const PREVIEW_LIFETIME_MS = 5 * 60_000;
+/** The server's code for an operation stopped by killOp. */
+const INTERRUPTED = 11601;
+
+/** A bulk change as previewed: exactly what runs when the user confirms it. */
+interface BulkPreview {
+  connectionId: string;
+  database: string;
+  collection: string;
+  kind: BulkKind;
+  filter: Document;
+  update: Document | Document[] | undefined;
+  wholeCollection: boolean;
+  expiresAt: number;
+}
 
 export interface WriteServiceOptions {
+  /** The current time in ms, for preview expiry. */
+  now?: () => number;
   /** The saved profile is read again before every write, so read-only applies at once. */
   profiles: Pick<ConnectionStore, 'profile'>;
   /** Shared with the readers: one registry of running operations, one cancel path. */
@@ -47,6 +82,8 @@ export interface WriteServiceOptions {
   logger: Logger;
   /** Server-side time limit for a single-document write. */
   maxTimeMs?: number;
+  /** Server-side time limit for a bulk change (5 minutes). */
+  bulkMaxTimeMs?: number;
 }
 
 /** Aborts an `_id` change whose old document no longer matches. */
@@ -70,6 +107,27 @@ function readDocument(text: string, which: 'original' | 'edited'): BsonDocument 
   return parsed.value;
 }
 
+/**
+ * A bulk change that stopped part way is not undone: say so. A server
+ * interruption is how a killed operation ends.
+ */
+function partial(error: unknown): unknown {
+  const code = error instanceof UserFacingError ? error.code : undefined;
+  if (code === 'CANCELLED' || numericCode(error) === INTERRUPTED) {
+    return new UserFacingError(
+      'CANCELLED',
+      'Stopped. Documents changed before the stop stay changed; refresh to see them.',
+    );
+  }
+  if (code === 'TIMEOUT') {
+    return new UserFacingError(
+      'TIMEOUT',
+      'The change took longer than 5 minutes and was stopped. Documents changed before then stay changed.',
+    );
+  }
+  return error;
+}
+
 /** Reads the `_id` of one document, as the renderer wrote it. */
 function readId(text: string): BsonValue {
   const parsed = parseDocumentText(`{ _id: ${text} }`);
@@ -91,6 +149,10 @@ function collectionType(type: unknown): CollectionType {
  * enforces it), so this check cannot be skipped.
  */
 export class WriteService {
+  private readonly previews = new Map<string, BulkPreview>();
+  /** Running bulk changes by request id: where they run and the comment that finds them. */
+  private readonly bulkRuns = new Map<string, { connectionId: string; comment: string }>();
+
   constructor(private readonly options: WriteServiceOptions) {}
 
   /** What the server allows on a collection, for turning off edit actions it would refuse. */
@@ -259,6 +321,156 @@ export class WriteService {
     });
   }
 
+  /**
+   * What a bulk update or delete would touch: how many documents the filter
+   * matches, how many the collection holds, and a few of the matches. Changes
+   * nothing. The parsed filter and update are kept under the returned id, so
+   * that exactly this change runs once confirmed.
+   */
+  async bulkPreview(request: IpcParsedRequest<'edit:bulk-preview'>): Promise<BulkPreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const filter = queryDocument(request.filter, 'filter') ?? {};
+    const update = request.kind === 'update' ? bulkUpdate(request.update ?? '') : undefined;
+    const counted = await this.options.operations.run(
+      'bulk_preview',
+      request.connectionId,
+      async (client) => {
+        const target = client.db(request.database).collection(request.collection);
+        const [matched, total, samples] = await Promise.all([
+          target
+            .countDocuments(filter, { maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS })
+            .catch((error: unknown) => {
+              // Counting is an aggregation, where the server refuses $where.
+              const whereRefused = queryRejection(error) !== undefined && mentionsWhere(filter);
+              if (toBrowseError(error).code === 'TIMEOUT' || whereRefused) return null;
+              throw error;
+            }),
+          target.estimatedDocumentCount({ maxTimeMS: this.maxTimeMs }).catch(() => null),
+          target
+            .find(filter, { ...PRESERVE_TYPES, limit: BULK_SAMPLE_SIZE, maxTimeMS: this.maxTimeMs })
+            .toArray(),
+        ]);
+        return {
+          matched,
+          total,
+          samples: samples.map((document) => BSON.EJSON.stringify(document, { relaxed: false })),
+        };
+      },
+      undefined,
+      PREVIEW_ERRORS,
+    );
+    const { matched, total } = counted;
+    // Unknown counts are treated as everything: the user confirms by name.
+    const wholeCollection =
+      Object.keys(filter).length === 0 || matched === null || (total !== null && matched >= total);
+    const now = this.now();
+    for (const [id, preview] of this.previews)
+      if (preview.expiresAt <= now) this.previews.delete(id);
+    const previewId = randomUUID();
+    this.previews.set(previewId, {
+      connectionId: request.connectionId,
+      database: request.database,
+      collection: request.collection,
+      kind: request.kind,
+      filter,
+      update,
+      wholeCollection,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, ...counted, wholeCollection };
+  }
+
+  /**
+   * Runs a previewed bulk change, once. A change that reaches every document
+   * needs the collection's name as confirmation. It can be stopped with
+   * `cancel`; whatever it changed before then stays changed.
+   */
+  async bulkRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IpcParsedRequest<'edit:bulk-run'>): Promise<BulkRunResponse> {
+    const preview = this.previews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.previews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Preview the change again.',
+      );
+    }
+    if (preview.wholeCollection && confirmation !== preview.collection) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the collection name, ${preview.collection}, to confirm a change to every document.`,
+      );
+    }
+    this.previews.delete(previewId);
+    const { connectionId, kind, filter, update } = preview;
+    const comment = `burrowly-bulk:${requestId}`;
+    this.bulkRuns.set(requestId, { connectionId, comment });
+    try {
+      const result = await this.write(
+        `bulk_${kind}`,
+        connectionId,
+        async (client) => {
+          const target = client.db(preview.database).collection(preview.collection);
+          const options = { maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS, comment };
+          if (update) {
+            const { matchedCount, modifiedCount } = await target.updateMany(
+              filter,
+              update,
+              options,
+            );
+            return { matched: matchedCount, changed: modifiedCount };
+          }
+          const { deletedCount } = await target.deleteMany(filter, options);
+          return { matched: deletedCount, changed: deletedCount };
+        },
+        requestId,
+      );
+      this.options.logger.info('edit.bulk_done', { kind, ...result });
+      return result;
+    } catch (error: unknown) {
+      throw partial(error);
+    } finally {
+      this.bulkRuns.delete(requestId);
+    }
+  }
+
+  /**
+   * Stops a running bulk change: the server operation is killed (users may
+   * kill their own operations) and the request rejects as cancelled.
+   */
+  async cancel(requestId: string): Promise<CancelResponse> {
+    const run = this.bulkRuns.get(requestId);
+    const response = this.options.operations.cancel(requestId);
+    if (run) {
+      await this.killOperations(run.connectionId, run.comment).catch((error: unknown) => {
+        this.options.logger.warn('edit.kill_failed', { code: numericCode(error) ?? 'unknown' });
+      });
+    }
+    return response;
+  }
+
+  private killOperations(connectionId: string, comment: string): Promise<void> {
+    return this.options.operations.run('bulk_kill', connectionId, async (client) => {
+      const admin = client.db('admin');
+      const operations = await admin
+        .aggregate([
+          { $currentOp: { allUsers: false, idleConnections: false } },
+          { $match: { 'command.comment': comment } },
+        ])
+        .toArray();
+      for (const operation of operations) {
+        await admin.command({ killOp: 1, op: operation['opid'] as unknown });
+      }
+    });
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
   /** Why a compare-and-set matched nothing: the document changed, or it is gone. */
   private async missedBecause(target: Collection, id: BsonValue): Promise<UpdateOutcome> {
     const found = await target.findOne({ _id: driverValue(id) } as Document, {
@@ -287,7 +499,7 @@ export class WriteService {
     return this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS;
   }
 
-  private async assertWritable(connectionId: string): Promise<void> {
+  protected async assertWritable(connectionId: string): Promise<void> {
     const profile = await this.options.profiles.profile(connectionId);
     if (!profile) {
       throw new UserFacingError('NOT_FOUND', 'This connection no longer exists.');

@@ -1217,6 +1217,8 @@ test('says why a tab cannot change data: read-only connections and views', async
   // No edit actions at all: a document's context menu has nothing to offer.
   await page.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
   await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
 
   // Read-only switched off: the collection may be edited, the view still may not.
   await saveTestConnection('Edit E2E', false, id);
@@ -1445,6 +1447,55 @@ test('inserts, clones and deletes documents, each confirmed', async () => {
     await confirm.getByRole('button', { name: 'Delete' }).click();
     await expect(panel.getByText('No documents match this query.')).toBeVisible();
     expect(await items.countDocuments({ kind: 'copy' })).toBe(0);
+  } finally {
+    await seed.close();
+  }
+});
+
+test('updates and deletes what a query selects, after a preview and confirmation', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('edits').collection('items');
+  try {
+    await items.insertMany(Array.from({ length: 6 }, (_, n) => ({ kind: 'bulk', n })));
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ kind: "bulk" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByTestId('page-range')).toHaveText('1–6 of 6');
+
+    // Update: compose, preview (count and samples), run.
+    await panel.getByRole('button', { name: /^Bulk/ }).click();
+    await page.getByRole('menuitem', { name: 'Update matching documents…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Update matching documents' });
+    await expect(dialog).toContainText('{ kind: "bulk" }');
+    await typeQuery(await queryEditor(dialog, 'Update'), '{ $set: { done: true } }');
+    await dialog.getByRole('button', { name: 'Preview' }).click();
+    const preview = dialog.getByTestId('bulk-preview');
+    await expect(preview).toContainText('This matches 6 documents.');
+    await expect(preview.getByRole('listitem')).toHaveCount(5);
+    await expect(preview).toContainText('Bulk changes cannot be undone.');
+    expect(await items.countDocuments({ done: true })).toBe(0);
+    await dialog.getByRole('button', { name: 'Update them' }).click();
+    await expect(dialog).toContainText('Matched 6 documents and updated 6.');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(await items.countDocuments({ done: true })).toBe(6);
+
+    // Delete every document: the collection name must be typed first.
+    await typeQuery(filter, '');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await panel.getByRole('button', { name: /^Bulk/ }).click();
+    await page.getByRole('menuitem', { name: 'Delete matching documents…' }).click();
+    const remove = page.getByRole('dialog', { name: 'Delete matching documents' });
+    await expect(remove).toContainText('every document in items');
+    const run = remove.getByRole('button', { name: 'Delete them' });
+    await expect(run).toBeDisabled();
+    await remove.getByRole('textbox', { name: /Type items to confirm/ }).fill('items');
+    await run.click();
+    await expect(remove).toContainText(/Deleted \d+ documents\./);
+    await remove.getByRole('button', { name: 'Close' }).click();
+    expect(await items.countDocuments()).toBe(0);
+    await expect(panel.getByText('This collection has no documents.')).toBeVisible();
   } finally {
     await seed.close();
   }

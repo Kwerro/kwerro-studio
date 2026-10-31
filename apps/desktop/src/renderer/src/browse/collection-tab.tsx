@@ -12,6 +12,7 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Menu,
   cn,
 } from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
@@ -50,6 +51,7 @@ import { useEditability, useShardKey } from '../edit/edit-queries';
 import { tabEditNotice } from '../edit/editability';
 import { DraftStrip } from '../edit/draft-strip';
 import { draftKey, useDrafts } from '../edit/drafts';
+import { BulkDialog } from '../edit/bulk-dialog';
 import { InsertDocumentDialog } from '../edit/insert-document-dialog';
 import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
 import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
@@ -239,7 +241,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
       setWriteError(t('edit.delete.failed', { message: errorMessage(error) }));
     }
   };
-  const insertOff = tabEditNotice(editable) !== null ? undefined : editable.insert;
+  const tabOff = tabEditNotice(editable) !== null;
+  const insertOff = tabOff ? undefined : editable.insert;
+  const [bulk, setBulk] = useState<'update' | 'delete' | null>(null);
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -379,6 +383,30 @@ function Documents({ tab }: { tab: CollectionTab }) {
               {t('edit.insert.open')}
             </Button>
           )}
+          {!tabOff && (
+            <Menu
+              trigger={
+                <Button size="sm" variant="secondary">
+                  {t('edit.bulk.menu')} ▾
+                </Button>
+              }
+              items={[
+                {
+                  label: t('edit.bulk.updateOpen'),
+                  onSelect: () => setBulk('update'),
+                  disabled: editable.bulkUpdate !== null,
+                  ...(editable.bulkUpdate && { hint: t(editable.bulkUpdate) }),
+                },
+                {
+                  label: t('edit.bulk.deleteOpen'),
+                  onSelect: () => setBulk('delete'),
+                  disabled: editable.bulkDelete !== null,
+                  destructive: true,
+                  ...(editable.bulkDelete && { hint: t(editable.bulkDelete) }),
+                },
+              ]}
+            />
+          )}
           <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
             {t('export.open')}
           </Button>
@@ -415,6 +443,17 @@ function Documents({ tab }: { tab: CollectionTab }) {
             setInserting(null);
             setEditNotice('edit.inserted');
             refreshAfterWrite();
+          }}
+        />
+      )}
+      {bulk && (
+        <BulkDialog
+          target={writeTarget}
+          kind={bulk}
+          filter={tab.applied.filter}
+          onClose={(changed) => {
+            setBulk(null);
+            if (changed) refreshAfterWrite();
           }}
         />
       )}

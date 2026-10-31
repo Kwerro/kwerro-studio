@@ -91,6 +91,9 @@ const api: BurrowlyApi = {
     updateDocument: (request) => invoke('edit:update-document', request),
     insertDocument: (request) => invoke('edit:insert-document', request),
     deleteDocument: (request) => invoke('edit:delete-document', request),
+    bulkPreview: (request) => invoke('edit:bulk-preview', request),
+    bulkRun: (request) => invoke('edit:bulk-run', request),
+    cancel: (request) => invoke('edit:cancel', request),
   },
 };
 
