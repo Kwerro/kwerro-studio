@@ -10,6 +10,9 @@
  * Both modes read `pnpm licenses list --json`, covering every package in the
  * workspace (dev tooling included, so nothing slips in unnoticed). The
  * notices file lists only production dependencies, which is what ships.
+ * It leaves out versions, which attribution does not need, so routine
+ * version bumps (e.g. from Dependabot) do not change it. Exact versions are
+ * in pnpm-lock.yaml.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -110,11 +113,9 @@ function notices() {
   if (packages.length === 0) {
     lines.push('_No third-party runtime packages yet._', '');
   } else {
-    lines.push('| Package | Version | License | Homepage |', '|---|---|---|---|');
+    lines.push('| Package | License | Homepage |', '|---|---|---|');
     for (const pkg of packages) {
-      lines.push(
-        `| ${pkg.name} | ${pkg.versions.join(', ')} | ${pkg.license} | ${pkg.homepage ?? ''} |`,
-      );
+      lines.push(`| ${pkg.name} | ${pkg.license} | ${pkg.homepage ?? ''} |`);
     }
     lines.push('');
   }
