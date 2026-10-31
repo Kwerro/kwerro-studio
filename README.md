@@ -7,11 +7,13 @@ databases: browse, query, aggregate, edit, import/export and analyze, with no ar
 restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) for what is free
 forever.
 
-> **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse) and 3
-> (enterprise authentication) are complete. You can save, test and open connections, with TLS,
+> **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
+> (enterprise authentication) and 4 (query) are complete. You can save, test and open connections, with TLS,
 > SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS keychain. You can then browse databases and collections, page through documents as
 > a tree, a table or Extended JSON, and see a collection's statistics, indexes and validation
-> rules. Querying arrives in Milestone 4. See the roadmap in
+> rules. You can query collections in a fields editor or as shell-style scripts with
+> autocomplete, keep a history of queries and save them, and export results to JSON or CSV.
+> Editing documents arrives in Milestone 5. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -48,7 +50,9 @@ downloads a `mongod` binary (about 100 MB) the first time.
 ### Where Burrowly keeps your data
 
 Saved connections live in the app's user data folder: `connections.json` holds the profiles
-and `secrets.json` the encrypted passwords. The folder is
+and `secrets.json` the encrypted passwords. `queries.json` holds query history and saved
+queries; it is readable by your user only, and each connection's "Remember query history"
+setting can turn history off. The folder is
 `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
 `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
 `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns

@@ -8,6 +8,35 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 4: Query.**
+  - A query bar on every collection tab, edited in Monaco, in two modes:
+    - **Fields** (the default) has a filter, plus projection, sort, skip and limit in a
+      foldable Options row.
+    - **Script** is a multi-line editor of shell-style queries such as
+      `db.users.find({ age: { $gte: 30 } }).sort({ age: -1 }).limit(50)`.
+    - A Fields | Script toggle switches between them, and "Open with query script" in the
+      sidebar's context menu opens a tab in Script mode.
+  - Shell syntax without running any JavaScript: unquoted keys, single quotes, comments,
+    regex literals, Extended JSON and helpers such as `ObjectId("…")` and `ISODate("…")`.
+    Mistakes are underlined as you type. A query the server refuses shows the server's
+    explanation.
+  - Scripts hold several queries, on any collection of the database. Ctrl/Cmd+Enter runs the
+    query at the cursor or the selected ones; **Run All** runs them all. Each result opens in
+    its own tab, named after its query, with its own paging and sort.
+  - Autocomplete for field names (from a sample of the collection, never its values),
+    operators, BSON helpers, `$type` names, collection names and chain methods.
+  - **History** of the queries run on each collection, and **saved queries** by name. Picking
+    one puts it in the editor without running it. A new connection setting, "Remember query
+    history", is on by default; turning it off forgets that connection's history.
+  - **Export** of every document a query selects to JSON (relaxed or canonical Extended JSON)
+    or CSV (nested fields as columns, protection against spreadsheet formulas on by
+    default), with progress and cancel. A cancelled or failed export leaves no file.
+  - Every query has a server-side time limit and stops when you leave the page, press Stop
+    or run another query. Queries and exports only read; read-only connections stay
+    read-only.
+  - Tested against real `mongod`: every BSON type in filters and exports, cancellation, time
+    limits, and exports of 100,000 documents with bounded memory.
+
 - **Milestone 3: Enterprise authentication.**
   - **AWS IAM** (`MONGODB-AWS`) with credentials from the AWS SDK default chain (environment,
     SSO, `~/.aws` files, EC2 and ECS roles), a named profile (including SSO and assume-role
@@ -78,3 +107,7 @@ All notable changes to Burrowly are documented here. The format follows
   - License policy check and generated `THIRD_PARTY_NOTICES.md`; SPDX header check.
   - Project documents: LICENSE (GPL-3.0), README, CONTRIBUTING, FEATURE_POLICY, SECURITY,
     CODE_OF_CONDUCT, CLA (draft), TRADEMARK, Makefile.
+
+### Fixed
+
+- Time-outs while browsing were reported as a database error instead of a time-out.

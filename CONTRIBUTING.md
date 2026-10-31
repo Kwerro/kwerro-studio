@@ -41,8 +41,8 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
 2. Tests are written and passing: unit tests for services, and an E2E test where behavior is
    user-visible.
 3. No new dependency with a disallowed license (see below).
-4. No secrets, connection strings or document contents in logs. Use the main-process logger,
-   which redacts metadata.
+4. No secrets, connection strings, document contents, query text or file paths in logs. Use
+   the main-process logger, which redacts metadata, and log only error codes and counts.
 5. Works on macOS, Windows and Linux, or is clearly flagged as platform-specific.
 6. Destructive operations are confirmed and cancellable.
 7. Docs and [CHANGELOG.md](CHANGELOG.md) are updated.
@@ -62,6 +62,10 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
   as a named function in the preload API. Never expose `ipcRenderer` itself.
 - The renderer must never import `electron`, `node:*` modules or the MongoDB driver.
+- Nothing a user types is evaluated as JavaScript. Query text goes through the parser in
+  `packages/core` and is parsed again in main; `eval` and `new Function` are lint errors.
+- The renderer never names a file to write: main shows the Save or Open dialog and works only
+  with the path the user chose there.
 
 ## Dependencies
 
