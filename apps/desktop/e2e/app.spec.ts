@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { MongoClient } from 'mongodb';
+import { Double, Long, MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -1214,6 +1214,9 @@ test('says why a tab cannot change data: read-only connections and views', async
   const notice = page.getByRole('tabpanel').getByRole('note');
   await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.readOnly');
   await expect(notice).toContainText('Read-only');
+  // No edit actions at all: a document's context menu has nothing to offer.
+  await page.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
 
   // Read-only switched off: the collection may be edited, the view still may not.
   await saveTestConnection('Edit E2E', false, id);
@@ -1224,6 +1227,76 @@ test('says why a tab cannot change data: read-only connections and views', async
   await openCollection('items');
   await expect(page.getByRole('treeitem', { name: /^name first/ })).toBeVisible();
   await expect(notice).toHaveCount(0);
+});
+
+test('edits a whole document, keeping its types, and never overwrites changes made meanwhile', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed
+    .db('edits')
+    .collection<{ _id: string; name: string; n: Long; score: Double }>('items');
+  try {
+    await items.insertOne({
+      _id: 'ada',
+      name: 'Ada',
+      n: Long.fromNumber(5),
+      score: new Double(2),
+    });
+    const page = await app.firstWindow();
+    const panel = page.getByRole('tabpanel', { name: 'items' });
+    await expect(panel.getByRole('heading', { name: 'edits.items' })).toBeVisible();
+    const filter = await queryEditor(panel, 'Filter');
+    await typeQuery(filter, '{ _id: "ada" }');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(panel.getByRole('treeitem', { name: /^name Ada/ })).toBeVisible();
+
+    // Right-click a document: its editor shows every type in shell syntax.
+    await panel.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit document…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit document' });
+    const editor = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(editor)).toContain('n: NumberLong("5")');
+    await expect.poll(() => editorText(editor)).toContain('score: 2.0');
+
+    await typeQuery(editor, '{ _id: "ada", name: "Augusta", n: NumberLong("5"), score: 2.0 }');
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByRole('status').filter({ hasText: 'Document saved.' })).toBeVisible();
+    // The page refreshed in place, with the tab's query kept.
+    await expect(panel.getByRole('treeitem', { name: /^name Augusta/ })).toBeVisible();
+    await expect.poll(() => editorText(filter)).toBe('{ _id: "ada" }');
+    const saved = await items.findOne({ _id: 'ada' }, { promoteValues: false });
+    expect(saved?.['n']).toBeInstanceOf(Long);
+    expect(saved?.['score']).toBeInstanceOf(Double);
+
+    // From the keyboard: Shift+F10 on a row opens the same menu.
+    await panel.getByRole('treeitem', { name: /^Document 1/ }).focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Edit document…' }).click();
+    const again = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(again)).toContain('"Augusta"');
+    await typeQuery(again, '{ _id: "ada", name: "Countess", n: NumberLong("5"), score: 2.0 }');
+    // Someone else renames her first: nothing is overwritten.
+    await items.updateOne({ _id: 'ada' }, { $set: { name: 'Lady' } });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText(
+      'Someone changed these fields since you opened the document. Nothing was saved.',
+    );
+    expect((await items.findOne({ _id: 'ada' }))?.['name']).toBe('Lady');
+    await dialog.getByRole('button', { name: 'Reload, dropping my edits' }).click();
+    const reloaded = await queryEditor(dialog, 'Document');
+    await expect.poll(() => editorText(reloaded)).toContain('"Lady"');
+
+    // A new _id needs its own confirmation, then replaces the document.
+    await typeQuery(reloaded, '{ _id: "lovelace", name: "Lady", n: NumberLong("5"), score: 2.0 }');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Change the _id?' });
+    await confirm.getByRole('button', { name: 'Change _id' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await items.countDocuments({ _id: 'ada' })).toBe(0);
+    expect(await items.findOne({ _id: 'lovelace' })).toMatchObject({ name: 'Lady' });
+  } finally {
+    await seed.close();
+  }
 });
 
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {

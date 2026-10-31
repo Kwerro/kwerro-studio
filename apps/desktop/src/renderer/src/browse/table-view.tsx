@@ -4,7 +4,7 @@ import { useMemo, useRef, type MouseEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { fieldOf, type BsonValue } from '@burrowly/core';
 import type { Sort } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { tableColumns } from './document-rows';
@@ -26,11 +26,14 @@ export function TableView({
   firstNumber,
   sort,
   onSort,
+  actionsFor,
 }: {
   documents: BsonValue[];
   firstNumber: number;
   sort: Sort;
   onSort: (field: string, additive: boolean) => void;
+  /** The context menu of the document at this position on the page. */
+  actionsFor?: (index: number) => MenuItem[];
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const columns = useMemo(() => tableColumns(documents), [documents]);
@@ -102,7 +105,7 @@ export function TableView({
           {rowVirtualizer.getVirtualItems().map((row) => {
             const document = documents[row.index];
             if (!document) return null;
-            return (
+            const element = (
               <div
                 key={row.key}
                 role="row"
@@ -136,6 +139,14 @@ export function TableView({
                   })}
                 </div>
               </div>
+            );
+            const items = actionsFor?.(row.index) ?? [];
+            return items.length === 0 ? (
+              element
+            ) : (
+              <ContextMenu key={row.key} items={items}>
+                {element}
+              </ContextMenu>
             );
           })}
         </div>

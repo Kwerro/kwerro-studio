@@ -27,6 +27,13 @@ export const SORT_MAX_FIELDS = 32;
 export interface QueryParseOptions {
   /** The current time in ms, for `new Date()` and `ISODate()` with no argument. */
   now?: () => number;
+  /** The longest text accepted; query text by default. Documents being edited are longer. */
+  maxLength?: number;
+  /**
+   * Accept `{ $undefined: true }`, the deprecated BSON undefined. Queries
+   * refuse it; a document being edited may hold it in fields left as they are.
+   */
+  allowUndefined?: boolean;
 }
 
 /** Where one top-level field of a document sits in the text. */
@@ -60,6 +67,7 @@ export class Parser {
   constructor(
     protected readonly text: string,
     private readonly now: () => number,
+    private readonly allowUndefined = false,
   ) {}
 
   fail(code: QueryErrorCode, start: number, end = start + 1): never {
@@ -156,7 +164,7 @@ export class Parser {
     }
     this.pos += 1; // }
     this.depth -= 1;
-    const wrapped = fromWrapper(fields);
+    const wrapped = fromWrapper(fields, this.allowUndefined);
     if (typeof wrapped === 'string') this.fail(wrapped, start, this.pos);
     return wrapped ?? { type: 'document', fields };
   }
@@ -424,17 +432,14 @@ function run<T>(
   options: QueryParseOptions,
   read: (parser: Parser) => T,
 ): QueryParseResult<T> {
-  if (text.length > QUERY_TEXT_MAX_LENGTH) {
+  const maxLength = options.maxLength ?? QUERY_TEXT_MAX_LENGTH;
+  if (text.length > maxLength) {
     return {
       ok: false,
-      error: {
-        code: 'tooLong',
-        offset: QUERY_TEXT_MAX_LENGTH,
-        length: text.length - QUERY_TEXT_MAX_LENGTH,
-      },
+      error: { code: 'tooLong', offset: maxLength, length: text.length - maxLength },
     };
   }
-  const parser = new Parser(text, options.now ?? Date.now);
+  const parser = new Parser(text, options.now ?? Date.now, options.allowUndefined);
   try {
     return { ok: true, value: read(parser) };
   } catch (error: unknown) {

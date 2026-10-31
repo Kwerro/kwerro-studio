@@ -38,6 +38,7 @@ import type {
   SavedQuery,
   SaveQueryRequest,
 } from '../query/history';
+import type { UpdateDocumentRequest, UpdateDocumentResponse } from '../edit/documents';
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
@@ -134,6 +135,11 @@ export interface BurrowlyApi {
   edit: {
     /** What the server allows on a collection: its kind, capped, shard key, in-place edits. */
     targetInfo(request: EditTargetRequest): Promise<EditTargetResponse>;
+    /**
+     * Saves an edited document: only what changed, and only if nobody changed
+     * those fields since it was read (else the outcome is `conflict`).
+     */
+    updateDocument(request: UpdateDocumentRequest): Promise<UpdateDocumentResponse>;
   };
 }
 

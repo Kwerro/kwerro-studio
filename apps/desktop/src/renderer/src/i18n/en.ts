@@ -670,6 +670,34 @@ export const en = {
   'edit.notice.readOnly': 'Read-only',
   'edit.notice.view': 'View (read-only)',
   'edit.notice.unknown': 'Checking…',
+  'edit.off.noId': 'This result has no _id, so its documents cannot be found to edit.',
+  'edit.document.open': 'Edit document…',
+  'edit.document.title': 'Edit document',
+  'edit.document.hint':
+    'Shell syntax: ObjectId("…"), NumberLong("…"), ISODate("…"); 5 is an Int32, 5.0 a Double. Moving fields does not change their order. Ctrl+S or ⌘S saves.',
+  'edit.document.label': 'Document',
+  'edit.document.loading': 'Loading the document…',
+  'edit.document.loadFailed': 'The document could not be loaded: {message}',
+  'edit.document.missing': 'This document no longer exists.',
+  'edit.document.needsId': 'A document needs an _id.',
+  'edit.document.save': 'Save',
+  'edit.document.saving': 'Saving…',
+  'edit.document.cancel': 'Cancel',
+  'edit.document.failed': 'Not saved: {message}',
+  'edit.document.conflict':
+    'Someone changed these fields since you opened the document. Nothing was saved.',
+  'edit.document.gone': 'This document was deleted since you opened it. Nothing was saved.',
+  'edit.document.reload': 'Reload, dropping my edits',
+  'edit.idChange.title': 'Change the _id?',
+  'edit.idChange.description':
+    'MongoDB cannot change an _id in place. Burrowly inserts a copy with the new _id and deletes the original, only if nobody changed the original meanwhile. Other tools see an insert and a delete.',
+  'edit.idChange.confirm': 'Change _id',
+  'edit.discard.title': 'Discard your edits?',
+  'edit.discard.description': 'The document has changes that are not saved.',
+  'edit.discard.confirm': 'Discard',
+  'edit.discard.keep': 'Keep editing',
+  'edit.saved': 'Document saved.',
+  'edit.unchanged': 'Nothing to save: the document is unchanged.',
 } as const;
 
 export type MessageKey = keyof typeof en;

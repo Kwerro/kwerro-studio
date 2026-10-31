@@ -1,12 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Document, MongoClient } from 'mongodb';
-import type { CollectionType, EditTargetRequest, EditTargetResponse } from '@burrowly/shared';
+import type { Collection, Document, MongoClient } from 'mongodb';
+import {
+  diffDocuments,
+  documentId,
+  parseDocumentText,
+  sameValue,
+  type BsonDocument,
+  type BsonValue,
+} from '@burrowly/core';
+import type {
+  CollectionType,
+  EditTargetRequest,
+  EditTargetResponse,
+  IpcParsedRequest,
+  UpdateDocumentResponse,
+  UpdateOutcome,
+} from '@burrowly/shared';
 import { toBrowseError } from '../browse/browse-errors';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { position } from '../query/query-documents';
+import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { toWriteError } from './write-errors';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
@@ -29,6 +46,27 @@ export interface WriteServiceOptions {
   maxTimeMs?: number;
 }
 
+/** Aborts an `_id` change whose old document no longer matches. */
+class NotReplaced extends Error {}
+
+/**
+ * Reads document text from the renderer. Messages give a position, never
+ * the text, which holds the user's data.
+ */
+function readDocument(text: string, which: 'original' | 'edited'): BsonDocument {
+  const parsed = parseDocumentText(text);
+  if (!parsed.ok) {
+    const { line, column } = position(text, parsed.error.offset);
+    throw new UserFacingError(
+      'INVALID_REQUEST',
+      which === 'edited'
+        ? `The document is not valid (line ${line}, column ${column}).`
+        : 'The document as it was read could not be understood. Reload it and try again.',
+    );
+  }
+  return parsed.value;
+}
+
 function collectionType(type: unknown): CollectionType {
   return type === 'view' || type === 'timeseries' ? type : 'collection';
 }
@@ -49,7 +87,7 @@ export class WriteService {
     collection,
   }: EditTargetRequest): Promise<EditTargetResponse> {
     return this.options.operations.run('edit_target_info', connectionId, async (client) => {
-      const hello = await client.db('admin').command({ hello: 1 }, { maxTimeMS: this.maxTimeMs });
+      const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
       const entry = await this.collectionEntry(client, database, collection);
       const type = collectionType(entry['type']);
       const options = (entry['options'] ?? {}) as Document;
@@ -64,6 +102,115 @@ export class WriteService {
           hello['maxWireVersion'] >= DOCUMENT_EDITS_MIN_WIRE_VERSION,
       };
     });
+  }
+
+  /**
+   * Saves the difference between the document as the user read it and as
+   * they edited it. Only the changed paths are written, and only while they
+   * still hold what the user saw: if anyone changed them meanwhile, nothing
+   * is written and the outcome says so. A new `_id` copies the document
+   * under it and deletes the old one, once the user confirmed it.
+   */
+  async updateDocument(
+    request: IpcParsedRequest<'edit:update-document'>,
+  ): Promise<UpdateDocumentResponse> {
+    const original = readDocument(request.original, 'original');
+    const edited = readDocument(request.edited, 'edited');
+    const id = documentId(original);
+    if (!id) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This document has no _id, so it cannot be saved.',
+      );
+    }
+    const newId = documentId(edited);
+    if (!newId) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'A document needs an _id. Put the _id field back.',
+      );
+    }
+    if (!sameValue(id, newId)) {
+      if (!request.confirmIdChange) {
+        throw new UserFacingError('INVALID_REQUEST', 'Changing the _id must be confirmed first.');
+      }
+      return this.changeId(request, original, edited, id);
+    }
+    const changes = diffDocuments(original, edited);
+    if (changes.length === 0) return { outcome: 'unchanged' };
+    const plan = planUpdate(id, original, edited, changes);
+    return this.write('update_document', request.connectionId, async (client) => {
+      const target = client.db(request.database).collection(request.collection);
+      const result = await target.updateOne(plan.filter, plan.update, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      return { outcome: result.matchedCount > 0 ? 'saved' : await this.missedBecause(target, id) };
+    });
+  }
+
+  /**
+   * Gives a document a new `_id`: inserts the edited document and deletes
+   * the old one, only while the old one is exactly as the user read it.
+   * On a replica set or sharded cluster both happen in one transaction; on
+   * a standalone server the copy is removed again if the old one changed.
+   */
+  private changeId(
+    request: IpcParsedRequest<'edit:update-document'>,
+    original: BsonDocument,
+    edited: BsonDocument,
+    id: BsonValue,
+  ): Promise<UpdateDocumentResponse> {
+    // The whole document is compared, so all of it must be comparable.
+    if (holdsIntegerLikeNames(original)) throw unverifiable();
+    const unchanged: Document = {
+      _id: driverValue(id),
+      $expr: { $eq: ['$$ROOT', { $literal: driverValue(original) }] },
+    };
+    const replacement = driverValue(edited) as Document;
+    return this.write('change_document_id', request.connectionId, async (client) => {
+      const target = client.db(request.database).collection(request.collection);
+      const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
+      let replaced = false;
+      if (typeof hello['setName'] === 'string' || hello['msg'] === 'isdbgrid') {
+        const session = client.startSession();
+        try {
+          await session.withTransaction(
+            async () => {
+              await target.insertOne(replacement, { session });
+              const { deletedCount } = await target.deleteOne(unchanged, { session });
+              if (deletedCount === 0) throw new NotReplaced();
+            },
+            { maxCommitTimeMS: this.maxTimeMs },
+          );
+          replaced = true;
+        } catch (error: unknown) {
+          if (!(error instanceof NotReplaced)) throw error;
+        } finally {
+          await session.endSession();
+        }
+      } else {
+        await target.insertOne(replacement, { maxTimeMS: this.maxTimeMs });
+        const { deletedCount } = await target.deleteOne(unchanged, { maxTimeMS: this.maxTimeMs });
+        replaced = deletedCount > 0;
+        if (!replaced) {
+          const copy: unknown = replacement['_id'];
+          await target.deleteOne({ _id: copy } as Document, {
+            maxTimeMS: this.maxTimeMs,
+          });
+        }
+      }
+      return { outcome: replaced ? 'saved' : await this.missedBecause(target, id) };
+    });
+  }
+
+  /** Why a compare-and-set matched nothing: the document changed, or it is gone. */
+  private async missedBecause(target: Collection, id: BsonValue): Promise<UpdateOutcome> {
+    const found = await target.findOne({ _id: driverValue(id) } as Document, {
+      projection: { _id: 1 },
+      maxTimeMS: this.maxTimeMs,
+    });
+    this.options.logger.info('edit.not_saved', { reason: found ? 'conflict' : 'gone' });
+    return found ? 'conflict' : 'gone';
   }
 
   /**

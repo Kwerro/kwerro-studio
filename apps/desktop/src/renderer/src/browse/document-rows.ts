@@ -34,6 +34,11 @@ export function childrenOf(value: BsonValue): [ChildLabel, BsonValue][] {
   return [];
 }
 
+/** The position on the page of the document a tree row belongs to (keys start `doc:<n>`). */
+export function documentIndexOf(rowKey: string): number {
+  return Number(/^doc:(\d+)/.exec(rowKey)?.[1] ?? -1);
+}
+
 export function isContainer(value: BsonValue): boolean {
   return value.type === 'document' || value.type === 'array';
 }

@@ -8,7 +8,7 @@ import { QueryValueError, toDriverDocument } from './to-driver';
 export type QueryPart = 'filter' | 'projection';
 
 /** Line and column (both from 1) of an offset, so messages can point without quoting. */
-function position(text: string, offset: number): { line: number; column: number } {
+export function position(text: string, offset: number): { line: number; column: number } {
   const before = text.slice(0, offset);
   const lines = before.split(/\r\n|\r|\n/);
   return { line: lines.length, column: (lines.at(-1)?.length ?? 0) + 1 };

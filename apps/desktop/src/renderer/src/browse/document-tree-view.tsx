@@ -2,10 +2,10 @@
 
 import { useMemo, useRef, useState } from 'react';
 import type { BsonValue } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
-import { flattenDocuments, type ValueRow } from './document-rows';
+import { documentIndexOf, flattenDocuments, type ValueRow } from './document-rows';
 import { useTreeNavigation } from './use-tree-navigation';
 import { ValueText } from './value-display';
 import { typeLabel } from './value-text';
@@ -37,9 +37,12 @@ function Label({ row }: { row: ValueRow }) {
 export function DocumentTreeView({
   documents,
   firstNumber,
+  actionsFor,
 }: {
   documents: BsonValue[];
   firstNumber: number;
+  /** The context menu of every row of the document at this position on the page. */
+  actionsFor?: (index: number) => MenuItem[];
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
@@ -83,7 +86,15 @@ export function DocumentTreeView({
         ref={scrollRef}
         role="tree"
         aria-label={t('tree.label')}
-        onKeyDown={onKeyDown}
+        onKeyDown={(event) => {
+          const row = event.target as HTMLElement;
+          if (actionsFor && isContextMenuKey(event) && row.getAttribute('role') === 'treeitem') {
+            event.preventDefault();
+            openContextMenu(row);
+            return;
+          }
+          onKeyDown(event);
+        }}
         className="min-h-0 flex-1 overflow-auto"
         data-testid="tree-view"
       >
@@ -95,7 +106,7 @@ export function DocumentTreeView({
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index];
             if (!row) return null;
-            return (
+            const element = (
               <div
                 key={row.key}
                 role="treeitem"
@@ -135,6 +146,14 @@ export function DocumentTreeView({
                 <ValueText value={row.value} />
                 <span className="truncate font-sans text-muted">{typeLabel(row.value)}</span>
               </div>
+            );
+            const items = actionsFor?.(documentIndexOf(row.key)) ?? [];
+            return items.length === 0 ? (
+              element
+            ) : (
+              <ContextMenu key={row.key} items={items}>
+                {element}
+              </ContextMenu>
             );
           })}
         </div>

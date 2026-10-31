@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EJsonMode } from '@burrowly/core';
+import { documentId, type BsonValue, type EJsonMode } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
-import { Button, Select, Tabs, TabsContent, TabsList, TabsTrigger, cn } from '@burrowly/ui';
+import {
+  Button,
+  Select,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  cn,
+  type MenuItem,
+} from '@burrowly/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState, useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
-import { t } from '../i18n';
+import { t, type MessageKey } from '../i18n';
 import { schemaOfDocuments } from '@burrowly/core';
 import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
@@ -34,8 +43,10 @@ import {
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { EditDocumentDialog } from '../edit/edit-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
 import { useEditability } from '../edit/edit-queries';
+import { tabEditNotice, type Editability } from '../edit/editability';
 import { ExportDialog } from './export-dialog';
 import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
@@ -175,6 +186,19 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 
   const [exporting, setExporting] = useState(false);
+  const [editing, setEditing] = useState<BsonValue | null>(null);
+  const [editNotice, setEditNotice] = useState<MessageKey | null>(null);
+  useEffect(() => {
+    if (!editNotice) return;
+    const timer = setTimeout(() => setEditNotice(null), 4_000);
+    return () => clearTimeout(timer);
+  }, [editNotice]);
+  const editTarget = shownTarget(tab);
+  const documents = page.data?.documents;
+  const actionsFor = useCallback(
+    (index: number) => documentActions(editable, documents?.[index], setEditing),
+    [editable, documents],
+  );
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -285,6 +309,11 @@ function Documents({ tab }: { tab: CollectionTab }) {
         </label>
         <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
         <div className="ml-auto flex items-center gap-2">
+          {editNotice && (
+            <span className="text-xs text-success" role="status">
+              {t(editNotice)}
+            </span>
+          )}
           {page.isFetching && (
             <span className="text-xs text-muted" role="status">
               {t('page.loading')}
@@ -319,6 +348,25 @@ function Documents({ tab }: { tab: CollectionTab }) {
           {t('page.truncated')}
         </p>
       )}
+      {editing && (
+        <EditDocumentDialog
+          target={{
+            connectionId: editTarget.connectionId,
+            database: editTarget.database,
+            collection: editTarget.collection,
+          }}
+          id={editing}
+          onClose={() => setEditing(null)}
+          onDone={(outcome) => {
+            setEditing(null);
+            setEditNotice(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged');
+            // The page refreshes in place: same query, page and expanded rows.
+            for (const queryKey of resultsQueryKeys(editTarget)) {
+              void queryClient.invalidateQueries({ queryKey });
+            }
+          }}
+        />
+      )}
       {exporting && (
         <ExportDialog
           source={{
@@ -344,6 +392,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
           <DocumentViewFor
             tab={tab}
             documents={page.data.documents}
+            actionsFor={actionsFor}
             onSort={(field, additive) =>
               update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
             }
@@ -354,20 +403,52 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 }
 
+/**
+ * The context menu of a document on the page. Nothing at all when the tab
+ * cannot change data (read-only connection, view); otherwise each action,
+ * disabled with the reason where the server would refuse it.
+ */
+function documentActions(
+  editable: Editability,
+  document: BsonValue | undefined,
+  edit: (id: BsonValue) => void,
+): MenuItem[] {
+  if (tabEditNotice(editable) !== null || document?.type !== 'document') return [];
+  const id = documentId(document);
+  const reason: MessageKey | null = editable.editDocument ?? (id ? null : 'edit.off.noId');
+  return [
+    {
+      label: t('edit.document.open'),
+      onSelect: () => id && edit(id),
+      disabled: reason !== null,
+      ...(reason && { hint: t(reason) }),
+    },
+  ];
+}
+
 function DocumentViewFor({
   tab,
   documents,
+  actionsFor,
   onSort,
 }: {
   tab: CollectionTab;
   documents: DocumentPage['documents'];
+  actionsFor: (index: number) => MenuItem[];
   onSort: (field: string, additive: boolean) => void;
 }) {
   const firstNumber = tab.skip + 1;
   switch (tab.view) {
     case 'tree':
       // A new page starts with fresh expansion state.
-      return <DocumentTreeView key={tab.skip} documents={documents} firstNumber={firstNumber} />;
+      return (
+        <DocumentTreeView
+          key={tab.skip}
+          documents={documents}
+          firstNumber={firstNumber}
+          actionsFor={actionsFor}
+        />
+      );
     case 'table':
       return (
         <TableView
@@ -375,6 +456,7 @@ function DocumentViewFor({
           firstNumber={firstNumber}
           sort={tab.sort}
           onSort={onSort}
+          actionsFor={actionsFor}
         />
       );
     case 'json':

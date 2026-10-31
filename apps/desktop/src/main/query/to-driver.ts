@@ -27,10 +27,11 @@ export class QueryValueError extends Error {
 
 /** Keys JavaScript objects list before all others, whatever order they were added in. */
 const ARRAY_INDEX = /^(?:0|[1-9]\d{0,9})$/;
-const isIndexLike = (key: string): boolean => ARRAY_INDEX.test(key) && Number(key) < 2 ** 32 - 1;
+export const isIndexLike = (key: string): boolean =>
+  ARRAY_INDEX.test(key) && Number(key) < 2 ** 32 - 1;
 
 /** Sets an own property, even for keys such as `__proto__`. */
-function define(target: Document, key: string, value: unknown): void {
+export function define(target: Document, key: string, value: unknown): void {
   Object.defineProperty(target, key, {
     value,
     enumerable: true,

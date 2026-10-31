@@ -28,6 +28,10 @@ const REFUSALS = new Map<number, string>([
   [40, 'The change updates the same field twice.'],
   [52, 'Field names cannot start with $ here.'],
   [56, 'Field names cannot be empty here.'],
+  [
+    168,
+    'The server does not know an operator used here. Editing in place needs MongoDB 5.0 or later.',
+  ],
 ]);
 
 /**

@@ -87,7 +87,7 @@ describe('WriteService.write', () => {
 
 /** A client answering `hello`, `listCollections` and the cluster's `config.collections`. */
 function infoClient({
-  hello = { maxWireVersion: 25 },
+  hello = { maxWireVersion: 25 } as Document,
   entry = { name: 'orders', type: 'collection', options: {} } as Document | null,
   shardEntry = null as Document | null | Error,
 }) {
