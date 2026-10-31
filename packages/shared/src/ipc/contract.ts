@@ -24,6 +24,12 @@ import {
   ListDatabasesResponseSchema,
 } from '../browse/namespaces';
 import {
+  ExportCancelRequestSchema,
+  ExportProgressSchema,
+  ExportRequestSchema,
+  ExportResponseSchema,
+} from '../query/export';
+import {
   CollectionRefSchema,
   DeletedCountSchema,
   HistoryDeleteRequestSchema,
@@ -225,6 +231,14 @@ export const ipcContract = {
     request: SavedDeleteRequestSchema,
     response: z.object({ deleted: z.boolean() }),
   },
+  'export:start': {
+    request: ExportRequestSchema,
+    response: ExportResponseSchema,
+  },
+  'export:cancel': {
+    request: ExportCancelRequestSchema,
+    response: CancelResponseSchema,
+  },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
 export type IpcContract = typeof ipcContract;
@@ -246,6 +260,7 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
  */
 export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
+  'export:progress': ExportProgressSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type IpcEvents = typeof ipcEvents;

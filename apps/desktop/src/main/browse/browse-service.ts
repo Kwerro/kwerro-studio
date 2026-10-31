@@ -46,7 +46,7 @@ const DEFAULT_PAGE_BUDGET = 16 * 1024 * 1024;
  * Keeps every BSON type as its own class, so canonical Extended JSON tells
  * Int32, Int64 and Double apart and keeps regex flags JavaScript lacks.
  */
-const PRESERVE_TYPES = {
+export const PRESERVE_TYPES = {
   promoteValues: false,
   promoteLongs: false,
   promoteBuffers: false,

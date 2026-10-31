@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AppInfo, FilePurpose, IpcChannel } from '@burrowly/shared';
+import type { AppInfo, ExportFormat, FilePurpose, IpcChannel } from '@burrowly/shared';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
+import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { Logger } from '../logger';
@@ -55,6 +56,9 @@ export function createHandlers(deps: {
     | 'deleteSaved'
     | 'deleteConnection'
   >;
+  /** Shows the native Save dialog for an export; null when cancelled. */
+  saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
+  exporter: Pick<Exporter, 'export' | 'cancel'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -122,5 +126,11 @@ export function createHandlers(deps: {
     'query:saved-list': (request) => deps.queries.listSaved(request),
     'query:saved-save': (request) => deps.queries.save(request),
     'query:saved-delete': ({ id }) => deps.queries.deleteSaved(id),
+    'export:start': async (request) => {
+      const path = await deps.saveExportFile(request.collection, request.format);
+      if (!path) return { path: null, documents: 0 };
+      return deps.exporter.export(request, path);
+    },
+    'export:cancel': ({ exportId }) => deps.exporter.cancel(exportId),
   };
 }

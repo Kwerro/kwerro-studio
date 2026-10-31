@@ -320,6 +320,29 @@ export const en = {
   'type.symbol': 'Symbol',
   'type.dbPointer': 'DBPointer',
 
+  'export.open': 'Export…',
+  'export.title': 'Export documents',
+  'export.descriptionAll': 'Every document of {namespace}, in the order shown.',
+  'export.descriptionQuery':
+    'Every document of {namespace} the query selects, in the order shown; not only this page.',
+  'export.format': 'Format',
+  'export.jsonMode': 'Extended JSON',
+  'export.relaxed': 'Relaxed',
+  'export.canonical': 'Canonical',
+  'export.jsonHint':
+    'A JSON array, one document per line. Canonical keeps every BSON type exactly (mongoimport --jsonArray reads it); relaxed is easier to read.',
+  'export.csvHint':
+    'One column per field; nested fields become columns like address.city. Arrays and special types are written as Extended JSON.',
+  'export.formulaProtection': 'Protect against spreadsheet formulas',
+  'export.formulaProtectionHint':
+    'Text starting with =, +, - or @ gets a leading apostrophe, so a spreadsheet shows it instead of running it.',
+  'export.start': 'Export…',
+  'export.cancel': 'Cancel export',
+  'export.close': 'Close',
+  'export.running': 'Exporting… {count} documents written.',
+  'export.done': 'Exported {count} documents to {path}',
+  'export.cancelled': 'The export was cancelled. No file was written.',
+  'export.failed': 'The export failed: {message}',
   'json.label': 'Documents as Extended JSON',
   'json.document': 'Document {number}',
   'json.format': 'JSON format',

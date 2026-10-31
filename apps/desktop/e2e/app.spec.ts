@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
@@ -127,7 +127,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'query', 'system'],
+    apiKeys: ['app', 'browse', 'connections', 'dialog', 'export', 'query', 'system'],
   });
 });
 
@@ -960,6 +960,73 @@ test('keeps a history of queries run, and saved queries, per collection', async 
   await history.getByRole('button', { name: 'Clear all?' }).click();
   await expect(history).toContainText('Queries you run on this collection appear here.');
   await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
+/** Makes main's Save dialog answer with this path (or a cancel), as a user would. */
+async function answerSaveDialog(path: string | null): Promise<void> {
+  await app.evaluate(({ dialog }, filePath) => {
+    const answer =
+      filePath === null ? { canceled: true, filePath: '' } : { canceled: false, filePath };
+    dialog.showSaveDialog = () => Promise.resolve(answer);
+  }, path);
+}
+
+test('exports the documents a query selects to JSON and CSV files', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: { $lt: 3 }, label: { $exists: true } }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–3 of 3');
+
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-export-'));
+  try {
+    // JSON, relaxed.
+    const jsonFile = join(dir, 'small.json');
+    await answerSaveDialog(jsonFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export documents' });
+    await expect(dialog).toContainText('the query selects');
+    await dialog.getByText('Relaxed', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${jsonFile}`);
+    const documents = JSON.parse(readFileSync(jsonFile, 'utf8')) as { n: number; label: string }[];
+    expect(documents.map(({ n, label }) => [n, label])).toEqual([
+      [0, 'item 0'],
+      [1, 'item 1'],
+      [2, 'item 2'],
+    ]);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // CSV; closing the Save dialog exports nothing.
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('CSV', { exact: true }).click();
+    await expect(dialog.getByLabel('Protect against spreadsheet formulas')).toBeChecked();
+    await answerSaveDialog(null);
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('button', { name: 'Export…' })).toBeEnabled();
+    const csvFile = join(dir, 'small.csv');
+    await answerSaveDialog(csvFile);
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${csvFile}`);
+    const [header, ...rows] = readFileSync(csvFile, 'utf8').trimEnd().split('\r\n');
+    expect(header?.split(',')).toEqual(expect.arrayContaining(['_id', 'n', 'label']));
+    expect(rows).toHaveLength(3);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(readdirSync(dir).sort()).toEqual(['small.csv', 'small.json']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 
   await bar.getByRole('button', { name: 'Reset' }).click();
 });

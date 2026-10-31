@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
+import type { ExportRequest } from '@burrowly/shared';
 import type { Logger } from '../logger';
 import { createIpcHandler, type IpcHandler } from './create-handler';
 import { createHandlers } from './handlers';
@@ -55,6 +56,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       deleteSaved: vi.fn(),
       deleteConnection: vi.fn(() => Promise.resolve()),
     },
+    saveExportFile: vi.fn(),
+    exporter: { export: vi.fn(), cancel: vi.fn() },
     logger: makeLogger(),
     ...overrides,
   };
@@ -209,5 +212,41 @@ describe('query history handlers', () => {
     vi.mocked(deps.connections.delete).mockResolvedValue({ deleted: true });
     await handlers['connections:delete']({ id: connectionId });
     expect(deps.queries.deleteConnection).toHaveBeenCalledWith(connectionId);
+  });
+});
+
+describe('export handlers', () => {
+  const request: ExportRequest = {
+    exportId: '33333333-3333-4333-8333-333333333333',
+    connectionId: '11111111-1111-4111-8111-111111111111',
+    database: 'app',
+    collection: 'users',
+    query: { filter: '', projection: '', skip: 0, limit: 0 },
+    sort: [],
+    format: 'csv',
+    jsonMode: 'relaxed',
+    formulaProtection: true,
+  };
+
+  it('asks main for the file, never the renderer, and exports to it', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.saveExportFile).mockResolvedValue('/chosen/users.csv');
+    vi.mocked(deps.exporter.export).mockResolvedValue({ path: '/chosen/users.csv', documents: 3 });
+    await expect(createHandlers(deps)['export:start'](request)).resolves.toEqual({
+      path: '/chosen/users.csv',
+      documents: 3,
+    });
+    expect(deps.saveExportFile).toHaveBeenCalledWith('users', 'csv');
+    expect(deps.exporter.export).toHaveBeenCalledWith(request, '/chosen/users.csv');
+  });
+
+  it('exports nothing when the Save dialog is closed', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.saveExportFile).mockResolvedValue(null);
+    await expect(createHandlers(deps)['export:start'](request)).resolves.toEqual({
+      path: null,
+      documents: 0,
+    });
+    expect(deps.exporter.export).not.toHaveBeenCalled();
   });
 });

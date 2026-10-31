@@ -27,12 +27,14 @@ import {
 import {
   collectionQueryKey,
   resultsQueryKeys,
+  shownTarget,
   useDocumentCount,
   useDocumentPage,
   useResultPages,
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { ExportDialog } from './export-dialog';
 import { DocumentTreeView } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
@@ -169,6 +171,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
     [tab.connectionId, tab.database, tab.collection],
   );
 
+  const [exporting, setExporting] = useState(false);
+
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
     if (!result.ok) {
@@ -290,6 +294,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
             />
           )}
           <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+          <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+            {t('export.open')}
+          </Button>
         </div>
       </div>
       {page.isError && (
@@ -307,6 +314,20 @@ function Documents({ tab }: { tab: CollectionTab }) {
         <p role="status" className="bg-warning-soft px-4 py-1.5 text-xs text-warning">
           {t('page.truncated')}
         </p>
+      )}
+      {exporting && (
+        <ExportDialog
+          source={{
+            connectionId: tab.connectionId,
+            database: tab.database,
+            collection: shownTarget(tab).collection,
+            query: tab.applied,
+            sort: tab.sort,
+          }}
+          filtered={filtered || tab.applied.limit > 0}
+          jsonMode={tab.jsonMode}
+          onClose={() => setExporting(false)}
+        />
       )}
       <div className="min-h-0 flex-1">
         {page.data === undefined ? (

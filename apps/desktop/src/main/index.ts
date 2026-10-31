@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { Exporter } from './query/exporter';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
@@ -14,6 +15,7 @@ import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { openFileDialogOptions } from './open-file';
+import { exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
@@ -139,6 +141,11 @@ if (!app.requestSingleInstanceLock()) {
       logger,
       remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
     });
+    const exporter = new Exporter({
+      operations,
+      logger,
+      onProgress: (progress) => sendEvent('export:progress', progress),
+    });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -162,6 +169,15 @@ if (!app.requestSingleInstanceLock()) {
         browse,
         schema,
         queries,
+        saveExportFile: async (collection, format) => {
+          const options = exportDialogOptions(collection, format, app.getPath('downloads'));
+          const parent = BrowserWindow.getFocusedWindow();
+          const result = parent
+            ? await dialog.showSaveDialog(parent, options)
+            : await dialog.showSaveDialog(options);
+          return result.canceled ? null : (result.filePath ?? null);
+        },
+        exporter,
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

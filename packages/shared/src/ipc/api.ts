@@ -24,6 +24,12 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  ExportCancelRequest,
+  ExportProgress,
+  ExportRequest,
+  ExportResponse,
+} from '../query/export';
+import type {
   CollectionRef,
   HistoryDeleteRequest,
   HistoryListResponse,
@@ -112,6 +118,17 @@ export interface BurrowlyApi {
     savedList(request: CollectionRef): Promise<SavedListResponse>;
     savedSave(request: SaveQueryRequest): Promise<SavedQuery>;
     savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
+  };
+  export: {
+    /**
+     * Shows the Save dialog, then writes what the query selects to the file
+     * chosen. Resolves when the file is complete; rejects as cancelled after
+     * `cancel`, leaving no file behind.
+     */
+    start(request: ExportRequest): Promise<ExportResponse>;
+    cancel(request: ExportCancelRequest): Promise<CancelResponse>;
+    /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
+    onProgress(listener: (progress: ExportProgress) => void): () => void;
   };
 }
 

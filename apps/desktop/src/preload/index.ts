@@ -81,6 +81,11 @@ const api: BurrowlyApi = {
     savedSave: (request) => invoke('query:saved-save', request),
     savedDelete: (request) => invoke('query:saved-delete', request),
   },
+  export: {
+    start: (request) => invoke('export:start', request),
+    cancel: (request) => invoke('export:cancel', request),
+    onProgress: (listener) => subscribe('export:progress', listener),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);
