@@ -128,7 +128,17 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'edit', 'export', 'query', 'system'],
+    apiKeys: [
+      'aggregate',
+      'app',
+      'browse',
+      'connections',
+      'dialog',
+      'edit',
+      'export',
+      'query',
+      'system',
+    ],
   });
 });
 
