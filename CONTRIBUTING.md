@@ -67,6 +67,15 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
 - Every change to data goes through `WriteService` in `apps/desktop/src/main/edit`, which
   checks read-only first. A lint rule forbids the driver's write methods (and write commands
   in `db.command`) elsewhere in main; tests may seed data directly.
+- Aggregation pipelines from the user run as reads only through `aggregateRead` in
+  `apps/desktop/src/main/aggregate/read-pipeline.ts`, which refuses stages that write; pipelines
+  that write go through `WriteService`. A lint rule forbids `.aggregate()` with a pipeline that
+  is not an array written out in the code anywhere else in main outside `main/edit`.
+- Exported code is written from parsed values by the generators in
+  `packages/core/src/aggregate/export-code.ts`, with no code-generation dependency. A change to
+  how a type is written updates every language's goldens; CI runs the Node.js output, and the
+  Python, Java and C# output is compiled by hand with
+  [docs/manual-testing/aggregation.md](docs/manual-testing/aggregation.md).
 - Edits are sent as text and parsed in main. Prefer writing only what changed, with a
   compare-and-set on the old values, over replacing documents.
 - The renderer never names a file to write: main shows the Save or Open dialog and works only

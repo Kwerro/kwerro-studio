@@ -412,9 +412,45 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Bulk updates show no "after" preview.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-### Milestone 6: Aggregation
-- [ ] Stage-by-stage pipeline builder with live preview per stage
-- [ ] Raw JSON mode, export pipeline to code (Node, Python, Java, C#)
+### Milestone 6: Aggregation ✅ (completed 2026-11-01)
+- [x] Stage-by-stage pipeline builder with live preview per stage
+- [x] Raw JSON mode, export pipeline to code (Node, Python, Java, C#)
+
+> Milestone 6 notes:
+> - **Pipelines are text, never evaluated.** The core parser reads a pipeline as an array of stages, each an operator and a body, and knows where each one sits in the text. As one text, a stage that is off is written commented out with `//`, so commenting out a stage in raw text turns it off. Main parses the text again whatever the renderer checked. `$function`, `$accumulator` and `$where` pass to the server unchanged; their bodies are strings or the new `Code("…")` helper, since the parser reads no JavaScript.
+> - **Reads cannot write.** Pipelines from the user reach the driver as reads only through `aggregateRead` in `main/aggregate/read-pipeline.ts`, which refuses `$out`, `$merge` (also nested, such as inside `$facet` or `$lookup`) and `$changeStream` before anything is sent. A new ESLint rule forbids `.aggregate()` with a pipeline not written out in the code anywhere else in main outside `main/edit`.
+> - **Builder.** An Aggregation section on each collection tab, also opened from the sidebar's context menu. Stages are added, removed, moved (buttons, or Alt+Up/Down) and switched off and on; each has an operator picker and a Monaco editor. Reordering uses buttons, not drag and drop, so no dependency was added.
+> - **Previews.**
+>   - Each stage previews the first 10 documents the pipeline outputs up to it, once typing has paused for 400 ms, at most four at a time. Previews no longer wanted are cancelled through `browse:cancel`.
+>   - A preview reads the whole collection by default; a switch limits it to the first 1,000 input documents. Disk use is off, with a 10 s server limit and a 4 MB budget; a stage that needs disk says to run the whole pipeline.
+>   - A stage that does not parse is marked and the stages after it wait. A stage the server refuses shows the server's message, shortened and never logged, as for queries. A stage that writes is previewed by its input and never run.
+>   - Autocomplete: `$match` bodies read as filters, `$sort` as sorts, `$project` as projections; `"$…"` strings complete field paths that follow each stage's output; keys inside expressions offer aggregation operators. Raw text completes stage operators where a stage starts.
+> - **Raw mode.** Builder | Raw switches between the two. The raw text stays as written, comments included, until a stage changes in the builder. Switching to the builder is refused while the text does not parse, and comments that are not stages are counted and the user told they will be hidden.
+> - **Running the whole pipeline.** Run (or Ctrl/Cmd+Enter) shows what the stages that are on output, in the tree, table or JSON view, read-only and unsorted by headers. Each page runs the pipeline again with `$skip` and `$limit`, with disk use allowed, a 30 s server limit and a 16 MB page budget. The total gives up after 5 s and shows as unknown.
+> - **Pipelines that write.** A pipeline ending in `$out` or `$merge` runs only through `WriteService`.
+>   - `edit:pipeline-preview` checks read-only first, then says where the pipeline writes, whether that collection exists and how many documents it holds, and how many the pipeline outputs (unknown after 5 s). It changes nothing. Main keeps the parsed pipeline for five minutes under a single-use id that `edit:pipeline-run` takes.
+>   - Replacing an existing collection with `$out` needs its name typed; a new collection or any `$merge` needs one click.
+>   - Runs allow disk use and stop after 5 minutes. Stop finds the run by its comment with `$currentOp` and ends it with `killOp`. A stopped `$out` leaves its target as it was; a stopped `$merge` keeps what it wrote, and both messages say so.
+>   - The write must be the last stage, at the top level, with its target named as text.
+> - **Export to code.** Our own generators in `packages/core` write the stages that are on as a program for each language's official driver (Node.js, Python, Java, C#), from parsed values so every BSON type is kept. Stages that are off are named by number in a comment, never by content. The connection string is read from `MONGODB_URI`, never written. Copy and Save send the pipeline's text to main, which writes the code again itself and puts it on the clipboard (Electron's, so no renderer permission changed) or in the file picked in main's Save dialog, written as `.partial` and renamed. Symbol, DBPointer and `undefined` values, and (for Node.js) dates outside JavaScript's range, are refused with a message.
+> - **History and saved pipelines.** Kept in `pipelines.json`, apart from `queries.json`, so they do not crowd out queries and an older Burrowly still reads `queries.json`. The same limits apply (50 runs per collection, 1,000 in all, 200 saved per collection). A run is recorded, as the raw text with stages that are off, once its first page is read. History follows "Remember query history", and deleting a connection forgets its pipelines. Opening one never runs it. The query store's logic moved into a generic `TextStore` used by both; the query store's API and file are unchanged.
+> - **Logging.** Operation names, error codes, stage, document and output counts, the write operator, and the export language. Never pipeline text, stage bodies, target names, values, server messages, code or file paths.
+> - **New IPC:**
+>   - `aggregate:preview`, `aggregate:run` (optionally recording history), `aggregate:count`, `aggregate:export-code`, `aggregate:history-list`, `aggregate:history-delete`, `aggregate:saved-list`, `aggregate:saved-save` and `aggregate:saved-delete`.
+>   - `edit:pipeline-preview` and `edit:pipeline-run`. Cancel reuses `browse:cancel` and `edit:cancel`. There are no new push events.
+>   - New syntax error codes `notAPipeline` and `notAStage`.
+> - **No new dependencies**, and no change to the CSP or credential handling.
+> - **Tests.**
+>   - Unit tests for the pipeline parser and model, write-stage detection, field inference, stage completion, the code generators (every type in every language, whole programs), the pipeline and text stores, and the builder's state.
+>   - A Node.js round trip runs generated code with the app's driver and compares its canonical Extended JSON with what main sends.
+>   - Integration tests against a real `mongod`: previews and runs with limits, budgets, sampling, cancel and time limits; refusals of writing stages; pipelines that write, with confirmation, single use, expiry, Stop (checked with `$currentOp`), `$out` leaving its target unchanged on a time-out, and `$merge` into another database; and read-only connections sending no command, checked with command monitoring.
+>   - Playwright E2E tests for the builder and its previews, raw mode, paged runs in each view, pipelines that write, export to code (clipboard and file), and history and saved pipelines.
+> - **Known limitations:**
+>   - Pipelines that write are not kept in history.
+>   - `$documents` and other database-level stages wait for Milestone 6.5's `db.aggregate`. Atlas-only stages (`$search`, `$vectorSearch`) and `$merge` on sharded clusters are not covered by CI; see `docs/manual-testing/aggregation.md`.
+>   - The Python, Java and C# output is checked against goldens in CI, but compiled against real drivers only by hand (the manual guide).
+>   - A tab's pipeline is not kept across restarts until sessions are built; save it to keep it.
+>   - Not verified by hand on Windows and Linux; those rely on CI.
 
 ### Milestone 6.5: Script methods
 Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.

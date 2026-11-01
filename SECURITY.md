@@ -66,8 +66,8 @@ impact, should be reported to those projects.
 - The one exception to never showing server messages: when the server refuses a query
   (unknown operator, invalid regex), its message is shown to the user, shortened. It is never
   logged.
-- Query text, document values and export paths are never logged; only error codes and
-  counts. Query history and saved queries are kept in `queries.json`, readable by the user
+- Query and pipeline text, document values, exported code and file paths are never logged;
+  only error codes and counts. Query history and saved queries are kept in `queries.json`, readable by the user
   only, and history can be turned off per connection.
 - Every write goes through one service in the main process, which re-reads the connection's
   profile and refuses read-only connections before anything reaches the server; a lint rule
@@ -80,6 +80,18 @@ impact, should be reported to those projects.
 - As with refused queries, the server's message for a refused write (duplicate key,
   validation rules) is shown to the user, shortened, and never logged. Logs of writes keep
   only operation names, error codes and counts.
+- Aggregation pipelines are text, parsed by Burrowly's parser in the renderer and again in
+  main; `$function`, `$accumulator` and `$where` bodies are passed to the server unchanged and
+  never run by Burrowly. Pipelines from the user reach the driver as reads only through one
+  guarded function that refuses `$out`, `$merge` (even nested) and `$changeStream` before
+  anything is sent; a lint rule forbids other `.aggregate()` calls with such pipelines in
+  main outside the write service. Previews never write.
+- Pipelines that write go through the write service like any other change: refused on
+  read-only connections, previewed without changing anything, confirmed (by the collection's
+  name when `$out` replaces one), limited to 5 minutes on the server and stoppable.
+- Exported code is written by main from the parsed pipeline, never taken from the renderer,
+  and never contains a connection string. Pipeline history and saved pipelines are kept in
+  `pipelines.json`, readable by the user only, under the same history setting as queries.
 - Undo keeps before-images of documents in memory only, never on disk, and forgets them when
   the connection disconnects.
 - Exports are written only to a file the user picks in a dialog shown by main; the renderer
