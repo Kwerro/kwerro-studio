@@ -6,3 +6,4 @@ export * from './connection-secrets';
 export * from './ejson';
 export * from './query';
 export * from './edit';
+export * from './aggregate';

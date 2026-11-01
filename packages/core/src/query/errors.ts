@@ -39,6 +39,9 @@ export const queryErrorCodes = [
   'duplicateMethod',
   'expectedDocument',
   'invalidCount',
+  // Aggregation: [ { $stage: … }, … ]
+  'notAPipeline',
+  'notAStage',
 ] as const;
 export type QueryErrorCode = (typeof queryErrorCodes)[number];
 

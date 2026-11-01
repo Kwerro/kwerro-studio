@@ -125,6 +125,10 @@ export const en = {
   'query.error.duplicateMethod': '“{text}” appears twice in this query.',
   'query.error.expectedDocument': 'This must be a document in braces, such as { field: 1 }.',
   'query.error.invalidCount': 'Skip and limit take a whole number of 0 or more.',
+  'query.error.notAPipeline':
+    'A pipeline is a list of stages in brackets, such as [ { $match: { … } } ].',
+  'query.error.notAStage':
+    'Each stage is a document with one stage operator, such as { $match: { … } }.',
   'query.mode': 'Query editor',
   'query.mode.fields': 'Fields',
   'query.mode.script': 'Script',

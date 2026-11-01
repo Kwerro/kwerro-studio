@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
+import { AggregateService } from './aggregate/aggregate-service';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
 import { WriteService } from './edit/write-service';
@@ -152,6 +153,7 @@ if (!app.requestSingleInstanceLock()) {
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const aggregate = new AggregateService({ operations, logger });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -185,6 +187,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         exporter,
         writes,
+        aggregate,
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

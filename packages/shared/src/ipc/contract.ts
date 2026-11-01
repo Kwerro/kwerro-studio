@@ -62,6 +62,7 @@ import {
   UndoResponseSchema,
 } from '../edit/undo';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
+import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
 import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
@@ -296,6 +297,10 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'aggregate:preview': {
+    request: PipelinePreviewRequestSchema,
+    response: PipelinePreviewResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

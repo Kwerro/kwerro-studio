@@ -55,6 +55,7 @@ import type {
 } from '../edit/bulk';
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { UndoListRequest, UndoListResponse, UndoRequest, UndoResponse } from '../edit/undo';
+import type { PipelinePreviewRequest, PipelinePreviewResponse } from '../aggregate/preview';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -169,6 +170,14 @@ export interface BurrowlyApi {
     undoList(request: UndoListRequest): Promise<UndoListResponse>;
     /** Takes back one change, unless the document changed since. */
     undo(request: UndoRequest): Promise<UndoResponse>;
+  };
+  aggregate: {
+    /**
+     * The first documents a pipeline outputs, for a stage's preview. Never
+     * writes: pipelines with `$out` or `$merge` are refused. Cancel it with
+     * `browse.cancel`.
+     */
+    preview(request: PipelinePreviewRequest): Promise<PipelinePreviewResponse>;
   };
 }
 

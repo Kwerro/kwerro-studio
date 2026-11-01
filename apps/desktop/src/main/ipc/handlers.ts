@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { AppInfo, ExportFormat, FilePurpose, IpcChannel } from '@burrowly/shared';
+import type { AggregateService } from '../aggregate/aggregate-service';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
@@ -73,6 +74,7 @@ export function createHandlers(deps: {
     | 'undo'
     | 'forgetConnection'
   >;
+  aggregate: Pick<AggregateService, 'preview'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -156,5 +158,6 @@ export function createHandlers(deps: {
     'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
     'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
     'edit:undo': ({ undoId }) => deps.writes.undo(undoId),
+    'aggregate:preview': (request) => deps.aggregate.preview(request),
   };
 }

@@ -97,6 +97,9 @@ const api: BurrowlyApi = {
     undoList: (request) => invoke('edit:undo-list', request),
     undo: (request) => invoke('edit:undo', request),
   },
+  aggregate: {
+    preview: (request) => invoke('aggregate:preview', request),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

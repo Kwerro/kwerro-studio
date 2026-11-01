@@ -70,6 +70,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       undo: vi.fn(),
       forgetConnection: vi.fn(),
     },
+    aggregate: { preview: vi.fn() },
     logger: makeLogger(),
     ...overrides,
   };
