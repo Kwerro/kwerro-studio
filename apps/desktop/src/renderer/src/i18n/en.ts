@@ -274,6 +274,18 @@ export const en = {
   'aggregate.rawPlaceholder': 'The pipeline as an array of stages: [ { $match: { … } } ]',
   'aggregate.rawIntro':
     'The whole pipeline as text. Comment out a stage with // to turn it off; the preview shows what the pipeline outputs.',
+  'aggregate.run': 'Run',
+  'aggregate.runHint': 'Run the whole pipeline (Ctrl+Enter in any editor)',
+  'aggregate.cannotRun': 'Fix the marked stages before running the pipeline.',
+  'aggregate.cannotRunRaw': 'Fix the marked text before running the pipeline.',
+  'aggregate.cannotRunWrites':
+    'This pipeline writes with $out or $merge. Running pipelines that write comes with a confirmation; for now, turn that stage off to see what it would write.',
+  'aggregate.results': 'Results',
+  'aggregate.running': 'Running the pipeline…',
+  'aggregate.stop': 'Stop',
+  'aggregate.closeResults': 'Close results',
+  'aggregate.runFailed': 'The pipeline did not run: {message}',
+  'aggregate.noOutput': 'The pipeline outputs no documents.',
   'aggregate.cannotSwitch': 'Fix the marked text before switching to the builder.',
   'aggregate.commentsHidden':
     'The builder does not show {count} comments that are not stages. They stay in the raw text until you change a stage.',

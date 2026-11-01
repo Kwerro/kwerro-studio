@@ -10,11 +10,17 @@ import {
   newStage,
   rawPreview,
   removeStage,
+  runFirstPage,
+  runNextPage,
+  runPreviousPage,
+  runnablePipeline,
+  startRun,
   stageInputFields,
   stagePreviews,
   toBuilder,
   toRaw,
   updateStage,
+  withRunPageSize,
   type BuilderStage,
   type TabPipeline,
 } from './pipeline-state';
@@ -167,5 +173,37 @@ describe('rawPreview', () => {
     });
     expect(rawPreview('[]')).toEqual({ kind: 'run', pipeline: '[]', writes: false });
     expect(rawPreview('[ { $match: ').kind).toBe('invalid');
+  });
+});
+
+describe('running the whole pipeline', () => {
+  it('runs the enabled stages, as text, unless one does not parse', () => {
+    const builder = withStages(stage('$match', '{ a: 1 }'), stage('$limit', '5', false));
+    expect(runnablePipeline(builder)).toEqual({
+      ok: true,
+      pipeline: '[\n  { $match: { a: 1 } },\n]',
+      writes: false,
+    });
+    expect(runnablePipeline(withStages(stage('$match', '{ a: ')))).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+    // A broken stage that is off does not stop the run.
+    expect(runnablePipeline(withStages(stage('$match', '{', false))).ok).toBe(true);
+    const raw = { ...emptyPipeline, mode: 'raw' as const, raw: '[ { $out: "copy" } ]' };
+    expect(runnablePipeline(raw)).toMatchObject({ ok: true, writes: true });
+    expect(runnablePipeline({ ...raw, raw: '[ {' })).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('pages through a run, and starts again on a new run or page size', () => {
+    let pipeline = startRun(emptyPipeline, '[]');
+    expect(pipeline.run).toEqual({ pipeline: '[]', id: 1, skip: 0, previousSkips: [] });
+    pipeline = runNextPage(runNextPage(pipeline, 50), 40);
+    expect(pipeline.run).toMatchObject({ skip: 90, previousSkips: [0, 50] });
+    expect(runPreviousPage(pipeline).run).toMatchObject({ skip: 50, previousSkips: [0] });
+    expect(runFirstPage(pipeline).run).toMatchObject({ skip: 0, previousSkips: [] });
+    expect(withRunPageSize(pipeline, 100)).toMatchObject({ pageSize: 100, run: { skip: 0 } });
+    expect(startRun(pipeline, '[]').run).toMatchObject({ id: 2, skip: 0 });
+    expect(runNextPage(emptyPipeline, 10)).toBe(emptyPipeline);
   });
 });

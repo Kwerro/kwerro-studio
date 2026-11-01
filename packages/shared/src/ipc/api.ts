@@ -56,6 +56,12 @@ import type {
 import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { UndoListRequest, UndoListResponse, UndoRequest, UndoResponse } from '../edit/undo';
 import type { PipelinePreviewRequest, PipelinePreviewResponse } from '../aggregate/preview';
+import type {
+  PipelineCountRequest,
+  PipelineCountResponse,
+  PipelineRunRequest,
+  PipelineRunResponse,
+} from '../aggregate/run';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -178,6 +184,13 @@ export interface BurrowlyApi {
      * `browse.cancel`.
      */
     preview(request: PipelinePreviewRequest): Promise<PipelinePreviewResponse>;
+    /**
+     * One page of what the whole pipeline outputs. Never writes. Cancel it
+     * with `browse.cancel`.
+     */
+    run(request: PipelineRunRequest): Promise<PipelineRunResponse>;
+    /** How many documents the pipeline outputs; null when that took too long. */
+    count(request: PipelineCountRequest): Promise<PipelineCountResponse>;
   };
 }
 

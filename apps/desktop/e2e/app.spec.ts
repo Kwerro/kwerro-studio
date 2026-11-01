@@ -1205,6 +1205,72 @@ test('edits a pipeline as raw text, and switches back to the builder', async () 
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
+test('runs the whole pipeline, a page at a time, in each view', async () => {
+  // Earlier tests add documents; count what the pipeline below outputs.
+  const seed = new MongoClient(mongod.getUri());
+  let total: string;
+  try {
+    const count = await seed
+      .db('shop')
+      .collection('paged')
+      .countDocuments({ n: { $gte: 10 } });
+    total = count.toLocaleString('en');
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  const match = await queryEditor(panel, 'Stage 1 ($match)');
+  await typeQuery(match, '{ n: { $gte: 10 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$sort');
+  const sort = await queryEditor(panel, 'Stage 2 ($sort)');
+  await typeQuery(sort, '{ n: -1 }');
+
+  // Ctrl/Cmd+Enter in a stage runs the whole pipeline.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const results = panel.getByRole('region', { name: 'Results' });
+  const range = results.getByTestId('pipeline-range');
+  await expect(range).toHaveText(`1–50 of ${total}`);
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'JSON' }).click();
+  await expect(results).toContainText('"label": "item 119"');
+
+  await results.getByRole('button', { name: 'Next page' }).click();
+  await expect(range).toHaveText(`51–100 of ${total}`);
+  await expect(results).toContainText('"label": "item 69"');
+  await results.getByRole('button', { name: 'First page' }).click();
+  await expect(range).toHaveText(`1–50 of ${total}`);
+
+  // The output is read-only, and its headers do not sort it.
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
+  const header = results.getByRole('columnheader', { name: 'label' });
+  await expect(header).toBeVisible();
+  await expect(header.getByRole('button')).toHaveCount(0);
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Tree' }).click();
+
+  // A stage that does not parse stops the run; the server's refusal is shown.
+  await typeQuery(sort, '{ n: ');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Fix the marked stages before running the pipeline.',
+  );
+  await typeQuery(sort, '{ n: 2 }');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(results.getByRole('alert')).toContainText('The pipeline did not run');
+
+  await results.getByRole('button', { name: 'Close results' }).click();
+  await expect(results).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

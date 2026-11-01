@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type Document } from 'mongodb';
+import { BSON, type AggregationCursor, type Document } from 'mongodb';
 import { FIRST_STAGES } from '@burrowly/core';
 import {
   PIPELINE_PREVIEW_SIZE,
   PIPELINE_SAMPLE_INPUT,
   type IpcParsedRequest,
+  type PipelineCountResponse,
   type PipelinePreviewResponse,
+  type PipelineRunResponse,
 } from '@burrowly/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { PRESERVE_TYPES } from '../browse/browse-service';
@@ -19,6 +21,12 @@ import { aggregateRead, readPipeline, type ReadPipeline } from './read-pipeline'
 const PREVIEW_MAX_TIME_MS = 10_000;
 /** Characters of Extended JSON after which a preview stops early (at least one document is sent). */
 const PREVIEW_BUDGET = 4 * 1024 * 1024;
+/** Server-side limit of one page of a whole run. */
+const RUN_MAX_TIME_MS = 30_000;
+/** Counting runs the whole pipeline again; give up early and show the count as unknown. */
+const COUNT_MAX_TIME_MS = 5_000;
+/** Characters of Extended JSON after which a page of a run stops early. */
+const RUN_BUDGET = 16 * 1024 * 1024;
 /** The server's code for a stage that needs more memory than it may use without disk. */
 const NEEDS_DISK = 292;
 
@@ -42,6 +50,46 @@ export interface AggregateServiceOptions {
   previewMaxTimeMs?: number;
   /** Size limit of a preview, in characters of Extended JSON. */
   previewBudget?: number;
+  /** Server-side limit of a page of a whole run. */
+  runMaxTimeMs?: number;
+  /** Server-side limit of counting a run. */
+  countMaxTimeMs?: number;
+}
+
+/**
+ * Reads up to `size` documents of a cursor as canonical Extended JSON, and
+ * whether more follow (the cursor reads one past `size` to know). Stops
+ * early once the page grows past `budget` characters, after one document
+ * at least. Closes the cursor.
+ */
+async function readPage(
+  cursor: AggregationCursor,
+  size: number,
+  budget: number,
+): Promise<PipelineRunResponse> {
+  const documents: string[] = [];
+  let length = 0;
+  let hasMore = false;
+  let truncatedBySize = false;
+  try {
+    for await (const document of cursor) {
+      if (documents.length === size) {
+        hasMore = true;
+        break;
+      }
+      const json = BSON.EJSON.stringify(document, { relaxed: false });
+      if (documents.length > 0 && length + json.length > budget) {
+        hasMore = true;
+        truncatedBySize = true;
+        break;
+      }
+      documents.push(json);
+      length += json.length;
+    }
+  } finally {
+    await cursor.close().catch(() => undefined);
+  }
+  return { documents, hasMore, truncatedBySize };
 }
 
 /**
@@ -96,33 +144,92 @@ export class AggregateService {
             signal,
           },
         );
-        const documents: string[] = [];
-        let size = 0;
-        let hasMore = false;
-        let truncatedBySize = false;
+        const page = await readPage(cursor, PIPELINE_PREVIEW_SIZE, budget);
+        this.options.logger.debug('aggregate.previewed', {
+          stages: pipeline.stages.length,
+          documents: page.documents.length,
+        });
+        return page;
+      },
+      requestId,
+      PIPELINE_ERRORS,
+    );
+  }
+
+  /**
+   * One page of what the whole pipeline outputs: the pipeline again, then
+   * `$skip` and `$limit`. Unlike previews, a run may use disk, so a large
+   * `$group` or `$sort` finishes instead of failing on the memory limit.
+   */
+  run({
+    requestId,
+    connectionId,
+    database,
+    collection,
+    pipeline: text,
+    skip,
+    limit,
+  }: IpcParsedRequest<'aggregate:run'>): Promise<PipelineRunResponse> {
+    return this.options.operations.run(
+      'pipeline_run',
+      connectionId,
+      async (client, signal) => {
+        const pipeline = readPipeline(text);
+        const stages = [
+          ...pipeline.stages,
+          ...(skip > 0 ? [{ $skip: skip }] : []),
+          { $limit: limit + 1 },
+        ];
+        const cursor = aggregateRead(client.db(database).collection(collection), stages, {
+          ...PRESERVE_TYPES,
+          maxTimeMS: this.options.runMaxTimeMs ?? RUN_MAX_TIME_MS,
+          allowDiskUse: true,
+          batchSize: limit + 1,
+          signal,
+        });
+        const page = await readPage(cursor, limit, RUN_BUDGET);
+        this.options.logger.debug('aggregate.ran', {
+          stages: pipeline.stages.length,
+          documents: page.documents.length,
+        });
+        return page;
+      },
+      requestId,
+      PIPELINE_ERRORS,
+    );
+  }
+
+  /** How many documents the pipeline outputs; null once counting takes too long. */
+  count({
+    requestId,
+    connectionId,
+    database,
+    collection,
+    pipeline: text,
+  }: IpcParsedRequest<'aggregate:count'>): Promise<PipelineCountResponse> {
+    return this.options.operations.run(
+      'pipeline_count',
+      connectionId,
+      async (client, signal) => {
+        const pipeline = readPipeline(text);
+        const cursor = aggregateRead(
+          client.db(database).collection(collection),
+          [...pipeline.stages, { $count: 'count' }],
+          {
+            maxTimeMS: this.options.countMaxTimeMs ?? COUNT_MAX_TIME_MS,
+            allowDiskUse: true,
+            signal,
+          },
+        );
         try {
-          for await (const document of cursor) {
-            if (documents.length === PIPELINE_PREVIEW_SIZE) {
-              hasMore = true;
-              break;
-            }
-            const json = BSON.EJSON.stringify(document, { relaxed: false });
-            if (documents.length > 0 && size + json.length > budget) {
-              hasMore = true;
-              truncatedBySize = true;
-              break;
-            }
-            documents.push(json);
-            size += json.length;
-          }
+          const [result] = (await cursor.toArray()) as { count?: unknown }[];
+          return { count: Number(result?.count ?? 0) };
+        } catch (error: unknown) {
+          if (toPipelineError(error).code === 'TIMEOUT') return { count: null };
+          throw error;
         } finally {
           await cursor.close().catch(() => undefined);
         }
-        this.options.logger.debug('aggregate.previewed', {
-          stages: pipeline.stages.length,
-          documents: documents.length,
-        });
-        return { documents, hasMore, truncatedBySize };
       },
       requestId,
       PIPELINE_ERRORS,

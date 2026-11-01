@@ -78,7 +78,12 @@ afterAll(async () => {
 });
 
 function service(
-  options: { logger?: Logger; previewMaxTimeMs?: number; previewBudget?: number } = {},
+  options: {
+    logger?: Logger;
+    previewMaxTimeMs?: number;
+    previewBudget?: number;
+    countMaxTimeMs?: number;
+  } = {},
 ) {
   const logger = options.logger ?? makeLogger();
   const operations = new ReadOperations({ sessions: { client: () => client }, logger });
@@ -98,6 +103,19 @@ function preview(
     sampleInput: false,
     ...overrides,
   };
+}
+
+function run(
+  pipeline: string,
+  overrides: Partial<IpcParsedRequest<'aggregate:run'>> = {},
+): IpcParsedRequest<'aggregate:run'> {
+  const { sampleInput: _, ...request } = preview(pipeline);
+  return { ...request, skip: 0, limit: 50, ...overrides };
+}
+
+function count(pipeline: string): IpcParsedRequest<'aggregate:count'> {
+  const { sampleInput: _, ...request } = preview(pipeline);
+  return request;
 }
 
 const parsed = (documents: string[]): Document[] =>
@@ -226,6 +244,78 @@ describe('pipeline previews', () => {
   });
 });
 
+describe('whole runs', () => {
+  const small = '[ { $match: { n: { $lt: 120 } } }, { $sort: { n: 1 } } ]';
+
+  it('pages through the output with $skip and $limit after the pipeline', async () => {
+    const { aggregate } = service();
+    const second = await aggregate.run(run(small, { skip: 50, limit: 50 }));
+    expect(parsed(second.documents).map((document) => Number(document.n))).toEqual(
+      Array.from({ length: 50 }, (_, i) => 50 + i),
+    );
+    expect(second.hasMore).toBe(true);
+    const last = await aggregate.run(run(small, { skip: 100, limit: 50 }));
+    expect(last.documents).toHaveLength(20);
+    expect(last.hasMore).toBe(false);
+  });
+
+  it('may use disk, within a time limit', async () => {
+    const before = sent.length;
+    await service().aggregate.run(run(small));
+    const command = sent.slice(before).find((event) => event.name === 'aggregate')?.command;
+    expect(command).toMatchObject({ allowDiskUse: true, maxTimeMS: 30_000 });
+    // The pipeline's own two stages, then one past the page to learn whether more follow.
+    const stages = command?.pipeline as Document[];
+    expect(stages).toHaveLength(3);
+    expect(stages[2]).toEqual({ $limit: 51 });
+  });
+
+  it('keeps every BSON type', async () => {
+    const [document] = (await service().aggregate.run(run('[]', { collection: 'types' })))
+      .documents;
+    expect(document).toContain('"$numberLong":"9007199254740993"');
+    expect(document).toContain('"$numberDecimal":"0.1"');
+  });
+
+  it('counts what the pipeline outputs', async () => {
+    const { aggregate } = service();
+    expect(await aggregate.count(count('[ { $match: { group: 1 } } ]'))).toEqual({
+      count: MANY / 5,
+    });
+    expect(await aggregate.count(count('[ { $match: { n: -1 } } ]'))).toEqual({ count: 0 });
+  });
+
+  it('gives up counting at the time limit, leaving the count unknown', async () => {
+    expect(await service({ countMaxTimeMs: 200 }).aggregate.count(count(`[ ${SLOW} ]`))).toEqual({
+      count: null,
+    });
+  });
+
+  it("shows the server's refusal of a stage", async () => {
+    await expect(service().aggregate.run(run('[ { $matchh: {} } ]'))).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
+    await expect(service().aggregate.count(count('[ { $matchh: {} } ]'))).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
+  });
+
+  it('never logs the pipeline or values', async () => {
+    const logger = makeLogger();
+    const { aggregate } = service({ logger });
+    const pipeline = `[ { $match: { email: "${SECRET}" } } ]`;
+    await aggregate.run(run(pipeline, { collection: 'types' }));
+    await aggregate.count({ ...count(pipeline), collection: 'types' });
+    const logged = JSON.stringify(
+      [logger.debug, logger.info, logger.warn, logger.error].flatMap(
+        (method) => vi.mocked(method).mock.calls,
+      ),
+    );
+    expect(logged).toContain('aggregate.ran');
+    expect(logged).not.toContain(SECRET);
+  });
+});
+
 describe('pipelines that write', () => {
   const writing = [
     '[ { $out: "copy" } ]',
@@ -238,10 +328,15 @@ describe('pipelines that write', () => {
 
   it('are refused before anything reaches the server', async () => {
     const before = sent.length;
+    const { aggregate } = service();
     for (const pipeline of writing) {
-      await expect(service().aggregate.preview(preview(pipeline))).rejects.toMatchObject({
-        code: 'INVALID_QUERY',
-      });
+      for (const sending of [
+        aggregate.preview(preview(pipeline)),
+        aggregate.run(run(pipeline)),
+        aggregate.count(count(pipeline)),
+      ]) {
+        await expect(sending).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+      }
     }
     expect(sent.slice(before)).toEqual([]);
     const names = await client.db('agg').listCollections({}, { nameOnly: true }).toArray();

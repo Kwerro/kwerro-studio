@@ -74,7 +74,7 @@ export function createHandlers(deps: {
     | 'undo'
     | 'forgetConnection'
   >;
-  aggregate: Pick<AggregateService, 'preview'>;
+  aggregate: Pick<AggregateService, 'preview' | 'run' | 'count'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -159,5 +159,7 @@ export function createHandlers(deps: {
     'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
     'edit:undo': ({ undoId }) => deps.writes.undo(undoId),
     'aggregate:preview': (request) => deps.aggregate.preview(request),
+    'aggregate:run': (request) => deps.aggregate.run(request),
+    'aggregate:count': (request) => deps.aggregate.count(request),
   };
 }

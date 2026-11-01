@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import { Checkbox, cn } from '@burrowly/ui';
+import { Button, Checkbox, cn } from '@burrowly/ui';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { PipelineBuilder } from './pipeline-builder';
-import { pipelineEditorModes, toBuilder, toRaw, type PipelineEditorMode } from './pipeline-state';
+import { PipelineResults } from './pipeline-results';
+import {
+  pipelineEditorModes,
+  runnablePipeline,
+  startRun,
+  toBuilder,
+  toRaw,
+  type PipelineEditorMode,
+} from './pipeline-state';
 import { RawPipeline } from './raw-pipeline';
 
 /**
  * The Aggregation section of a collection tab: its pipeline, built stage by
  * stage or written as raw text. Switching to the builder reads the text, and
- * is refused while it does not parse.
+ * is refused while it does not parse. Run shows what the whole pipeline
+ * outputs below.
  */
 export function PipelinePanel({ tab }: { tab: CollectionTab }) {
   const updateTab = useBrowseUi((ui) => ui.updateTab);
@@ -47,6 +56,24 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
     updateTab(tab.id, () => ({ pipeline: result.pipeline }));
   };
 
+  /** Runs the whole pipeline as it is now, from its first page. */
+  const run = () => {
+    const runnable = runnablePipeline(tab.pipeline);
+    if (!runnable.ok) {
+      setNotice({
+        text: t(mode === 'raw' ? 'aggregate.cannotRunRaw' : 'aggregate.cannotRun'),
+        error: true,
+      });
+      return;
+    }
+    if (runnable.writes) {
+      setNotice({ text: t('aggregate.cannotRunWrites'), error: true });
+      return;
+    }
+    setNotice(undefined);
+    updateTab(tab.id, (current) => ({ pipeline: startRun(current.pipeline, runnable.pipeline) }));
+  };
+
   const intro =
     mode === 'raw'
       ? t('aggregate.rawIntro')
@@ -55,50 +82,60 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
         : t('aggregate.intro');
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div
-          role="group"
-          aria-label={t('aggregate.mode')}
-          className="flex rounded-md border border-border"
-        >
-          {pipelineEditorModes.map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={mode === option}
-              onClick={() => switchMode(option)}
-              className={cn(
-                'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
-                mode === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
-              )}
-            >
-              {t(`aggregate.mode.${option}`)}
-            </button>
-          ))}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-label={t('aggregate.mode')}
+            className="flex rounded-md border border-border"
+          >
+            {pipelineEditorModes.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={mode === option}
+                onClick={() => switchMode(option)}
+                className={cn(
+                  'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
+                  mode === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
+                )}
+              >
+                {t(`aggregate.mode.${option}`)}
+              </button>
+            ))}
+          </div>
+          <p className="min-w-0 flex-1 text-sm text-muted">{intro}</p>
+          <Checkbox
+            label={t('aggregate.sampleInput')}
+            hint={t('aggregate.sampleInputHint')}
+            checked={sampleInput}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              updateTab(tab.id, (current) => ({
+                pipeline: { ...current.pipeline, sampleInput: checked },
+              }));
+            }}
+          />
+          <Button size="sm" title={t('aggregate.runHint')} onClick={run}>
+            {t('aggregate.run')}
+          </Button>
         </div>
-        <p className="min-w-0 flex-1 text-sm text-muted">{intro}</p>
-        <Checkbox
-          label={t('aggregate.sampleInput')}
-          hint={t('aggregate.sampleInputHint')}
-          checked={sampleInput}
-          onChange={(event) => {
-            const checked = event.target.checked;
-            updateTab(tab.id, (current) => ({
-              pipeline: { ...current.pipeline, sampleInput: checked },
-            }));
-          }}
-        />
+        {notice && (
+          <p
+            role={notice.error ? 'alert' : 'status'}
+            className={cn('text-xs', notice.error ? 'text-danger' : 'text-muted')}
+          >
+            {notice.text}
+          </p>
+        )}
+        {mode === 'raw' ? (
+          <RawPipeline tab={tab} onRun={run} />
+        ) : (
+          <PipelineBuilder tab={tab} onRun={run} />
+        )}
       </div>
-      {notice && (
-        <p
-          role={notice.error ? 'alert' : 'status'}
-          className={cn('text-xs', notice.error ? 'text-danger' : 'text-muted')}
-        >
-          {notice.text}
-        </p>
-      )}
-      {mode === 'raw' ? <RawPipeline tab={tab} /> : <PipelineBuilder tab={tab} />}
+      <PipelineResults tab={tab} />
     </div>
   );
 }

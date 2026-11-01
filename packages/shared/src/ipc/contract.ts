@@ -64,6 +64,12 @@ import {
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
 import {
+  PipelineCountRequestSchema,
+  PipelineCountResponseSchema,
+  PipelineRunRequestSchema,
+  PipelineRunResponseSchema,
+} from '../aggregate/run';
+import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
   StoredConnectionSchema,
@@ -301,6 +307,14 @@ export const ipcContract = {
   'aggregate:preview': {
     request: PipelinePreviewRequestSchema,
     response: PipelinePreviewResponseSchema,
+  },
+  'aggregate:run': {
+    request: PipelineRunRequestSchema,
+    response: PipelineRunResponseSchema,
+  },
+  'aggregate:count': {
+    request: PipelineCountRequestSchema,
+    response: PipelineCountResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

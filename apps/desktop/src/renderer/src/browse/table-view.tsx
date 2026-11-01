@@ -43,7 +43,8 @@ export function TableView({
   documents: BsonValue[];
   firstNumber: number;
   sort: Sort;
-  onSort: (field: string, additive: boolean) => void;
+  /** Absent where results cannot be sorted by a header click: headers are then plain text. */
+  onSort?: (field: string, additive: boolean) => void;
   /** Absent when nothing can be changed here. */
   editing?: TableEditing;
 }) {
@@ -107,7 +108,7 @@ export function TableView({
                   sort={sort}
                   left={item.start}
                   width={item.size}
-                  onSort={onSort}
+                  {...(onSort && { onSort })}
                 />
               );
             })}
@@ -199,7 +200,7 @@ function ColumnHeader({
   sort: Sort;
   left: number;
   width: number;
-  onSort: (field: string, additive: boolean) => void;
+  onSort?: (field: string, additive: boolean) => void;
 }) {
   const position = sort.findIndex(([name]) => name === field);
   const direction = sort[position]?.[1];
@@ -211,6 +212,18 @@ function ColumnHeader({
       : position > 0
         ? 'other'
         : 'none';
+  if (!onSort) {
+    return (
+      <div
+        role="columnheader"
+        aria-colindex={colIndex}
+        className="absolute top-0 flex h-full items-center border-r border-border px-2 font-semibold"
+        style={{ left, width }}
+      >
+        <span className="truncate">{field}</span>
+      </div>
+    );
+  }
   return (
     <div
       role="columnheader"

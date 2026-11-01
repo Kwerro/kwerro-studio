@@ -30,6 +30,22 @@ export interface TabPipeline {
   raw: string;
   /** Previews read only the first documents of the collection. */
   sampleInput: boolean;
+  /** The last run of the whole pipeline, whose results are shown; null before one. */
+  run: PipelineRun | null;
+  /** How many documents a page of a run shows. */
+  pageSize: number;
+}
+
+/** A run of the whole pipeline, and the page of its output on show. */
+export interface PipelineRun {
+  /** The enabled stages as text, as they were when Run was pressed. */
+  pipeline: string;
+  /** Counts runs, so running the same pipeline again fetches fresh results. */
+  id: number;
+  /** Where the page shown starts. */
+  skip: number;
+  /** Where each earlier page started, so "previous" returns exactly there. */
+  previousSkips: number[];
 }
 
 export const emptyPipeline: TabPipeline = {
@@ -37,6 +53,8 @@ export const emptyPipeline: TabPipeline = {
   stages: [],
   raw: '[]',
   sampleInput: false,
+  run: null,
+  pageSize: 50,
 };
 
 /** What a new stage of each kind starts with. */
@@ -231,4 +249,64 @@ export function rawPreview(text: string): RawPreview {
   const last = stages.findLastIndex((stage) => stage.enabled);
   const preview = previews[writes === -1 ? last : writes];
   return preview?.kind === 'run' ? preview : { kind: 'run', pipeline: '[]', writes: false };
+}
+
+/** What Run would run, or why it cannot. */
+export type RunnablePipeline =
+  | { ok: true; pipeline: string; writes: boolean }
+  /** A stage that is on (or the raw text) does not parse. */
+  | { ok: false; reason: 'invalid' };
+
+export function runnablePipeline(pipeline: TabPipeline): RunnablePipeline {
+  let stages: PipelineStage[];
+  if (pipeline.mode === 'raw') {
+    const parsed = parsePipeline(pipeline.raw);
+    if (!parsed.ok) return { ok: false, reason: 'invalid' };
+    stages = parsed.value.stages;
+  } else {
+    stages = pipeline.stages;
+    if (stages.some((stage) => stage.enabled && !checkStage(stage).ok)) {
+      return { ok: false, reason: 'invalid' };
+    }
+  }
+  const writes = stages.some((stage) => stage.enabled && WRITE_STAGES.has(stage.operator));
+  return { ok: true, pipeline: enabledPipelineText(stages), writes };
+}
+
+/** Starts a run of this pipeline text from its first page. */
+export function startRun(pipeline: TabPipeline, text: string): TabPipeline {
+  return {
+    ...pipeline,
+    run: { pipeline: text, id: (pipeline.run?.id ?? 0) + 1, skip: 0, previousSkips: [] },
+  };
+}
+
+function withRun(pipeline: TabPipeline, change: (run: PipelineRun) => PipelineRun): TabPipeline {
+  return pipeline.run ? { ...pipeline, run: change(pipeline.run) } : pipeline;
+}
+
+/** The page after the one shown, which held `shown` documents. */
+export function runNextPage(pipeline: TabPipeline, shown: number): TabPipeline {
+  return withRun(pipeline, (run) => ({
+    ...run,
+    skip: run.skip + shown,
+    previousSkips: [...run.previousSkips, run.skip],
+  }));
+}
+
+export function runPreviousPage(pipeline: TabPipeline): TabPipeline {
+  return withRun(pipeline, (run) => ({
+    ...run,
+    skip: run.previousSkips.at(-1) ?? 0,
+    previousSkips: run.previousSkips.slice(0, -1),
+  }));
+}
+
+export function runFirstPage(pipeline: TabPipeline): TabPipeline {
+  return withRun(pipeline, (run) => ({ ...run, skip: 0, previousSkips: [] }));
+}
+
+/** A new page size starts again from the first page. */
+export function withRunPageSize(pipeline: TabPipeline, pageSize: number): TabPipeline {
+  return runFirstPage({ ...pipeline, pageSize });
 }
