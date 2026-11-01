@@ -76,6 +76,12 @@ import {
   PipelineRunResponseSchema,
 } from '../aggregate/run';
 import {
+  PipelineHistoryListResponseSchema,
+  SavedPipelineListResponseSchema,
+  SavedPipelineSchema,
+  SavePipelineRequestSchema,
+} from '../aggregate/library';
+import {
   PipelineExportCodeRequestSchema,
   PipelineExportCodeResponseSchema,
 } from '../aggregate/export-code';
@@ -337,6 +343,26 @@ export const ipcContract = {
   'aggregate:export-code': {
     request: PipelineExportCodeRequestSchema,
     response: PipelineExportCodeResponseSchema,
+  },
+  'aggregate:history-list': {
+    request: CollectionRefSchema,
+    response: PipelineHistoryListResponseSchema,
+  },
+  'aggregate:history-delete': {
+    request: HistoryDeleteRequestSchema,
+    response: DeletedCountSchema,
+  },
+  'aggregate:saved-list': {
+    request: CollectionRefSchema,
+    response: SavedPipelineListResponseSchema,
+  },
+  'aggregate:saved-save': {
+    request: SavePipelineRequestSchema,
+    response: SavedPipelineSchema,
+  },
+  'aggregate:saved-delete': {
+    request: SavedDeleteRequestSchema,
+    response: z.object({ deleted: z.boolean() }),
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

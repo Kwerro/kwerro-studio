@@ -104,6 +104,11 @@ const api: BurrowlyApi = {
     run: (request) => invoke('aggregate:run', request),
     count: (request) => invoke('aggregate:count', request),
     exportCode: (request) => invoke('aggregate:export-code', request),
+    historyList: (request) => invoke('aggregate:history-list', request),
+    historyDelete: (request) => invoke('aggregate:history-delete', request),
+    savedList: (request) => invoke('aggregate:saved-list', request),
+    savedSave: (request) => invoke('aggregate:saved-save', request),
+    savedDelete: (request) => invoke('aggregate:saved-delete', request),
   },
 };
 

@@ -1378,6 +1378,79 @@ test('exports a pipeline to code, copied or saved by main', async () => {
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
+test('keeps a history of pipelines run, and saved pipelines, per collection', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const modes = panel.getByRole('group', { name: 'Pipeline editor' });
+
+  // An empty pipeline has nothing to save.
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('status').first()).toHaveText(
+    'There is no pipeline to save. Add a stage first.',
+  );
+
+  // Two stages, the second off, run.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 3 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await panel.getByTestId('pipeline-stage').nth(1).getByText('On', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByTestId('pipeline-range')).toContainText('of 3');
+
+  // It is at the top of the collection's pipeline history, the stage that is off too.
+  await panel.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  const entries = history.getByRole('list', { name: 'History' }).getByRole('listitem');
+  await expect(entries.first()).toContainText('2 stages');
+  await expect(entries.first()).toContainText('$match → $limit');
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+
+  // Saved under a name.
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save pipeline' });
+  await expect(saveDialog).toContainText('// { $limit: 10 },');
+  await saveDialog.getByLabel('Name').fill('Small n');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+
+  // With the stages gone, picking the history entry brings both back, without running.
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('button', { name: 'History' }).click();
+  await entries.first().getByRole('button').first().click();
+  await expect(history).toBeHidden();
+  await expect(panel.getByTestId('pipeline-stage')).toHaveCount(2);
+  await expect(panel.getByRole('combobox', { name: 'Stage 2 operator' })).toHaveValue('$limit');
+  await expect(panel.getByRole('region', { name: 'Results' })).toHaveCount(0);
+
+  // In raw mode, a saved pipeline comes back as the text that was saved.
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  const raw = await queryEditor(panel, 'Pipeline');
+  await typeQuery(raw, '[]');
+  await panel.getByRole('button', { name: 'Saved' }).click();
+  const saved = page.getByRole('dialog', { name: 'Saved' });
+  await expect(saved.getByRole('listitem')).toHaveCount(1);
+  await saved.getByRole('button', { name: /^Small n/ }).click();
+  await expect
+    .poll(() => editorText(raw))
+    .toBe('[\n  { $match: { n: { $lt: 3 } } },\n  // { $limit: 10 },\n]');
+
+  // Deleted, it is gone.
+  await panel.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: 'Delete saved pipeline Small n' }).click();
+  await expect(saved).toContainText('No saved pipelines yet.');
+  await page.keyboard.press('Escape');
+
+  await typeQuery(raw, '[]');
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByTestId('pipeline-stage')).toHaveCount(0);
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

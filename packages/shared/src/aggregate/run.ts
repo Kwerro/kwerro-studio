@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { MAX_PAGE_SIZE, RequestIdSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
 import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
+import { PipelineTextSchema } from './library';
 
 const PipelineShape = {
   requestId: RequestIdSchema,
@@ -23,6 +24,12 @@ export const PipelineRunRequestSchema = z.strictObject({
   ...PipelineShape,
   skip: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   limit: z.number().int().min(1).max(MAX_PAGE_SIZE),
+  /**
+   * The pipeline as the user wrote it (stages that are off commented out),
+   * kept in the collection's history once this page is read, unless the
+   * connection does not remember history. Sent with the first page only.
+   */
+  recordHistory: PipelineTextSchema.optional(),
 });
 export type PipelineRunRequest = z.infer<typeof PipelineRunRequestSchema>;
 

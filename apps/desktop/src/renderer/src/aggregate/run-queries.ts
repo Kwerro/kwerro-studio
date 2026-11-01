@@ -37,6 +37,8 @@ export function usePipelinePage(tab: CollectionTab) {
           pipeline: run?.pipeline ?? '[]',
           skip: run?.skip ?? 0,
           limit: pageSize,
+          // The first page of a run tells main to keep the pipeline in history once it is read.
+          ...(run?.skip === 0 && run.record.trim() !== '[]' && { recordHistory: run.record }),
         });
         return { ...page, documents: page.documents.map(parseCanonical) };
       }),

@@ -69,6 +69,12 @@ import type {
   PipelineRunResponse,
 } from '../aggregate/run';
 import type {
+  PipelineHistoryListResponse,
+  SavedPipeline,
+  SavedPipelineListResponse,
+  SavePipelineRequest,
+} from '../aggregate/library';
+import type {
   PipelineExportCodeRequest,
   PipelineExportCodeResponse,
 } from '../aggregate/export-code';
@@ -215,6 +221,14 @@ export interface BurrowlyApi {
      * user picks. Main reads the pipeline again and writes the code itself.
      */
     exportCode(request: PipelineExportCodeRequest): Promise<PipelineExportCodeResponse>;
+    /** The pipelines run on a collection, newest first. */
+    historyList(request: CollectionRef): Promise<PipelineHistoryListResponse>;
+    /** Deletes one history entry, or the collection's whole pipeline history. */
+    historyDelete(request: HistoryDeleteRequest): Promise<{ deleted: number }>;
+    /** The pipelines saved for a collection, by name. */
+    savedList(request: CollectionRef): Promise<SavedPipelineListResponse>;
+    savedSave(request: SavePipelineRequest): Promise<SavedPipeline>;
+    savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
   };
 }
 

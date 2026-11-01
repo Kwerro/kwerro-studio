@@ -9,9 +9,12 @@ import { formatCount } from '../format';
 import { t } from '../i18n';
 import { PipelineCodeDialog } from './code-dialog';
 import { PipelineBuilder } from './pipeline-builder';
+import { PipelineLibrary } from './pipeline-library';
 import { PipelineResults } from './pipeline-results';
 import {
+  openPipeline,
   pipelineEditorModes,
+  pipelineToSave,
   runnablePipeline,
   startRun,
   toBuilder,
@@ -125,6 +128,19 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
                 pipeline: { ...current.pipeline, sampleInput: checked },
               }));
             }}
+          />
+          <PipelineLibrary
+            target={{
+              connectionId: tab.connectionId,
+              database: tab.database,
+              collection: tab.collection,
+            }}
+            toSave={() => pipelineToSave(tab.pipeline)}
+            onOpen={(text) => {
+              setNotice(undefined);
+              updateTab(tab.id, (current) => ({ pipeline: openPipeline(current.pipeline, text) }));
+            }}
+            onNotice={(text) => setNotice(text === null ? undefined : { text, error: false })}
           />
           <Button
             size="sm"

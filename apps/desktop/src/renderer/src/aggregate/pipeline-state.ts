@@ -47,6 +47,8 @@ export interface PipelineRun {
   skip: number;
   /** Where each earlier page started, so "previous" returns exactly there. */
   previousSkips: number[];
+  /** The pipeline as written when Run was pressed, kept in history with the first page. */
+  record: string;
 }
 
 export const emptyPipeline: TabPipeline = {
@@ -278,8 +280,37 @@ export function runnablePipeline(pipeline: TabPipeline): RunnablePipeline {
 export function startRun(pipeline: TabPipeline, text: string): TabPipeline {
   return {
     ...pipeline,
-    run: { pipeline: text, id: (pipeline.run?.id ?? 0) + 1, skip: 0, previousSkips: [] },
+    run: {
+      pipeline: text,
+      id: (pipeline.run?.id ?? 0) + 1,
+      skip: 0,
+      previousSkips: [],
+      record: pipelineSource(pipeline),
+    },
   };
+}
+
+/** The pipeline as the user wrote it: the raw text, or the builder's stages written out. */
+export function pipelineSource(pipeline: TabPipeline): string {
+  return pipeline.mode === 'raw' ? pipeline.raw : pipelineText(pipeline.stages);
+}
+
+/** What Save would keep; null when there is nothing written yet. */
+export function pipelineToSave(pipeline: TabPipeline): string | null {
+  const text = pipelineSource(pipeline);
+  return /^\s*\[\s*\]\s*$/.test(text) || text.trim() === '' ? null : text;
+}
+
+/**
+ * Puts a pipeline from history or saved pipelines in the tab, without
+ * running it: in the builder when the tab is in the builder and the text
+ * reads as stages, otherwise as raw text. Results of an earlier run close.
+ */
+export function openPipeline(pipeline: TabPipeline, text: string): TabPipeline {
+  const raw: TabPipeline = { ...pipeline, mode: 'raw', raw: text, run: null };
+  if (pipeline.mode === 'raw') return raw;
+  const built = toBuilder(raw);
+  return built.ok ? built.pipeline : raw;
 }
 
 function withRun(pipeline: TabPipeline, change: (run: PipelineRun) => PipelineRun): TabPipeline {
@@ -327,7 +358,7 @@ export function exportablePipeline(
   ) {
     return { ok: false };
   }
-  const text = pipeline.mode === 'raw' ? pipeline.raw : pipelineText(pipeline.stages);
+  const text = pipelineSource(pipeline);
   const parsed = parsePipeline(text);
   return parsed.ok ? { ok: true, text, stages: parsed.value.stages } : { ok: false };
 }

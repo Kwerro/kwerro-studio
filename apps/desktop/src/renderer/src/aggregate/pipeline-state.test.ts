@@ -8,6 +8,8 @@ import {
   emptyPipeline,
   exportablePipeline,
   moveStage,
+  openPipeline,
+  pipelineToSave,
   newStage,
   rawPreview,
   removeStage,
@@ -198,7 +200,13 @@ describe('running the whole pipeline', () => {
 
   it('pages through a run, and starts again on a new run or page size', () => {
     let pipeline = startRun(emptyPipeline, '[]');
-    expect(pipeline.run).toEqual({ pipeline: '[]', id: 1, skip: 0, previousSkips: [] });
+    expect(pipeline.run).toEqual({
+      pipeline: '[]',
+      id: 1,
+      skip: 0,
+      previousSkips: [],
+      record: '[]',
+    });
     pipeline = runNextPage(runNextPage(pipeline, 50), 40);
     expect(pipeline.run).toMatchObject({ skip: 90, previousSkips: [0, 50] });
     expect(runPreviousPage(pipeline).run).toMatchObject({ skip: 50, previousSkips: [0] });
@@ -234,5 +242,42 @@ describe('exporting to code', () => {
     const raw = { ...emptyPipeline, mode: 'raw' as const, raw: '[ { $limit: 1 } ] // the end' };
     expect(exportablePipeline(raw)).toMatchObject({ ok: true, text: raw.raw });
     expect(exportablePipeline({ ...raw, raw: '[ {' })).toEqual({ ok: false });
+  });
+});
+
+describe('history and saved pipelines', () => {
+  it('keeps with a run the pipeline as written, stages that are off and all', () => {
+    const builder = withStages(stage('$match', '{ a: 1 }'), stage('$limit', '5', false));
+    const run = runnablePipeline(builder);
+    if (!run.ok) throw new Error('not runnable');
+    expect(startRun(builder, run.pipeline).run?.record).toBe(
+      '[\n  { $match: { a: 1 } },\n  // { $limit: 5 },\n]',
+    );
+    const raw = { ...emptyPipeline, mode: 'raw' as const, raw: '[ { $limit: 1 } ] // note' };
+    expect(startRun(raw, '[]').run?.record).toBe(raw.raw);
+  });
+
+  it('has nothing to save while the pipeline is empty', () => {
+    expect(pipelineToSave(emptyPipeline)).toBeNull();
+    expect(pipelineToSave({ ...emptyPipeline, mode: 'raw', raw: ' [ ] ' })).toBeNull();
+    expect(pipelineToSave(withStages(stage('$match', '{}')))).toBe('[\n  { $match: {} },\n]');
+  });
+
+  it('opens a pipeline in the builder when it reads as stages, otherwise as raw text', () => {
+    const builder = startRun(withStages(stage('$match', '{}')), '[]');
+    const opened = openPipeline(builder, '[\n  { $limit: 2 },\n  // { $skip: 1 },\n]');
+    expect(opened.mode).toBe('builder');
+    expect(opened.run).toBeNull();
+    expect(opened.stages.map(({ operator, enabled }) => [operator, enabled])).toEqual([
+      ['$limit', true],
+      ['$skip', false],
+    ]);
+    const broken = openPipeline(builder, '[ { $limit: ');
+    expect(broken).toMatchObject({ mode: 'raw', raw: '[ { $limit: ' });
+    const raw = { ...emptyPipeline, mode: 'raw' as const };
+    expect(openPipeline(raw, '[ { $limit: 2 } ]')).toMatchObject({
+      mode: 'raw',
+      raw: '[ { $limit: 2 } ]',
+    });
   });
 });
