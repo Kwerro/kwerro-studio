@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Checkbox, cn } from '@burrowly/ui';
+import { browseKey } from '../browse/queries';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -16,18 +18,22 @@ import {
   type PipelineEditorMode,
 } from './pipeline-state';
 import { RawPipeline } from './raw-pipeline';
+import { PipelineWriteDialog } from './write-dialog';
 
 /**
  * The Aggregation section of a collection tab: its pipeline, built stage by
  * stage or written as raw text. Switching to the builder reads the text, and
  * is refused while it does not parse. Run shows what the whole pipeline
- * outputs below.
+ * outputs below; a pipeline that writes runs only after a confirmation.
  */
 export function PipelinePanel({ tab }: { tab: CollectionTab }) {
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const { pipeline } = tab;
   const { mode, stages, sampleInput } = pipeline;
   const [notice, setNotice] = useState<{ text: string; error: boolean } | undefined>();
+  /** A pipeline that writes, being confirmed and run. */
+  const [writing, setWriting] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const switchMode = (next: PipelineEditorMode) => {
     if (next === mode) return;
@@ -67,7 +73,8 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
       return;
     }
     if (runnable.writes) {
-      setNotice({ text: t('aggregate.cannotRunWrites'), error: true });
+      setNotice(undefined);
+      setWriting(runnable.pipeline);
       return;
     }
     setNotice(undefined);
@@ -136,6 +143,18 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
         )}
       </div>
       <PipelineResults tab={tab} />
+      {writing !== null && (
+        <PipelineWriteDialog
+          tab={tab}
+          pipeline={writing}
+          onClose={(changed) => {
+            setWriting(null);
+            // The target may be any collection of the connection, or a new one.
+            if (changed)
+              void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+          }}
+        />
+      )}
     </div>
   );
 }

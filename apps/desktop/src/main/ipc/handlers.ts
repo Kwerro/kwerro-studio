@@ -69,6 +69,8 @@ export function createHandlers(deps: {
     | 'deleteDocument'
     | 'bulkPreview'
     | 'bulkRun'
+    | 'pipelinePreview'
+    | 'pipelineRun'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -155,6 +157,8 @@ export function createHandlers(deps: {
     'edit:delete-document': (request) => deps.writes.deleteDocument(request),
     'edit:bulk-preview': (request) => deps.writes.bulkPreview(request),
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
+    'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
+    'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
     'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
     'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
     'edit:undo': ({ undoId }) => deps.writes.undo(undoId),

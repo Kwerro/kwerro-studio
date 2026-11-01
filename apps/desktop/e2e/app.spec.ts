@@ -1271,6 +1271,56 @@ test('runs the whole pipeline, a page at a time, in each view', async () => {
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
+test('runs a pipeline that writes only after confirming, by name when it replaces', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 5 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$out');
+  await typeQuery(await queryEditor(panel, 'Stage 2 ($out)'), '"paged_small"');
+  // The stage's preview shows what it would write, and writes nothing.
+  await expect(
+    panel.getByTestId('pipeline-stage').nth(1).getByTestId('stage-preview-status'),
+  ).toContainText('Previews never write.');
+
+  // A new collection: confirmed with a click.
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run a pipeline that writes' });
+  await expect(dialog).toContainText('$out writes a new collection, paged_small.');
+  await expect(dialog).toContainText('The pipeline outputs 5 documents.');
+  await dialog.getByRole('button', { name: 'Write to paged_small' }).click();
+  await expect(dialog).toContainText('Done. paged_small now holds 5 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Replacing it needs its name typed.
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 2 } }');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(dialog).toContainText('The 5 documents it holds now are removed.');
+  const write = dialog.getByRole('button', { name: 'Write to paged_small' });
+  await expect(write).toBeDisabled();
+  await dialog.getByLabel('Type paged_small to confirm replacing it.').fill('paged_small');
+  await write.click();
+  await expect(dialog).toContainText('Done. paged_small now holds 2 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const small = seed.db('shop').collection('paged_small');
+    expect(await small.countDocuments()).toBe(2);
+    await small.drop();
+  } finally {
+    await seed.close();
+  }
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

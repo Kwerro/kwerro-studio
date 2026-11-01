@@ -65,6 +65,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       deleteDocument: vi.fn(),
       bulkPreview: vi.fn(),
       bulkRun: vi.fn(),
+      pipelinePreview: vi.fn(),
+      pipelineRun: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),

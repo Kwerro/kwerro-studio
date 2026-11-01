@@ -278,8 +278,25 @@ export const en = {
   'aggregate.runHint': 'Run the whole pipeline (Ctrl+Enter in any editor)',
   'aggregate.cannotRun': 'Fix the marked stages before running the pipeline.',
   'aggregate.cannotRunRaw': 'Fix the marked text before running the pipeline.',
-  'aggregate.cannotRunWrites':
-    'This pipeline writes with $out or $merge. Running pipelines that write comes with a confirmation; for now, turn that stage off to see what it would write.',
+  'aggregate.write.title': 'Run a pipeline that writes',
+  'aggregate.write.previewing': 'Checking where the pipeline writes…',
+  'aggregate.write.outNew': '$out writes a new collection, {target}.',
+  'aggregate.write.outReplaces':
+    '$out replaces the collection {target}. The {count} documents it holds now are removed.',
+  'aggregate.write.outReplacesUnknown':
+    '$out replaces the collection {target}. Every document it holds now is removed.',
+  'aggregate.write.merge':
+    '$merge writes into {target}: documents that match one there are merged into it (by _id unless the stage says otherwise), the others are added.',
+  'aggregate.write.mergeNew': '$merge writes into {target}, a new collection.',
+  'aggregate.write.output': 'The pipeline outputs {count} documents.',
+  'aggregate.write.outputOne': 'The pipeline outputs 1 document.',
+  'aggregate.write.outputUnknown':
+    'Counting what the pipeline outputs took too long; it may be many documents.',
+  'aggregate.write.noUndo': 'This cannot be undone.',
+  'aggregate.write.confirmLabel': 'Type {collection} to confirm replacing it.',
+  'aggregate.write.run': 'Write to {target}',
+  'aggregate.write.done': 'Done. {target} now holds {count} documents.',
+  'aggregate.write.doneUnknown': 'Done. The pipeline wrote to {target}.',
   'aggregate.results': 'Results',
   'aggregate.running': 'Running the pipeline…',
   'aggregate.stop': 'Stop',

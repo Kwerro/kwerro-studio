@@ -64,6 +64,12 @@ import {
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
 import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
 import {
+  PipelineWritePreviewRequestSchema,
+  PipelineWritePreviewResponseSchema,
+  PipelineWriteRunRequestSchema,
+  PipelineWriteRunResponseSchema,
+} from '../edit/pipeline';
+import {
   PipelineCountRequestSchema,
   PipelineCountResponseSchema,
   PipelineRunRequestSchema,
@@ -291,6 +297,14 @@ export const ipcContract = {
   'edit:bulk-run': {
     request: BulkRunRequestSchema,
     response: BulkRunResponseSchema,
+  },
+  'edit:pipeline-preview': {
+    request: PipelineWritePreviewRequestSchema,
+    response: PipelineWritePreviewResponseSchema,
+  },
+  'edit:pipeline-run': {
+    request: PipelineWriteRunRequestSchema,
+    response: PipelineWriteRunResponseSchema,
   },
   'edit:cancel': {
     request: EditCancelRequestSchema,

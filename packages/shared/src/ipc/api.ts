@@ -57,6 +57,12 @@ import type { EditTargetRequest, EditTargetResponse } from '../edit/target';
 import type { UndoListRequest, UndoListResponse, UndoRequest, UndoResponse } from '../edit/undo';
 import type { PipelinePreviewRequest, PipelinePreviewResponse } from '../aggregate/preview';
 import type {
+  PipelineWritePreviewRequest,
+  PipelineWritePreviewResponse,
+  PipelineWriteRunRequest,
+  PipelineWriteRunResponse,
+} from '../edit/pipeline';
+import type {
   PipelineCountRequest,
   PipelineCountResponse,
   PipelineRunRequest,
@@ -170,6 +176,15 @@ export interface BurrowlyApi {
     bulkPreview(request: BulkPreviewRequest): Promise<BulkPreviewResponse>;
     /** Runs a previewed bulk change; rejects as cancelled after `cancel`. */
     bulkRun(request: BulkRunRequest): Promise<BulkRunResponse>;
+    /**
+     * What a pipeline ending in `$out` or `$merge` would write, and where.
+     * Changes nothing; refused on read-only connections.
+     */
+    pipelinePreview(request: PipelineWritePreviewRequest): Promise<PipelineWritePreviewResponse>;
+    /**
+     * Runs a previewed pipeline that writes, once. Stop it with `cancel`.
+     */
+    pipelineRun(request: PipelineWriteRunRequest): Promise<PipelineWriteRunResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */

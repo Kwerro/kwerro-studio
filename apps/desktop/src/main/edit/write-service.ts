@@ -23,6 +23,8 @@ import {
   type EditTargetRequest,
   type EditTargetResponse,
   type IpcParsedRequest,
+  type PipelineWritePreviewResponse,
+  type PipelineWriteRunResponse,
   type UndoListResponse,
   type UndoOutcome,
   type UpdateDocumentResponse,
@@ -34,11 +36,13 @@ import type { OperationErrors, ReadOperations } from '../browse/read-operations'
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { aggregateRead } from '../aggregate/read-pipeline';
 import { position, queryDocument } from '../query/query-documents';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
 import { toWriteError } from './write-errors';
+import { writePipeline, type WritePipeline } from './write-pipeline';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
 
@@ -52,6 +56,18 @@ const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit'
 /** Previews read with the user's filter: the server's refusal of the filter is shown. */
 const PREVIEW_ERRORS: OperationErrors = {
   toError: (error) => queryRejection(error) ?? toBrowseError(error),
+  logPrefix: 'edit',
+};
+
+/**
+ * A pipeline that writes: refusals the server gives writes read as such;
+ * its refusal of a stage is shown as for any pipeline.
+ */
+const PIPELINE_WRITE_ERRORS: OperationErrors = {
+  toError: (error) => {
+    const mapped = toWriteError(error);
+    return mapped.code === 'WRITE_REFUSED' ? mapped : (queryRejection(error) ?? mapped);
+  },
   logPrefix: 'edit',
 };
 
@@ -73,6 +89,16 @@ interface BulkPreview {
   filter: Document;
   update: Document | Document[] | undefined;
   wholeCollection: boolean;
+  expiresAt: number;
+}
+
+/** A pipeline that writes, as previewed: exactly what runs when the user confirms it. */
+interface PipelinePreview {
+  connectionId: string;
+  database: string;
+  collection: string;
+  pipeline: WritePipeline;
+  replaces: boolean;
   expiresAt: number;
 }
 
@@ -134,6 +160,31 @@ function partial(error: unknown): unknown {
   return error;
 }
 
+/**
+ * A pipeline that writes and stopped part way. `$out` replaces its target
+ * only once it finishes, so the target is as it was; what `$merge` wrote
+ * before the stop stays.
+ */
+function pipelinePartial(error: unknown, { operator, target }: WritePipeline): unknown {
+  const code = error instanceof UserFacingError ? error.code : undefined;
+  const stopped = code === 'CANCELLED' || numericCode(error) === INTERRUPTED;
+  if (!stopped && code !== 'TIMEOUT') {
+    if (operator === '$merge' && error instanceof UserFacingError) {
+      return new UserFacingError(
+        error.code,
+        `${error.message} Documents written to ${target.collection} before the error stay there.`,
+      );
+    }
+    return error;
+  }
+  const why = stopped ? 'Stopped.' : 'The pipeline took longer than 5 minutes and was stopped.';
+  const after =
+    operator === '$out'
+      ? `$out replaces ${target.collection} only when the pipeline finishes, so it was not changed.`
+      : `Documents written to ${target.collection} before then stay there; refresh to see them.`;
+  return new UserFacingError(stopped ? 'CANCELLED' : 'TIMEOUT', `${why} ${after}`);
+}
+
 const DUPLICATE_KEY = 11000;
 
 function placeOf({ connectionId, database, collection }: ChangePlace): ChangePlace {
@@ -175,8 +226,9 @@ function collectionType(type: unknown): CollectionType {
  */
 export class WriteService {
   private readonly previews = new Map<string, BulkPreview>();
-  /** Running bulk changes by request id: where they run and the comment that finds them. */
-  private readonly bulkRuns = new Map<string, { connectionId: string; comment: string }>();
+  private readonly pipelinePreviews = new Map<string, PipelinePreview>();
+  /** Running bulk changes and pipelines by request id: where they run and the comment that finds them. */
+  private readonly runs = new Map<string, { connectionId: string; comment: string }>();
 
   private readonly journal: UndoJournal;
 
@@ -533,7 +585,7 @@ export class WriteService {
     this.previews.delete(previewId);
     const { connectionId, kind, filter, update } = preview;
     const comment = `burrowly-bulk:${requestId}`;
-    this.bulkRuns.set(requestId, { connectionId, comment });
+    this.runs.set(requestId, { connectionId, comment });
     try {
       const result = await this.write(
         `bulk_${kind}`,
@@ -559,16 +611,166 @@ export class WriteService {
     } catch (error: unknown) {
       throw partial(error);
     } finally {
-      this.bulkRuns.delete(requestId);
+      this.runs.delete(requestId);
     }
   }
 
   /**
-   * Stops a running bulk change: the server operation is killed (users may
+   * What a pipeline ending in `$out` or `$merge` would do: where it writes,
+   * whether that collection exists and how many documents it holds, and
+   * how many documents the stages before the write output. Changes
+   * nothing. The parsed pipeline is kept under the returned id, so that
+   * exactly it runs once confirmed.
+   */
+  async pipelinePreview(
+    request: IpcParsedRequest<'edit:pipeline-preview'>,
+  ): Promise<PipelineWritePreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const pipeline = writePipeline(request.pipeline, request.database);
+    const { target } = pipeline;
+    const found = await this.options.operations.run(
+      'pipeline_write_preview',
+      request.connectionId,
+      async (client) => {
+        let targetExists = true;
+        try {
+          const listed = await client
+            .db(target.database)
+            .listCollections(
+              { name: target.collection },
+              { nameOnly: true, maxTimeMS: this.maxTimeMs },
+            )
+            .toArray();
+          targetExists = listed.length > 0;
+        } catch (error: unknown) {
+          // Not allowed to list: assume it exists, so replacing it is confirmed by name.
+          if (toBrowseError(error).code !== 'UNAUTHORIZED') throw error;
+        }
+        const [targetCount, output] = await Promise.all([
+          targetExists
+            ? client
+                .db(target.database)
+                .collection(target.collection)
+                .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
+                .catch(() => null)
+            : null,
+          this.countOutput(client, request.database, request.collection, pipeline),
+        ]);
+        return { targetExists, targetCount, output };
+      },
+      undefined,
+      PREVIEW_ERRORS,
+    );
+    const replaces = pipeline.operator === '$out' && found.targetExists;
+    const now = this.now();
+    for (const [id, preview] of this.pipelinePreviews)
+      if (preview.expiresAt <= now) this.pipelinePreviews.delete(id);
+    const previewId = randomUUID();
+    this.pipelinePreviews.set(previewId, {
+      connectionId: request.connectionId,
+      database: request.database,
+      collection: request.collection,
+      pipeline,
+      replaces,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, operator: pipeline.operator, target, ...found, replaces };
+  }
+
+  /** How many documents the stages before the write output; null once that takes too long. */
+  private async countOutput(
+    client: MongoClient,
+    database: string,
+    collection: string,
+    pipeline: WritePipeline,
+  ): Promise<number | null> {
+    const cursor = aggregateRead(
+      client.db(database).collection(collection),
+      [...pipeline.before, { $count: 'count' }],
+      { maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS, allowDiskUse: true },
+    );
+    try {
+      const [result] = (await cursor.toArray()) as { count?: unknown }[];
+      return Number(result?.count ?? 0);
+    } catch (error: unknown) {
+      if (toBrowseError(error).code === 'TIMEOUT') return null;
+      throw error;
+    } finally {
+      await cursor.close().catch(() => undefined);
+    }
+  }
+
+  /**
+   * Runs a previewed pipeline that writes, once. Replacing a collection
+   * with `$out` needs its name as confirmation. It may use disk, has a
+   * 5-minute limit, and can be stopped with `cancel`; the error then says
+   * what was written.
+   */
+  async pipelineRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IpcParsedRequest<'edit:pipeline-run'>): Promise<PipelineWriteRunResponse> {
+    const preview = this.pipelinePreviews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.pipelinePreviews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Run the pipeline again to see what it writes.',
+      );
+    }
+    const { pipeline, connectionId } = preview;
+    const { target, operator } = pipeline;
+    if (preview.replaces && confirmation !== target.collection) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the collection name, ${target.collection}, to confirm replacing it.`,
+      );
+    }
+    this.pipelinePreviews.delete(previewId);
+    const comment = `burrowly-pipeline:${requestId}`;
+    this.runs.set(requestId, { connectionId, comment });
+    try {
+      const targetCount = await this.write(
+        operator === '$out' ? 'pipeline_out' : 'pipeline_merge',
+        connectionId,
+        async (client) => {
+          await client
+            .db(preview.database)
+            .collection(preview.collection)
+            .aggregate([...pipeline.stages], {
+              maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
+              allowDiskUse: true,
+              comment,
+            })
+            .toArray();
+          return client
+            .db(target.database)
+            .collection(target.collection)
+            .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
+            .catch(() => null);
+        },
+        requestId,
+        PIPELINE_WRITE_ERRORS,
+      );
+      this.options.logger.info('edit.pipeline_done', {
+        operator,
+        stages: pipeline.stages.length,
+      });
+      return { target, targetCount };
+    } catch (error: unknown) {
+      throw pipelinePartial(error, pipeline);
+    } finally {
+      this.runs.delete(requestId);
+    }
+  }
+
+  /**
+   * Stops a running bulk change or pipeline: the server operation is killed (users may
    * kill their own operations) and the request rejects as cancelled.
    */
   async cancel(requestId: string): Promise<CancelResponse> {
-    const run = this.bulkRuns.get(requestId);
+    const run = this.runs.get(requestId);
     const response = this.options.operations.cancel(requestId);
     if (run) {
       await this.killOperations(run.connectionId, run.comment).catch((error: unknown) => {
@@ -616,9 +818,10 @@ export class WriteService {
     connectionId: string,
     work: (client: MongoClient, signal: AbortSignal) => Promise<T>,
     requestId?: string,
+    errors: OperationErrors = WRITE_ERRORS,
   ): Promise<T> {
     await this.assertWritable(connectionId);
-    return this.options.operations.run(operation, connectionId, work, requestId, WRITE_ERRORS);
+    return this.options.operations.run(operation, connectionId, work, requestId, errors);
   }
 
   protected get maxTimeMs(): number {
