@@ -11,6 +11,7 @@ import {
   withScriptSort,
   type QueryScript,
   type QuerySyntaxError,
+  type ScriptOperation,
   type ScriptStatement,
 } from '@burrowly/core';
 import {
@@ -24,7 +25,7 @@ import {
 } from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
 import { t } from '../i18n';
-import type { AppliedQuery, ResultView, TabQuery } from '../browse/store';
+import { noQuery, type AppliedQuery, type ResultView, type TabQuery } from '../browse/store';
 
 /** The parts of a query typed as text, each in its own editor. */
 export const queryTextParts = ['filter', 'projection', 'sort'] as const;
@@ -82,17 +83,40 @@ export type RunResult =
 export type CollectionTypeOf = (collection: string) => CollectionType;
 
 /**
- * A query of a script as a result tab: named by its query on one line,
- * shortened (`orders.find({ status: "A" })`), with the whole query for hover.
+ * Statements main runs through `script:run`, beside plain finds, which page
+ * through `browse:find`. More join as their slices land.
+ */
+const SCRIPT_RUNS = new Set<ScriptOperation>([
+  'findOne',
+  'countDocuments',
+  'count',
+  'estimatedDocumentCount',
+  'distinct',
+]);
+
+/** Whether a statement can be run from a script yet. */
+function isRunnable(statement: ScriptStatement): boolean {
+  return (
+    isPlainFind(statement) ||
+    (SCRIPT_RUNS.has(statement.operation) && !statement.explain && !statement.ending)
+  );
+}
+
+/**
+ * A statement of a script as a result tab: named by its statement on one
+ * line, shortened (`orders.find({ status: "A" })`), with the whole
+ * statement for hover. A plain find pages through its documents; any other
+ * statement is run once by main.
  */
 function resultView(
-  statement: QueryScript,
+  statement: ScriptStatement,
   script: string,
   tabCollection: string,
   typeOf: CollectionTypeOf,
 ): ResultView {
-  const sort = parseQuerySort(statement.sort);
-  const { filter, projection, skip, limit } = statement;
+  const query = fieldsQuery(statement);
+  const sort = parseQuerySort(query?.sort ?? '');
+  const { filter, projection, skip, limit } = query ?? noQuery;
   const text = script.slice(statement.start, statement.end);
   const collection = collectionOf(statement, tabCollection);
   const oneLine = text
@@ -107,6 +131,7 @@ function resultView(
     type: typeOf(collection),
     label,
     text,
+    run: query ? 'find' : 'script',
     applied: { filter, projection, skip, limit },
     sort: sort.ok ? sort.value : [],
     skip: 0,
@@ -115,10 +140,17 @@ function resultView(
   };
 }
 
-/** The tab fields that show one result. */
+/** The tab fields that show one result. A statement main runs once records its own history. */
 function showing(view: ResultView): Partial<TabQuery> {
   const { applied, sort, skip, previousSkips, collection, type, record } = view;
-  return { applied, sort, skip, previousSkips, resultSource: { collection, type }, record };
+  return {
+    applied,
+    sort,
+    skip,
+    previousSkips,
+    resultSource: { collection, type },
+    record: view.run === 'find' ? record : null,
+  };
 }
 
 /**
@@ -175,9 +207,8 @@ export function runQuery(
   if (chosen.length > MAX_RESULTS) {
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
-  const finds = chosen.filter(isPlainFind).flatMap((statement) => statement.query ?? []);
-  if (finds.length < chosen.length) return { ok: false, notice: t('query.notRunnableYet') };
-  const views = finds.map((statement) => resultView(statement, tab.script, collection, typeOf));
+  if (!chosen.every(isRunnable)) return { ok: false, notice: t('query.notRunnableYet') };
+  const views = chosen.map((statement) => resultView(statement, tab.script, collection, typeOf));
   const [first] = views;
   if (!first) return { ok: false, notice: t('query.nothingToRun') };
   // A script of one query on the tab's collection keeps the Fields draft in step.

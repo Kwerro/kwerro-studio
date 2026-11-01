@@ -137,6 +137,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'edit',
       'export',
       'query',
+      'script',
       'system',
     ],
   });
@@ -886,6 +887,63 @@ test('runs queries on other collections of the database, each in a named tab', a
   await expect(bar.getByRole('alert')).toHaveText(
     'Fields mode queries this tab’s collection “paged”, and this script queries “orders”.',
   );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('runs counts, findOne and distinct from a script, each in a view that fits', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  // Selected with the keyboard: four tabs may not fit the strip, whatever the window's width.
+  const show = async (name: RegExp) => {
+    const tab = results.getByRole('tab', { name });
+    await tab.focus();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  };
+
+  await typeQuery(
+    script,
+    [
+      'db.paged.countDocuments({ n: { $lt: 10 } })',
+      'db.paged.findOne({ n: 3 }, { _id: 0, label: 1 })',
+      'db.orders.distinct("total")',
+      'db.paged.count({ n: { $lt: 10 } })',
+    ].join('\n'),
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-status')).toHaveText(['1', '1', '2', '1']);
+
+  // A count is one value, with its type.
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  await expect(panel.getByText('Int32', { exact: true })).toBeVisible();
+
+  // findOne shows its document in the document views.
+  await show(/findOne/);
+  await expect(panel.getByTestId('script-result-summary')).toHaveText('One document');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 3"');
+
+  // distinct lists its values, read from another collection of the database.
+  await show(/distinct/);
+  await expect(panel.getByTestId('script-result-summary')).toHaveText('2 values');
+  await expect(panel.getByTestId('values-view')).toContainText('500');
+
+  // The deprecated count runs as countDocuments, and says so.
+  await show(/paged\.count\(/);
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  await expect(panel.getByRole('status').filter({ hasText: 'count is deprecated' })).toBeVisible();
+
+  // A method that cannot run yet is refused before anything runs.
+  await typeQuery(script, 'db.paged.getIndexes()');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(bar.getByRole('alert')).toContainText('cannot be run from a script yet');
 
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);

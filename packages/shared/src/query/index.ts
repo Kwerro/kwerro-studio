@@ -4,3 +4,4 @@ export * from './export';
 export * from './history';
 export * from './query';
 export * from './schema';
+export * from './script';

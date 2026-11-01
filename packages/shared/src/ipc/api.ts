@@ -79,6 +79,7 @@ import type {
   PipelineExportCodeResponse,
 } from '../aggregate/export-code';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
+import type { ScriptRunRequest, ScriptRunResponse } from '../query/script';
 import type {
   AuthSupport,
   ConnectionState,
@@ -158,6 +159,14 @@ export interface BurrowlyApi {
     savedList(request: CollectionRef): Promise<SavedListResponse>;
     savedSave(request: SaveQueryRequest): Promise<SavedQuery>;
     savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
+  };
+  script: {
+    /**
+     * Runs one Script-mode statement other than a plain find, such as a
+     * count or `distinct`. Main parses the text again and only reads.
+     * Cancel it with `browse.cancel`.
+     */
+    run(request: ScriptRunRequest): Promise<ScriptRunResponse>;
   };
   export: {
     /**

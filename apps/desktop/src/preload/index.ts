@@ -99,6 +99,9 @@ const api: BurrowlyApi = {
     undoList: (request) => invoke('edit:undo-list', request),
     undo: (request) => invoke('edit:undo', request),
   },
+  script: {
+    run: (request) => invoke('script:run', request),
+  },
   aggregate: {
     preview: (request) => invoke('aggregate:preview', request),
     run: (request) => invoke('aggregate:run', request),

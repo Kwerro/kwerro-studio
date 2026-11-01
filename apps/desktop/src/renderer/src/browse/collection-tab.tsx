@@ -80,6 +80,8 @@ import {
 } from './store';
 import { TableView, type TableEditing } from './table-view';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
+import { ScriptResultPanel } from '../query/script-result-panel';
+import { scriptResultSize, useScriptResults } from '../query/script-results';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -161,8 +163,13 @@ function Sections({ tab }: { tab: CollectionTab }) {
 }
 
 function Documents({ tab }: { tab: CollectionTab }) {
-  const page = useDocumentPage(tab, true);
-  const count = useDocumentCount(tab, true);
+  // A statement other than a plain find has one result from main, not pages.
+  const scriptShown = tab.results[tab.activeResult]?.run === 'script';
+  const page = useDocumentPage(tab, !scriptShown);
+  const count = useDocumentCount(tab, !scriptShown);
+  const scriptResults = useScriptResults(tab);
+  const scriptResult = scriptShown ? scriptResults[tab.activeResult] : undefined;
+  const running = page.isFetching || scriptResults.some((result) => result.isFetching);
   const editable = useEditability(tab);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const queryClient = useQueryClient();
@@ -292,7 +299,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
         draft={tab.draft}
         script={tab.script}
         optionsOpen={tab.optionsOpen}
-        running={page.isFetching}
+        running={running}
         onDraftChange={(draft) => update(() => ({ draft }))}
         onScriptChange={(script) => update(() => ({ script }))}
         onModeChange={(mode) => {
@@ -325,247 +332,265 @@ function Documents({ tab }: { tab: CollectionTab }) {
           onClose={(index) => update((query) => closeResult(query, index))}
         />
       )}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={t('page.first')}
-          disabled={tab.skip === 0}
-          onClick={() => update(firstPage)}
-        >
-          «
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={t('page.previous')}
-          disabled={tab.skip === 0}
-          onClick={() => update(previousPage)}
-        >
-          ‹
-        </Button>
-        <RangeText
+      {scriptShown ? (
+        <ScriptResultPanel
           tab={tab}
-          page={page.data}
-          total={count.data?.count ?? null}
-          estimated={count.data?.estimated ?? false}
+          result={scriptResult?.data}
+          isFetching={scriptResult?.isFetching ?? false}
+          error={scriptResult?.error}
+          onRetry={() => void scriptResult?.refetch()}
+          onStop={stop}
         />
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label={t('page.next')}
-          disabled={!page.data?.hasMore || page.isPlaceholderData}
-          onClick={() => update((query) => nextPage(query, shown))}
-        >
-          ›
-        </Button>
-        <label className="ml-2 flex items-center gap-1.5 text-xs whitespace-nowrap text-muted">
-          {t('page.size')}
-          <Select
-            value={tab.pageSize}
-            onChange={(event) => update(() => withPageSize(Number(event.target.value)))}
-            // The shared control is h-9; the toolbar uses compact controls.
-            className="h-7! w-auto py-0! text-xs"
-          >
-            {pageSizes.map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <SortChip sort={tab.sort} onClear={() => update((query) => withResultSort(query, []))} />
-        <div className="ml-auto flex items-center gap-2">
-          {editNotice && (
-            <span className="flex items-center gap-1 text-xs text-success" role="status">
-              {t(editNotice.key)}
-              {editNotice.undoId && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    const { undoId } = editNotice;
-                    setEditNotice(null);
-                    if (undoId) void undo(undoId);
-                  }}
-                >
-                  {t('edit.undo')}
-                </Button>
-              )}
-            </span>
-          )}
-          {page.isFetching && (
-            <span className="text-xs text-muted" role="status">
-              {t('page.loading')}
-            </span>
-          )}
-          <EditNotice editable={editable} />
-          {tab.view === 'json' && (
-            <JsonModeSwitch
-              mode={tab.jsonMode}
-              onChange={(jsonMode) => update(() => ({ jsonMode }))}
-            />
-          )}
-          <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
-          {insertOff !== undefined && (
+      ) : (
+        <>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
             <Button
               size="sm"
               variant="secondary"
-              disabled={insertOff !== null}
-              title={insertOff ? t(insertOff) : undefined}
-              onClick={() => setInserting({})}
+              aria-label={t('page.first')}
+              disabled={tab.skip === 0}
+              onClick={() => update(firstPage)}
             >
-              {t('edit.insert.open')}
+              «
             </Button>
-          )}
-          {!tabOff && (
-            <ChangesPopover
-              connectionId={tab.connectionId}
-              onUndo={(undoId) => void undo(undoId)}
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={t('page.previous')}
+              disabled={tab.skip === 0}
+              onClick={() => update(previousPage)}
+            >
+              ‹
+            </Button>
+            <RangeText
+              tab={tab}
+              page={page.data}
+              total={count.data?.count ?? null}
+              estimated={count.data?.estimated ?? false}
             />
-          )}
-          {!tabOff && (
-            <Menu
-              trigger={
-                <Button size="sm" variant="secondary">
-                  {t('edit.bulk.menu')} ▾
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={t('page.next')}
+              disabled={!page.data?.hasMore || page.isPlaceholderData}
+              onClick={() => update((query) => nextPage(query, shown))}
+            >
+              ›
+            </Button>
+            <label className="ml-2 flex items-center gap-1.5 text-xs whitespace-nowrap text-muted">
+              {t('page.size')}
+              <Select
+                value={tab.pageSize}
+                onChange={(event) => update(() => withPageSize(Number(event.target.value)))}
+                // The shared control is h-9; the toolbar uses compact controls.
+                className="h-7! w-auto py-0! text-xs"
+              >
+                {pageSizes.map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <SortChip
+              sort={tab.sort}
+              onClear={() => update((query) => withResultSort(query, []))}
+            />
+            <div className="ml-auto flex items-center gap-2">
+              {editNotice && (
+                <span className="flex items-center gap-1 text-xs text-success" role="status">
+                  {t(editNotice.key)}
+                  {editNotice.undoId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const { undoId } = editNotice;
+                        setEditNotice(null);
+                        if (undoId) void undo(undoId);
+                      }}
+                    >
+                      {t('edit.undo')}
+                    </Button>
+                  )}
+                </span>
+              )}
+              {page.isFetching && (
+                <span className="text-xs text-muted" role="status">
+                  {t('page.loading')}
+                </span>
+              )}
+              <EditNotice editable={editable} />
+              {tab.view === 'json' && (
+                <JsonModeSwitch
+                  mode={tab.jsonMode}
+                  onChange={(jsonMode) => update(() => ({ jsonMode }))}
+                />
+              )}
+              <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+              {insertOff !== undefined && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={insertOff !== null}
+                  title={insertOff ? t(insertOff) : undefined}
+                  onClick={() => setInserting({})}
+                >
+                  {t('edit.insert.open')}
                 </Button>
-              }
-              items={[
-                {
-                  label: t('edit.bulk.updateOpen'),
-                  onSelect: () => setBulk('update'),
-                  disabled: editable.bulkUpdate !== null,
-                  ...(editable.bulkUpdate && { hint: t(editable.bulkUpdate) }),
-                },
-                {
-                  label: t('edit.bulk.deleteOpen'),
-                  onSelect: () => setBulk('delete'),
-                  disabled: editable.bulkDelete !== null,
-                  destructive: true,
-                  ...(editable.bulkDelete && { hint: t(editable.bulkDelete) }),
-                },
-              ]}
+              )}
+              {!tabOff && (
+                <ChangesPopover
+                  connectionId={tab.connectionId}
+                  onUndo={(undoId) => void undo(undoId)}
+                />
+              )}
+              {!tabOff && (
+                <Menu
+                  trigger={
+                    <Button size="sm" variant="secondary">
+                      {t('edit.bulk.menu')} ▾
+                    </Button>
+                  }
+                  items={[
+                    {
+                      label: t('edit.bulk.updateOpen'),
+                      onSelect: () => setBulk('update'),
+                      disabled: editable.bulkUpdate !== null,
+                      ...(editable.bulkUpdate && { hint: t(editable.bulkUpdate) }),
+                    },
+                    {
+                      label: t('edit.bulk.deleteOpen'),
+                      onSelect: () => setBulk('delete'),
+                      disabled: editable.bulkDelete !== null,
+                      destructive: true,
+                      ...(editable.bulkDelete && { hint: t(editable.bulkDelete) }),
+                    },
+                  ]}
+                />
+              )}
+              <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+                {t('export.open')}
+              </Button>
+            </div>
+          </div>
+          {page.isError && (
+            <div
+              role="alert"
+              className="flex items-center gap-3 bg-danger-soft px-4 py-2 text-sm text-danger"
+            >
+              {t('page.failed', { message: errorMessage(page.error) })}
+              <Button size="sm" variant="secondary" onClick={() => void page.refetch()}>
+                {t('page.retry')}
+              </Button>
+            </div>
+          )}
+          {page.data?.truncatedBySize && (
+            <p role="status" className="bg-warning-soft px-4 py-1.5 text-xs text-warning">
+              {t('page.truncated')}
+            </p>
+          )}
+          {writeError && (
+            <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
+              {writeError}
+            </p>
+          )}
+          <DraftStrip inline={inline} />
+          {inserting && (
+            <InsertDocumentDialog
+              target={writeTarget}
+              {...(inserting.cloneOf !== undefined && { cloneOf: inserting.cloneOf })}
+              onClose={() => setInserting(null)}
+              onDone={(undoId) => {
+                setInserting(null);
+                notify('edit.inserted', undoId);
+                refreshAfterWrite();
+              }}
             />
           )}
-          <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
-            {t('export.open')}
-          </Button>
-        </div>
-      </div>
-      {page.isError && (
-        <div
-          role="alert"
-          className="flex items-center gap-3 bg-danger-soft px-4 py-2 text-sm text-danger"
-        >
-          {t('page.failed', { message: errorMessage(page.error) })}
-          <Button size="sm" variant="secondary" onClick={() => void page.refetch()}>
-            {t('page.retry')}
-          </Button>
-        </div>
-      )}
-      {page.data?.truncatedBySize && (
-        <p role="status" className="bg-warning-soft px-4 py-1.5 text-xs text-warning">
-          {t('page.truncated')}
-        </p>
-      )}
-      {writeError && (
-        <p role="alert" className="bg-danger-soft px-4 py-1.5 text-xs text-danger">
-          {writeError}
-        </p>
-      )}
-      <DraftStrip inline={inline} />
-      {inserting && (
-        <InsertDocumentDialog
-          target={writeTarget}
-          {...(inserting.cloneOf !== undefined && { cloneOf: inserting.cloneOf })}
-          onClose={() => setInserting(null)}
-          onDone={(undoId) => {
-            setInserting(null);
-            notify('edit.inserted', undoId);
-            refreshAfterWrite();
-          }}
-        />
-      )}
-      {bulk && (
-        <BulkDialog
-          target={writeTarget}
-          kind={bulk}
-          filter={tab.applied.filter}
-          onClose={(changed) => {
-            setBulk(null);
-            if (changed) refreshAfterWrite();
-          }}
-        />
-      )}
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title={t('edit.delete.title')}
-        description={t('edit.delete.description', {
-          id: deleting ? inlineLiteralText(deleting) : '',
-          collection: editTarget.collection,
-        })}
-        confirmLabel={t('edit.delete.confirm')}
-        cancelLabel={t('edit.document.cancel')}
-        onConfirm={() => {
-          if (deleting) void deleteDocument(deleting);
-          setDeleting(null);
-        }}
-        destructive
-      />
-      {inline.adding && (
-        <AddValueDialog
-          kind={inline.adding.kind}
-          isTaken={(name) => (inline.adding ? inline.isTaken(inline.adding, name) : false)}
-          onAdd={inline.finishAdd}
-          onClose={inline.cancelAdd}
-        />
-      )}
-      {editing && (
-        <EditDocumentDialog
-          target={writeTarget}
-          id={editing}
-          onClose={() => setEditing(null)}
-          onDone={({ outcome, undoId }) => {
-            setEditing(null);
-            notify(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged', undoId);
-            refreshAfterWrite();
-          }}
-        />
-      )}
-      {exporting && (
-        <ExportDialog
-          source={{
-            connectionId: tab.connectionId,
-            database: tab.database,
-            collection: shownTarget(tab).collection,
-            query: tab.applied,
-            sort: tab.sort,
-          }}
-          filtered={filtered || tab.applied.limit > 0}
-          jsonMode={tab.jsonMode}
-          onClose={() => setExporting(false)}
-        />
-      )}
-      <div className="min-h-0 flex-1">
-        {page.data === undefined ? (
-          !page.isError && <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>
-        ) : shown === 0 ? (
-          <p className="p-4 text-sm text-muted">
-            {t(tab.skip > 0 ? 'page.noMore' : filtered ? 'page.noMatch' : 'page.empty')}
-          </p>
-        ) : (
-          <DocumentViewFor
-            tab={tab}
-            documents={inline.shown}
-            inline={inline}
-            onSort={(field, additive) =>
-              update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
-            }
+          {bulk && (
+            <BulkDialog
+              target={writeTarget}
+              kind={bulk}
+              filter={tab.applied.filter}
+              onClose={(changed) => {
+                setBulk(null);
+                if (changed) refreshAfterWrite();
+              }}
+            />
+          )}
+          <ConfirmDialog
+            open={deleting !== null}
+            onOpenChange={(open) => !open && setDeleting(null)}
+            title={t('edit.delete.title')}
+            description={t('edit.delete.description', {
+              id: deleting ? inlineLiteralText(deleting) : '',
+              collection: editTarget.collection,
+            })}
+            confirmLabel={t('edit.delete.confirm')}
+            cancelLabel={t('edit.document.cancel')}
+            onConfirm={() => {
+              if (deleting) void deleteDocument(deleting);
+              setDeleting(null);
+            }}
+            destructive
           />
-        )}
-      </div>
+          {inline.adding && (
+            <AddValueDialog
+              kind={inline.adding.kind}
+              isTaken={(name) => (inline.adding ? inline.isTaken(inline.adding, name) : false)}
+              onAdd={inline.finishAdd}
+              onClose={inline.cancelAdd}
+            />
+          )}
+          {editing && (
+            <EditDocumentDialog
+              target={writeTarget}
+              id={editing}
+              onClose={() => setEditing(null)}
+              onDone={({ outcome, undoId }) => {
+                setEditing(null);
+                notify(outcome === 'saved' ? 'edit.saved' : 'edit.unchanged', undoId);
+                refreshAfterWrite();
+              }}
+            />
+          )}
+          {exporting && (
+            <ExportDialog
+              source={{
+                connectionId: tab.connectionId,
+                database: tab.database,
+                collection: shownTarget(tab).collection,
+                query: tab.applied,
+                sort: tab.sort,
+              }}
+              filtered={filtered || tab.applied.limit > 0}
+              jsonMode={tab.jsonMode}
+              onClose={() => setExporting(false)}
+            />
+          )}
+          <div className="min-h-0 flex-1">
+            {page.data === undefined ? (
+              !page.isError && (
+                <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>
+              )
+            ) : shown === 0 ? (
+              <p className="p-4 text-sm text-muted">
+                {t(tab.skip > 0 ? 'page.noMore' : filtered ? 'page.noMatch' : 'page.empty')}
+              </p>
+            ) : (
+              <DocumentViewFor
+                tab={tab}
+                documents={inline.shown}
+                inline={inline}
+                onSort={(field, additive) =>
+                  update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
+                }
+              />
+            )}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -696,6 +721,7 @@ function ResultTabs({
   onClose: (index: number) => void;
 }) {
   const pages = useResultPages(tab);
+  const scripts = useScriptResults(tab);
   return (
     <div
       role="tablist"
@@ -703,11 +729,18 @@ function ResultTabs({
       className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 pt-1.5"
     >
       {tab.results.map((view, index) => {
-        const result = pages[index];
+        const result = view.run === 'script' ? scripts[index] : pages[index];
+        const size =
+          view.run === 'script'
+            ? scripts[index]?.data && scriptResultSize(scripts[index].data)
+            : pages[index]?.data && {
+                count: pages[index].data.documents.length,
+                more: pages[index].data.hasMore,
+              };
         const status = result?.isError
           ? '!'
-          : result?.data
-            ? formatCount(result.data.documents.length) + (result.data.hasMore ? '+' : '')
+          : size
+            ? formatCount(size.count) + (size.more ? '+' : '')
             : '…';
         const selected = index === tab.activeResult;
         return (

@@ -146,7 +146,7 @@ export const en = {
   'query.cannotSwitchMethod':
     'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
   'query.notRunnableYet':
-    'Only find queries with a projection, sort, skip and limit can be run yet. Other methods come soon.',
+    'This method cannot be run from a script yet. Script mode runs find, findOne, countDocuments, estimatedDocumentCount, distinct and count for now.',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
   'query.tooManyQueries': 'Run at most {max} queries at once.',
@@ -175,6 +175,22 @@ export const en = {
   'query.runHint':
     '{mod}+Enter runs the query at the cursor, or every query you select. {mod}+Shift+Enter runs all.',
   'query.results': 'Results',
+  'script.result': 'Statement result',
+  'script.running': 'Running the statement…',
+  'script.failed': 'The statement failed: {message}',
+  'script.truncated':
+    'Only the first part of this list is shown: it is larger than one result may be (16 MB of Extended JSON).',
+  'script.notice.countIsDeprecated':
+    'count is deprecated; it ran as countDocuments, which counts exactly.',
+  'script.summary.value': 'One value',
+  'script.summary.document': 'One document',
+  'script.summary.noDocument': 'No document',
+  'script.summary.documents': '{count} documents',
+  'script.summary.values': '{count} values',
+  'script.noDocument': 'No document matched.',
+  'script.noDocuments': 'There are no documents to show.',
+  'script.noValues': 'There are no values to show.',
+  'script.values': 'Values',
   'query.closeResult': 'Close {label}',
   'query.cannotSwitchOther':
     'Fields mode queries this tab’s collection “{collection}”, and this script queries “{name}”.',

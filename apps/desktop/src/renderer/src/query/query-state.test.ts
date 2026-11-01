@@ -190,15 +190,35 @@ describe('Script mode', () => {
     return { start: offset, end: offset };
   };
 
-  it('does not run methods other than a plain find yet', () => {
+  it('does not run methods that are not runnable yet', () => {
     for (const text of [
-      'db.users.countDocuments({})',
       'db.users.find().hint({ a: 1 })',
       'db.users.find().count()',
       'db.stats()',
     ]) {
       expect(runQuery(script(text))).toMatchObject({ ok: false });
     }
+  });
+
+  it('runs other reads once through main, in their own result tabs', () => {
+    const result = runQuery(
+      script('db.orders.countDocuments({ a: 1 })\nfind({ b: 2 })\ndistinct("city")'),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'script', collection: 'orders', label: 'orders.countDocuments({ a: 1 })' },
+          { run: 'find', collection: 'users', applied: { filter: '{ b: 2 }' } },
+          { run: 'script', collection: 'users', text: 'distinct("city")' },
+        ],
+        // The statement shown first records its own history in main.
+        resultSource: { collection: 'orders' },
+        record: null,
+        applied: noQuery,
+      },
+    });
   });
 
   it('switches to Fields only for a plain find', () => {
@@ -231,6 +251,7 @@ describe('Script mode', () => {
             type: 'collection',
             label: 'users.find({ a: 1 }, { a: 1 }).sort({ a…',
             text: 'db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)',
+            run: 'find',
             applied: { filter: '{ a: 1 }', projection: '{ a: 1 }', skip: 0, limit: 3 },
             sort: [['a', -1]],
             skip: 0,

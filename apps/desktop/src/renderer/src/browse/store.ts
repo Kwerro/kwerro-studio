@@ -49,8 +49,13 @@ export interface ResultSource {
 export interface ResultView extends ResultSource {
   /** A short name for its tab, e.g. `orders.find({ status: "A" })`. */
   label: string;
-  /** Its query as written in the script, shown on hover. */
+  /** Its statement as written in the script, shown on hover. */
   text: string;
+  /**
+   * How it runs: a plain find pages through its documents; any other
+   * statement is run once by main (`script:run`).
+   */
+  run: 'find' | 'script';
   applied: AppliedQuery;
   sort: Sort;
   skip: number;

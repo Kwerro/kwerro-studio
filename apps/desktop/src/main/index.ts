@@ -8,6 +8,7 @@ import { exportPipelineCode } from './aggregate/code-export';
 import { PipelineStore } from './aggregate/pipeline-store';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { ScriptRunner } from './script/script-runner';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
 import { QueryStore } from './query/query-store';
@@ -156,6 +157,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
     const aggregate = new AggregateService({ operations, logger });
+    const scripts = new ScriptRunner({ operations, logger });
     const pipelines = new PipelineStore({
       file: join(userData, 'pipelines.json'),
       logger,
@@ -193,6 +195,7 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        scripts,
         writes,
         aggregate,
         pipelines,

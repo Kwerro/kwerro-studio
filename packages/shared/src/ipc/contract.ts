@@ -29,6 +29,7 @@ import {
   ExportRequestSchema,
   ExportResponseSchema,
 } from '../query/export';
+import { ScriptRunRequestSchema, ScriptRunResponseSchema } from '../query/script';
 import {
   CollectionRefSchema,
   DeletedCountSchema,
@@ -275,6 +276,10 @@ export const ipcContract = {
   'query:saved-delete': {
     request: SavedDeleteRequestSchema,
     response: z.object({ deleted: z.boolean() }),
+  },
+  'script:run': {
+    request: ScriptRunRequestSchema,
+    response: ScriptRunResponseSchema,
   },
   'export:start': {
     request: ExportRequestSchema,

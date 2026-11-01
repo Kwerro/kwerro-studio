@@ -103,9 +103,11 @@ export function useDocumentPage(tab: CollectionTab, enabled: boolean) {
  */
 export function useResultPages(tab: CollectionTab) {
   return useQueries({
-    queries: tab.results.map((view, index) =>
-      documentPageOptions(index === tab.activeResult ? shownTarget(tab) : { ...tab, ...view }),
-    ),
+    queries: tab.results.map((view, index) => ({
+      ...documentPageOptions(index === tab.activeResult ? shownTarget(tab) : { ...tab, ...view }),
+      // Statements other than plain finds run through script:run instead.
+      enabled: view.run === 'find',
+    })),
   });
 }
 
