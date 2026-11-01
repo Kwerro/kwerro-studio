@@ -2,7 +2,10 @@
 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell } from 'electron';
+import { AggregateService } from './aggregate/aggregate-service';
+import { exportPipelineCode } from './aggregate/code-export';
+import { PipelineStore } from './aggregate/pipeline-store';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
 import { WriteService } from './edit/write-service';
@@ -16,7 +19,7 @@ import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { openFileDialogOptions } from './open-file';
-import { exportDialogOptions } from './save-file';
+import { codeDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
@@ -152,6 +155,12 @@ if (!app.requestSingleInstanceLock()) {
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const aggregate = new AggregateService({ operations, logger });
+    const pipelines = new PipelineStore({
+      file: join(userData, 'pipelines.json'),
+      logger,
+      remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
+    });
     registerIpcHandlers(
       createHandlers({
         appInfo: {
@@ -185,6 +194,21 @@ if (!app.requestSingleInstanceLock()) {
         },
         exporter,
         writes,
+        aggregate,
+        pipelines,
+        exportCode: (request) =>
+          exportPipelineCode(request, {
+            writeClipboard: (text) => clipboard.writeText(text),
+            chooseFile: async (language) => {
+              const options = codeDialogOptions(language, app.getPath('downloads'));
+              const parent = BrowserWindow.getFocusedWindow();
+              const result = parent
+                ? await dialog.showSaveDialog(parent, options)
+                : await dialog.showSaveDialog(options);
+              return result.canceled ? null : (result.filePath ?? null);
+            },
+            logger,
+          }),
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

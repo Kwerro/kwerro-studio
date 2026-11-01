@@ -65,10 +65,24 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       deleteDocument: vi.fn(),
       bulkPreview: vi.fn(),
       bulkRun: vi.fn(),
+      pipelinePreview: vi.fn(),
+      pipelineRun: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),
       forgetConnection: vi.fn(),
+    },
+    aggregate: { preview: vi.fn(), run: vi.fn(), count: vi.fn() },
+    exportCode: vi.fn(),
+    pipelines: {
+      record: vi.fn(() => Promise.resolve()),
+      listHistory: vi.fn(),
+      deleteHistory: vi.fn(),
+      clearConnectionHistory: vi.fn(() => Promise.resolve()),
+      listSaved: vi.fn(),
+      save: vi.fn(),
+      deleteSaved: vi.fn(),
+      deleteConnection: vi.fn(() => Promise.resolve()),
     },
     logger: makeLogger(),
     ...overrides,
@@ -217,13 +231,65 @@ describe('query history handlers', () => {
     vi.mocked(deps.connections.save).mockResolvedValueOnce(stored(true));
     await handlers['connections:save']({} as never);
     expect(deps.queries.clearConnectionHistory).not.toHaveBeenCalled();
+    expect(deps.pipelines.clearConnectionHistory).not.toHaveBeenCalled();
     vi.mocked(deps.connections.save).mockResolvedValueOnce(stored(false));
     await handlers['connections:save']({} as never);
     expect(deps.queries.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
+    expect(deps.pipelines.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
 
     vi.mocked(deps.connections.delete).mockResolvedValue({ deleted: true });
     await handlers['connections:delete']({ id: connectionId });
     expect(deps.queries.deleteConnection).toHaveBeenCalledWith(connectionId);
+    expect(deps.pipelines.deleteConnection).toHaveBeenCalledWith(connectionId);
+  });
+});
+
+describe('pipeline history handlers', () => {
+  const run = {
+    requestId: '22222222-2222-4222-8222-222222222222',
+    connectionId: '11111111-1111-4111-8111-111111111111',
+    database: 'app',
+    collection: 'users',
+    pipeline: '[\n  { $match: { a: 1 } },\n]',
+    skip: 0,
+    limit: 50,
+  };
+  const page = { documents: [], hasMore: false, truncatedBySize: false };
+  const raw = '[\n  { $match: { a: 1 } },\n  // { $limit: 5 },\n]';
+
+  it('records the raw text once the first page is read, without passing it to the run', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.aggregate.run).mockResolvedValue(page);
+    await expect(
+      createHandlers(deps)['aggregate:run']({ ...run, recordHistory: raw }),
+    ).resolves.toEqual(page);
+    expect(deps.aggregate.run).toHaveBeenCalledWith(run);
+    expect(deps.pipelines.record).toHaveBeenCalledWith(run, raw);
+  });
+
+  it('records nothing when the run fails or no history is asked for', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.aggregate.run).mockRejectedValueOnce(new Error('refused'));
+    await expect(
+      createHandlers(deps)['aggregate:run']({ ...run, recordHistory: raw }),
+    ).rejects.toThrow('refused');
+    vi.mocked(deps.aggregate.run).mockResolvedValue(page);
+    await createHandlers(deps)['aggregate:run'](run);
+    expect(deps.pipelines.record).not.toHaveBeenCalled();
+  });
+
+  it('still returns the page when history cannot be written', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.aggregate.run).mockResolvedValue(page);
+    vi.mocked(deps.pipelines.record).mockRejectedValue(
+      Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
+    );
+    await expect(
+      createHandlers(deps)['aggregate:run']({ ...run, recordHistory: raw }),
+    ).resolves.toEqual(page);
+    expect(deps.logger.warn).toHaveBeenCalledWith('pipelines.history_not_recorded', {
+      code: 'ENOSPC',
+    });
   });
 });
 

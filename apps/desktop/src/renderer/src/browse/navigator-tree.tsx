@@ -75,7 +75,7 @@ export function NavigatorTree({
     else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
   };
 
-  /** Collections offer to open in Fields mode (as a click does) or in Script mode. */
+  /** Collections offer to open in Fields mode (as a click does), in Script mode, or on their pipeline. */
   const menuFor = (row: TreeRow): MenuItem[] | undefined =>
     row.kind === 'collection'
       ? [
@@ -83,6 +83,10 @@ export function NavigatorTree({
           {
             label: t('tree.openScript'),
             onSelect: () => openTab(target(row), { mode: 'script' }),
+          },
+          {
+            label: t('tree.openAggregation'),
+            onSelect: () => openTab(target(row), { section: 'aggregation' }),
           },
         ]
       : undefined;

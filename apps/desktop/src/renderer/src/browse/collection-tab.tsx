@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fieldOf, inlineLiteralText, type BsonValue, type EJsonMode } from '@burrowly/core';
+import { fieldOf, inlineLiteralText, type BsonValue } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
 import {
   Button,
@@ -21,6 +21,7 @@ import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
 import { schemaOfDocuments } from '@burrowly/core';
+import { PipelinePanel } from '../aggregate/pipeline-panel';
 import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
 import {
@@ -72,14 +73,13 @@ import { browseKey, collectionsQuery } from './queries';
 import { isOpen } from './sidebar-tree';
 import {
   collectionSections,
-  documentViews,
   useBrowseUi,
   type CollectionSection,
   type CollectionTab,
-  type DocumentView,
   type TabQuery,
 } from './store';
 import { TableView, type TableEditing } from './table-view';
+import { JsonModeSwitch, ViewSwitch } from './view-switches';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -143,6 +143,9 @@ function Sections({ tab }: { tab: CollectionTab }) {
       {/* The documents fill the panel and scroll inside their view. */}
       <TabsContent value="documents" className="min-h-0 flex-1 gap-0! pt-0!">
         <Documents tab={tab} />
+      </TabsContent>
+      <TabsContent value="aggregation" className="min-h-0 flex-1 gap-0! pt-0!">
+        <PipelinePanel tab={tab} />
       </TabsContent>
       <TabsContent value="stats" className={panelClass}>
         <StatsPanel tab={tab} />
@@ -752,33 +755,6 @@ function ResultTabs({
   );
 }
 
-function ViewSwitch({
-  view,
-  onChange,
-}: {
-  view: DocumentView;
-  onChange: (view: DocumentView) => void;
-}) {
-  return (
-    <div role="group" aria-label={t('view.label')} className="flex rounded-md border border-border">
-      {documentViews.map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={view === option}
-          onClick={() => onChange(option)}
-          className={cn(
-            'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
-            view === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
-          )}
-        >
-          {t(`view.${option}`)}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function RangeText({
   tab,
   page,
@@ -831,37 +807,6 @@ function SortChip({ sort, onClear }: { sort: Sort; onClear: () => void }) {
         </button>
       )}
     </span>
-  );
-}
-
-function JsonModeSwitch({
-  mode,
-  onChange,
-}: {
-  mode: EJsonMode;
-  onChange: (mode: EJsonMode) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={t('json.format')}
-      className="flex rounded-md border border-border"
-    >
-      {(['relaxed', 'canonical'] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={mode === option}
-          onClick={() => onChange(option)}
-          className={cn(
-            'px-2 py-0.5 text-xs first:rounded-l-md last:rounded-r-md focus-visible:outline-2 focus-visible:outline-focus',
-            mode === option ? 'bg-hover font-semibold' : 'text-muted hover:text-text',
-          )}
-        >
-          {t(`json.${option}`)}
-        </button>
-      ))}
-    </div>
   );
 }
 

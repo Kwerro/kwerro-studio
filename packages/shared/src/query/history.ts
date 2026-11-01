@@ -42,7 +42,7 @@ export const HistoryEntrySchema = CollectionRefSchema.extend({
 });
 export type HistoryEntry = z.infer<typeof HistoryEntrySchema>;
 
-const SavedNameSchema = z.string().trim().min(1).max(SAVED_NAME_MAX_LENGTH);
+export const SavedNameSchema = z.string().trim().min(1).max(SAVED_NAME_MAX_LENGTH);
 
 export const SavedQuerySchema = CollectionRefSchema.extend({
   id: z.uuid(),

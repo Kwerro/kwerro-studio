@@ -37,13 +37,30 @@ export interface QueryParseOptions {
 }
 
 /** Where one top-level field of a document sits in the text. */
-interface FieldSpan {
+export interface FieldSpan {
   key: string;
   keyStart: number;
   keyEnd: number;
   value: BsonValue;
   valueStart: number;
   valueEnd: number;
+}
+
+/** Where one stage of a pipeline sits in the text: `{ $operator: body }`. */
+export interface StageSpan {
+  /** The stage document, from its opening to its closing brace. */
+  start: number;
+  end: number;
+  /** The stage's only field, its operator (such as `$match`) and body. */
+  field: FieldSpan;
+  document: BsonDocument;
+}
+
+/** A pipeline as read: its stages, and where its brackets are. */
+export interface PipelineSpan {
+  stages: StageSpan[];
+  start: number;
+  end: number;
 }
 
 export class ParseFailure extends Error {
@@ -61,6 +78,8 @@ const LINE_BREAK = /[\n\r\u2028\u2029]/;
 export class Parser {
   protected pos = 0;
   private depth = 0;
+  /** The depth whose documents have their fields recorded in `topFields`. */
+  private fieldsDepth = 1;
   /** The fields of the outermost document, recorded for sort validation. */
   readonly topFields: FieldSpan[] = [];
 
@@ -89,6 +108,63 @@ export class Parser {
     this.skipSpace();
     if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
     return value;
+  }
+
+  /** The whole text as one value of any type. */
+  wholeValue(): BsonValue {
+    this.skipSpace();
+    this.expectMore();
+    const value = this.value();
+    this.skipSpace();
+    if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
+    return value;
+  }
+
+  /** The whole text as one aggregation pipeline. */
+  pipeline(): PipelineSpan {
+    this.skipSpace();
+    this.expectMore();
+    const pipeline = this.pipelineStages();
+    this.skipSpace();
+    if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
+    return pipeline;
+  }
+
+  /**
+   * An aggregation pipeline, `[ { $stage: … }, … ]`, with where each stage
+   * sits. Each stage is a document of one field whose name starts with `$`.
+   * Which stages exist is left to the server, which knows its own version's.
+   */
+  protected pipelineStages(): PipelineSpan {
+    const start = this.pos;
+    if (this.peek() !== '[') this.fail('notAPipeline', start);
+    this.nest(start);
+    const outerFieldsDepth = this.fieldsDepth;
+    this.fieldsDepth = this.depth + 1;
+    this.pos += 1; // [
+    const stages: StageSpan[] = [];
+    this.skipSpace();
+    while (this.peek() !== ']') {
+      this.expectMore();
+      stages.push(this.stage());
+      if (!this.separator(']')) break;
+    }
+    this.pos += 1; // ]
+    this.fieldsDepth = outerFieldsDepth;
+    this.depth -= 1;
+    return { stages, start, end: this.pos };
+  }
+
+  private stage(): StageSpan {
+    const start = this.pos;
+    this.topFields.length = 0;
+    const document = this.value();
+    const [field, extra] = this.topFields;
+    this.topFields.length = 0;
+    if (document.type !== 'document' || !field) return this.fail('notAStage', start, this.pos);
+    if (extra) this.fail('notAStage', extra.keyStart, extra.keyEnd);
+    if (!/^\$[A-Za-z]/.test(field.key)) this.fail('notAStage', field.keyStart, field.keyEnd);
+    return { start, end: this.pos, field, document };
   }
 
   protected peek(offset = 0): string {
@@ -137,7 +213,7 @@ export class Parser {
   private object(): BsonValue {
     const start = this.pos;
     this.nest(start);
-    const outermost = this.depth === 1;
+    const outermost = this.depth === this.fieldsDepth;
     this.pos += 1; // {
     const fields: [string, BsonValue][] = [];
     const seen = new Set<string>();
@@ -446,6 +522,22 @@ function run<T>(
     if (error instanceof ParseFailure) return { ok: false, error: error.detail };
     throw error;
   }
+}
+
+/** Reads one value of any type, such as the body of a pipeline stage. */
+export function parseQueryValue(
+  text: string,
+  options: QueryParseOptions = {},
+): QueryParseResult<BsonValue> {
+  return run(text, options, (parser) => parser.wholeValue());
+}
+
+/** Reads an aggregation pipeline, `[ { $stage: … }, … ]`, with where each stage sits. */
+export function parseQueryPipeline(
+  text: string,
+  options: QueryParseOptions = {},
+): QueryParseResult<PipelineSpan> {
+  return run(text, options, (parser) => parser.pipeline());
 }
 
 /** Reads a filter or projection. Empty text is the empty document. */

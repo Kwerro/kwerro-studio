@@ -7,3 +7,4 @@ export * from './connections';
 export * from './browse';
 export * from './query';
 export * from './edit';
+export * from './aggregate';

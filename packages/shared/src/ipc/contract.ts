@@ -62,6 +62,29 @@ import {
   UndoResponseSchema,
 } from '../edit/undo';
 import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
+import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
+import {
+  PipelineWritePreviewRequestSchema,
+  PipelineWritePreviewResponseSchema,
+  PipelineWriteRunRequestSchema,
+  PipelineWriteRunResponseSchema,
+} from '../edit/pipeline';
+import {
+  PipelineCountRequestSchema,
+  PipelineCountResponseSchema,
+  PipelineRunRequestSchema,
+  PipelineRunResponseSchema,
+} from '../aggregate/run';
+import {
+  PipelineHistoryListResponseSchema,
+  SavedPipelineListResponseSchema,
+  SavedPipelineSchema,
+  SavePipelineRequestSchema,
+} from '../aggregate/library';
+import {
+  PipelineExportCodeRequestSchema,
+  PipelineExportCodeResponseSchema,
+} from '../aggregate/export-code';
 import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
@@ -285,6 +308,14 @@ export const ipcContract = {
     request: BulkRunRequestSchema,
     response: BulkRunResponseSchema,
   },
+  'edit:pipeline-preview': {
+    request: PipelineWritePreviewRequestSchema,
+    response: PipelineWritePreviewResponseSchema,
+  },
+  'edit:pipeline-run': {
+    request: PipelineWriteRunRequestSchema,
+    response: PipelineWriteRunResponseSchema,
+  },
   'edit:cancel': {
     request: EditCancelRequestSchema,
     response: CancelResponseSchema,
@@ -296,6 +327,42 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'aggregate:preview': {
+    request: PipelinePreviewRequestSchema,
+    response: PipelinePreviewResponseSchema,
+  },
+  'aggregate:run': {
+    request: PipelineRunRequestSchema,
+    response: PipelineRunResponseSchema,
+  },
+  'aggregate:count': {
+    request: PipelineCountRequestSchema,
+    response: PipelineCountResponseSchema,
+  },
+  'aggregate:export-code': {
+    request: PipelineExportCodeRequestSchema,
+    response: PipelineExportCodeResponseSchema,
+  },
+  'aggregate:history-list': {
+    request: CollectionRefSchema,
+    response: PipelineHistoryListResponseSchema,
+  },
+  'aggregate:history-delete': {
+    request: HistoryDeleteRequestSchema,
+    response: DeletedCountSchema,
+  },
+  'aggregate:saved-list': {
+    request: CollectionRefSchema,
+    response: SavedPipelineListResponseSchema,
+  },
+  'aggregate:saved-save': {
+    request: SavePipelineRequestSchema,
+    response: SavedPipelineSchema,
+  },
+  'aggregate:saved-delete': {
+    request: SavedDeleteRequestSchema,
+    response: z.object({ deleted: z.boolean() }),
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

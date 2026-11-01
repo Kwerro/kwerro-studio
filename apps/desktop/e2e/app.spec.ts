@@ -128,7 +128,17 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     require: 'undefined',
     process: 'undefined',
     ipcRenderer: 'undefined',
-    apiKeys: ['app', 'browse', 'connections', 'dialog', 'edit', 'export', 'query', 'system'],
+    apiKeys: [
+      'aggregate',
+      'app',
+      'browse',
+      'connections',
+      'dialog',
+      'edit',
+      'export',
+      'query',
+      'system',
+    ],
   });
 });
 
@@ -1030,6 +1040,415 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
   }
 
   await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
+test('builds a pipeline stage by stage, with a live preview of each stage', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+
+  // The context menu opens the collection on its pipeline.
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open aggregation' }).click();
+  await expect(panel.getByRole('tab', { name: 'Aggregation' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+
+  const stages = panel.getByTestId('pipeline-stage');
+  const status = (index: number) => stages.nth(index).getByTestId('stage-preview-status');
+  const operator = (number: number) =>
+    panel.getByRole('combobox', { name: `Stage ${number} operator` });
+  // Previews follow the tab's JSON mode, which an earlier test may have made canonical.
+  const totalOf3 = /"total": (?:3(?!\d)|\{ "\$numberInt": "3" \})/;
+
+  // A new stage takes focus on its operator, and starts as $match.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await expect(operator(1)).toBeFocused();
+  await expect(operator(1)).toHaveValue('$match');
+  const match = await queryEditor(panel, 'Stage 1 ($match)');
+  await typeQuery(match, '{ n: { $lt: 3 } }');
+  await expect(status(0)).toHaveText('All 3 documents that come out of this stage.');
+  await expect(stages.nth(0).getByTestId('stage-preview')).toContainText('"label": "item 2"');
+
+  // A second stage, switched to $group, previews the pipeline up to it.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await operator(2).selectOption('$group');
+  const group = await queryEditor(panel, 'Stage 2 ($group)');
+  await expect.poll(() => editorText(group)).toBe('{ _id: null }');
+  await typeQuery(group, '{ _id: null, total: { $sum: "$n" } }');
+  await expect(status(1)).toHaveText('The one document that comes out of this stage.');
+  await expect(stages.nth(1).getByTestId('stage-preview')).toContainText(totalOf3);
+
+  // A syntax error is marked, and the stages after it wait for it.
+  await typeQuery(match, '{ n: ');
+  await expect(match.locator('.squiggly-error')).toBeVisible();
+  await expect(status(0)).toHaveText('Fix this stage to see its preview.');
+  await expect(status(1)).toHaveText('Fix the stage before to see this preview.');
+
+  // A stage the server refuses shows the server's explanation.
+  await typeQuery(match, '{ $gtt: 1 }');
+  await expect(status(0)).toContainText('The server refused this query');
+  await expect(status(0)).toContainText('$gtt');
+
+  // A stage that is off is left out of the stages after it.
+  await typeQuery(match, '{ n: { $lt: 3 } }');
+  await expect(status(1)).toHaveText('The one document that comes out of this stage.');
+  await stages.nth(0).getByText('On', { exact: true }).click();
+  await expect(status(0)).toHaveText('Off: this stage is left out of the pipeline.');
+  // Every document is summed now, not just n < 3.
+  await expect(stages.nth(1).getByTestId('stage-preview')).not.toContainText(totalOf3);
+  await stages.nth(0).getByText('On', { exact: true }).click();
+  await expect(stages.nth(1).getByTestId('stage-preview')).toContainText(totalOf3);
+
+  // Alt+Up moves a stage from its controls.
+  await operator(2).focus();
+  await expect(operator(2)).toBeFocused();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(operator(1)).toHaveValue('$group');
+  await expect(operator(2)).toHaveValue('$match');
+
+  // Field paths complete in "$…" strings, from the collection's fields.
+  const moved = await queryEditor(panel, 'Stage 1 ($group)');
+  await typeQuery(moved, '{ _id: "$la');
+  await expect(async () => {
+    await page.keyboard.press('Control+Space');
+    await expect(
+      page.locator('.suggest-widget .monaco-list-row', { hasText: 'label' }).first(),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // Removing every stage leaves the empty pipeline.
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('edits a pipeline as raw text, and switches back to the builder', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const modes = panel.getByRole('group', { name: 'Pipeline editor' });
+  const stages = panel.getByTestId('pipeline-stage');
+
+  // Two stages, the second off.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 3 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await stages.nth(1).getByText('On', { exact: true }).click();
+
+  // Raw mode writes them out, the stage that is off commented out.
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  await expect(modes.getByRole('button', { name: 'Raw' })).toHaveAttribute('aria-pressed', 'true');
+  const raw = await queryEditor(panel, 'Pipeline');
+  await expect
+    .poll(() => editorText(raw))
+    .toBe('[\n  { $match: { n: { $lt: 3 } } },\n  // { $limit: 10 },\n]');
+  const status = panel.getByTestId('stage-preview-status');
+  await expect(status).toHaveText('All 3 documents that come out of the pipeline.');
+
+  // The preview follows the text.
+  await typeQuery(raw, '[ { $match: { n: { $lt: 3 } } }, { $count: "small" } ]');
+  await expect(status).toHaveText('The one document that comes out of the pipeline.');
+  await expect(panel.getByTestId('stage-preview')).toContainText('"small"');
+
+  // Stage operators complete where a stage starts.
+  await typeQuery(raw, '[ { $gro');
+  await expect(async () => {
+    await page.keyboard.press('Control+Space');
+    await expect(
+      page.locator('.suggest-widget .monaco-list-row', { hasText: '$group' }).first(),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // Text that does not parse cannot go to the builder.
+  await expect(raw.locator('.squiggly-error')).toBeVisible();
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Fix the marked text before switching to the builder.',
+  );
+  await expect(modes.getByRole('button', { name: 'Raw' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Commented-out stages come back as stages that are off; other comments stay in the text.
+  // The editor closed the bracket already; each Enter (with suggestions closed) pushes it
+  // down a line, out of the comment.
+  await typeQuery(raw, '[ // small ones');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('{ $match: { n: { $lt: 3 } } }, // { $skip: 1 },');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(raw.locator('.squiggly-error')).toHaveCount(0);
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(
+    panel.getByRole('status').filter({ hasText: 'does not show a comment' }),
+  ).toBeVisible();
+  await expect(stages).toHaveCount(2);
+  await expect(panel.getByRole('combobox', { name: 'Stage 2 operator' })).toHaveValue('$skip');
+  await expect(stages.nth(1).getByRole('checkbox', { name: 'On' })).not.toBeChecked();
+  await expect(stages.nth(0).getByTestId('stage-preview-status')).toHaveText(
+    'All 3 documents that come out of this stage.',
+  );
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  const rawAgain = await queryEditor(panel, 'Pipeline');
+  await expect.poll(() => editorText(rawAgain)).toContain('// small ones');
+
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('runs the whole pipeline, a page at a time, in each view', async () => {
+  // Earlier tests add documents; count what the pipeline below outputs.
+  const seed = new MongoClient(mongod.getUri());
+  let total: string;
+  try {
+    const count = await seed
+      .db('shop')
+      .collection('paged')
+      .countDocuments({ n: { $gte: 10 } });
+    total = count.toLocaleString('en');
+  } finally {
+    await seed.close();
+  }
+
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  const match = await queryEditor(panel, 'Stage 1 ($match)');
+  await typeQuery(match, '{ n: { $gte: 10 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$sort');
+  const sort = await queryEditor(panel, 'Stage 2 ($sort)');
+  await typeQuery(sort, '{ n: -1 }');
+
+  // Ctrl/Cmd+Enter in a stage runs the whole pipeline.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const results = panel.getByRole('region', { name: 'Results' });
+  const range = results.getByTestId('pipeline-range');
+  await expect(range).toHaveText(`1–50 of ${total}`);
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'JSON' }).click();
+  await expect(results).toContainText('"label": "item 119"');
+
+  await results.getByRole('button', { name: 'Next page' }).click();
+  await expect(range).toHaveText(`51–100 of ${total}`);
+  await expect(results).toContainText('"label": "item 69"');
+  await results.getByRole('button', { name: 'First page' }).click();
+  await expect(range).toHaveText(`1–50 of ${total}`);
+
+  // The output is read-only, and its headers do not sort it.
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
+  const header = results.getByRole('columnheader', { name: 'label' });
+  await expect(header).toBeVisible();
+  await expect(header.getByRole('button')).toHaveCount(0);
+  await results.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Tree' }).click();
+
+  // A stage that does not parse stops the run; the server's refusal is shown.
+  await typeQuery(sort, '{ n: ');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Fix the marked stages before running the pipeline.',
+  );
+  await typeQuery(sort, '{ n: 2 }');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(results.getByRole('alert')).toContainText('The pipeline did not run');
+
+  await results.getByRole('button', { name: 'Close results' }).click();
+  await expect(results).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('runs a pipeline that writes only after confirming, by name when it replaces', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 5 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$out');
+  await typeQuery(await queryEditor(panel, 'Stage 2 ($out)'), '"paged_small"');
+  // The stage's preview shows what it would write, and writes nothing.
+  await expect(
+    panel.getByTestId('pipeline-stage').nth(1).getByTestId('stage-preview-status'),
+  ).toContainText('Previews never write.');
+
+  // A new collection: confirmed with a click.
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run a pipeline that writes' });
+  await expect(dialog).toContainText('$out writes a new collection, paged_small.');
+  await expect(dialog).toContainText('The pipeline outputs 5 documents.');
+  await dialog.getByRole('button', { name: 'Write to paged_small' }).click();
+  await expect(dialog).toContainText('Done. paged_small now holds 5 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Replacing it needs its name typed.
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 2 } }');
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(dialog).toContainText('The 5 documents it holds now are removed.');
+  const write = dialog.getByRole('button', { name: 'Write to paged_small' });
+  await expect(write).toBeDisabled();
+  await dialog.getByLabel('Type paged_small to confirm replacing it.').fill('paged_small');
+  await write.click();
+  await expect(dialog).toContainText('Done. paged_small now holds 2 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const small = seed.db('shop').collection('paged_small');
+    expect(await small.countDocuments()).toBe(2);
+    await small.drop();
+  } finally {
+    await seed.close();
+  }
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('exports a pipeline to code, copied or saved by main', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: NumberLong(3) } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await panel.getByTestId('pipeline-stage').nth(1).getByText('On', { exact: true }).click();
+
+  await panel.getByRole('button', { name: 'Export to code' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export pipeline to code' });
+  const code = dialog.getByLabel('Code', { exact: true });
+  const languages = dialog.getByRole('group', { name: 'Language' });
+  // Types are kept, and the stage that is off is named as left out.
+  await expect(code).toContainText('$match: { n: { $lt: Long.fromString("3") } }');
+  await expect(code).toContainText('// Stage 2 is off in Burrowly, so it is left out.');
+  await expect(code).not.toContainText('$limit');
+
+  await languages.getByRole('button', { name: 'Python' }).click();
+  await expect(languages.getByRole('button', { name: 'Python' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(code).toContainText('{"$match": {"n": {"$lt": Int64(3)}}}');
+  const python = await code.textContent();
+
+  // Main writes the same code to the clipboard.
+  await dialog.getByRole('button', { name: 'Copy' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Copied to the clipboard.');
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(python);
+
+  // And to the file picked in main's Save dialog.
+  await languages.getByRole('button', { name: 'Java' }).click();
+  await expect(code).toContainText('new Document("$lt", 3L)');
+  const java = await code.textContent();
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-code-'));
+  try {
+    const file = join(dir, 'Pipeline.java');
+    await answerSaveDialog(file);
+    await dialog.getByRole('button', { name: 'Save…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Saved to ${file}.`);
+    expect(readFileSync(file, 'utf8')).toBe(java);
+    expect(readdirSync(dir)).toEqual(['Pipeline.java']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('keeps a history of pipelines run, and saved pipelines, per collection', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const modes = panel.getByRole('group', { name: 'Pipeline editor' });
+
+  // An empty pipeline has nothing to save.
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel.getByRole('status').first()).toHaveText(
+    'There is no pipeline to save. Add a stage first.',
+  );
+
+  // Two stages, the second off, run.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 3 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await panel.getByTestId('pipeline-stage').nth(1).getByText('On', { exact: true }).click();
+  await panel.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByTestId('pipeline-range')).toContainText('of 3');
+
+  // It is at the top of the collection's pipeline history, the stage that is off too.
+  await panel.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  const entries = history.getByRole('list', { name: 'History' }).getByRole('listitem');
+  await expect(entries.first()).toContainText('2 stages');
+  await expect(entries.first()).toContainText('$match → $limit');
+  await page.keyboard.press('Escape');
+  await expect(history).toBeHidden();
+
+  // Saved under a name.
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  const saveDialog = page.getByRole('dialog', { name: 'Save pipeline' });
+  await expect(saveDialog).toContainText('// { $limit: 10 },');
+  await saveDialog.getByLabel('Name').fill('Small n');
+  await saveDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saveDialog).toBeHidden();
+
+  // With the stages gone, picking the history entry brings both back, without running.
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('button', { name: 'History' }).click();
+  await entries.first().getByRole('button').first().click();
+  await expect(history).toBeHidden();
+  await expect(panel.getByTestId('pipeline-stage')).toHaveCount(2);
+  await expect(panel.getByRole('combobox', { name: 'Stage 2 operator' })).toHaveValue('$limit');
+  await expect(panel.getByRole('region', { name: 'Results' })).toHaveCount(0);
+
+  // In raw mode, a saved pipeline comes back as the text that was saved.
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  const raw = await queryEditor(panel, 'Pipeline');
+  await typeQuery(raw, '[]');
+  await panel.getByRole('button', { name: 'Saved' }).click();
+  const saved = page.getByRole('dialog', { name: 'Saved' });
+  await expect(saved.getByRole('listitem')).toHaveCount(1);
+  await saved.getByRole('button', { name: /^Small n/ }).click();
+  await expect
+    .poll(() => editorText(raw))
+    .toBe('[\n  { $match: { n: { $lt: 3 } } },\n  // { $limit: 10 },\n]');
+
+  // Deleted, it is gone.
+  await panel.getByRole('button', { name: 'Saved' }).click();
+  await saved.getByRole('button', { name: 'Delete saved pipeline Small n' }).click();
+  await expect(saved).toContainText('No saved pipelines yet.');
+  await page.keyboard.press('Escape');
+
+  await typeQuery(raw, '[]');
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByTestId('pipeline-stage')).toHaveCount(0);
+  await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
 test('shows statistics, indexes and validation rules of a collection', async () => {

@@ -123,7 +123,20 @@ export default tseslint.config(
           selector: `CallExpression[callee.property.name='command'] > ObjectExpression:first-child > Property:first-child[key.name=/^(${COMMAND_WRITES})$/]`,
           message: 'Write commands go through WriteService in main/edit (read-only enforcement).',
         },
+        {
+          // A pipeline not written out here may hold $out or $merge, which write.
+          selector: `CallExpression[callee.property.name='aggregate'] > :first-child:not(ArrayExpression)`,
+          message:
+            'Pipelines from the user run through aggregateRead in main/aggregate/read-pipeline.ts, or WriteService when they write.',
+        },
       ],
+    },
+  },
+  {
+    // The guarded read path: it refuses $out and $merge before calling the driver.
+    files: ['apps/desktop/src/main/aggregate/read-pipeline.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', NO_EVAL],
     },
   },
   {

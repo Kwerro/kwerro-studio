@@ -93,9 +93,22 @@ const api: BurrowlyApi = {
     deleteDocument: (request) => invoke('edit:delete-document', request),
     bulkPreview: (request) => invoke('edit:bulk-preview', request),
     bulkRun: (request) => invoke('edit:bulk-run', request),
+    pipelinePreview: (request) => invoke('edit:pipeline-preview', request),
+    pipelineRun: (request) => invoke('edit:pipeline-run', request),
     cancel: (request) => invoke('edit:cancel', request),
     undoList: (request) => invoke('edit:undo-list', request),
     undo: (request) => invoke('edit:undo', request),
+  },
+  aggregate: {
+    preview: (request) => invoke('aggregate:preview', request),
+    run: (request) => invoke('aggregate:run', request),
+    count: (request) => invoke('aggregate:count', request),
+    exportCode: (request) => invoke('aggregate:export-code', request),
+    historyList: (request) => invoke('aggregate:history-list', request),
+    historyDelete: (request) => invoke('aggregate:history-delete', request),
+    savedList: (request) => invoke('aggregate:saved-list', request),
+    savedSave: (request) => invoke('aggregate:saved-save', request),
+    savedDelete: (request) => invoke('aggregate:saved-delete', request),
   },
 };
 

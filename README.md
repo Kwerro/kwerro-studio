@@ -8,15 +8,17 @@ restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) fo
 forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
-> (enterprise authentication), 4 (query) and 5 (edit) are complete. You can save, test and open
+> (enterprise authentication), 4 (query), 5 (edit) and 6 (aggregation) are complete. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
 > can query collections in a fields editor or as shell-style scripts with autocomplete, keep a
 > history of queries and save them, and export results to JSON or CSV. You can edit documents
 > in place or as text, insert, clone and delete them, update or delete what a query selects
-> after a preview, and undo single-document changes; read-only connections stay read-only.
-> Aggregation arrives in Milestone 6. See the roadmap in
+> after a preview, and undo single-document changes; read-only connections stay read-only. You
+> can build aggregation pipelines stage by stage with live previews or as raw text, run them
+> (pipelines that write only after a confirmation), save them, and export them to Node.js,
+> Python, Java or C# code. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -54,8 +56,8 @@ downloads a `mongod` binary (about 100 MB) the first time.
 
 Saved connections live in the app's user data folder: `connections.json` holds the profiles
 and `secrets.json` the encrypted passwords. `queries.json` holds query history and saved
-queries; it is readable by your user only, and each connection's "Remember query history"
-setting can turn history off. The folder is
+queries, and `pipelines.json` pipeline history and saved pipelines; both are readable by your
+user only, and each connection's "Remember query history" setting can turn history off. The folder is
 `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
 `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
 `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns

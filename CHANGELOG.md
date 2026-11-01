@@ -8,6 +8,28 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 6: Aggregation.**
+  - An **Aggregation** section on every collection tab (also in the sidebar's context menu).
+    Build a pipeline stage by stage: add, remove, move (Alt+Up/Down) and switch stages off,
+    each with an operator picker and an editor with autocomplete for fields and operators.
+  - **Live previews** of what each stage outputs, as you type. Previews only read, can be
+    limited to the first 1,000 documents of a large collection, and show the server's
+    explanation when it refuses a stage.
+  - **Raw mode** shows the whole pipeline as one text; stages that are off are commented out.
+    Switch back to the builder at any time while the text is valid.
+  - **Run** the whole pipeline and page through its output in the tree, table or JSON view,
+    with a count.
+  - **Pipelines that write** (`$out`, `$merge`) run only after a confirmation that says where
+    they write and how much. Replacing a collection needs its name typed. A running write can
+    be stopped, and the message says what was kept. Read-only connections refuse them.
+  - **Export to code** for Node.js, Python, Java and C#, keeping every BSON type, copied to the
+    clipboard or saved to a file. The code reads the connection string from `MONGODB_URI`.
+  - **History** of the pipelines run on each collection, and **saved pipelines** by name, kept
+    in a new `pipelines.json`. "Remember query history" covers them too.
+  - A `Code("…")` helper for `$function` and `$accumulator` bodies.
+  - A manual test checklist for compiling exported code, sharded clusters and Atlas-only
+    stages (`docs/manual-testing/aggregation.md`).
+
 - **Milestone 5: Edit.**
   - **Edit document…** opens a whole document in the editor, in shell syntax that keeps every
     type (`5` is an Int32, `5.0` a Double, `NumberLong("5")` an Int64). Saving writes only the

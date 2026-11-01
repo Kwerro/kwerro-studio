@@ -2,7 +2,7 @@
 
 import { join } from 'node:path';
 import type { SaveDialogOptions } from 'electron';
-import type { ExportFormat } from '@burrowly/shared';
+import { CODE_FILES, type CodeLanguage, type ExportFormat } from '@burrowly/shared';
 
 const formats: Record<ExportFormat, { name: string; extension: string }> = {
   json: { name: 'JSON', extension: 'json' },
@@ -31,6 +31,18 @@ export function exportDialogOptions(
     buttonLabel: 'Export',
     defaultPath: join(folder, exportFileName(collection, format)),
     filters: [{ name, extensions: [extension] }],
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  };
+}
+
+/** Options for the native Save dialog of a pipeline's code. */
+export function codeDialogOptions(language: CodeLanguage, folder: string): SaveDialogOptions {
+  const { name, fileName } = CODE_FILES[language];
+  return {
+    title: 'Save pipeline as code',
+    buttonLabel: 'Save',
+    defaultPath: join(folder, fileName),
+    filters: [{ name, extensions: [fileName.slice(fileName.lastIndexOf('.') + 1)] }],
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   };
 }

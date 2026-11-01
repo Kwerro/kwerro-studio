@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AppInfo, ExportFormat, FilePurpose, IpcChannel } from '@burrowly/shared';
+import type {
+  AppInfo,
+  ExportFormat,
+  FilePurpose,
+  IpcChannel,
+  IpcParsedRequest,
+  PipelineExportCodeResponse,
+} from '@burrowly/shared';
+import type { AggregateService } from '../aggregate/aggregate-service';
+import type { PipelineStore } from '../aggregate/pipeline-store';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
 import type { ConnectionStore } from '../connections/connection-store';
@@ -68,11 +77,29 @@ export function createHandlers(deps: {
     | 'deleteDocument'
     | 'bulkPreview'
     | 'bulkRun'
+    | 'pipelinePreview'
+    | 'pipelineRun'
     | 'cancel'
     | 'undoList'
     | 'undo'
     | 'forgetConnection'
   >;
+  aggregate: Pick<AggregateService, 'preview' | 'run' | 'count'>;
+  pipelines: Pick<
+    PipelineStore,
+    | 'record'
+    | 'listHistory'
+    | 'deleteHistory'
+    | 'clearConnectionHistory'
+    | 'listSaved'
+    | 'save'
+    | 'deleteSaved'
+    | 'deleteConnection'
+  >;
+  /** Copies or saves a pipeline as code; main picks the file. */
+  exportCode: (
+    request: IpcParsedRequest<'aggregate:export-code'>,
+  ) => Promise<PipelineExportCodeResponse>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -99,6 +126,7 @@ export function createHandlers(deps: {
       // Switching history off forgets what was kept.
       if (!saved.profile.rememberHistory) {
         await deps.queries.clearConnectionHistory(saved.profile.id);
+        await deps.pipelines.clearConnectionHistory(saved.profile.id);
       }
       return saved;
     },
@@ -107,6 +135,7 @@ export function createHandlers(deps: {
       deps.writes.forgetConnection(id);
       const result = await deps.connections.delete(id);
       await deps.queries.deleteConnection(id);
+      await deps.pipelines.deleteConnection(id);
       return result;
     },
     'connections:test': (request) => deps.sessions.test(request),
@@ -153,8 +182,30 @@ export function createHandlers(deps: {
     'edit:delete-document': (request) => deps.writes.deleteDocument(request),
     'edit:bulk-preview': (request) => deps.writes.bulkPreview(request),
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
+    'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
+    'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
     'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
     'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
     'edit:undo': ({ undoId }) => deps.writes.undo(undoId),
+    'aggregate:preview': (request) => deps.aggregate.preview(request),
+    'aggregate:run': async ({ recordHistory, ...request }) => {
+      const page = await deps.aggregate.run(request);
+      if (recordHistory !== undefined) {
+        // The page is read either way; a history that cannot be written must not hide it.
+        await deps.pipelines.record(request, recordHistory).catch((error: unknown) => {
+          deps.logger.warn('pipelines.history_not_recorded', {
+            code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+          });
+        });
+      }
+      return page;
+    },
+    'aggregate:count': (request) => deps.aggregate.count(request),
+    'aggregate:export-code': (request) => deps.exportCode(request),
+    'aggregate:history-list': (request) => deps.pipelines.listHistory(request),
+    'aggregate:history-delete': (request) => deps.pipelines.deleteHistory(request),
+    'aggregate:saved-list': (request) => deps.pipelines.listSaved(request),
+    'aggregate:saved-save': (request) => deps.pipelines.save(request),
+    'aggregate:saved-delete': ({ id }) => deps.pipelines.deleteSaved(id),
   };
 }

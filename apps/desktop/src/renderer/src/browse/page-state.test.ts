@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { emptyPipeline } from '../aggregate/pipeline-state';
 import { describe, expect, it } from 'vitest';
 import { emptyQuery } from '@burrowly/shared';
 import {
@@ -16,6 +17,7 @@ import { noQuery, type TabQuery } from './store';
 
 const query = (overrides: Partial<TabQuery> = {}): TabQuery => ({
   editorMode: 'fields',
+  pipeline: emptyPipeline,
   draft: emptyQuery,
   script: '',
   applied: noQuery,

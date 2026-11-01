@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { completionSpot } from '@burrowly/core';
+import {
+  completionSpot,
+  pipelineCompletionSpot,
+  stageCompletionSpot,
+  type CompletionSpot,
+  type StageCompletionSpot,
+} from '@burrowly/core';
 import type * as MonacoApi from 'monaco-editor/editor/editor.api';
-import { completionItems, type CompletionItemKind } from './completion-items';
+import {
+  completionItems,
+  stageCompletionItems,
+  stageOperatorItems,
+  type CompletionItem,
+  type CompletionItemKind,
+} from './completion-items';
+import type { CompletionSource } from './completion-registry';
 import { completionSourceFor } from './completion-registry';
 
 type Monaco = typeof MonacoApi;
@@ -33,22 +46,9 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
       const tabSource = completionSourceFor(model.uri.toString());
       if (!tabSource) return { suggestions: [] };
       const offset = model.getOffsetAt(position);
-      const spot = completionSpot(model.getValue(), offset, tabSource.kind);
-      if (spot.at === 'none') return { suggestions: [] };
-      // A script's query on another collection completes that collection's fields.
-      const other =
-        (spot.at === 'key' || spot.at === 'value') &&
-        spot.collection !== undefined &&
-        spot.collection !== tabSource.collection
-          ? spot.collection
-          : undefined;
-      const source =
-        other && tabSource.fieldsFor
-          ? {
-              ...tabSource,
-              ...(await tabSource.fieldsFor(other).catch(() => ({ fields: [], sampled: 0 }))),
-            }
-          : tabSource;
+      const found = await spotAndItems(tabSource, model.getValue(), offset);
+      if (!found) return { suggestions: [] };
+      const { spot, items } = found;
       const start = model.getPositionAt(spot.from);
       // A replacement never spans lines; fall back to the word at the cursor.
       const word = model.getWordUntilPosition(position);
@@ -66,7 +66,7 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
               position.lineNumber,
               position.column,
             );
-      const suggestions = completionItems(spot, source).map((item) => ({
+      const suggestions = items.map((item) => ({
         label: item.label,
         kind: kinds[item.kind],
         insertText: item.insertText,
@@ -84,4 +84,49 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
       return { suggestions };
     },
   });
+}
+
+/** Where the cursor is in the text, and what to offer there; undefined for nothing. */
+async function spotAndItems(
+  tabSource: CompletionSource,
+  text: string,
+  offset: number,
+): Promise<{ spot: { from: number }; items: CompletionItem[] } | undefined> {
+  let source = tabSource;
+  let spot: CompletionSpot | StageCompletionSpot;
+  if (tabSource.kind === 'pipeline') {
+    const found = pipelineCompletionSpot(text, offset);
+    if (found.at === 'none') return undefined;
+    if (found.at === 'stageOperator') return { spot: found, items: stageOperatorItems(found) };
+    source = {
+      ...tabSource,
+      operator: found.operator,
+      ...tabSource.fieldsAtStage?.(found.stage),
+    };
+    spot = found.spot;
+  } else if (tabSource.kind === 'stage') {
+    spot = stageCompletionSpot(text, offset, tabSource.operator ?? '');
+  } else {
+    spot = completionSpot(text, offset, tabSource.kind);
+  }
+  if (spot.at === 'none') return undefined;
+  // A script's query on another collection completes that collection's fields.
+  const other =
+    tabSource.kind === 'script' &&
+    (spot.at === 'key' || spot.at === 'value') &&
+    spot.collection !== undefined &&
+    spot.collection !== tabSource.collection
+      ? spot.collection
+      : undefined;
+  if (other && tabSource.fieldsFor) {
+    source = {
+      ...tabSource,
+      ...(await tabSource.fieldsFor(other).catch(() => ({ fields: [], sampled: 0 }))),
+    };
+  }
+  const items =
+    spot.at === 'fieldPath' || spot.at === 'expression'
+      ? stageCompletionItems(spot, source)
+      : completionItems(spot, source);
+  return { spot, items };
 }
