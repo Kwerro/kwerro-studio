@@ -191,13 +191,30 @@ describe('Script mode', () => {
   };
 
   it('does not run methods that are not runnable yet', () => {
-    for (const text of [
-      'db.users.find().hint({ a: 1 })',
-      'db.users.find().count()',
-      'db.stats()',
-    ]) {
+    for (const text of ['db.users.find().explain()', 'db.stats()']) {
       expect(runQuery(script(text))).toMatchObject({ ok: false });
     }
+  });
+
+  it('pages a find with cursor options, carrying its statement for main', () => {
+    const text = 'db.users.find({ a: 1 }).hint({ a: 1 }).limit(5)';
+    const result = runQuery(script(text));
+    // Fields mode has no place for a hint, so the draft is left alone.
+    expect(result.ok && 'draft' in result.update).toBe(false);
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [{ run: 'find', applied: { filter: '{ a: 1 }', limit: 5, script: text } }],
+        applied: { filter: '{ a: 1 }', limit: 5, script: text },
+      },
+    });
+  });
+
+  it('runs a find ending in count() once through main', () => {
+    expect(runQuery(script('db.users.find({ a: 1 }).count()'))).toMatchObject({
+      ok: true,
+      update: { results: [{ run: 'script', applied: { filter: '' } }] },
+    });
   });
 
   it('runs other reads once through main, in their own result tabs', () => {

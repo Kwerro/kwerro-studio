@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { RequestIdSchema, SortSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
-import { QuerySchema } from './query';
+import { QuerySchema, ScriptTextSchema } from './query';
 
 export const exportFormats = ['json', 'csv'] as const;
 export type ExportFormat = (typeof exportFormats)[number];
@@ -21,7 +21,9 @@ export const ExportRequestSchema = z.strictObject({
   database: DatabaseNameSchema,
   collection: CollectionNameSchema,
   /** The query's text, parsed again in main, as for `browse:find`. */
-  query: QuerySchema.pick({ filter: true, projection: true, skip: true, limit: true }),
+  query: QuerySchema.pick({ filter: true, projection: true, skip: true, limit: true }).extend({
+    script: ScriptTextSchema,
+  }),
   sort: SortSchema,
   format: z.enum(exportFormats),
   /** JSON only: relaxed (readable) or canonical (keeps every BSON type) Extended JSON. */

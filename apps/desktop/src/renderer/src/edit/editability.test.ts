@@ -66,4 +66,13 @@ describe('editability', () => {
       delete: null,
     });
   });
+
+  it('turns bulk operations off when a find has cursor options, keeping single edits', () => {
+    expect(editability(context({ scripted: true }))).toMatchObject({
+      bulkUpdate: 'edit.off.scripted',
+      bulkDelete: 'edit.off.scripted',
+      editInline: null,
+      delete: null,
+    });
+  });
 });

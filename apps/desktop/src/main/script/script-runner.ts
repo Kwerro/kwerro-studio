@@ -8,6 +8,7 @@ import { queryRejection, toBrowseError } from '../browse/browse-errors';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { countOptions, findRead } from './find-statement';
 import {
   boundedList,
   countValue,
@@ -119,6 +120,7 @@ export class ScriptRunner {
       case 'distinct':
         return this.distinct(run);
       case 'find':
+        return this.find(run);
       case 'aggregate':
       case 'watch':
       case 'getIndexes':
@@ -152,6 +154,29 @@ export class ScriptRunner {
           new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.'),
         );
     }
+  }
+
+  /**
+   * A find ending in `count()`, `size()` or `itcount()`: a number. `count()`
+   * ignores the chain's skip and limit, as in the shell; `size()` applies
+   * them, and so does `itcount()`, counted on the server rather than by
+   * reading every document. A find without an ending reads pages through
+   * `browse:find` instead.
+   */
+  private async find({ statement, db, collection, signal }: Run): Promise<ScriptRunResponse> {
+    if (!statement.ending) {
+      throw new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.');
+    }
+    const read = findRead(statement, this.maxTimeMs);
+    const applySkipLimit = statement.ending !== 'count';
+    const count = await db.collection(collection).countDocuments(read.filter, {
+      ...countOptions(statement),
+      ...(applySkipLimit && read.skip > 0 && { skip: read.skip }),
+      ...(applySkipLimit && read.limit > 0 && { limit: read.limit }),
+      maxTimeMS: read.maxTimeMS,
+      signal,
+    });
+    return { kind: 'value', value: countValue(count), notices: noticesOf(statement) };
   }
 
   private async findOne({ statement, db, collection, signal }: Run): Promise<ScriptRunResponse> {

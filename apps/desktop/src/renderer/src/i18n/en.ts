@@ -854,6 +854,8 @@ export const en = {
   'edit.off.projected': 'This result has a projection. Edit the full document instead.',
   'edit.off.bounded':
     'Bulk changes act on every document the filter matches. Remove the skip and limit first.',
+  'edit.off.scripted':
+    'Bulk changes act on the filter alone, and this find has cursor options (such as a collation or hint) that may select other documents. Run the find without them first.',
   'edit.notice.readOnly': 'Read-only',
   'edit.notice.view': 'View (read-only)',
   'edit.notice.unknown': 'Checking…',

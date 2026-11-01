@@ -94,12 +94,15 @@ const SCRIPT_RUNS = new Set<ScriptOperation>([
   'distinct',
 ]);
 
+/** A find with cursor options but no ending: it pages like a plain find, carrying its statement. */
+function isPagedFind(statement: ScriptStatement): boolean {
+  return statement.operation === 'find' && !statement.ending && !statement.explain;
+}
+
 /** Whether a statement can be run from a script yet. */
 function isRunnable(statement: ScriptStatement): boolean {
-  return (
-    isPlainFind(statement) ||
-    (SCRIPT_RUNS.has(statement.operation) && !statement.explain && !statement.ending)
-  );
+  if (statement.operation === 'find') return !statement.explain;
+  return SCRIPT_RUNS.has(statement.operation) && !statement.explain && !statement.ending;
 }
 
 /**
@@ -114,10 +117,12 @@ function resultView(
   tabCollection: string,
   typeOf: CollectionTypeOf,
 ): ResultView {
-  const query = fieldsQuery(statement);
+  const query = isPagedFind(statement) ? statement.query : undefined;
   const sort = parseQuerySort(query?.sort ?? '');
   const { filter, projection, skip, limit } = query ?? noQuery;
   const text = script.slice(statement.start, statement.end);
+  // Options Fields mode has no place for travel with the statement, which main reads them from.
+  const options = query && !isPlainFind(statement) ? { script: text } : {};
   const collection = collectionOf(statement, tabCollection);
   const oneLine = text
     .replace(/\s+/g, ' ')
@@ -132,7 +137,7 @@ function resultView(
     label,
     text,
     run: query ? 'find' : 'script',
-    applied: { filter, projection, skip, limit },
+    applied: { filter, projection, skip, limit, ...options },
     sort: sort.ok ? sort.value : [],
     skip: 0,
     previousSkips: [],
@@ -431,16 +436,18 @@ function singleQueryOn(script: string, collection: string): Query | undefined {
 
 /** The applied query as `browse:find` takes it; undefined when it changes nothing. */
 export function findQuery(applied: AppliedQuery): FindQuery | undefined {
-  return blank(applied.filter) && blank(applied.projection)
+  const script = applied.script ? { script: applied.script } : {};
+  return blank(applied.filter) && blank(applied.projection) && !applied.script
     ? undefined
-    : { filter: applied.filter, projection: applied.projection };
+    : { filter: applied.filter, projection: applied.projection, ...script };
 }
 
 /** The applied query as `browse:count` takes it; undefined when it changes nothing. */
 export function countQuery(applied: AppliedQuery): CountQuery | undefined {
-  return blank(applied.filter) && applied.skip === 0 && applied.limit === 0
+  const script = applied.script ? { script: applied.script } : {};
+  return blank(applied.filter) && applied.skip === 0 && applied.limit === 0 && !applied.script
     ? undefined
-    : { filter: applied.filter, skip: applied.skip, limit: applied.limit };
+    : { filter: applied.filter, skip: applied.skip, limit: applied.limit, ...script };
 }
 
 /** Which optional parts the typed query uses, for the folded Options summary. */

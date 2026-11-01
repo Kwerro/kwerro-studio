@@ -5,6 +5,7 @@ import { Decimal128, Int32, Long, MongoClient, ObjectId, type Document } from 'm
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcParsedRequest } from '@burrowly/shared';
+import { BrowseService } from '../browse/browse-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import type { Logger } from '../logger';
@@ -191,6 +192,145 @@ describe('ScriptRunner: collection reads', () => {
   });
 });
 
+function browse(maxTimeMs?: number) {
+  const logger = makeLogger();
+  const operations = new ReadOperations({ sessions: { client: () => client }, logger });
+  return new BrowseService({
+    sessions: { client: () => client },
+    logger,
+    operations,
+    ...(maxTimeMs !== undefined && { maxTimeMs }),
+  });
+}
+
+/** One page of a Script-mode find with options, as the renderer asks for it. */
+async function findPage(script: string, page: { skip?: number; limit?: number } = {}) {
+  const result = await browse().find({
+    requestId: randomUUID(),
+    connectionId: CONNECTION_ID,
+    database: 'script',
+    collection: 'people',
+    sort: [['n', 1]],
+    skip: page.skip ?? 0,
+    limit: page.limit ?? 50,
+    query: { filter: '', projection: '', script },
+  });
+  return result.documents.map((text) => JSON.parse(text) as Record<string, unknown>);
+}
+
+describe('find with cursor options', () => {
+  it('reads the filter, projection and options from the statement', async () => {
+    const documents = await findPage(
+      'db.people.find({ n: { $lt: 3 } }, { _id: 0, n: 1 }).hint({ n: 1 }).comment("mine")',
+    );
+    expect(documents).toEqual([
+      { n: { $numberInt: '0' } },
+      { n: { $numberInt: '1' } },
+      { n: { $numberInt: '2' } },
+    ]);
+    expect(sent.find((command) => command.name === 'find')?.command).toMatchObject({
+      hint: { n: new Int32(1) },
+      comment: 'mine',
+    });
+  });
+
+  it('applies a collation, min and max, and returnKey', async () => {
+    const collated = await findPage(
+      'db.people.find({ city: "oslo" }, { _id: 0, city: 1 }).collation({ locale: "en", strength: 2 }).limit(1)',
+      { limit: 1 },
+    );
+    expect(collated).toEqual([{ city: 'Oslo' }]);
+    const bounded = await findPage(
+      'db.people.find().hint({ n: 1 }).min({ n: 10 }).max({ n: 12 }).returnKey()',
+    );
+    expect(bounded).toEqual([{ n: { $numberInt: '10' } }, { n: { $numberInt: '11' } }]);
+  });
+
+  it('shows the record id when asked', async () => {
+    const [first] = await findPage('db.people.find({ n: 0 }, { _id: 0, n: 1 }).showRecordId()');
+    expect(first).toHaveProperty('$recordId');
+  });
+
+  it('leaves out options that only fit a cursor kept open', async () => {
+    await findPage('db.people.find().batchSize(7).noCursorTimeout().tailable()', { limit: 2 });
+    const find = sent.find((command) => command.name === 'find')?.command;
+    expect(find).not.toHaveProperty('tailable');
+    expect(find).not.toHaveProperty('noCursorTimeout');
+    // The page sets its own batch size.
+    expect(find?.['batchSize']).not.toBe(7);
+  });
+
+  it('keeps the page’s time limit as a ceiling', async () => {
+    await browse(250).find({
+      requestId: randomUUID(),
+      connectionId: CONNECTION_ID,
+      database: 'script',
+      collection: 'people',
+      sort: [],
+      skip: 0,
+      limit: 1,
+      query: { filter: '', projection: '', script: 'db.people.find().maxTimeMS(600000)' },
+    });
+    expect(sent.find((command) => command.name === 'find')?.command['maxTimeMS']).toBe(250);
+  });
+
+  it('counts with the statement’s filter and options', async () => {
+    const count = await browse().count({
+      requestId: randomUUID(),
+      connectionId: CONNECTION_ID,
+      database: 'script',
+      collection: 'people',
+      type: 'collection',
+      query: {
+        filter: '',
+        skip: 0,
+        limit: 0,
+        script: 'db.people.find({ city: "paris" }).collation({ locale: "en", strength: 2 })',
+      },
+    });
+    expect(count).toEqual({ count: PEOPLE / 2, estimated: false });
+  });
+
+  it('refuses a statement that is not a find reading pages', async () => {
+    await expect(findPage('db.people.find().count()')).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
+    await expect(findPage('db.people.countDocuments()')).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
+  });
+});
+
+describe('ScriptRunner: find chain endings', () => {
+  it('count() ignores skip and limit; size() and itcount() apply them', async () => {
+    const chain = 'db.people.find({ city: "Oslo" }).skip(10).limit(5)';
+    await expect(run(`${chain}.count()`)).resolves.toEqual({
+      kind: 'value',
+      value: `{"$numberInt":"${PEOPLE / 2}"}`,
+      notices: ['countIsDeprecated'],
+    });
+    await expect(run(`${chain}.count(true)`)).resolves.toMatchObject({
+      value: '{"$numberInt":"5"}',
+    });
+    await expect(run(`${chain}.size()`)).resolves.toEqual({
+      kind: 'value',
+      value: '{"$numberInt":"5"}',
+      notices: [],
+    });
+    await expect(run(`${chain}.itcount()`)).resolves.toMatchObject({
+      value: '{"$numberInt":"5"}',
+    });
+  });
+
+  it('counts with the chain’s collation and hint', async () => {
+    await expect(
+      run(
+        'db.people.find({ city: "oslo" }).collation({ locale: "en", strength: 2 }).hint({ _id: 1 }).size()',
+      ),
+    ).resolves.toMatchObject({ value: `{"$numberInt":"${PEOPLE / 2}"}` });
+  });
+});
+
 describe('ScriptRunner: limits and errors', () => {
   it('stops at the time limit, even when the statement asks for more', async () => {
     await expect(
@@ -261,8 +401,12 @@ describe('ScriptRunner: only reads', () => {
       'db.people.estimatedDocumentCount()',
       'db.people.distinct("city", {}, { collation: { locale: "fr" } })',
       'findOne()',
+      'db.people.find({ n: 1 }).collation({ locale: "fr" }).count()',
+      'db.people.find().skip(1).limit(2).size()',
+      'db.people.find().itcount()',
     ];
     for (const statement of statements) await run(statement);
+    await findPage('db.people.find({ n: 1 }).hint({ n: 1 }).readConcern("local").allowDiskUse()');
     expect(sent.length).toBeGreaterThan(0);
     for (const { name, command } of sent) {
       expect(READ_COMMANDS).toContain(name);

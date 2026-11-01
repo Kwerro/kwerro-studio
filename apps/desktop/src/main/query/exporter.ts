@@ -18,6 +18,7 @@ import type { ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { csvField, flattenDocument, protectFormula } from './export-format';
+import { findRead, findStatement } from '../script/find-statement';
 import { queryDocument } from './query-documents';
 
 /** An export may read for this long on the server before it gives up. */
@@ -119,19 +120,29 @@ export class Exporter {
         request.connectionId,
         async (client, signal) => {
           const { query } = request;
-          const projection = queryDocument(query.projection, 'projection');
+          const maxTimeMs = this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS;
+          // A Script-mode find with cursor options carries its statement; main reads it again.
+          const scripted = query.script
+            ? findRead(findStatement(query.script), maxTimeMs)
+            : undefined;
+          const projection = scripted
+            ? scripted.projection
+            : queryDocument(query.projection, 'projection');
+          const skip = scripted?.skip ?? query.skip;
+          const limit = scripted?.limit ?? query.limit;
           const cursor = client
             .db(request.database)
             .collection(request.collection)
-            .find(queryDocument(query.filter, 'filter') ?? {}, {
+            .find(scripted?.filter ?? queryDocument(query.filter, 'filter') ?? {}, {
               ...PRESERVE_TYPES,
+              allowDiskUse: true,
+              ...scripted?.options,
               ...(projection && { projection }),
               sort: pageSort(request.sort),
-              ...(query.skip > 0 && { skip: query.skip }),
-              ...(query.limit > 0 && { limit: query.limit }),
+              ...(skip > 0 && { skip }),
+              ...(limit > 0 && { limit }),
               batchSize: BATCH_SIZE,
-              maxTimeMS: this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS,
-              allowDiskUse: true,
+              maxTimeMS: scripted?.maxTimeMS ?? maxTimeMs,
               signal,
             });
           try {

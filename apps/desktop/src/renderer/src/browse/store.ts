@@ -36,8 +36,14 @@ export type CollectionSection = (typeof collectionSections)[number];
 export const queryEditorModes = ['fields', 'script'] as const;
 export type QueryEditorMode = (typeof queryEditorModes)[number];
 
-/** The parts of the last query run, apart from its sort (which is `sort`). */
-export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
+/**
+ * The parts of the last query run, apart from its sort (which is `sort`).
+ * A Script-mode find with cursor options (`hint`, `collation`, …) also
+ * carries its statement, which main reads them from.
+ */
+export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'> & {
+  script?: string;
+};
 
 /** Where a result's documents come from: a collection of the tab's database. */
 export interface ResultSource {

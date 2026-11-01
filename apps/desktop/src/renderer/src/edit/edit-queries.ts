@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { parseQueryDocument } from '@burrowly/core';
+import { parseQueryDocument, parseScriptStatement } from '@burrowly/core';
 import { collectionQueryKey, shownTarget } from '../browse/document-queries';
 import type { CollectionTab } from '../browse/store';
 import { useConnectionList } from '../connections/queries';
@@ -26,6 +26,16 @@ function hasFields(text: string): boolean {
   return !parsed.ok || parsed.value.fields.length > 0;
 }
 
+/** Whether a find's cursor options reshape its documents (`returnKey`, `showRecordId`). */
+function reshapes(script: string | undefined): boolean {
+  if (!script) return false;
+  const parsed = parseScriptStatement(script);
+  if (!parsed.ok) return true;
+  const { returnKey, showRecordId } = parsed.value.options;
+  const on = (option: typeof returnKey) => option?.value.type === 'boolean' && option.value.value;
+  return on(returnKey) || on(showRecordId);
+}
+
 function useReadOnly(connectionId: string): boolean {
   const profile = useConnectionList().data?.connections.find(
     (entry) => entry.profile.id === connectionId,
@@ -47,15 +57,16 @@ export function useEditability(tab: CollectionTab): Editability {
   const shown = shownTarget(tab);
   const readOnly = useReadOnly(tab.connectionId);
   const target = useEditTarget(shown, !readOnly).data;
-  const { projection, skip, limit } = tab.applied;
+  const { projection, skip, limit, script } = tab.applied;
   return useMemo(
     () =>
       editability({
         readOnly,
         target,
-        projected: hasFields(projection),
+        projected: hasFields(projection) || reshapes(script),
         bounded: skip > 0 || limit > 0,
+        scripted: script !== undefined,
       }),
-    [readOnly, target, projection, skip, limit],
+    [readOnly, target, projection, skip, limit, script],
   );
 }

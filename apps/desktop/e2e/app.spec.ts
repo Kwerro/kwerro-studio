@@ -949,6 +949,52 @@ test('runs counts, findOne and distinct from a script, each in a view that fits'
   await expect(results).toHaveCount(0);
 });
 
+test('pages a find with cursor options, and counts a chain ending in size()', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+
+  // Options Fields mode has no place for still page, sort and count like any find.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }, { label: 1 }).hint({ _id: 1 }).comment("e2e").limit(4)',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–4 of 4');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 3"');
+
+  // Fields mode cannot hold a hint, so the switch is refused.
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toContainText('Only a find');
+
+  // count() ignores the chain's skip and limit; size() applies them.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }).limit(4).count()\ndb.paged.find({ n: { $lt: 10 } }).limit(4).size()',
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-status')).toHaveText(['1', '1']);
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  // Labels are shortened, so the tab is found by its place.
+  const size = results.getByRole('tab').nth(1);
+  await expect(size).toHaveAttribute('title', /size\(\)$/);
+  await size.focus();
+  await expect(size).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByTestId('script-value')).toHaveText('4');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
 test('keeps a history of queries run, and saved queries, per collection', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();
