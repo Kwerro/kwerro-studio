@@ -209,10 +209,15 @@ export function createHandlers(deps: {
       const page = await deps.aggregate.run(request);
       if (recordHistory !== undefined) {
         // The page is read either way; a history that cannot be written must not hide it.
-        await deps.pipelines.record(request, recordHistory).catch((error: unknown) => {
-          deps.logger.warn('pipelines.history_not_recorded', {
-            code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-          });
+        // A Script statement is kept with the other statements of Script mode.
+        const recorded = request.script
+          ? deps.queries.record(request, { mode: 'script', script: request.script })
+          : deps.pipelines.record(request, recordHistory);
+        await recorded.catch((error: unknown) => {
+          deps.logger.warn(
+            request.script ? 'queries.history_not_recorded' : 'pipelines.history_not_recorded',
+            { code: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+          );
         });
       }
       return page;

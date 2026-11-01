@@ -8,6 +8,13 @@ import { queryRejection, toBrowseError } from '../browse/browse-errors';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { aggregateRead, readPipeline } from '../aggregate/read-pipeline';
+import {
+  databaseFor,
+  pipelineMaxTime,
+  pipelineReadOptions,
+  pipelineText,
+} from './aggregate-statement';
 import { countOptions, findRead } from './find-statement';
 import {
   boundedList,
@@ -122,6 +129,8 @@ export class ScriptRunner {
       case 'find':
         return this.find(run);
       case 'aggregate':
+      case 'db.aggregate':
+        return this.pipelineCount(run);
       case 'watch':
       case 'getIndexes':
       case 'getIndexKeys':
@@ -142,7 +151,6 @@ export class ScriptRunner {
       case 'db.hostInfo':
       case 'db.getProfilingStatus':
       case 'db.currentOp':
-      case 'db.aggregate':
       case 'db.watch':
       case 'db.getUsers':
       case 'db.getUser':
@@ -177,6 +185,40 @@ export class ScriptRunner {
       signal,
     });
     return { kind: 'value', value: countValue(count), notices: noticesOf(statement) };
+  }
+
+  /**
+   * An aggregate ending in `itcount()`: how many documents the pipeline
+   * outputs, counted on the server. Without an ending, a pipeline pages
+   * through `aggregate:run` instead.
+   */
+  private async pipelineCount({
+    statement,
+    client,
+    db,
+    collection,
+    signal,
+  }: Run): Promise<ScriptRunResponse> {
+    if (statement.ending !== 'itcount') {
+      throw new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.');
+    }
+    const pipeline = readPipeline(pipelineText(statement));
+    const target =
+      statement.operation === 'db.aggregate'
+        ? databaseFor(client, db.databaseName, pipeline.operators[0] ?? '')
+        : db.collection(collection);
+    const cursor = aggregateRead(target, [...pipeline.stages, { $count: 'count' }], {
+      allowDiskUse: true,
+      ...pipelineReadOptions(statement),
+      maxTimeMS: pipelineMaxTime(statement, this.maxTimeMs),
+      signal,
+    });
+    try {
+      const [result] = (await cursor.toArray()) as { count?: unknown }[];
+      return { kind: 'value', value: countValue(Number(result?.count ?? 0)), notices: [] };
+    } finally {
+      await cursor.close().catch(() => undefined);
+    }
   }
 
   private async findOne({ statement, db, collection, signal }: Run): Promise<ScriptRunResponse> {

@@ -58,10 +58,11 @@ export interface ResultView extends ResultSource {
   /** Its statement as written in the script, shown on hover. */
   text: string;
   /**
-   * How it runs: a plain find pages through its documents; any other
-   * statement is run once by main (`script:run`).
+   * How it runs: a find pages through its documents (`browse:find`), an
+   * aggregate through its output (`aggregate:run`, read-only, as Milestone
+   * 6's results); any other statement is run once by main (`script:run`).
    */
-  run: 'find' | 'script';
+  run: 'find' | 'aggregate' | 'script';
   applied: AppliedQuery;
   sort: Sort;
   skip: number;

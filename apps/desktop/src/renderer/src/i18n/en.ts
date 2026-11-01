@@ -146,7 +146,11 @@ export const en = {
   'query.cannotSwitchMethod':
     'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
   'query.notRunnableYet':
-    'This method cannot be run from a script yet. Script mode runs find, findOne, countDocuments, estimatedDocumentCount, distinct and count for now.',
+    'This method cannot be run from a script yet. Script mode runs find, findOne, countDocuments, estimatedDocumentCount, distinct, count and aggregate for now.',
+  'script.writeAlone':
+    'A pipeline that writes ($out or $merge) runs on its own: put the cursor on it, or select only it, and run it.',
+  'script.dbAggregateWrites':
+    'db.aggregate cannot write ($out or $merge) from a script yet. Run the pipeline on a collection: db.collection.aggregate([…]).',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
   'query.tooManyQueries': 'Run at most {max} queries at once.',

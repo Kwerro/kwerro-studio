@@ -210,6 +210,38 @@ describe('Script mode', () => {
     });
   });
 
+  it('pages an aggregate through its output, and counts one ending in itcount()', () => {
+    const result = runQuery(
+      script(
+        'db.orders.aggregate([{ $match: { a: 1 } }])\ndb.aggregate([{ $documents: [{ a: 1 }] }]).itcount()',
+      ),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'aggregate', collection: 'orders' },
+          { run: 'script', collection: 'users' },
+        ],
+      },
+    });
+  });
+
+  it('sends a pipeline that writes to the write dialog, alone', () => {
+    const text = 'db.orders.aggregate([{ $match: {} }, { $out: "copy" }])';
+    expect(runQuery(script(text))).toEqual({
+      ok: true,
+      update: {},
+      write: { script: text, collection: 'orders' },
+    });
+    // With another statement, or on the database, it is refused before anything runs.
+    expect(runQuery(script(`${text}\nfind({})`), 'all')).toMatchObject({ ok: false });
+    expect(
+      runQuery(script('db.aggregate([{ $documents: [] }, { $merge: { into: "x" } }])')),
+    ).toMatchObject({ ok: false, notice: expect.stringContaining('db.aggregate') as string });
+  });
+
   it('runs a find ending in count() once through main', () => {
     expect(runQuery(script('db.users.find({ a: 1 }).count()'))).toMatchObject({
       ok: true,

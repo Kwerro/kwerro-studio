@@ -18,11 +18,17 @@ import { t } from '../i18n';
 export function PipelineWriteDialog({
   tab,
   pipeline,
+  script,
+  collection = tab.collection,
   onClose,
 }: {
   tab: CollectionTab;
   /** The enabled stages as text, the write last. */
   pipeline: string;
+  /** A Script-mode `aggregate([…], options)` as written; main reads it in place of `pipeline`. */
+  script?: string;
+  /** The collection the pipeline runs on, when not the tab's (a script may name another). */
+  collection?: string;
   /** Called when the dialog closes; `changed` says whether anything may have been written. */
   onClose: (changed: boolean) => void;
 }) {
@@ -35,8 +41,9 @@ export function PipelineWriteDialog({
       window.burrowly.edit.pipelinePreview({
         connectionId: tab.connectionId,
         database: tab.database,
-        collection: tab.collection,
+        collection,
         pipeline,
+        ...(script !== undefined && { script }),
       }),
   });
   const run = useMutation({

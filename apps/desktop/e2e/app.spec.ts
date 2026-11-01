@@ -995,6 +995,59 @@ test('pages a find with cursor options, and counts a chain ending in size()', as
   await expect(results).toHaveCount(0);
 });
 
+test('runs aggregate from a script, and writes only through the confirm dialog', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const range = panel.getByTestId('pipeline-range');
+
+  // A pipeline's output pages like Milestone 6's results, read-only.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $match: { n: { $lt: 30 } } }, { $sort: { n: -1 } }, { $project: { _id: 0, n: 1 } }])',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(range).toHaveText(/^1–\d+ of 30$/);
+  // Relaxed or canonical, as an earlier test left the JSON view.
+  await expect(panel.getByTestId('json-view')).toContainText(/"n": (29|\{ "\$numberInt": "29" \})/);
+  // No edit actions on a pipeline's output.
+  await expect(panel.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+
+  // db.aggregate runs on the database itself.
+  await typeQuery(script, 'db.aggregate([{ $documents: [{ a: 1 }, { a: 2 }] }])');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–2 of 2');
+
+  // A pipeline that writes asks first, through Milestone 6's dialog.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $match: { n: { $lt: 3 } } }, { $out: "script_copy" }])',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run a pipeline that writes' });
+  await expect(dialog).toContainText('$out writes a new collection, script_copy.');
+  await expect(dialog).toContainText('The pipeline outputs 3 documents.');
+  await dialog.getByRole('button', { name: 'Write to script_copy' }).click();
+  await expect(dialog).toContainText('Done. script_copy now holds 3 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const written = seed.db('shop').collection('script_copy');
+    expect(await written.countDocuments()).toBe(3);
+    await written.drop();
+  } finally {
+    await seed.close();
+  }
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
 test('keeps a history of queries run, and saved queries, per collection', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();

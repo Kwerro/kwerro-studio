@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type AggregationCursor, type Document } from 'mongodb';
+import {
+  BSON,
+  type AggregationCursor,
+  type Collection,
+  type Db,
+  type Document,
+  type MongoClient,
+} from 'mongodb';
 import { FIRST_STAGES } from '@burrowly/core';
 import {
   PIPELINE_PREVIEW_SIZE,
@@ -15,7 +22,54 @@ import { PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import {
+  aggregateStatement,
+  databaseFor,
+  pipelineMaxTime,
+  pipelineReadOptions,
+  pipelineText,
+} from '../script/aggregate-statement';
 import { aggregateRead, readPipeline, type ReadPipeline } from './read-pipeline';
+
+/** Where a whole run reads, its pipeline, and the options a Script statement adds. */
+interface RunSource {
+  target: Collection | Db;
+  pipeline: ReadPipeline;
+  options: Document;
+  maxTimeMS: number;
+}
+
+/**
+ * A run's source: the request's pipeline text on its collection, or with
+ * a Script statement, the statement's pipeline, options and scope, parsed
+ * again here.
+ */
+function runSource(
+  client: MongoClient,
+  request: { database: string; collection: string; pipeline: string; script?: string | undefined },
+  cap: number,
+): RunSource {
+  if (!request.script) {
+    return {
+      target: client.db(request.database).collection(request.collection),
+      pipeline: readPipeline(request.pipeline),
+      options: {},
+      maxTimeMS: cap,
+    };
+  }
+  const statement = aggregateStatement(request.script);
+  const pipeline = readPipeline(pipelineText(statement));
+  const target =
+    statement.operation === 'db.aggregate'
+      ? databaseFor(client, request.database, pipeline.operators[0] ?? '')
+      : client.db(request.database).collection(statement.collection?.name ?? request.collection);
+  return {
+    target,
+    pipeline,
+    options: pipelineReadOptions(statement),
+    maxTimeMS: pipelineMaxTime(statement, cap),
+  };
+}
 
 /** Server-side limit of one stage's preview. */
 const PREVIEW_MAX_TIME_MS = 10_000;
@@ -161,29 +215,24 @@ export class AggregateService {
    * `$skip` and `$limit`. Unlike previews, a run may use disk, so a large
    * `$group` or `$sort` finishes instead of failing on the memory limit.
    */
-  run({
-    requestId,
-    connectionId,
-    database,
-    collection,
-    pipeline: text,
-    skip,
-    limit,
-  }: IpcParsedRequest<'aggregate:run'>): Promise<PipelineRunResponse> {
+  run(request: IpcParsedRequest<'aggregate:run'>): Promise<PipelineRunResponse> {
+    const { requestId, connectionId, skip, limit } = request;
     return this.options.operations.run(
       'pipeline_run',
       connectionId,
       async (client, signal) => {
-        const pipeline = readPipeline(text);
+        const source = runSource(client, request, this.options.runMaxTimeMs ?? RUN_MAX_TIME_MS);
+        const { pipeline } = source;
         const stages = [
           ...pipeline.stages,
           ...(skip > 0 ? [{ $skip: skip }] : []),
           { $limit: limit + 1 },
         ];
-        const cursor = aggregateRead(client.db(database).collection(collection), stages, {
+        const cursor = aggregateRead(source.target, stages, {
           ...PRESERVE_TYPES,
-          maxTimeMS: this.options.runMaxTimeMs ?? RUN_MAX_TIME_MS,
           allowDiskUse: true,
+          ...source.options,
+          maxTimeMS: source.maxTimeMS,
           batchSize: limit + 1,
           signal,
         });
@@ -200,26 +249,17 @@ export class AggregateService {
   }
 
   /** How many documents the pipeline outputs; null once counting takes too long. */
-  count({
-    requestId,
-    connectionId,
-    database,
-    collection,
-    pipeline: text,
-  }: IpcParsedRequest<'aggregate:count'>): Promise<PipelineCountResponse> {
+  count(request: IpcParsedRequest<'aggregate:count'>): Promise<PipelineCountResponse> {
+    const { requestId, connectionId } = request;
     return this.options.operations.run(
       'pipeline_count',
       connectionId,
       async (client, signal) => {
-        const pipeline = readPipeline(text);
+        const source = runSource(client, request, this.options.countMaxTimeMs ?? COUNT_MAX_TIME_MS);
         const cursor = aggregateRead(
-          client.db(database).collection(collection),
-          [...pipeline.stages, { $count: 'count' }],
-          {
-            maxTimeMS: this.options.countMaxTimeMs ?? COUNT_MAX_TIME_MS,
-            allowDiskUse: true,
-            signal,
-          },
+          source.target,
+          [...source.pipeline.stages, { $count: 'count' }],
+          { allowDiskUse: true, ...source.options, maxTimeMS: source.maxTimeMS, signal },
         );
         try {
           const [result] = (await cursor.toArray()) as { count?: unknown }[];

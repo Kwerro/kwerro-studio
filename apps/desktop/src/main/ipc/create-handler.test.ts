@@ -268,6 +268,18 @@ describe('pipeline history handlers', () => {
     expect(deps.pipelines.record).toHaveBeenCalledWith(run, raw);
   });
 
+  it('keeps a Script aggregate with the script statements, not the pipelines', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.aggregate.run).mockResolvedValue(page);
+    const script = 'db.users.aggregate([{ $match: { a: 1 } }])';
+    await createHandlers(deps)['aggregate:run']({ ...run, script, recordHistory: script });
+    expect(deps.queries.record).toHaveBeenCalledWith(
+      { ...run, script },
+      { mode: 'script', script },
+    );
+    expect(deps.pipelines.record).not.toHaveBeenCalled();
+  });
+
   it('records nothing when the run fails or no history is asked for', async () => {
     const deps = makeDeps();
     vi.mocked(deps.aggregate.run).mockRejectedValueOnce(new Error('refused'));

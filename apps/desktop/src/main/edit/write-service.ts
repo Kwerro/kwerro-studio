@@ -37,6 +37,12 @@ import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { aggregateRead } from '../aggregate/read-pipeline';
+import {
+  aggregateStatement,
+  pipelineMaxTime,
+  pipelineText,
+  pipelineWriteOptions,
+} from '../script/aggregate-statement';
 import { position, queryDocument } from '../query/query-documents';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
@@ -98,6 +104,10 @@ interface PipelinePreview {
   database: string;
   collection: string;
   pipeline: WritePipeline;
+  /** A Script statement's options (collation, let, …); empty for the builder's pipelines. */
+  options: Document;
+  /** The run's server-side limit. */
+  maxTimeMS: number;
   replaces: boolean;
   expiresAt: number;
 }
@@ -626,7 +636,22 @@ export class WriteService {
     request: IpcParsedRequest<'edit:pipeline-preview'>,
   ): Promise<PipelineWritePreviewResponse> {
     await this.assertWritable(request.connectionId);
-    const pipeline = writePipeline(request.pipeline, request.database);
+    const runMax = this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS;
+    // A Script-mode aggregate brings its options and may name another collection.
+    const statement = request.script ? aggregateStatement(request.script) : undefined;
+    if (statement?.operation === 'db.aggregate') {
+      throw new UserFacingError(
+        'INVALID_QUERY',
+        'db.aggregate cannot write from a script yet. Run the pipeline on a collection.',
+      );
+    }
+    const pipeline = writePipeline(
+      statement ? pipelineText(statement) : request.pipeline,
+      request.database,
+    );
+    const collection = statement?.collection?.name ?? request.collection;
+    const options = statement ? pipelineWriteOptions(statement) : {};
+    const maxTimeMS = statement ? pipelineMaxTime(statement, runMax) : runMax;
     const { target } = pipeline;
     const found = await this.options.operations.run(
       'pipeline_write_preview',
@@ -654,7 +679,7 @@ export class WriteService {
                 .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
                 .catch(() => null)
             : null,
-          this.countOutput(client, request.database, request.collection, pipeline),
+          this.countOutput(client, request.database, collection, pipeline, options),
         ]);
         return { targetExists, targetCount, output };
       },
@@ -669,8 +694,10 @@ export class WriteService {
     this.pipelinePreviews.set(previewId, {
       connectionId: request.connectionId,
       database: request.database,
-      collection: request.collection,
+      collection,
       pipeline,
+      options,
+      maxTimeMS,
       replaces,
       expiresAt: now + PREVIEW_LIFETIME_MS,
     });
@@ -683,11 +710,12 @@ export class WriteService {
     database: string,
     collection: string,
     pipeline: WritePipeline,
+    options: Document,
   ): Promise<number | null> {
     const cursor = aggregateRead(
       client.db(database).collection(collection),
       [...pipeline.before, { $count: 'count' }],
-      { maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS, allowDiskUse: true },
+      { allowDiskUse: true, ...options, maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS },
     );
     try {
       const [result] = (await cursor.toArray()) as { count?: unknown }[];
@@ -739,8 +767,10 @@ export class WriteService {
             .db(preview.database)
             .collection(preview.collection)
             .aggregate([...pipeline.stages], {
-              maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
               allowDiskUse: true,
+              ...preview.options,
+              maxTimeMS: preview.maxTimeMS,
+              // Always ours: Stop finds the run by it.
               comment,
             })
             .toArray();

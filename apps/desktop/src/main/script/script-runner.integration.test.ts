@@ -5,6 +5,7 @@ import { Decimal128, Int32, Long, MongoClient, ObjectId, type Document } from 'm
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IpcParsedRequest } from '@burrowly/shared';
+import { AggregateService } from '../aggregate/aggregate-service';
 import { BrowseService } from '../browse/browse-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
@@ -331,6 +332,113 @@ describe('ScriptRunner: find chain endings', () => {
   });
 });
 
+function aggregates(runMaxTimeMs?: number) {
+  const logger = makeLogger();
+  const operations = new ReadOperations({ sessions: { client: () => client }, logger });
+  return new AggregateService({
+    operations,
+    logger,
+    ...(runMaxTimeMs !== undefined && { runMaxTimeMs }),
+  });
+}
+
+/** One page of a Script-mode aggregate, as the renderer asks for it. */
+async function aggregatePage(script: string, page: { skip?: number; limit?: number } = {}) {
+  const result = await aggregates().run({
+    requestId: randomUUID(),
+    connectionId: CONNECTION_ID,
+    database: 'script',
+    collection: 'people',
+    pipeline: '[]',
+    script,
+    skip: page.skip ?? 0,
+    limit: page.limit ?? 50,
+  });
+  return result.documents.map((text) => JSON.parse(text) as Record<string, unknown>);
+}
+
+describe('aggregate and db.aggregate', () => {
+  it('pages the statement’s pipeline on the collection it names, with its options', async () => {
+    const documents = await aggregatePage(
+      'db.types.aggregate([{ $match: { v: "TEXT" } }, { $project: { _id: 0, v: 1 } }], { collation: { locale: "en", strength: 2 }, comment: "agg" })',
+    );
+    expect(documents).toEqual([{ v: 'text' }]);
+    expect(sent.find((command) => command.name === 'aggregate')?.command).toMatchObject({
+      aggregate: 'types',
+      collation: { locale: 'en', strength: new Int32(2) },
+      comment: 'agg',
+    });
+  });
+
+  it('pages a pipeline a page at a time', async () => {
+    const script = 'db.people.aggregate([{ $sort: { n: 1 } }, { $project: { _id: 0, n: 1 } }])';
+    const second = await aggregatePage(script, { skip: 2, limit: 2 });
+    expect(second).toEqual([{ n: { $numberInt: '2' } }, { n: { $numberInt: '3' } }]);
+  });
+
+  it('runs db.aggregate on the database, and $currentOp on admin', async () => {
+    await expect(
+      aggregatePage('db.aggregate([{ $documents: [{ a: 1 }, { a: 2 }] }, { $match: { a: 2 } }])'),
+    ).resolves.toEqual([{ a: { $numberInt: '2' } }]);
+    const operations = await aggregatePage(
+      'db.aggregate([{ $currentOp: { idleConnections: true } }, { $limit: 1 }])',
+    );
+    expect(operations).toHaveLength(1);
+    const currentOp = sent.find((command) =>
+      JSON.stringify(command.command['pipeline']).includes('$currentOp'),
+    );
+    expect(currentOp?.command).toMatchObject({
+      aggregate: 1,
+      $db: 'admin',
+    });
+  });
+
+  it('counts the output of the statement’s pipeline', async () => {
+    const count = await aggregates().count({
+      requestId: randomUUID(),
+      connectionId: CONNECTION_ID,
+      database: 'script',
+      collection: 'people',
+      pipeline: '[]',
+      script: 'db.people.aggregate([{ $match: { city: "Oslo" } }])',
+    });
+    expect(count).toEqual({ count: PEOPLE / 2 });
+  });
+
+  it('refuses a pipeline that writes, sending nothing', async () => {
+    await expect(
+      aggregatePage('db.people.aggregate([{ $match: {} }, { $out: "copy" }])'),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    await expect(
+      aggregatePage('db.aggregate([{ $documents: [] }, { $merge: { into: "copy" } }])'),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    expect(sent).toEqual([]);
+  });
+
+  it('keeps the run’s time limit as a ceiling', async () => {
+    await aggregates(300).run({
+      requestId: randomUUID(),
+      connectionId: CONNECTION_ID,
+      database: 'script',
+      collection: 'people',
+      pipeline: '[]',
+      script: 'db.people.aggregate([], { maxTimeMS: 600000 })',
+      skip: 0,
+      limit: 1,
+    });
+    expect(sent.find((command) => command.name === 'aggregate')?.command['maxTimeMS']).toBe(300);
+  });
+
+  it('counts with itcount() through script:run', async () => {
+    await expect(
+      run('db.people.aggregate([{ $match: { n: { $lt: 7 } } }]).itcount()'),
+    ).resolves.toEqual({ kind: 'value', value: '{"$numberInt":"7"}', notices: [] });
+    await expect(
+      run('db.aggregate([{ $documents: [{}, {}, {}] }]).itcount()'),
+    ).resolves.toMatchObject({ value: '{"$numberInt":"3"}' });
+  });
+});
+
 describe('ScriptRunner: limits and errors', () => {
   it('stops at the time limit, even when the statement asks for more', async () => {
     await expect(
@@ -407,6 +515,11 @@ describe('ScriptRunner: only reads', () => {
     ];
     for (const statement of statements) await run(statement);
     await findPage('db.people.find({ n: 1 }).hint({ n: 1 }).readConcern("local").allowDiskUse()');
+    await aggregatePage(
+      'db.people.aggregate([{ $group: { _id: "$city" } }], { allowDiskUse: true })',
+    );
+    await aggregatePage('db.aggregate([{ $documents: [{ a: 1 }] }])');
+    await run('db.people.aggregate([]).itcount()');
     expect(sent.length).toBeGreaterThan(0);
     for (const { name, command } of sent) {
       expect(READ_COMMANDS).toContain(name);

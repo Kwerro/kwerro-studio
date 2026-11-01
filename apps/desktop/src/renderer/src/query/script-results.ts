@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { queryOptions, useQueries } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { parseCanonical, type BsonValue } from '@burrowly/core';
 import type { ScriptNoticeCode } from '@burrowly/shared';
-import { cancellable, collectionQueryKey } from '../browse/document-queries';
+import { cancellable, collectionQueryKey, type DocumentPage } from '../browse/document-queries';
 import type { CollectionTab, ResultView } from '../browse/store';
 
 /** A statement's result, parsed once for every view. */
@@ -79,3 +79,109 @@ export function scriptResultSize(result: ScriptResult): { count: number; more: b
       return { count: result.values.length, more: result.truncated };
   }
 }
+
+/**
+ * One page of an aggregate statement's output, as Milestone 6's runs read
+ * it: the pipeline again with `$skip` and `$limit`. The first page keeps
+ * the statement in history.
+ */
+function aggregatePageOptions(tab: CollectionTab, view: ResultView, index: number, skip: number) {
+  const { connectionId, database, pageSize } = tab;
+  return queryOptions({
+    queryKey: [
+      ...collectionQueryKey(tab),
+      'page',
+      'aggregate',
+      tab.runId,
+      index,
+      view.text,
+      skip,
+      pageSize,
+    ] as const,
+    queryFn: ({ signal }) =>
+      cancellable(signal, async (requestId): Promise<DocumentPage> => {
+        const page = await window.burrowly.aggregate.run({
+          requestId,
+          connectionId,
+          database,
+          collection: view.collection,
+          // Main reads the pipeline from the statement.
+          pipeline: '[]',
+          script: view.text,
+          skip,
+          limit: pageSize,
+          ...(skip === 0 && { recordHistory: view.text }),
+        });
+        return { ...page, documents: page.documents.map(parseCanonical) };
+      }),
+    staleTime: Infinity,
+    gcTime: 15_000,
+    retry: false,
+  });
+}
+
+/**
+ * The first page of every aggregate of a run, so each tab shows its size
+ * at once; the one on screen is the page it is on.
+ */
+export function useAggregatePages(tab: CollectionTab) {
+  return useQueries({
+    queries: tab.results.map((view, index) => ({
+      ...aggregatePageOptions(tab, view, index, index === tab.activeResult ? tab.skip : 0),
+      enabled: view.run === 'aggregate',
+    })),
+  });
+}
+
+/** The page of the aggregate on show; the previous page stays while the next loads. */
+export function useAggregatePage(tab: CollectionTab, enabled: boolean) {
+  const view = tab.results[tab.activeResult];
+  return useQuery({
+    ...aggregatePageOptions(tab, view ?? emptyView, tab.activeResult, tab.skip),
+    enabled: enabled && view?.run === 'aggregate',
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** How many documents the aggregate on show outputs; null once counting takes too long. */
+export function useAggregateCount(tab: CollectionTab, enabled: boolean) {
+  const view = tab.results[tab.activeResult];
+  const { connectionId, database } = tab;
+  return useQuery({
+    queryKey: [
+      ...collectionQueryKey(tab),
+      'count',
+      'aggregate',
+      tab.runId,
+      tab.activeResult,
+      view?.text ?? '',
+    ] as const,
+    queryFn: ({ signal }) =>
+      cancellable(signal, (requestId) =>
+        window.burrowly.aggregate.count({
+          requestId,
+          connectionId,
+          database,
+          collection: view?.collection ?? tab.collection,
+          pipeline: '[]',
+          script: view?.text ?? '',
+        }),
+      ),
+    enabled: enabled && view?.run === 'aggregate',
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+const emptyView: ResultView = {
+  collection: '',
+  type: 'collection',
+  label: '',
+  text: '',
+  run: 'aggregate',
+  applied: { filter: '', projection: '', skip: 0, limit: 0 },
+  sort: [],
+  skip: 0,
+  previousSkips: [],
+  record: { mode: 'script', script: '' },
+};

@@ -80,8 +80,17 @@ import {
 } from './store';
 import { TableView, type TableEditing } from './table-view';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
+import { PipelineWriteDialog } from '../aggregate/write-dialog';
+import { ScriptPipelineResults } from '../query/script-pipeline-results';
 import { ScriptResultPanel } from '../query/script-result-panel';
-import { scriptResultSize, useScriptResults } from '../query/script-results';
+import {
+  scriptResultSize,
+  useAggregateCount,
+  useAggregatePage,
+  useAggregatePages,
+  useScriptResults,
+} from '../query/script-results';
+import type { ScriptWrite } from '../query/query-state';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
@@ -164,12 +173,22 @@ function Sections({ tab }: { tab: CollectionTab }) {
 
 function Documents({ tab }: { tab: CollectionTab }) {
   // A statement other than a plain find has one result from main, not pages.
-  const scriptShown = tab.results[tab.activeResult]?.run === 'script';
-  const page = useDocumentPage(tab, !scriptShown);
-  const count = useDocumentCount(tab, !scriptShown);
+  const shownRun = tab.results[tab.activeResult]?.run ?? 'find';
+  const scriptShown = shownRun === 'script';
+  const aggregateShown = shownRun === 'aggregate';
+  const page = useDocumentPage(tab, shownRun === 'find');
+  const count = useDocumentCount(tab, shownRun === 'find');
   const scriptResults = useScriptResults(tab);
   const scriptResult = scriptShown ? scriptResults[tab.activeResult] : undefined;
-  const running = page.isFetching || scriptResults.some((result) => result.isFetching);
+  // An aggregate pages through its output, read-only, as Milestone 6's runs do.
+  const aggregatePage = useAggregatePage(tab, aggregateShown);
+  const aggregateCount = useAggregateCount(tab, aggregateShown);
+  const running =
+    page.isFetching ||
+    aggregatePage.isFetching ||
+    scriptResults.some((result) => result.isFetching);
+  /** A pipeline that writes, waiting in the write dialog. */
+  const [scriptWrite, setScriptWrite] = useState<ScriptWrite | null>(null);
   const editable = useEditability(tab);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const queryClient = useQueryClient();
@@ -280,7 +299,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
       if (result.openOptions) update(() => ({ optionsOpen: true }));
       return result.notice;
     }
-    update(() => result.update);
+    if (result.write) setScriptWrite(result.write);
+    else update(() => result.update);
     return null;
   };
   const stop = () => {
@@ -332,6 +352,20 @@ function Documents({ tab }: { tab: CollectionTab }) {
           onClose={(index) => update((query) => closeResult(query, index))}
         />
       )}
+      {scriptWrite && (
+        <PipelineWriteDialog
+          tab={tab}
+          pipeline="[]"
+          script={scriptWrite.script}
+          collection={scriptWrite.collection}
+          onClose={(changed) => {
+            setScriptWrite(null);
+            // The target may be any collection of the connection, or a new one.
+            if (changed)
+              void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+          }}
+        />
+      )}
       {scriptShown ? (
         <ScriptResultPanel
           tab={tab}
@@ -339,6 +373,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
           isFetching={scriptResult?.isFetching ?? false}
           error={scriptResult?.error}
           onRetry={() => void scriptResult?.refetch()}
+          onStop={stop}
+        />
+      ) : aggregateShown ? (
+        <ScriptPipelineResults
+          tab={tab}
+          page={aggregatePage}
+          count={aggregateCount}
           onStop={stop}
         />
       ) : (
@@ -722,6 +763,7 @@ function ResultTabs({
 }) {
   const pages = useResultPages(tab);
   const scripts = useScriptResults(tab);
+  const aggregates = useAggregatePages(tab);
   return (
     <div
       role="tablist"
@@ -729,13 +771,14 @@ function ResultTabs({
       className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 pt-1.5"
     >
       {tab.results.map((view, index) => {
-        const result = view.run === 'script' ? scripts[index] : pages[index];
+        const result = { find: pages, aggregate: aggregates, script: scripts }[view.run][index];
+        const paged = view.run === 'find' ? pages[index] : aggregates[index];
         const size =
           view.run === 'script'
             ? scripts[index]?.data && scriptResultSize(scripts[index].data)
-            : pages[index]?.data && {
-                count: pages[index].data.documents.length,
-                more: pages[index].data.hasMore,
+            : paged?.data && {
+                count: paged.data.documents.length,
+                more: paged.data.hasMore,
               };
         const status = result?.isError
           ? '!'

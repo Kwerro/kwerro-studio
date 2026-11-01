@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { MAX_PAGE_SIZE, RequestIdSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
-import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
+import { QUERY_TEXT_MAX_LENGTH, ScriptTextSchema } from '../query/query';
 import { PipelineTextSchema } from './library';
 
 const PipelineShape = {
@@ -13,6 +13,12 @@ const PipelineShape = {
   collection: CollectionNameSchema,
   /** The stages to run, as `[ { $stage: … }, … ]`; commented-out stages are left out. */
   pipeline: z.string().max(QUERY_TEXT_MAX_LENGTH),
+  /**
+   * A Script-mode `aggregate([…], options)` or `db.aggregate([…])`, as
+   * written. When present, main parses it again and runs its pipeline,
+   * options and scope, ignoring `pipeline`; history goes to queries.json.
+   */
+  script: ScriptTextSchema,
 };
 
 /**

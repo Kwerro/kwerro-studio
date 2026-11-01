@@ -2,6 +2,7 @@
 
 import {
   isPlainFind,
+  mentionsWriteStage,
   parseQueryDocument,
   parseQueryScripts,
   parseQuerySort,
@@ -76,8 +77,17 @@ export function scriptProblems(script: string): EditorProblem[] {
 /** Where to run in a script: what is selected (or the cursor), or every query. */
 export type RunTarget = { start: number; end: number } | 'all';
 
+/** A pipeline that writes, to run only through the write dialog, after confirming. */
+export interface ScriptWrite {
+  /** The statement as written. */
+  script: string;
+  /** The collection it runs on. */
+  collection: string;
+}
+
 export type RunResult =
-  { ok: true; update: Partial<TabQuery> } | { ok: false; notice: string; openOptions?: boolean };
+  | { ok: true; update: Partial<TabQuery>; write?: ScriptWrite }
+  | { ok: false; notice: string; openOptions?: boolean };
 
 /** Whether a collection of the tab's database is a view or time-series (they count differently). */
 export type CollectionTypeOf = (collection: string) => CollectionType;
@@ -99,9 +109,23 @@ function isPagedFind(statement: ScriptStatement): boolean {
   return statement.operation === 'find' && !statement.ending && !statement.explain;
 }
 
+const isAggregate = (statement: ScriptStatement): boolean =>
+  statement.operation === 'aggregate' || statement.operation === 'db.aggregate';
+
+/** An aggregate without an ending: it pages through its output. */
+function isPagedAggregate(statement: ScriptStatement): boolean {
+  return isAggregate(statement) && !statement.ending && !statement.explain;
+}
+
+/** Whether a statement's pipeline writes (`$out`, `$merge`, anywhere in it). */
+function writesPipeline(statement: ScriptStatement): boolean {
+  const pipeline = statement.args.pipeline?.value;
+  return isAggregate(statement) && pipeline !== undefined && mentionsWriteStage(pipeline);
+}
+
 /** Whether a statement can be run from a script yet. */
 function isRunnable(statement: ScriptStatement): boolean {
-  if (statement.operation === 'find') return !statement.explain;
+  if (statement.operation === 'find' || isAggregate(statement)) return !statement.explain;
   return SCRIPT_RUNS.has(statement.operation) && !statement.explain && !statement.ending;
 }
 
@@ -136,7 +160,7 @@ function resultView(
     type: typeOf(collection),
     label,
     text,
-    run: query ? 'find' : 'script',
+    run: query ? 'find' : isPagedAggregate(statement) ? 'aggregate' : 'script',
     applied: { filter, projection, skip, limit, ...options },
     sort: sort.ok ? sort.value : [],
     skip: 0,
@@ -213,6 +237,24 @@ export function runQuery(
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
   if (!chosen.every(isRunnable)) return { ok: false, notice: t('query.notRunnableYet') };
+  // A pipeline that writes runs alone, through the write dialog that asks first.
+  const writing = chosen.find(writesPipeline);
+  if (writing) {
+    if (writing.operation === 'db.aggregate') {
+      return { ok: false, notice: t('script.dbAggregateWrites') };
+    }
+    if (chosen.length > 1 || writing.ending) {
+      return { ok: false, notice: t('script.writeAlone') };
+    }
+    return {
+      ok: true,
+      update: {},
+      write: {
+        script: tab.script.slice(writing.start, writing.end),
+        collection: collectionOf(writing, collection),
+      },
+    };
+  }
   const views = chosen.map((statement) => resultView(statement, tab.script, collection, typeOf));
   const [first] = views;
   if (!first) return { ok: false, notice: t('query.nothingToRun') };
