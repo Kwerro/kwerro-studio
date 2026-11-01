@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  isPlainFind,
   parseQueryDocument,
   parseQueryScripts,
   parseQuerySort,
@@ -10,6 +11,7 @@ import {
   withScriptSort,
   type QueryScript,
   type QuerySyntaxError,
+  type ScriptStatement,
 } from '@burrowly/core';
 import {
   emptyQuery,
@@ -54,9 +56,14 @@ export interface EditorProblem {
 /** How long a result tab's name may be before it is shortened. */
 const LABEL_MAX_LENGTH = 40;
 
-/** The collection a query of a script reads: the one it names, else the tab's. */
-function collectionOf(statement: QueryScript, tabCollection: string): string {
+/** The collection a statement of a script reads: the one it names, else the tab's. */
+function collectionOf(statement: QueryScript | ScriptStatement, tabCollection: string): string {
   return statement.collection?.name ?? tabCollection;
+}
+
+/** A statement's query when Fields mode could hold it: a find with no other options. */
+function fieldsQuery(statement: ScriptStatement | undefined): QueryScript | undefined {
+  return statement && isPlainFind(statement) ? statement.query : undefined;
 }
 
 /** Everything wrong in a script: its syntax errors. */
@@ -168,13 +175,15 @@ export function runQuery(
   if (chosen.length > MAX_RESULTS) {
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
-  const views = chosen.map((statement) => resultView(statement, tab.script, collection, typeOf));
+  const finds = chosen.filter(isPlainFind).flatMap((statement) => statement.query ?? []);
+  if (finds.length < chosen.length) return { ok: false, notice: t('query.notRunnableYet') };
+  const views = finds.map((statement) => resultView(statement, tab.script, collection, typeOf));
   const [first] = views;
   if (!first) return { ok: false, notice: t('query.nothingToRun') };
   // A script of one query on the tab's collection keeps the Fields draft in step.
-  const [only] = statements;
+  const only = statements.length === 1 ? fieldsQuery(statements[0]) : undefined;
   const draft: Query | undefined =
-    only && statements.length === 1 && collectionOf(only, collection) === collection
+    only && collectionOf(only, collection) === collection
       ? {
           filter: only.filter,
           projection: only.projection,
@@ -260,7 +269,9 @@ export function switchEditorMode(
       notice: t('query.cannotSwitchMany', { count: String(statements.length) }),
     };
   }
-  const [statement] = statements;
+  const [first] = statements;
+  const statement = first && fieldsQuery(first);
+  if (first && !statement) return { ok: false, notice: t('query.cannotSwitchMethod') };
   if (statement && collectionOf(statement, collection) !== collection) {
     return {
       ok: false,
@@ -380,8 +391,8 @@ export function openQuery(tab: TabQuery, collection: string, query: QueryText): 
 /** The Fields query of a script holding one query on the collection; undefined otherwise. */
 function singleQueryOn(script: string, collection: string): Query | undefined {
   const { statements, errors } = parseQueryScripts(script);
-  const [only] = statements;
-  if (errors.length > 0 || statements.length !== 1 || !only) return undefined;
+  const only = statements.length === 1 ? fieldsQuery(statements[0]) : undefined;
+  if (errors.length > 0 || !only) return undefined;
   if (collectionOf(only, collection) !== collection) return undefined;
   const { filter, projection, sort, skip, limit } = only;
   return { filter, projection, sort, skip, limit };

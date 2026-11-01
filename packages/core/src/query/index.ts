@@ -6,13 +6,24 @@ export { queryHelperNames } from './helpers';
 export { doubleText, parseIsoDate } from './scalars';
 export { keyText, sortText } from './format';
 export {
+  countOption,
+  fitsKind,
+  isPlainFind,
   parseQueryScript,
   parseQueryScripts,
+  parseScriptStatement,
   queryScriptText,
   statementsAt,
   withScriptSort,
   type QueryScript,
   type QueryScripts,
+  type ScriptCollection,
+  type ScriptEnding,
+  type ScriptHint,
+  type ScriptStatement,
+  type ScriptStatements,
+  type ScriptValue,
 } from './script';
+export * from './script-methods';
 export { chainMethods, completionSpot, type CompletionSpot, type QueryPart } from './completion';
 export { fieldTypeOf, schemaOfDocuments } from './page-schema';

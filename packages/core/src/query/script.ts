@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { QUERY_TEXT_MAX_LENGTH, type Query, type Sort } from '@burrowly/shared';
-import type { QueryParseResult, QuerySyntaxError } from './errors';
+import type { BsonValue } from '../ejson/value';
+import type { QueryParseResult, QuerySyntaxError, QueryErrorCode } from './errors';
 import { sortText } from './format';
 import {
   IDENTIFIER_START,
@@ -10,50 +11,196 @@ import {
   parseQuerySort,
   type QueryParseOptions,
 } from './parse';
+import {
+  CHAIN_METHODS,
+  LEFT_TO_SHELL,
+  READ_CONCERNS,
+  SCRIPT_OPERATIONS,
+  VERBOSITIES,
+  isChainMethod,
+  methodsOf,
+  operationNamed,
+  type ArgumentName,
+  type ArgumentSpec,
+  type ChainMethod,
+  type OperationSpec,
+  type ScriptHintCode,
+  type ScriptOperation,
+  type ValueKind,
+  type Verbosity,
+} from './script-methods';
 
 /*
- * Script mode: the whole query as one shell-style chain,
+ * Script mode: shell-style statements, one after another, such as
  *
- *   db.users.find({ age: { $gte: 30 } }, { name: 1 }).sort({ age: -1 }).skip(10).limit(50)
+ *   db.users.find({ age: { $gte: 30 } }, { name: 1 }).sort({ age: -1 }).limit(50)
+ *   db.users.countDocuments({ active: true })
+ *   db.getCollectionNames()
  *
  * The collection may be written `db.users`, `db.getCollection("users")`,
- * `db["users"]` or left out (`find(…)…`). After `find` come `sort`,
- * `projection`, `skip` and `limit`, each at most once and in any order.
- * Any other method (`drop`, `forEach`, `aggregate` …) is a syntax error:
- * this is the same literal grammar as Fields mode, not JavaScript, and
- * nothing is evaluated.
+ * `db["users"]` or left out (`find(…)…`). Which methods exist, what their
+ * arguments must be and what may follow them is the table in
+ * script-methods.ts. Every argument is a literal in the same grammar as
+ * Fields mode; this is not JavaScript, and nothing is evaluated.
  */
 
+/** An argument or option as written: its value, its text and where it sits. */
+export interface ScriptValue {
+  value: BsonValue;
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** A note on a method that runs but is worth a word, such as a deprecated one. */
+export interface ScriptHint {
+  code: ScriptHintCode;
+  offset: number;
+  length: number;
+}
+
+/** The collection a statement names, and where. */
+export interface ScriptCollection {
+  name: string;
+  offset: number;
+  length: number;
+}
+
+/** A `find` statement as Fields mode holds it: its filter, projection, sort, skip and limit. */
 export interface QueryScript extends Query {
   /** Where the statement starts. */
   start: number;
   /** The collection the script names, if it names one, and where. */
-  collection?: { name: string; offset: number; length: number };
+  collection?: ScriptCollection;
   /** Where the `.sort(…)` call is written, from its dot to its closing parenthesis. */
   sortCall?: { start: number; end: number };
   /** The end of the last call, where a new call would be added. */
   end: number;
 }
 
-/** Every query in a script, and the syntax errors of those that could not be read. */
-export interface QueryScripts {
-  statements: QueryScript[];
+/** What a chain's last call turns a cursor into: a number. */
+export type ScriptEnding = 'count' | 'size' | 'itcount';
+
+/** One statement of a script, read into the operation it names. */
+export interface ScriptStatement {
+  operation: ScriptOperation;
+  /** Where the statement starts, and where its last call ends (before any semicolon). */
+  start: number;
+  end: number;
+  /** Where the method's name is written. */
+  method: { start: number; end: number };
+  /** The collection it names; absent for a bare `find(…)` and for `db` methods. */
+  collection?: ScriptCollection;
+  /** Its positional arguments, by name. */
+  args: Partial<Record<ArgumentName, ScriptValue>>;
+  /** Its options, from an options document and from the chain, by option name. */
+  options: Partial<Record<string, ScriptValue>>;
+  /** `count()`, `size()` or `itcount()` at the end of a chain. */
+  ending?: ScriptEnding;
+  /** Set by `.explain(…)` at the end, or `explain(…)` before the method. */
+  explain?: Verbosity;
+  hints: ScriptHint[];
+  /** For `find`, the query in the shape Fields mode and paging use. */
+  query?: QueryScript;
+}
+
+/** Every statement in a script, and the syntax errors of those that could not be read. */
+export interface ScriptStatements {
+  statements: ScriptStatement[];
   errors: QuerySyntaxError[];
 }
 
-/** A line that starts a query: a parser that hit an error picks up again there. */
-const STATEMENT_START = /^[ \t]*(?:db\b|find\s*\()/;
+/** @deprecated The old name, kept for callers that read only finds. */
+export type QueryScripts = ScriptStatements;
 
-type Method = 'sort' | 'projection' | 'skip' | 'limit';
-const METHODS = new Set<string>(['sort', 'projection', 'skip', 'limit']);
+/** Collection methods that may be written without `db.collection.` in front. */
+const BARE_METHODS = methodsOf('collection');
+
+/** A line that starts a statement: a parser that hit an error picks up again there. */
+const STATEMENT_START = new RegExp(`^[ \\t]*(?:db\\b|(?:${BARE_METHODS.join('|')})\\s*\\()`);
+
+/** Options a find chain may hold and still be shown, paged and edited like a Fields query. */
+const PLAIN_FIND_OPTIONS = new Set(['projection', 'sort', 'skip', 'limit']);
+
+const TRUE: BsonValue = { type: 'boolean', value: true };
+
+function isCount(value: BsonValue): boolean {
+  if (value.type !== 'int32' && value.type !== 'int64' && value.type !== 'double') return false;
+  const count = Number(value.value);
+  return Number.isSafeInteger(count) && count >= 0 && !Object.is(count, -0);
+}
+
+const oneOf = (value: BsonValue, list: readonly string[]): boolean =>
+  value.type === 'string' && list.includes(value.value);
+
+/** Whether a value is of a kind (sorts are checked further by the caller). */
+export function fitsKind(kind: ValueKind, value: BsonValue): boolean {
+  if (typeof kind === 'object') return oneOf(value, kind.oneOf);
+  switch (kind) {
+    case 'document':
+    case 'sort':
+      return value.type === 'document';
+    case 'pipeline':
+      return value.type === 'array' && value.items.every((item) => item.type === 'document');
+    case 'array':
+      return value.type === 'array';
+    case 'string':
+      return value.type === 'string';
+    case 'count':
+      return isCount(value);
+    case 'boolean':
+      return value.type === 'boolean';
+    case 'hint':
+    case 'command':
+      return value.type === 'string' || value.type === 'document';
+    case 'documentOrBoolean':
+      return value.type === 'document' || value.type === 'boolean';
+    case 'readConcern':
+      if (value.type === 'document') {
+        const [only, extra] = value.fields;
+        return only !== undefined && extra === undefined && only[0] === 'level'
+          ? oneOf(only[1], READ_CONCERNS)
+          : false;
+      }
+      return oneOf(value, READ_CONCERNS);
+    case 'verbosity':
+      return value.type === 'boolean' || oneOf(value, VERBOSITIES);
+    case 'timestamp':
+      return value.type === 'timestamp';
+    case 'any':
+      return true;
+  }
+}
+
+/** The syntax error for an argument that is not of its kind. */
+function kindError(kind: ValueKind): QueryErrorCode {
+  if (kind === 'document' || kind === 'sort') return 'expectedDocument';
+  if (kind === 'pipeline' || kind === 'array') return 'expectedArray';
+  if (kind === 'string') return 'expectedString';
+  if (kind === 'count') return 'invalidCount';
+  return 'invalidArguments';
+}
+
+/** The verbosity an explain argument asks for; none is `queryPlanner`, as in the shell. */
+function verbosityOf(value: BsonValue | undefined): Verbosity {
+  if (value?.type === 'boolean') return value.value ? 'allPlansExecution' : 'queryPlanner';
+  if (value?.type === 'string' && (VERBOSITIES as readonly string[]).includes(value.value)) {
+    return value.value as Verbosity;
+  }
+  return 'queryPlanner';
+}
+
+/** A count option's number (0 when absent). */
+export function countOption(value: ScriptValue | undefined): number {
+  const bson = value?.value;
+  return bson && isCount(bson) && 'value' in bson ? Number(bson.value) : 0;
+}
 
 class ScriptParser extends Parser {
-  /** The whole text as at most one query (empty text is the whole collection). */
-  script(): QueryScript {
+  /** The whole text as at most one statement (empty text is undefined). */
+  single(): ScriptStatement | undefined {
     this.skipSpace();
-    if (this.pos === this.text.length) {
-      return { filter: '', projection: '', sort: '', skip: 0, limit: 0, start: 0, end: 0 };
-    }
+    if (this.pos === this.text.length) return undefined;
     const result = this.statement();
     this.skipSpace();
     if (this.pos < this.text.length) this.fail('trailingInput', this.pos, this.text.length);
@@ -61,13 +208,13 @@ class ScriptParser extends Parser {
   }
 
   /**
-   * Every query in the text, one after another (a new query starts where a
-   * chain ends; a semicolon may close each). After an error the parser
-   * resumes at the next line that starts a query, so one broken query does
-   * not hide the others.
+   * Every statement in the text, one after another (a new one starts where
+   * a chain ends; a semicolon may close each). After an error the parser
+   * resumes at the next line that starts a statement, so one broken
+   * statement does not hide the others.
    */
-  statements(): QueryScripts {
-    const statements: QueryScript[] = [];
+  statements(): ScriptStatements {
+    const statements: ScriptStatement[] = [];
     const errors: QuerySyntaxError[] = [];
     for (;;) {
       try {
@@ -83,7 +230,7 @@ class ScriptParser extends Parser {
     return { statements, errors };
   }
 
-  /** Moves to the next line after `offset` that starts a query; false when there is none. */
+  /** Moves to the next line after `offset` that starts a statement; false when there is none. */
   private resume(offset: number): boolean {
     let lineBreak = this.text.indexOf('\n', offset);
     while (lineBreak !== -1) {
@@ -98,35 +245,80 @@ class ScriptParser extends Parser {
     return false;
   }
 
-  /** One query, from `db` or `find` to the end of its chain (and a semicolon, if any). */
-  private statement(): QueryScript {
-    const result: QueryScript = {
-      filter: '',
-      projection: '',
-      sort: '',
-      skip: 0,
-      limit: 0,
-      start: this.pos,
-      end: this.pos,
-    };
+  /** One statement, from `db` or a bare method to the end of its chain (and a semicolon). */
+  private statement(): ScriptStatement {
+    const start = this.pos;
     if (!IDENTIFIER_START.test(this.peek())) this.fail('notAQueryScript', this.pos);
 
-    const firstStart = this.pos;
-    let method = this.identifierName();
-    let methodStart = firstStart;
-    if (method === 'db') {
-      ({ method, methodStart } = this.target(result));
+    const first = this.identifierName();
+    let scope: OperationSpec['scope'] = 'collection';
+    let method = first;
+    let methodStart = start;
+    let collection: ScriptCollection | undefined;
+    if (first === 'db') {
+      ({ scope, method, methodStart, collection } = this.target());
+    } else if (LEFT_TO_SHELL.statement.has(first)) {
+      this.fail('leftToShell', start, this.pos);
+    } else if (!operationNamed('collection', first)) {
+      this.fail('notAQueryScript', start, this.pos);
     }
-    if (method !== 'find') {
-      this.fail(
-        method === 'db' || methodStart === firstStart ? 'notAQueryScript' : 'unsupportedMethod',
-        methodStart,
-        methodStart + method.length,
-      );
-    }
-    this.find(result, methodStart);
 
-    const seen = new Set<Method>(result.projection ? ['projection'] : []);
+    let explain: Verbosity | undefined;
+    if (scope === 'collection' && method === 'explain') {
+      // db.coll.explain(verbosity?).find(…): explains the method that follows.
+      const values = this.callArguments(
+        [{ name: 'verbosity', kind: 'verbosity', optional: true }],
+        methodStart,
+      );
+      explain = verbosityOf(values[0]?.value);
+      const next = this.nextMethod();
+      method = next.method;
+      methodStart = next.methodStart;
+      const named = operationNamed('collection', method);
+      if (!named) this.unknownMethod(scope, method, methodStart);
+      if (!(SCRIPT_OPERATIONS[named] as OperationSpec).explainable) {
+        this.fail('notInChain', methodStart, methodStart + method.length);
+      }
+    }
+
+    const operation = operationNamed(scope, method);
+    if (!operation) return this.unknownMethod(scope, method, methodStart);
+    const spec: OperationSpec = SCRIPT_OPERATIONS[operation];
+    const statement: ScriptStatement = {
+      operation,
+      start,
+      end: this.pos,
+      method: { start: methodStart, end: methodStart + method.length },
+      args: {},
+      options: {},
+      hints: [],
+      ...(collection && { collection }),
+      ...(explain && { explain }),
+    };
+    this.methodArguments(statement, spec.args, methodStart);
+    if (spec.hint) this.hint(statement, spec.hint, statement.method.start, statement.method.end);
+    statement.end = this.pos;
+
+    const sortCall = this.chain(statement, spec);
+    if (operation === 'find') statement.query = findQuery(statement, sortCall);
+    if (this.peek() === ';') this.pos += 1;
+    return statement;
+  }
+
+  private unknownMethod(scope: OperationSpec['scope'], method: string, at: number): never {
+    const end = at + method.length;
+    if (LEFT_TO_SHELL[scope].has(method)) this.fail('leftToShell', at, end);
+    return this.fail('unsupportedMethod', at, end);
+  }
+
+  /** The calls after the method, each checked against what may follow it. */
+  private chain(
+    statement: ScriptStatement,
+    spec: OperationSpec,
+  ): { start: number; end: number } | undefined {
+    const seen = new Set<ChainMethod>();
+    let ended = false;
+    let sortCall: { start: number; end: number } | undefined;
     for (;;) {
       this.skipSpace();
       if (this.peek() !== '.') break;
@@ -137,31 +329,221 @@ class ScriptParser extends Parser {
       if (!IDENTIFIER_START.test(this.peek())) this.fail('unexpectedToken', this.pos);
       const nameStart = this.pos;
       const name = this.identifierName();
-      if (!METHODS.has(name)) this.fail('unsupportedMethod', nameStart, this.pos);
-      const call = name as Method;
-      if (seen.has(call)) this.fail('duplicateMethod', nameStart, this.pos);
-      seen.add(call);
-      this.call(result, call, nameStart);
-      if (call === 'sort') result.sortCall = { start: callStart, end: this.pos };
-      result.end = this.pos;
+      const nameEnd = this.pos;
+      if (!isChainMethod(name)) {
+        this.fail(
+          LEFT_TO_SHELL.chain.has(name) ? 'leftToShell' : 'unsupportedMethod',
+          nameStart,
+          nameEnd,
+        );
+      }
+      if (seen.has(name)) this.fail('duplicateMethod', nameStart, nameEnd);
+      if (ended || !(spec.chain ?? []).includes(name)) this.fail('notInChain', nameStart, nameEnd);
+      seen.add(name);
+      this.chainCall(statement, name, nameStart, nameEnd);
+      const chained = CHAIN_METHODS[name];
+      if (chained.role === 'ending' || chained.role === 'explain') ended = true;
+      if (name === 'sort') sortCall = { start: callStart, end: this.pos };
+      statement.end = this.pos;
     }
-    if (this.peek() === ';') this.pos += 1;
-    return result;
+    return sortCall;
   }
 
-  /** After `db`: the collection, and the name of the method that follows it. */
-  private target(result: QueryScript): { method: string; methodStart: number } {
+  private chainCall(
+    statement: ScriptStatement,
+    name: ChainMethod,
+    nameStart: number,
+    nameEnd: number,
+  ): void {
+    const spec = CHAIN_METHODS[name];
+    const values = this.callArguments(spec.args, nameStart);
+    if ('hint' in spec) this.hint(statement, spec.hint, nameStart, nameEnd);
+    switch (spec.role) {
+      case 'option': {
+        const optionArgs: readonly ArgumentSpec[] = spec.args;
+        if (values.length === 0 && 'impliedTrue' in spec) {
+          // returnKey() is returnKey(true); noCursorTimeout() sets its option with no argument.
+          const [first] = optionArgs;
+          const option = 'sets' in spec ? spec.sets[0] : first && 'option' in first && first.option;
+          if (option) {
+            const value = { value: TRUE, text: '', start: nameStart, end: this.pos };
+            this.setOption(statement, option, value, nameStart, nameEnd);
+          }
+          return;
+        }
+        values.forEach((value, i) => {
+          const arg = optionArgs[i];
+          if (arg && 'option' in arg) {
+            this.setOption(statement, arg.option, value, nameStart, nameEnd);
+          }
+        });
+        return;
+      }
+      case 'ending':
+        if (name === 'toArray') return;
+        if (name === 'count') {
+          const applySkipLimit = values[0]?.value;
+          statement.ending =
+            applySkipLimit?.type === 'boolean' && applySkipLimit.value ? 'size' : 'count';
+          return;
+        }
+        statement.ending = name === 'size' ? 'size' : 'itcount';
+        return;
+      case 'explain':
+        if (statement.explain) this.fail('duplicateMethod', nameStart, nameEnd);
+        statement.explain = verbosityOf(values[0]?.value);
+        return;
+      case 'nothing':
+        return;
+    }
+  }
+
+  /** The method's own arguments, each kept under its name or as an option. */
+  private methodArguments(
+    statement: ScriptStatement,
+    specs: readonly ArgumentSpec[],
+    nameStart: number,
+  ): void {
+    const fieldsBefore: number[] = [];
+    const values = this.callArguments(specs, nameStart, fieldsBefore);
+    values.forEach((value, i) => {
+      const spec = specs[i];
+      if (!spec) return;
+      if ('options' in spec) {
+        if (value.value.type === 'document') {
+          this.optionsDocument(statement, spec.options, fieldsBefore[i] ?? 0, fieldsBefore[i + 1]);
+        } else if (spec.shorthand && fitsKind(spec.shorthand.kind, value.value)) {
+          this.setOption(statement, spec.shorthand.option, value, value.start, value.end);
+        } else {
+          this.fail('expectedDocument', value.start, value.end);
+        }
+      } else if ('option' in spec) {
+        this.setOption(statement, spec.option, value, value.start, value.end);
+      } else {
+        statement.args[spec.name] = value;
+      }
+    });
+  }
+
+  /** Each field of an options document, checked against the options the method takes. */
+  private optionsDocument(
+    statement: ScriptStatement,
+    options: Readonly<Record<string, ValueKind>>,
+    fieldsFrom: number,
+    fieldsTo: number | undefined,
+  ): void {
+    // The parser records the fields of each outermost document; these are the options'.
+    for (const field of this.topFields.slice(fieldsFrom, fieldsTo)) {
+      const kind = Object.hasOwn(options, field.key) ? options[field.key] : undefined;
+      if (kind === undefined) this.fail('invalidOption', field.keyStart, field.keyEnd);
+      const value: ScriptValue = {
+        value: field.value,
+        text: this.text.slice(field.valueStart, field.valueEnd),
+        start: field.valueStart,
+        end: field.valueEnd,
+      };
+      if (!fitsKind(kind, field.value)) this.fail('invalidOptionValue', value.start, value.end);
+      if (kind === 'sort') this.checkSort(value);
+      this.setOption(statement, field.key, value, field.keyStart, field.keyEnd);
+    }
+  }
+
+  /** Sets an option once; a second time is an error where it is named again. */
+  private setOption(
+    statement: ScriptStatement,
+    name: string,
+    value: ScriptValue,
+    nameStart: number,
+    nameEnd: number,
+  ): void {
+    if (statement.options[name]) this.fail('duplicateMethod', nameStart, nameEnd);
+    statement.options[name] = value;
+  }
+
+  private hint(statement: ScriptStatement, code: ScriptHintCode, start: number, end: number): void {
+    statement.hints.push({ code, offset: start, length: end - start });
+  }
+
+  private checkSort(value: ScriptValue): void {
+    const sort = parseQuerySort(value.text);
+    if (!sort.ok) {
+      const at = value.start + sort.error.offset;
+      this.fail(sort.error.code, at, at + sort.error.length);
+    }
+  }
+
+  /**
+   * A call's arguments, `(…)` with `pos` before the parenthesis, each
+   * checked against its spec. `fieldsBefore` gets, per argument, how many
+   * outermost fields the parser had recorded before it.
+   */
+  private callArguments(
+    specs: readonly ArgumentSpec[],
+    nameStart: number,
+    fieldsBefore: number[] = [],
+  ): ScriptValue[] {
+    this.skipSpace();
+    this.expectMore();
+    if (this.peek() !== '(') this.fail('unexpectedToken', this.pos);
+    this.pos += 1;
+    const values: ScriptValue[] = [];
+    let count = 0;
+    this.skipSpace();
+    while (this.peek() !== ')') {
+      this.expectMore();
+      const spec = specs[count];
+      const start = this.pos;
+      fieldsBefore.push(this.topFields.length);
+      const value = this.argumentValue(spec);
+      const scriptValue = { value, text: this.text.slice(start, this.pos), start, end: this.pos };
+      if (spec) this.checkArgument(spec, scriptValue);
+      values.push(scriptValue);
+      count += 1;
+      if (!this.separator(')')) break;
+    }
+    this.pos += 1; // )
+    const required = specs.filter((spec) => !spec.optional).length;
+    if (count > specs.length || count < required)
+      this.fail('invalidArguments', nameStart, this.pos);
+    return values;
+  }
+
+  /** One argument; a pipeline is read stage by stage, so a stage that is wrong is marked. */
+  private argumentValue(spec: ArgumentSpec | undefined): BsonValue {
+    if (spec && 'kind' in spec && spec.kind === 'pipeline' && this.peek() === '[') {
+      const { stages } = this.pipelineStages();
+      return { type: 'array', items: stages.map((stage) => stage.document) };
+    }
+    return this.value();
+  }
+
+  private checkArgument(spec: ArgumentSpec, value: ScriptValue): void {
+    if ('options' in spec) return; // checked field by field once read
+    if (!fitsKind(spec.kind, value.value)) this.fail(kindError(spec.kind), value.start, value.end);
+    if (spec.kind === 'sort') this.checkSort(value);
+  }
+
+  /**
+   * After `db`: the collection and the method called on it, or a method of
+   * the database itself (`db.stats()`).
+   */
+  private target(): {
+    scope: OperationSpec['scope'];
+    method: string;
+    methodStart: number;
+    collection?: ScriptCollection;
+  } {
     this.skipSpace();
     this.expectMore();
     if (this.peek() === '[') {
       this.pos += 1;
       this.skipSpace();
-      this.collectionString(result);
+      const collection = this.collectionString();
       this.skipSpace();
       this.expectMore();
       if (this.peek() !== ']') this.fail('unexpectedToken', this.pos);
       this.pos += 1;
-      return this.nextMethod();
+      return { scope: 'collection', collection, ...this.nextMethod() };
     }
     if (this.peek() !== '.') this.fail('notAQueryScript', 0, this.pos);
     this.pos += 1;
@@ -174,12 +556,12 @@ class ScriptParser extends Parser {
     if (first === 'getCollection' && this.peek() === '(') {
       this.pos += 1;
       this.skipSpace();
-      this.collectionString(result);
+      const collection = this.collectionString();
       this.skipSpace();
       this.expectMore();
       if (this.peek() !== ')') this.fail('invalidArguments', start, this.pos + 1);
       this.pos += 1;
-      return this.nextMethod();
+      return { scope: 'collection', collection, ...this.nextMethod() };
     }
     // db.a.b.find(…): every name before the one called is part of the collection's name.
     const segments = [first];
@@ -187,10 +569,15 @@ class ScriptParser extends Parser {
     for (;;) {
       if (this.peek() === '(') {
         const method = segments.pop() ?? '';
-        if (segments.length === 0) this.fail('notAQueryScript', start, end);
+        const methodStart = end - method.length;
+        if (segments.length === 0) return { scope: 'database', method, methodStart };
         const name = segments.join('.');
-        result.collection = { name, offset: start, length: name.length };
-        return { method, methodStart: end - method.length };
+        return {
+          scope: 'collection',
+          method,
+          methodStart,
+          collection: { name, offset: start, length: name.length },
+        };
       }
       if (this.peek() !== '.') this.fail('notAQueryScript', start, this.pos);
       this.pos += 1;
@@ -203,12 +590,12 @@ class ScriptParser extends Parser {
     }
   }
 
-  private collectionString(result: QueryScript): void {
+  private collectionString(): ScriptCollection {
     const start = this.pos;
     const quote = this.peek();
     if (quote !== '"' && quote !== "'") this.fail('invalidArguments', start);
     const name = this.string();
-    result.collection = { name, offset: start, length: this.pos - start };
+    return { name, offset: start, length: this.pos - start };
   }
 
   /** `.name` after the collection, up to (not including) its parenthesis. */
@@ -225,134 +612,109 @@ class ScriptParser extends Parser {
     this.skipSpace();
     return { method, methodStart };
   }
-
-  /** `find(filter?, projection?)`, with `pos` before its parenthesis. */
-  private find(result: QueryScript, nameStart: number): void {
-    const [filter, projection] = this.documentArguments(nameStart, 2);
-    result.filter = filter?.text ?? '';
-    result.projection = projection?.text ?? '';
-    result.end = this.pos;
-  }
-
-  private call(result: QueryScript, method: Method, nameStart: number): void {
-    if (method === 'skip' || method === 'limit') {
-      this.skipSpace();
-      this.expectMore();
-      if (this.peek() !== '(') this.fail('unexpectedToken', this.pos);
-      this.pos += 1;
-      this.skipSpace();
-      if (this.peek() === ')') this.fail('invalidArguments', nameStart, this.pos + 1);
-      const argStart = this.pos;
-      const value = this.value();
-      const argEnd = this.pos;
-      const count =
-        value.type === 'int32' || value.type === 'int64' || value.type === 'double'
-          ? Number(value.value)
-          : Number.NaN;
-      if (!Number.isSafeInteger(count) || count < 0 || Object.is(count, -0)) {
-        this.fail('invalidCount', argStart, argEnd);
-      }
-      this.skipSpace();
-      this.expectMore();
-      if (this.peek() !== ')') this.fail('invalidArguments', nameStart, this.pos + 1);
-      this.pos += 1;
-      result[method] = count;
-      return;
-    }
-    const [argument] = this.documentArguments(nameStart, 1, true);
-    const text = argument?.text ?? '';
-    if (method === 'projection') {
-      result.projection = text;
-      return;
-    }
-    const sort = parseQuerySort(text);
-    if (!sort.ok) {
-      const at = (argument?.start ?? 0) + sort.error.offset;
-      this.fail(sort.error.code, at, at + sort.error.length);
-    }
-    result.sort = text;
-  }
-
-  /**
-   * Arguments that must be documents: their source text and where it starts.
-   * With `exactly`, the call must have one argument per slot.
-   */
-  private documentArguments(
-    nameStart: number,
-    slots: number,
-    exactly = false,
-  ): { text: string; start: number }[] {
-    this.skipSpace();
-    this.expectMore();
-    if (this.peek() !== '(') this.fail('unexpectedToken', this.pos);
-    this.pos += 1;
-    const texts: { text: string; start: number }[] = [];
-    this.skipSpace();
-    while (this.peek() !== ')') {
-      this.expectMore();
-      const argStart = this.pos;
-      const value = this.value();
-      if (value.type !== 'document') this.fail('expectedDocument', argStart, this.pos);
-      texts.push({ text: this.text.slice(argStart, this.pos), start: argStart });
-      if (!this.separator(')')) break;
-    }
-    this.pos += 1; // )
-    if (texts.length > slots || (exactly && texts.length !== slots)) {
-      this.fail('invalidArguments', nameStart, this.pos);
-    }
-    return texts;
-  }
 }
 
-/** Reads a Script-mode query. Empty text is the whole collection. */
-export function parseQueryScript(
-  text: string,
-  options: QueryParseOptions = {},
-): QueryParseResult<QueryScript> {
-  if (text.length > QUERY_TEXT_MAX_LENGTH) {
-    return {
-      ok: false,
-      error: {
+/** A find statement as Fields mode holds it. */
+function findQuery(
+  statement: ScriptStatement,
+  sortCall: { start: number; end: number } | undefined,
+): QueryScript {
+  const { args, options } = statement;
+  return {
+    filter: args.filter?.text ?? '',
+    projection: options['projection']?.text ?? '',
+    sort: options['sort']?.text ?? '',
+    skip: countOption(options['skip']),
+    limit: countOption(options['limit']),
+    start: statement.start,
+    end: statement.end,
+    ...(statement.collection && { collection: statement.collection }),
+    ...(sortCall && { sortCall }),
+  };
+}
+
+/**
+ * Whether a statement is a find that Fields mode could hold: no options
+ * beyond projection, sort, skip and limit, no ending, no explain. These
+ * are shown page by page, sorted by header clicks and edited in place.
+ */
+export function isPlainFind(statement: ScriptStatement): boolean {
+  return (
+    statement.operation === 'find' &&
+    !statement.ending &&
+    !statement.explain &&
+    Object.keys(statement.options).every((name) => PLAIN_FIND_OPTIONS.has(name))
+  );
+}
+
+function tooLong(text: string): QuerySyntaxError | undefined {
+  return text.length > QUERY_TEXT_MAX_LENGTH
+    ? {
         code: 'tooLong',
         offset: QUERY_TEXT_MAX_LENGTH,
         length: text.length - QUERY_TEXT_MAX_LENGTH,
-      },
-    };
-  }
+      }
+    : undefined;
+}
+
+function parseWith<T>(
+  text: string,
+  options: QueryParseOptions,
+  read: (parser: ScriptParser) => T,
+): QueryParseResult<T> {
+  const long = tooLong(text);
+  if (long) return { ok: false, error: long };
   try {
-    return { ok: true, value: new ScriptParser(text, options.now ?? Date.now).script() };
+    return { ok: true, value: read(new ScriptParser(text, options.now ?? Date.now)) };
   } catch (error: unknown) {
     if (error instanceof ParseFailure) return { ok: false, error: error.detail };
     throw error;
   }
 }
 
-/** Reads a script that may hold several queries. */
-export function parseQueryScripts(text: string, options: QueryParseOptions = {}): QueryScripts {
-  if (text.length > QUERY_TEXT_MAX_LENGTH) {
-    return {
-      statements: [],
-      errors: [
-        {
-          code: 'tooLong',
-          offset: QUERY_TEXT_MAX_LENGTH,
-          length: text.length - QUERY_TEXT_MAX_LENGTH,
-        },
-      ],
-    };
-  }
+/** Reads one statement of any method; main reads each statement sent to it with this. */
+export function parseScriptStatement(
+  text: string,
+  options: QueryParseOptions = {},
+): QueryParseResult<ScriptStatement> {
+  return parseWith(text, options, (parser) => {
+    return parser.single() ?? parser.fail('unexpectedEnd', text.length);
+  });
+}
+
+/** Reads a Script-mode find. Empty text is the whole collection; other methods are refused. */
+export function parseQueryScript(
+  text: string,
+  options: QueryParseOptions = {},
+): QueryParseResult<QueryScript> {
+  return parseWith(text, options, (parser) => {
+    const statement = parser.single();
+    if (!statement) {
+      return { filter: '', projection: '', sort: '', skip: 0, limit: 0, start: 0, end: 0 };
+    }
+    return (
+      statement.query ??
+      parser.fail('unsupportedMethod', statement.method.start, statement.method.end)
+    );
+  });
+}
+
+/** Reads a script that may hold several statements. */
+export function parseQueryScripts(text: string, options: QueryParseOptions = {}): ScriptStatements {
+  const long = tooLong(text);
+  if (long) return { statements: [], errors: [long] };
   return new ScriptParser(text, options.now ?? Date.now).statements();
 }
 
 /**
- * The queries to run for a selection in the script: those it touches, or
- * with only a cursor, the query the cursor is in (on a line between queries,
- * the one above it, else the first below).
+ * The statements to run for a selection in the script: those it touches,
+ * or with only a cursor, the statement the cursor is in (on a line between
+ * statements, the one above it, else the first below).
  */
-export function statementsAt(
-  statements: QueryScript[],
+export function statementsAt<T extends { start: number; end: number }>(
+  statements: T[],
   selection: { start: number; end: number },
-): QueryScript[] {
+): T[] {
   if (selection.end > selection.start) {
     return statements.filter(
       (statement) => statement.start < selection.end && statementEnd(statement) > selection.start,
@@ -370,7 +732,7 @@ export function statementsAt(
 }
 
 /** Where a statement's text ends, including a closing semicolon. */
-function statementEnd(statement: QueryScript): number {
+function statementEnd(statement: { end: number }): number {
   return statement.end + 1;
 }
 
@@ -394,12 +756,14 @@ export function queryScriptText(query: Query, collection: string): string {
 /**
  * The script with its sort replaced by `sort`, leaving everything else as
  * written: the `.sort(…)` call is rewritten, added after the last call, or
- * removed for no sort. Undefined when the script does not parse.
+ * removed for no sort. Undefined when the script does not parse, or when
+ * its sort is written in find's options document, which is left as typed.
  */
 export function withScriptSort(text: string, sort: Sort): string | undefined {
   const parsed = parseQueryScript(text);
   if (!parsed.ok) return undefined;
   const { sortCall, end } = parsed.value;
+  if (!sortCall && parsed.value.sort) return undefined;
   const replacement = sort.length > 0 ? `.sort(${sortText(sort)})` : '';
   if (sortCall) {
     // Removing the call also removes the line break and indent before it.

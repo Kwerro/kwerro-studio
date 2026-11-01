@@ -190,6 +190,30 @@ describe('Script mode', () => {
     return { start: offset, end: offset };
   };
 
+  it('does not run methods other than a plain find yet', () => {
+    for (const text of [
+      'db.users.countDocuments({})',
+      'db.users.find().hint({ a: 1 })',
+      'db.users.find().count()',
+      'db.stats()',
+    ]) {
+      expect(runQuery(script(text))).toMatchObject({ ok: false });
+    }
+  });
+
+  it('switches to Fields only for a plain find', () => {
+    const refused = switchEditorMode(
+      script('db.users.countDocuments({ a: 1 })'),
+      'fields',
+      'users',
+    );
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? '' : refused.notice).toContain('Only a find');
+    expect(
+      switchEditorMode(script('db.users.find({ a: 1 }).toArray()'), 'fields', 'users'),
+    ).toMatchObject({ ok: true, update: { draft: { filter: '{ a: 1 }' } } });
+  });
+
   it('runs the one query of a script in a result tab named by its query', () => {
     const result = runQuery(script('db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)'));
     expect(result).toEqual({

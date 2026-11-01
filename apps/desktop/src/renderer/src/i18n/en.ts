@@ -121,11 +121,17 @@ export const en = {
   'query.error.tooManySortFields': 'Sort by at most 32 fields.',
   'query.error.notAQueryScript':
     'Write a query such as db.collection.find({ … }).sort({ … }).limit(50).',
-  'query.error.unsupportedMethod':
-    '“{text}” is not supported here. A query may use find, projection, sort, skip and limit.',
+  'query.error.unsupportedMethod': '“{text}” is not a method Script mode can run.',
   'query.error.duplicateMethod': '“{text}” appears twice in this query.',
   'query.error.expectedDocument': 'This must be a document in braces, such as { field: 1 }.',
-  'query.error.invalidCount': 'Skip and limit take a whole number of 0 or more.',
+  'query.error.invalidCount': 'This takes a whole number of 0 or more.',
+  'query.error.notInChain': '“{text}” cannot be called here in this chain.',
+  'query.error.invalidOption': '“{text}” is not an option of this method.',
+  'query.error.invalidOptionValue': 'This option does not take “{text}”.',
+  'query.error.expectedArray': 'This must be a list in brackets, such as [ { $match: { … } } ].',
+  'query.error.expectedString': 'This must be text in quotes, such as "name".',
+  'query.error.leftToShell':
+    '“{text}” is left to the Shell: Script mode runs literal method calls only, without user management, replica set or sharding commands, other databases or JavaScript.',
   'query.error.notAPipeline':
     'A pipeline is a list of stages in brackets, such as [ { $match: { … } } ].',
   'query.error.notAStage':
@@ -137,6 +143,10 @@ export const en = {
   'query.scriptPlaceholder':
     'db.collection.find({ field: "value" }).sort({ field: -1 })  ·  Ctrl+Enter to run',
   'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
+  'query.cannotSwitchMethod':
+    'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
+  'query.notRunnableYet':
+    'Only find queries with a projection, sort, skip and limit can be run yet. Other methods come soon.',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
   'query.tooManyQueries': 'Run at most {max} queries at once.',
