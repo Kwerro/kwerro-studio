@@ -8,9 +8,12 @@ import {
   emptyPipeline,
   moveStage,
   newStage,
+  rawPreview,
   removeStage,
   stageInputFields,
   stagePreviews,
+  toBuilder,
+  toRaw,
   updateStage,
   type BuilderStage,
   type TabPipeline,
@@ -119,5 +122,50 @@ describe('stageInputFields', () => {
   it('is unknown after a stage whose output depends on the data', () => {
     const stages = [stage('$replaceWith', '{ $mergeObjects: ["$a"] }'), stage('$limit', '1')];
     expect(stageInputFields(stages, stages.map(checkStage), ['a'])).toEqual([['a'], undefined]);
+  });
+});
+
+describe('switching between the builder and raw text', () => {
+  const builder = withStages(stage('$match', '{ a: 1 }'), stage('$limit', '5', false));
+
+  it('writes the stages out as raw text, those that are off commented out', () => {
+    const raw = toRaw(builder);
+    expect(raw.mode).toBe('raw');
+    expect(raw.raw).toBe('[\n  { $match: { a: 1 } },\n  // { $limit: 5 },\n]');
+  });
+
+  it('keeps raw text as written while it reads as the same stages', () => {
+    const written = '[\n  // first the filter\n  { $match: { a: 1 } }, // { $limit: 5 }\n]';
+    const back = toBuilder({ ...builder, mode: 'raw', raw: written });
+    if (!back.ok) throw new Error('expected the text to parse');
+    expect(back.otherComments).toBe(1);
+    expect(operators(back.pipeline)).toEqual(['$match', '$limit']);
+    expect(back.pipeline.stages[1]?.enabled).toBe(false);
+    expect(toRaw(back.pipeline).raw).toBe(written);
+    // Once a stage changes, the text is written out again.
+    const changed = updateStage(back.pipeline, back.pipeline.stages[0]?.id ?? '', { body: '{}' });
+    expect(toRaw(changed).raw).toBe('[\n  { $match: {} },\n  // { $limit: 5 },\n]');
+  });
+
+  it('refuses to switch to the builder while the text does not parse', () => {
+    const result = toBuilder({ ...builder, mode: 'raw', raw: '[ { $match: { a: } } ]' });
+    expect(result).toMatchObject({ ok: false, error: { code: expect.any(String) as string } });
+  });
+});
+
+describe('rawPreview', () => {
+  it('previews the whole pipeline, or what its first write would write', () => {
+    expect(rawPreview('[ { $match: {} }, // { $limit: 1 },\n { $skip: 1 } ]')).toEqual({
+      kind: 'run',
+      pipeline: '[\n  { $match: {} },\n  { $skip: 1 },\n]',
+      writes: false,
+    });
+    expect(rawPreview('[ { $match: {} }, { $out: "copy" } ]')).toEqual({
+      kind: 'run',
+      pipeline: '[\n  { $match: {} },\n]',
+      writes: true,
+    });
+    expect(rawPreview('[]')).toEqual({ kind: 'run', pipeline: '[]', writes: false });
+    expect(rawPreview('[ { $match: ').kind).toBe('invalid');
   });
 });

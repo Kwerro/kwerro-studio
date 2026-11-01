@@ -1127,6 +1127,84 @@ test('builds a pipeline stage by stage, with a live preview of each stage', asyn
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
+test('edits a pipeline as raw text, and switches back to the builder', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const modes = panel.getByRole('group', { name: 'Pipeline editor' });
+  const stages = panel.getByTestId('pipeline-stage');
+
+  // Two stages, the second off.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: 3 } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await stages.nth(1).getByText('On', { exact: true }).click();
+
+  // Raw mode writes them out, the stage that is off commented out.
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  await expect(modes.getByRole('button', { name: 'Raw' })).toHaveAttribute('aria-pressed', 'true');
+  const raw = await queryEditor(panel, 'Pipeline');
+  await expect
+    .poll(() => editorText(raw))
+    .toBe('[\n  { $match: { n: { $lt: 3 } } },\n  // { $limit: 10 },\n]');
+  const status = panel.getByTestId('stage-preview-status');
+  await expect(status).toHaveText('All 3 documents that come out of the pipeline.');
+
+  // The preview follows the text.
+  await typeQuery(raw, '[ { $match: { n: { $lt: 3 } } }, { $count: "small" } ]');
+  await expect(status).toHaveText('The one document that comes out of the pipeline.');
+  await expect(panel.getByTestId('stage-preview')).toContainText('"small"');
+
+  // Stage operators complete where a stage starts.
+  await typeQuery(raw, '[ { $gro');
+  await expect(async () => {
+    await page.keyboard.press('Control+Space');
+    await expect(
+      page.locator('.suggest-widget .monaco-list-row', { hasText: '$group' }).first(),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // Text that does not parse cannot go to the builder.
+  await expect(raw.locator('.squiggly-error')).toBeVisible();
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByRole('alert')).toHaveText(
+    'Fix the marked text before switching to the builder.',
+  );
+  await expect(modes.getByRole('button', { name: 'Raw' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Commented-out stages come back as stages that are off; other comments stay in the text.
+  // The editor closed the bracket already; each Enter (with suggestions closed) pushes it
+  // down a line, out of the comment.
+  await typeQuery(raw, '[ // small ones');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('{ $match: { n: { $lt: 3 } } }, // { $skip: 1 },');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  await expect(raw.locator('.squiggly-error')).toHaveCount(0);
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await expect(
+    panel.getByRole('status').filter({ hasText: 'does not show a comment' }),
+  ).toBeVisible();
+  await expect(stages).toHaveCount(2);
+  await expect(panel.getByRole('combobox', { name: 'Stage 2 operator' })).toHaveValue('$skip');
+  await expect(stages.nth(1).getByRole('checkbox', { name: 'On' })).not.toBeChecked();
+  await expect(stages.nth(0).getByTestId('stage-preview-status')).toHaveText(
+    'All 3 documents that come out of this stage.',
+  );
+  await modes.getByRole('button', { name: 'Raw' }).click();
+  const rawAgain = await queryEditor(panel, 'Pipeline');
+  await expect.poll(() => editorText(rawAgain)).toContain('// small ones');
+
+  await modes.getByRole('button', { name: 'Builder' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

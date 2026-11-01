@@ -2,7 +2,9 @@
 
 import {
   enabledPipelineText,
+  parsePipeline,
   parseStageBody,
+  pipelineText,
   stageOutputFields,
   WRITE_STAGES,
   type BsonDocument,
@@ -24,11 +26,18 @@ export type PipelineEditorMode = (typeof pipelineEditorModes)[number];
 export interface TabPipeline {
   mode: PipelineEditorMode;
   stages: BuilderStage[];
+  /** The text raw mode edits; read into `stages` when switching to the builder. */
+  raw: string;
   /** Previews read only the first documents of the collection. */
   sampleInput: boolean;
 }
 
-export const emptyPipeline: TabPipeline = { mode: 'builder', stages: [], sampleInput: false };
+export const emptyPipeline: TabPipeline = {
+  mode: 'builder',
+  stages: [],
+  raw: '[]',
+  sampleInput: false,
+};
 
 /** What a new stage of each kind starts with. */
 const BODIES: Record<string, string> = {
@@ -163,4 +172,63 @@ export function stageInputFields(
     if (stage.enabled && check?.ok) input = stageOutputFields(check.document, input);
   });
   return inputs;
+}
+
+/**
+ * Switches to raw mode. The raw text is the stages written out, unless it
+ * already reads as them: then it stays as written, comments and all.
+ */
+export function toRaw(pipeline: TabPipeline): TabPipeline {
+  if (pipeline.mode === 'raw') return pipeline;
+  const text = pipelineText(pipeline.stages);
+  const parsed = parsePipeline(pipeline.raw);
+  const same = parsed.ok && pipelineText(parsed.value.stages) === text;
+  return { ...pipeline, mode: 'raw', raw: same ? pipeline.raw : text };
+}
+
+export type ToBuilderResult =
+  | { ok: true; pipeline: TabPipeline; otherComments: number }
+  | { ok: false; error: QuerySyntaxError };
+
+/**
+ * Switches to the builder: the raw text read into stages, commented-out
+ * stages as stages that are off. Refused while the text does not parse.
+ * `otherComments` counts the comments the builder does not show.
+ */
+export function toBuilder(pipeline: TabPipeline): ToBuilderResult {
+  if (pipeline.mode === 'builder') return { ok: true, pipeline, otherComments: 0 };
+  const parsed = parsePipeline(pipeline.raw);
+  if (!parsed.ok) return parsed;
+  const stages = parsed.value.stages.map(({ operator, body, enabled }, index): BuilderStage => ({
+    id: crypto.randomUUID(),
+    operator,
+    body,
+    enabled,
+    // A stage that is where it was keeps its preview shown or hidden.
+    previewOpen: pipeline.stages[index]?.previewOpen ?? true,
+  }));
+  return {
+    ok: true,
+    pipeline: { ...pipeline, mode: 'builder', stages },
+    otherComments: parsed.value.otherComments,
+  };
+}
+
+/** What the preview of raw text shows: the whole pipeline, or what it would write. */
+export type RawPreview =
+  { kind: 'invalid'; error: QuerySyntaxError } | Extract<StagePreview, { kind: 'run' }>;
+
+export function rawPreview(text: string): RawPreview {
+  const parsed = parsePipeline(text);
+  if (!parsed.ok) return { kind: 'invalid', error: parsed.error };
+  const { stages } = parsed.value;
+  const previews = stagePreviews(
+    stages,
+    stages.map(({ document }) => ({ ok: true, document })),
+  );
+  // The first stage that writes ends what is previewed; otherwise the last stage on.
+  const writes = stages.findIndex((stage) => stage.enabled && WRITE_STAGES.has(stage.operator));
+  const last = stages.findLastIndex((stage) => stage.enabled);
+  const preview = previews[writes === -1 ? last : writes];
+  return preview?.kind === 'run' ? preview : { kind: 'run', pipeline: '[]', writes: false };
 }

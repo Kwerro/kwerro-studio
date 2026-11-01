@@ -21,7 +21,7 @@ import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
 import { schemaOfDocuments } from '@burrowly/core';
-import { PipelineBuilder } from '../aggregate/pipeline-builder';
+import { PipelinePanel } from '../aggregate/pipeline-panel';
 import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
 import {
@@ -146,7 +146,7 @@ function Sections({ tab }: { tab: CollectionTab }) {
         <Documents tab={tab} />
       </TabsContent>
       <TabsContent value="aggregation" className="min-h-0 flex-1 gap-0! pt-0!">
-        <PipelineBuilder tab={tab} />
+        <PipelinePanel tab={tab} />
       </TabsContent>
       <TabsContent value="stats" className={panelClass}>
         <StatsPanel tab={tab} />

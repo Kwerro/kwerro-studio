@@ -172,3 +172,136 @@ export function stageCompletionSpot(
   }
   return spot;
 }
+
+/** Where the cursor is in the text of a whole pipeline. */
+export type PipelineCompletionSpot =
+  /** The key of a stage: a stage operator. */
+  | { at: 'stageOperator'; quoted: boolean; prefix: string; from: number }
+  /** In the body of the stage at `stage` (counting the stages that are not commented out). */
+  | { at: 'inStage'; stage: number; operator: string; spot: StageCompletionSpot }
+  | { at: 'none' };
+
+/**
+ * The completion spot at `offset` in a pipeline's text, `[ { $match: … }, … ]`:
+ * a stage operator where a stage's key goes, or what its body completes.
+ * Like `completionSpot`, it reads the text before the cursor, valid or not.
+ */
+export function pipelineCompletionSpot(text: string, offset: number): PipelineCompletionSpot {
+  const none = { at: 'none' } as const;
+  const brackets: string[] = [];
+  let stage = -1;
+  let operator: string | undefined;
+  /** Where the body of the current stage starts, after its colon. */
+  let bodyStart = -1;
+  let previous = '';
+  // Inside a stage, before its colon: where the operator goes.
+  const atOperator = () => brackets.length === 2 && bodyStart === -1 && operator === undefined;
+
+  let i = 0;
+  while (i < offset) {
+    const char = text.charAt(i);
+    if (/\s/.test(char)) {
+      i += 1;
+      continue;
+    }
+    if (char === '/' && text.charAt(i + 1) === '/') {
+      const end = text.indexOf('\n', i);
+      if (end === -1 || end >= offset) return none;
+      i = end + 1;
+      continue;
+    }
+    if (char === '/' && text.charAt(i + 1) === '*') {
+      const end = text.indexOf('*/', i + 2);
+      if (end === -1 || end + 2 > offset) return none;
+      i = end + 2;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      let j = i + 1;
+      while (j < text.length && text.charAt(j) !== char && text.charAt(j) !== '\n') {
+        j += text.charAt(j) === '\\' ? 2 : 1;
+      }
+      if (j >= offset) {
+        if (atOperator()) {
+          return {
+            at: 'stageOperator',
+            quoted: true,
+            prefix: text.slice(i + 1, offset),
+            from: i + 1,
+          };
+        }
+        break;
+      }
+      if (atOperator()) operator = text.slice(i + 1, j);
+      previous = char;
+      i = j + 1;
+      continue;
+    }
+    if (char === '/' && brackets.length > 2 && /^[:,[(]$/.test(previous)) {
+      // A regex literal: skip it, so brackets inside do not count.
+      let j = i + 1;
+      let inClass = false;
+      while (j < text.length && text.charAt(j) !== '\n') {
+        const c = text.charAt(j);
+        if (c === '\\') j += 1;
+        else if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) break;
+        j += 1;
+      }
+      if (j >= offset) return none;
+      i = j + 1;
+      previous = '/';
+      continue;
+    }
+    if (/[\w$]/.test(char)) {
+      let j = i + 1;
+      while (j < text.length && /[\w$.]/.test(text.charAt(j))) j += 1;
+      if (j >= offset) {
+        if (atOperator()) {
+          return { at: 'stageOperator', quoted: false, prefix: text.slice(i, offset), from: i };
+        }
+        break;
+      }
+      if (atOperator()) operator = text.slice(i, j);
+      previous = text.charAt(j - 1);
+      i = j;
+      continue;
+    }
+    switch (char) {
+      case '[':
+      case '{':
+      case '(':
+        if (brackets.length === 0 && char !== '[') return none;
+        brackets.push(char);
+        if (brackets.length === 2 && char === '{') {
+          stage += 1;
+          operator = undefined;
+          bodyStart = -1;
+        }
+        break;
+      case ']':
+      case '}':
+      case ')':
+        brackets.pop();
+        if (brackets.length < 2) bodyStart = -1;
+        break;
+      case ':':
+        if (brackets.length === 2 && bodyStart === -1) bodyStart = i + 1;
+        break;
+    }
+    previous = char;
+    i += 1;
+  }
+  if (brackets.length < 2 || brackets[1] !== '{') return none;
+  if (bodyStart === -1) {
+    return atOperator() ? { at: 'stageOperator', quoted: false, prefix: '', from: offset } : none;
+  }
+  const spot = stageCompletionSpot(text.slice(bodyStart), offset - bodyStart, operator ?? '');
+  return {
+    at: 'inStage',
+    stage,
+    operator: operator ?? '',
+    spot: spot.at === 'none' ? spot : { ...spot, from: spot.from + bodyStart },
+  };
+}

@@ -172,6 +172,7 @@ export const en = {
   'completion.fieldOnPage': '{types} · from the documents on screen',
   'completion.fieldFromStage': 'Output of the stage before',
   'completion.expression': 'Aggregation operator',
+  'completion.stage': 'Pipeline stage',
   'completion.op.$and': 'Matches when every condition in the list matches.',
   'completion.op.$or': 'Matches when any condition in the list matches.',
   'completion.op.$nor': 'Matches when no condition in the list matches.',
@@ -257,6 +258,27 @@ export const en = {
   'aggregate.preview.first': 'The first {count} documents that come out of this stage.',
   'aggregate.preview.firstLarge':
     'The first {count} documents (large documents ended the preview early).',
+  'aggregate.rawPreview.invalid': 'Fix the marked text to see a preview.',
+  'aggregate.rawPreview.writes':
+    'Previews never write. These are the documents the pipeline would write.',
+  'aggregate.rawPreview.none': 'No documents come out of the pipeline.',
+  'aggregate.rawPreview.one': 'The one document that comes out of the pipeline.',
+  'aggregate.rawPreview.all': 'All {count} documents that come out of the pipeline.',
+  'aggregate.rawPreview.first': 'The first {count} documents that come out of the pipeline.',
+  'aggregate.rawPreview.firstLarge':
+    'The first {count} documents (large documents ended the preview early).',
+  'aggregate.mode': 'Pipeline editor',
+  'aggregate.mode.builder': 'Builder',
+  'aggregate.mode.raw': 'Raw',
+  'aggregate.raw': 'Pipeline',
+  'aggregate.rawPlaceholder': 'The pipeline as an array of stages: [ { $match: { … } } ]',
+  'aggregate.rawIntro':
+    'The whole pipeline as text. Comment out a stage with // to turn it off; the preview shows what the pipeline outputs.',
+  'aggregate.cannotSwitch': 'Fix the marked text before switching to the builder.',
+  'aggregate.commentsHidden':
+    'The builder does not show {count} comments that are not stages. They stay in the raw text until you change a stage.',
+  'aggregate.commentHidden':
+    'The builder does not show a comment that is not a stage. It stays in the raw text until you change a stage.',
   'aggregate.stage.unknown': 'Not in the list of known stages; the server checks it.',
   'aggregate.stage.$addFields': 'Adds fields, or replaces their values (same as $set).',
   'aggregate.stage.$bucket': 'Groups documents into ranges you set by boundaries.',

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { schemaOfDocuments } from '@burrowly/core';
 import type { SchemaField } from '@burrowly/shared';
-import { Button, Checkbox } from '@burrowly/ui';
+import { Button } from '@burrowly/ui';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from '../query/completion-registry';
@@ -32,7 +32,7 @@ const NO_SOURCE: CompletionSource = {
 };
 
 /**
- * The aggregation pipeline of a collection tab, built stage by stage. Each
+ * The stages of a collection tab's pipeline, built one by one. Each
  * stage previews what the pipeline outputs up to it, once typing pauses;
  * previews that are no longer wanted are cancelled.
  */
@@ -106,22 +106,7 @@ export function PipelineBuilder({ tab }: { tab: CollectionTab }) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-muted">
-          {stages.length === 0 ? t('aggregate.empty') : t('aggregate.intro')}
-        </p>
-        <Checkbox
-          className="ml-auto"
-          label={t('aggregate.sampleInput')}
-          hint={t('aggregate.sampleInputHint')}
-          checked={sampleInput}
-          onChange={(event) => {
-            const checked = event.target.checked;
-            setPipeline((current) => ({ ...current, sampleInput: checked }));
-          }}
-        />
-      </div>
+    <>
       <ol className="flex flex-col gap-3" aria-label={t('aggregate.stages')}>
         {stages.map((stage, index) => (
           <li key={stage.id}>
@@ -162,6 +147,6 @@ export function PipelineBuilder({ tab }: { tab: CollectionTab }) {
           {t('aggregate.addStage')}
         </Button>
       </div>
-    </div>
+    </>
   );
 }

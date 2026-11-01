@@ -3,6 +3,8 @@
 import {
   expressionOperators,
   keyText,
+  stageOperators,
+  type PipelineCompletionSpot,
   type CompletionSpot,
   type StageCompletionSpot,
 } from '@burrowly/core';
@@ -327,5 +329,20 @@ export function stageCompletionItems(
     snippet: !spot.quoted,
     detail: t('completion.expression'),
     sortText: `1${String(index).padStart(3, '0')}`,
+  }));
+}
+
+/** Stage operators, where a stage of a pipeline's text starts. */
+export function stageOperatorItems(
+  spot: Extract<PipelineCompletionSpot, { at: 'stageOperator' }>,
+): CompletionItem[] {
+  return stageOperators.map((name, index) => ({
+    label: name,
+    kind: 'operator',
+    insertText: spot.quoted ? name : `${literal(name)}: $0`,
+    snippet: !spot.quoted,
+    detail: t('completion.stage'),
+    documentation: t(`aggregate.stage.${name}`),
+    sortText: String(index).padStart(3, '0'),
   }));
 }

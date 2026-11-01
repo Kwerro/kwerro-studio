@@ -166,7 +166,8 @@ export function StageCard({
         maxLines={16}
       />
       <StagePreviewPanel
-        stage={stage}
+        scope="stage"
+        open={stage.previewOpen}
         preview={preview}
         result={result}
         jsonMode={jsonMode}
@@ -176,31 +177,40 @@ export function StageCard({
   );
 }
 
-function StagePreviewPanel({
-  stage,
+/**
+ * What a preview shows: its status, then the documents. `scope` says what
+ * it previews: one stage of the builder, or the whole pipeline in raw mode.
+ * Without `onOpenChange` it is always open.
+ */
+export function StagePreviewPanel({
+  scope,
+  open,
   preview,
   result,
   jsonMode,
   onOpenChange,
 }: {
-  stage: BuilderStage;
+  scope: 'stage' | 'pipeline';
+  open: boolean;
   preview: StagePreview | undefined;
   result: UseQueryResult<StagePreviewPage> | undefined;
   jsonMode: EJsonMode;
-  onOpenChange: (open: boolean) => void;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const status = previewStatus(preview, result, stage.previewOpen);
+  const status = previewStatus(scope, preview, result, open);
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2 text-xs">
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-expanded={stage.previewOpen}
-          onClick={() => onOpenChange(!stage.previewOpen)}
-        >
-          {stage.previewOpen ? t('aggregate.hidePreview') : t('aggregate.showPreview')}
-        </Button>
+      <div className="flex min-h-7 items-center gap-2 text-xs">
+        {onOpenChange && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-expanded={open}
+            onClick={() => onOpenChange(!open)}
+          >
+            {open ? t('aggregate.hidePreview') : t('aggregate.showPreview')}
+          </Button>
+        )}
         <p
           role="status"
           data-testid="stage-preview-status"
@@ -209,48 +219,52 @@ function StagePreviewPanel({
           {status.text}
         </p>
       </div>
-      {stage.previewOpen &&
-        preview?.kind === 'run' &&
-        result?.data &&
-        result.data.documents.length > 0 && (
-          <div
-            className="h-56 overflow-hidden rounded border border-border"
-            data-testid="stage-preview"
-          >
-            <JsonView documents={result.data.documents} firstNumber={1} mode={jsonMode} />
-          </div>
-        )}
+      {open && preview?.kind === 'run' && result?.data && result.data.documents.length > 0 && (
+        <div
+          className={cn(
+            'overflow-hidden rounded border border-border',
+            scope === 'stage' ? 'h-56' : 'h-80',
+          )}
+          data-testid="stage-preview"
+        >
+          <JsonView documents={result.data.documents} firstNumber={1} mode={jsonMode} />
+        </div>
+      )}
     </div>
   );
 }
 
 function previewStatus(
+  scope: 'stage' | 'pipeline',
   preview: StagePreview | undefined,
   result: UseQueryResult<StagePreviewPage> | undefined,
   open: boolean,
 ): { text: string; error?: boolean } {
+  // aggregate.preview.* for a stage, aggregate.rawPreview.* for the whole pipeline.
+  const message = (name: string) =>
+    (scope === 'stage'
+      ? `aggregate.preview.${name}`
+      : `aggregate.rawPreview.${name}`) as MessageKey;
   if (!preview) return { text: open ? t('aggregate.preview.loading') : '' };
   switch (preview.kind) {
     case 'off':
       return { text: t('aggregate.preview.off') };
     case 'invalid':
-      return { text: t('aggregate.preview.invalid'), error: true };
+      return { text: t(message('invalid')), error: true };
     case 'blocked':
       return { text: t('aggregate.preview.blocked') };
     case 'run': {
       if (!open) return { text: '' };
-      const writes = preview.writes ? `${t('aggregate.preview.writes')} ` : '';
+      const writes = preview.writes ? `${t(message('writes'))} ` : '';
       if (!result || result.isPending) return { text: writes + t('aggregate.preview.loading') };
       if (result.isError) return { text: errorMessage(result.error), error: true };
       const { documents, hasMore, truncatedBySize } = result.data;
-      if (documents.length === 0) return { text: writes + t('aggregate.preview.none') };
-      if (documents.length === 1 && !hasMore) return { text: writes + t('aggregate.preview.one') };
+      if (documents.length === 0) return { text: writes + t(message('none')) };
+      if (documents.length === 1 && !hasMore) return { text: writes + t(message('one')) };
       const shown = formatCount(documents.length);
       const text = hasMore
-        ? t(truncatedBySize ? 'aggregate.preview.firstLarge' : 'aggregate.preview.first', {
-            count: shown,
-          })
-        : t('aggregate.preview.all', { count: shown });
+        ? t(message(truncatedBySize ? 'firstLarge' : 'first'), { count: shown })
+        : t(message('all'), { count: shown });
       return { text: writes + text };
     }
   }
