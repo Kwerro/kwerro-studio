@@ -42,8 +42,8 @@ importers:
   apps/desktop:
     dependencies:
       '@aws-sdk/credential-providers':
-        specifier: 3.1158.0
-        version: 3.1158.0
+        specifier: 3.1159.0
+        version: 3.1159.0
       '@burrowly/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -64,7 +64,7 @@ importers:
         version: 0.57.0
       mongodb:
         specifier: ^7.7.0
-        version: 7.7.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10)
+        version: 7.7.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -117,7 +117,7 @@ importers:
         version: 6.0.0(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0))
       mongodb-memory-server:
         specifier: ^11.3.0
-        version: 11.3.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10)
+        version: 11.3.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10)
       tailwindcss:
         specifier: ^4.3.3
         version: 4.3.3
@@ -201,8 +201,8 @@ packages:
     resolution: {integrity: sha512-zKTyLJBEyfQBVlYqT6Jt+mYV4r8kGbWM7dn6v4Y4MRARizhYafjDXP/iMu76UMRhToSPNmIKX1XAb24gtpBFIA==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/credential-providers@3.1158.0':
-    resolution: {integrity: sha512-1t5ZJosanRE7rCV+sakvuCb0/jff0flOUFwCFLGtGz1OH3ijqNOq0xNwBt59PRp43oijiHrhwZT4RMCT01jUSg==}
+  '@aws-sdk/credential-providers@3.1159.0':
+    resolution: {integrity: sha512-Rr/yasmXA/k+1CdWCikE9D9vex72QaCYABf8Mun5dXE8fjbGX3x+/ii9SM9m8K8accgwSOJUmFYT7+zfzfK5bg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/nested-clients@3.997.54':
@@ -3673,7 +3673,7 @@ snapshots:
       '@smithy/types': 4.19.0
       tslib: 2.9.1
 
-  '@aws-sdk/credential-providers@3.1158.0':
+  '@aws-sdk/credential-providers@3.1159.0':
     dependencies:
       '@aws-sdk/core': 3.979.1
       '@aws-sdk/credential-provider-cognito-identity': 3.972.79
@@ -6375,7 +6375,7 @@ snapshots:
       '@types/whatwg-url': 13.0.0
       whatwg-url: 14.2.0
 
-  mongodb-memory-server-core@11.3.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10):
+  mongodb-memory-server-core@11.3.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10):
     dependencies:
       async-mutex: 0.5.0
       camelcase: 6.3.0
@@ -6383,7 +6383,7 @@ snapshots:
       find-cache-dir: 3.3.2
       follow-redirects: 1.16.2(debug@4.4.3)
       https-proxy-agent: 7.0.6
-      mongodb: 7.5.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10)
+      mongodb: 7.5.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10)
       new-find-package-json: 2.0.0
       semver: 7.8.5
       tar-stream: 3.2.2
@@ -6402,9 +6402,9 @@ snapshots:
       - socks
       - supports-color
 
-  mongodb-memory-server@11.3.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10):
+  mongodb-memory-server@11.3.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10):
     dependencies:
-      mongodb-memory-server-core: 11.3.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10)
+      mongodb-memory-server-core: 11.3.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10)
       tslib: 2.8.1
     transitivePeerDependencies:
       - '@aws-sdk/credential-providers'
@@ -6419,23 +6419,23 @@ snapshots:
       - socks
       - supports-color
 
-  mongodb@7.5.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10):
+  mongodb@7.5.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10):
     dependencies:
       '@mongodb-js/saslprep': 1.6.1
       bson: 7.3.3
       mongodb-connection-string-url: 7.0.2
     optionalDependencies:
-      '@aws-sdk/credential-providers': 3.1158.0
+      '@aws-sdk/credential-providers': 3.1159.0
       kerberos: 7.0.0
       socks: 2.8.10
 
-  mongodb@7.7.0(@aws-sdk/credential-providers@3.1158.0)(kerberos@7.0.0)(socks@2.8.10):
+  mongodb@7.7.0(@aws-sdk/credential-providers@3.1159.0)(kerberos@7.0.0)(socks@2.8.10):
     dependencies:
       '@mongodb-js/saslprep': 1.6.1
       bson: 7.3.3
       mongodb-connection-string-url: 7.0.2
     optionalDependencies:
-      '@aws-sdk/credential-providers': 3.1158.0
+      '@aws-sdk/credential-providers': 3.1159.0
       kerberos: 7.0.0
       socks: 2.8.10
 
