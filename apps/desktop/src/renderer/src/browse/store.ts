@@ -9,6 +9,7 @@ import {
   type QueryText,
   type Sort,
 } from '@burrowly/shared';
+import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
 import { useConnectionsUi } from '../connections/store';
 
 /** What to open: a collection (or view) of a connection. */
@@ -22,7 +23,13 @@ export interface CollectionTarget {
 export const documentViews = ['tree', 'table', 'json'] as const;
 export type DocumentView = (typeof documentViews)[number];
 
-export const collectionSections = ['documents', 'stats', 'indexes', 'validation'] as const;
+export const collectionSections = [
+  'documents',
+  'aggregation',
+  'stats',
+  'indexes',
+  'validation',
+] as const;
 export type CollectionSection = (typeof collectionSections)[number];
 
 /** How the query is edited: one editor per part, or one shell-style script. */
@@ -90,6 +97,8 @@ export interface TabQuery {
   section: CollectionSection;
   view: DocumentView;
   jsonMode: EJsonMode;
+  /** The aggregation pipeline being built on this collection. */
+  pipeline: TabPipeline;
 }
 
 /** A collection open in the main area. */
@@ -119,6 +128,7 @@ const initialQuery: TabQuery = {
   section: 'documents',
   view: 'tree',
   jsonMode: 'relaxed',
+  pipeline: emptyPipeline,
 };
 
 /** Tree keys; JSON keeps names with any characters apart. */
@@ -141,9 +151,13 @@ interface BrowseUiState {
   setExpanded: (key: string, expanded: boolean) => void;
   /**
    * Shows a collection's tab, opening it if needed. With `mode: 'script'`
-   * the tab shows the Script editor (switching an open tab to it).
+   * the tab shows the Script editor (switching an open tab to it). With a
+   * section, the tab shows that section.
    */
-  openTab: (target: CollectionTarget, options?: { mode?: QueryEditorMode }) => void;
+  openTab: (
+    target: CollectionTarget,
+    options?: { mode?: QueryEditorMode; section?: CollectionSection },
+  ) => void;
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
@@ -170,15 +184,19 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     });
     set((ui) => {
       const open = ui.tabs.find((tab) => tab.id === id);
+      const section = options.section ? { section: options.section } : {};
       if (!open) {
-        const tab: CollectionTab = { ...target, ...initialQuery, id };
+        const tab: CollectionTab = { ...target, ...initialQuery, ...section, id };
         const opened = options.mode === 'script' ? { ...tab, ...toScript(tab.draft) } : tab;
         return { tabs: [...ui.tabs, opened], activeTabId: id };
       }
       const switching = options.mode === 'script' && open.editorMode !== 'script';
+      const changed = switching || options.section !== undefined;
       return {
-        tabs: switching
-          ? ui.tabs.map((tab) => (tab.id === id ? { ...tab, ...toScript(tab.draft) } : tab))
+        tabs: changed
+          ? ui.tabs.map((tab) =>
+              tab.id === id ? { ...tab, ...(switching && toScript(tab.draft)), ...section } : tab,
+            )
           : ui.tabs,
         activeTabId: id,
       };

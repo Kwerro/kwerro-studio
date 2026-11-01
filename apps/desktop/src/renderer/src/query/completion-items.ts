@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { keyText, type CompletionSpot } from '@burrowly/core';
+import {
+  expressionOperators,
+  keyText,
+  type CompletionSpot,
+  type StageCompletionSpot,
+} from '@burrowly/core';
 import { fieldTypes, type FieldType, type SchemaField } from '@burrowly/shared';
 import { t, type MessageKey } from '../i18n';
 import type { CompletionSource } from './completion-registry';
@@ -154,6 +159,7 @@ function operatorItems(operators: [string, string][], quoted: boolean): Completi
 }
 
 function fieldDetail(field: SchemaField, sampled: number): string {
+  if (field.types.length === 0) return t('completion.fieldFromStage');
   const types = field.types.map((entry) => entry.type).join(' | ');
   if (sampled === 0) return t('completion.fieldOnPage', { types });
   const share = `${Math.round((field.count / sampled) * 100)}%`;
@@ -298,4 +304,28 @@ export function completionItems(spot: CompletionSpot, source: CompletionSource):
       ];
     }
   }
+}
+
+/** Suggestions in a pipeline stage: field paths in `"$…"` strings, and expression operators. */
+export function stageCompletionItems(
+  spot: Extract<StageCompletionSpot, { at: 'fieldPath' | 'expression' }>,
+  source: CompletionSource,
+): CompletionItem[] {
+  if (spot.at === 'fieldPath') {
+    return source.fields.map((field, index) => ({
+      label: field.path,
+      kind: 'field',
+      insertText: field.path,
+      detail: fieldDetail(field, source.sampled),
+      sortText: `0${String(index).padStart(4, '0')}`,
+    }));
+  }
+  return expressionOperators.map((name, index) => ({
+    label: name,
+    kind: 'operator',
+    insertText: spot.quoted ? name : `${literal(name)}: $0`,
+    snippet: !spot.quoted,
+    detail: t('completion.expression'),
+    sortText: `1${String(index).padStart(3, '0')}`,
+  }));
 }

@@ -5,7 +5,9 @@ import type { SchemaField } from '@burrowly/shared';
 
 /** What one editor completes from: the kind of text, its collection, and known fields. */
 export interface CompletionSource {
-  kind: QueryPart | 'script';
+  kind: QueryPart | 'script' | 'stage';
+  /** For a pipeline stage: its operator, such as `$group`. */
+  operator?: string;
   collection: string;
   fields: SchemaField[];
   /** Documents the fields come from; 0 when they come from the page on screen. */

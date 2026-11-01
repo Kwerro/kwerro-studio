@@ -31,6 +31,7 @@ const source = (kind: QueryPart | 'script' = 'filter', collection = 'users'): Co
 /** Items at the `|` in the text. */
 function items(textWithCursor: string, from: CompletionSource = source()) {
   const offset = textWithCursor.indexOf('|');
+  if (from.kind === 'stage') throw new Error('stage sources have their own tests');
   const spot = completionSpot(textWithCursor.replace('|', ''), offset, from.kind);
   return completionItems(spot, from);
 }

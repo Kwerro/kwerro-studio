@@ -1042,6 +1042,91 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
   await bar.getByRole('button', { name: 'Reset' }).click();
 });
 
+test('builds a pipeline stage by stage, with a live preview of each stage', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const panel = page.getByRole('tabpanel');
+
+  // The context menu opens the collection on its pipeline.
+  await tree.getByRole('treeitem', { name: 'paged' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open aggregation' }).click();
+  await expect(panel.getByRole('tab', { name: 'Aggregation' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+
+  const stages = panel.getByTestId('pipeline-stage');
+  const status = (index: number) => stages.nth(index).getByTestId('stage-preview-status');
+  const operator = (number: number) =>
+    panel.getByRole('combobox', { name: `Stage ${number} operator` });
+  // Previews follow the tab's JSON mode, which an earlier test may have made canonical.
+  const totalOf3 = /"total": (?:3(?!\d)|\{ "\$numberInt": "3" \})/;
+
+  // A new stage takes focus on its operator, and starts as $match.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await expect(operator(1)).toBeFocused();
+  await expect(operator(1)).toHaveValue('$match');
+  const match = await queryEditor(panel, 'Stage 1 ($match)');
+  await typeQuery(match, '{ n: { $lt: 3 } }');
+  await expect(status(0)).toHaveText('All 3 documents that come out of this stage.');
+  await expect(stages.nth(0).getByTestId('stage-preview')).toContainText('"label": "item 2"');
+
+  // A second stage, switched to $group, previews the pipeline up to it.
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await operator(2).selectOption('$group');
+  const group = await queryEditor(panel, 'Stage 2 ($group)');
+  await expect.poll(() => editorText(group)).toBe('{ _id: null }');
+  await typeQuery(group, '{ _id: null, total: { $sum: "$n" } }');
+  await expect(status(1)).toHaveText('The one document that comes out of this stage.');
+  await expect(stages.nth(1).getByTestId('stage-preview')).toContainText(totalOf3);
+
+  // A syntax error is marked, and the stages after it wait for it.
+  await typeQuery(match, '{ n: ');
+  await expect(match.locator('.squiggly-error')).toBeVisible();
+  await expect(status(0)).toHaveText('Fix this stage to see its preview.');
+  await expect(status(1)).toHaveText('Fix the stage before to see this preview.');
+
+  // A stage the server refuses shows the server's explanation.
+  await typeQuery(match, '{ $gtt: 1 }');
+  await expect(status(0)).toContainText('The server refused this query');
+  await expect(status(0)).toContainText('$gtt');
+
+  // A stage that is off is left out of the stages after it.
+  await typeQuery(match, '{ n: { $lt: 3 } }');
+  await expect(status(1)).toHaveText('The one document that comes out of this stage.');
+  await stages.nth(0).getByText('On', { exact: true }).click();
+  await expect(status(0)).toHaveText('Off: this stage is left out of the pipeline.');
+  // Every document is summed now, not just n < 3.
+  await expect(stages.nth(1).getByTestId('stage-preview')).not.toContainText(totalOf3);
+  await stages.nth(0).getByText('On', { exact: true }).click();
+  await expect(stages.nth(1).getByTestId('stage-preview')).toContainText(totalOf3);
+
+  // Alt+Up moves a stage from its controls.
+  await operator(2).focus();
+  await expect(operator(2)).toBeFocused();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(operator(1)).toHaveValue('$group');
+  await expect(operator(2)).toHaveValue('$match');
+
+  // Field paths complete in "$…" strings, from the collection's fields.
+  const moved = await queryEditor(panel, 'Stage 1 ($group)');
+  await typeQuery(moved, '{ _id: "$la');
+  await expect(async () => {
+    await page.keyboard.press('Control+Space');
+    await expect(
+      page.locator('.suggest-widget .monaco-list-row', { hasText: 'label' }).first(),
+    ).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
+  // Removing every stage leaves the empty pipeline.
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

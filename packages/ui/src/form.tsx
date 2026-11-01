@@ -2,9 +2,9 @@
 
 import {
   useId,
+  type ComponentProps,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
 import { cn } from './cn';
@@ -23,7 +23,8 @@ export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLText
   return <textarea className={cn(control, 'py-2 font-mono', className)} {...rest} />;
 }
 
-export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+/** A native select; takes a `ref`, e.g. to move focus to it. */
+export function Select({ className, ...rest }: ComponentProps<'select'>) {
   return <select className={cn(control, 'h-9', className)} {...rest} />;
 }
 

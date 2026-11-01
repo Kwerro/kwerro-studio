@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { completionSpot } from '@burrowly/core';
+import { completionSpot, stageCompletionSpot } from '@burrowly/core';
 import type * as MonacoApi from 'monaco-editor/editor/editor.api';
-import { completionItems, type CompletionItemKind } from './completion-items';
+import { completionItems, stageCompletionItems, type CompletionItemKind } from './completion-items';
 import { completionSourceFor } from './completion-registry';
 
 type Monaco = typeof MonacoApi;
@@ -33,10 +33,14 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
       const tabSource = completionSourceFor(model.uri.toString());
       if (!tabSource) return { suggestions: [] };
       const offset = model.getOffsetAt(position);
-      const spot = completionSpot(model.getValue(), offset, tabSource.kind);
+      const spot =
+        tabSource.kind === 'stage'
+          ? stageCompletionSpot(model.getValue(), offset, tabSource.operator ?? '')
+          : completionSpot(model.getValue(), offset, tabSource.kind);
       if (spot.at === 'none') return { suggestions: [] };
       // A script's query on another collection completes that collection's fields.
       const other =
+        tabSource.kind === 'script' &&
         (spot.at === 'key' || spot.at === 'value') &&
         spot.collection !== undefined &&
         spot.collection !== tabSource.collection
@@ -66,7 +70,11 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
               position.lineNumber,
               position.column,
             );
-      const suggestions = completionItems(spot, source).map((item) => ({
+      const items =
+        spot.at === 'fieldPath' || spot.at === 'expression'
+          ? stageCompletionItems(spot, source)
+          : completionItems(spot, source);
+      const suggestions = items.map((item) => ({
         label: item.label,
         kind: kinds[item.kind],
         insertText: item.insertText,

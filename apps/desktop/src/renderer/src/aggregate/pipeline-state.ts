@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import {
+  enabledPipelineText,
+  parseStageBody,
+  stageOutputFields,
+  WRITE_STAGES,
+  type BsonDocument,
+  type PipelineStage,
+  type QuerySyntaxError,
+} from '@burrowly/core';
+
+/** A stage of the builder: a stage of the pipeline, with an id that stays as it moves. */
+export interface BuilderStage extends PipelineStage {
+  id: string;
+  /** Whether its preview is shown (and fetched). */
+  previewOpen: boolean;
+}
+
+export const pipelineEditorModes = ['builder', 'raw'] as const;
+export type PipelineEditorMode = (typeof pipelineEditorModes)[number];
+
+/** The pipeline of a collection tab. */
+export interface TabPipeline {
+  mode: PipelineEditorMode;
+  stages: BuilderStage[];
+  /** Previews read only the first documents of the collection. */
+  sampleInput: boolean;
+}
+
+export const emptyPipeline: TabPipeline = { mode: 'builder', stages: [], sampleInput: false };
+
+/** What a new stage of each kind starts with. */
+const BODIES: Record<string, string> = {
+  $match: '{  }',
+  $group: '{ _id: null }',
+  $limit: '10',
+  $skip: '0',
+  $count: '"count"',
+  $unwind: '"$"',
+  $sortByCount: '"$"',
+  $unset: '""',
+  $sample: '{ size: 10 }',
+  $replaceRoot: '{ newRoot: "$" }',
+  $replaceWith: '"$"',
+  $lookup: '{ from: "", localField: "", foreignField: "", as: "" }',
+  $out: '""',
+};
+
+export function newStage(operator = '$match'): BuilderStage {
+  return {
+    id: crypto.randomUUID(),
+    operator,
+    body: BODIES[operator] ?? '{  }',
+    enabled: true,
+    previewOpen: true,
+  };
+}
+
+/** Adds a stage after the one at `index` (-1 adds it first). */
+export function addStage(pipeline: TabPipeline, index: number, stage = newStage()): TabPipeline {
+  const stages = [...pipeline.stages];
+  stages.splice(index + 1, 0, stage);
+  return { ...pipeline, stages };
+}
+
+export function removeStage(pipeline: TabPipeline, id: string): TabPipeline {
+  return { ...pipeline, stages: pipeline.stages.filter((stage) => stage.id !== id) };
+}
+
+/** Moves a stage up (-1) or down (+1); unchanged at either end. */
+export function moveStage(pipeline: TabPipeline, id: string, by: -1 | 1): TabPipeline {
+  const from = pipeline.stages.findIndex((stage) => stage.id === id);
+  const to = from + by;
+  if (from === -1 || to < 0 || to >= pipeline.stages.length) return pipeline;
+  const stages = [...pipeline.stages];
+  const [moved] = stages.splice(from, 1);
+  if (moved) stages.splice(to, 0, moved);
+  return { ...pipeline, stages };
+}
+
+export function updateStage(
+  pipeline: TabPipeline,
+  id: string,
+  update: Partial<Omit<BuilderStage, 'id'>>,
+): TabPipeline {
+  return {
+    ...pipeline,
+    stages: pipeline.stages.map((stage) => (stage.id === id ? { ...stage, ...update } : stage)),
+  };
+}
+
+/**
+ * Changes a stage's operator. A body still as the old operator started it
+ * becomes what the new one starts with; one the user wrote is kept.
+ */
+export function changeOperator(pipeline: TabPipeline, id: string, operator: string): TabPipeline {
+  const stage = pipeline.stages.find((item) => item.id === id);
+  if (!stage) return pipeline;
+  const untouched = stage.body === (BODIES[stage.operator] ?? '{  }');
+  return updateStage(pipeline, id, {
+    operator,
+    ...(untouched && { body: BODIES[operator] ?? '{  }' }),
+  });
+}
+
+/** A stage's body, read: its syntax error, or its document. */
+export type StageCheck =
+  { ok: true; document: BsonDocument } | { ok: false; error: QuerySyntaxError };
+
+export function checkStage(stage: PipelineStage): StageCheck {
+  const body = parseStageBody(stage.body);
+  if (!body.ok) return body;
+  return { ok: true, document: { type: 'document', fields: [[stage.operator, body.value]] } };
+}
+
+/** What a stage's preview shows. */
+export type StagePreview =
+  | { kind: 'off' }
+  /** The stage's own body does not parse. */
+  | { kind: 'invalid' }
+  /** An enabled stage before it does not parse. */
+  | { kind: 'blocked' }
+  /**
+   * The pipeline to run, as text: the enabled stages up to this one. A
+   * stage that writes is previewed by what it would write: the stages
+   * before it.
+   */
+  | { kind: 'run'; pipeline: string; writes: boolean };
+
+export function stagePreviews(stages: PipelineStage[], checks: StageCheck[]): StagePreview[] {
+  let blocked = false;
+  return stages.map((stage, index): StagePreview => {
+    if (!stage.enabled) return { kind: 'off' };
+    const check = checks[index];
+    if (!check?.ok) {
+      blocked = true;
+      return { kind: 'invalid' };
+    }
+    if (blocked) return { kind: 'blocked' };
+    const writes = WRITE_STAGES.has(stage.operator);
+    const upTo = stages.slice(0, writes ? index : index + 1);
+    return { kind: 'run', pipeline: enabledPipelineText(upTo), writes };
+  });
+}
+
+/**
+ * The field paths the input of each stage has, as far as the stages tell:
+ * the collection's for the first, then each stage's output. Undefined where
+ * that depends on the data. Stages that are off or do not parse pass their
+ * input on.
+ */
+export function stageInputFields(
+  stages: PipelineStage[],
+  checks: StageCheck[],
+  collectionFields: string[],
+): (string[] | undefined)[] {
+  const inputs: (string[] | undefined)[] = [];
+  let input: string[] | undefined = collectionFields;
+  stages.forEach((stage, index) => {
+    inputs.push(input);
+    const check = checks[index];
+    if (stage.enabled && check?.ok) input = stageOutputFields(check.document, input);
+  });
+  return inputs;
+}
