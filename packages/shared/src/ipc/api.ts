@@ -68,6 +68,10 @@ import type {
   PipelineRunRequest,
   PipelineRunResponse,
 } from '../aggregate/run';
+import type {
+  PipelineExportCodeRequest,
+  PipelineExportCodeResponse,
+} from '../aggregate/export-code';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
 import type {
   AuthSupport,
@@ -206,6 +210,11 @@ export interface BurrowlyApi {
     run(request: PipelineRunRequest): Promise<PipelineRunResponse>;
     /** How many documents the pipeline outputs; null when that took too long. */
     count(request: PipelineCountRequest): Promise<PipelineCountResponse>;
+    /**
+     * The pipeline as code, copied to the clipboard or saved to a file the
+     * user picks. Main reads the pipeline again and writes the code itself.
+     */
+    exportCode(request: PipelineExportCodeRequest): Promise<PipelineExportCodeResponse>;
   };
 }
 

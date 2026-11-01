@@ -124,6 +124,7 @@ const HELPERS: { name: string; label: string; snippet: string; doc: MessageKey }
   },
   { name: 'MinKey', label: 'MinKey', snippet: 'MinKey()', doc: 'completion.helper.MinKey' },
   { name: 'MaxKey', label: 'MaxKey', snippet: 'MaxKey()', doc: 'completion.helper.MaxKey' },
+  { name: 'Code', label: 'Code', snippet: 'Code("$1")', doc: 'completion.helper.Code' },
 ];
 
 /** The helper that writes a value of a field's usual type. */

@@ -6,6 +6,7 @@ import {
   parsePipeline,
   stageOperator,
   type BsonDocument,
+  type ParsedStage,
 } from '@burrowly/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { position } from '../query/query-documents';
@@ -29,8 +30,8 @@ export interface ReadPipeline {
   readonly operators: readonly string[];
 }
 
-/** The enabled stages of a pipeline's text, parsed in main whatever the renderer checked. */
-export function pipelineStages(text: string): BsonDocument[] {
+/** Every stage of a pipeline's text, on or off, parsed in main whatever the renderer checked. */
+export function parsedStages(text: string): ParsedStage[] {
   const parsed = parsePipeline(text);
   if (!parsed.ok) {
     const { line, column } = position(text, parsed.error.offset);
@@ -39,7 +40,14 @@ export function pipelineStages(text: string): BsonDocument[] {
       `The pipeline is not valid (line ${line}, column ${column}).`,
     );
   }
-  return parsed.value.stages.filter((stage) => stage.enabled).map((stage) => stage.document);
+  return parsed.value.stages;
+}
+
+/** The enabled stages of a pipeline's text. */
+export function pipelineStages(text: string): BsonDocument[] {
+  return parsedStages(text)
+    .filter((stage) => stage.enabled)
+    .map((stage) => stage.document);
 }
 
 /** Driver documents for parsed stages. Messages name the stage, never its values. */

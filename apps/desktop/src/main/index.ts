@@ -2,8 +2,9 @@
 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell } from 'electron';
 import { AggregateService } from './aggregate/aggregate-service';
+import { exportPipelineCode } from './aggregate/code-export';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
 import { WriteService } from './edit/write-service';
@@ -17,7 +18,7 @@ import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { openFileDialogOptions } from './open-file';
-import { exportDialogOptions } from './save-file';
+import { codeDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
@@ -188,6 +189,19 @@ if (!app.requestSingleInstanceLock()) {
         exporter,
         writes,
         aggregate,
+        exportCode: (request) =>
+          exportPipelineCode(request, {
+            writeClipboard: (text) => clipboard.writeText(text),
+            chooseFile: async (language) => {
+              const options = codeDialogOptions(language, app.getPath('downloads'));
+              const parent = BrowserWindow.getFocusedWindow();
+              const result = parent
+                ? await dialog.showSaveDialog(parent, options)
+                : await dialog.showSaveDialog(options);
+              return result.canceled ? null : (result.filePath ?? null);
+            },
+            logger,
+          }),
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

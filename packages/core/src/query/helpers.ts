@@ -146,6 +146,13 @@ function regExp(call: HelperCall): BsonValue | QueryErrorCode {
   return options === undefined ? 'invalidRegexFlags' : { type: 'regex', pattern: source, options };
 }
 
+/** `Code("…")`: JavaScript as text, for `$function` and `$accumulator`. Never run here. */
+function code(call: HelperCall): BsonValue | QueryErrorCode {
+  const [source, extra] = call.args;
+  const text = str(source);
+  return text === undefined || extra ? 'invalidArguments' : { type: 'code', code: text };
+}
+
 function key(type: 'minKey' | 'maxKey'): Helper {
   return (call) => (call.args.length === 0 ? { type } : 'invalidArguments');
 }
@@ -169,6 +176,7 @@ const HELPERS: ReadonlyMap<string, Helper> = new Map([
   ['RegExp', regExp],
   ['MinKey', key('minKey')],
   ['MaxKey', key('maxKey')],
+  ['Code', code],
 ]);
 
 /** Names the editor offers for completion and highlights as helpers. */

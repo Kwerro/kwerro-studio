@@ -76,6 +76,10 @@ import {
   PipelineRunResponseSchema,
 } from '../aggregate/run';
 import {
+  PipelineExportCodeRequestSchema,
+  PipelineExportCodeResponseSchema,
+} from '../aggregate/export-code';
+import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
   StoredConnectionSchema,
@@ -329,6 +333,10 @@ export const ipcContract = {
   'aggregate:count': {
     request: PipelineCountRequestSchema,
     response: PipelineCountResponseSchema,
+  },
+  'aggregate:export-code': {
+    request: PipelineExportCodeRequestSchema,
+    response: PipelineExportCodeResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

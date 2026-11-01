@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AppInfo, ExportFormat, FilePurpose, IpcChannel } from '@burrowly/shared';
+import type {
+  AppInfo,
+  ExportFormat,
+  FilePurpose,
+  IpcChannel,
+  IpcParsedRequest,
+  PipelineExportCodeResponse,
+} from '@burrowly/shared';
 import type { AggregateService } from '../aggregate/aggregate-service';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
@@ -77,6 +84,10 @@ export function createHandlers(deps: {
     | 'forgetConnection'
   >;
   aggregate: Pick<AggregateService, 'preview' | 'run' | 'count'>;
+  /** Copies or saves a pipeline as code; main picks the file. */
+  exportCode: (
+    request: IpcParsedRequest<'aggregate:export-code'>,
+  ) => Promise<PipelineExportCodeResponse>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -165,5 +176,6 @@ export function createHandlers(deps: {
     'aggregate:preview': (request) => deps.aggregate.preview(request),
     'aggregate:run': (request) => deps.aggregate.run(request),
     'aggregate:count': (request) => deps.aggregate.count(request),
+    'aggregate:export-code': (request) => deps.exportCode(request),
   };
 }

@@ -8,6 +8,7 @@ import {
   stageOutputFields,
   WRITE_STAGES,
   type BsonDocument,
+  type ParsedStage,
   type PipelineStage,
   type QuerySyntaxError,
 } from '@burrowly/core';
@@ -309,4 +310,24 @@ export function runFirstPage(pipeline: TabPipeline): TabPipeline {
 /** A new page size starts again from the first page. */
 export function withRunPageSize(pipeline: TabPipeline, pageSize: number): TabPipeline {
   return runFirstPage({ ...pipeline, pageSize });
+}
+
+/**
+ * The pipeline's text for export to code, stages that are off commented
+ * out so the code can say they were left out. Invalid while a stage that
+ * is on (or the raw text) does not parse.
+ */
+export function exportablePipeline(
+  pipeline: TabPipeline,
+): { ok: true; text: string; stages: ParsedStage[] } | { ok: false } {
+  // As for Run: each stage that is on reads on its own, so no body adds stages.
+  if (
+    pipeline.mode === 'builder' &&
+    pipeline.stages.some((stage) => stage.enabled && !checkStage(stage).ok)
+  ) {
+    return { ok: false };
+  }
+  const text = pipeline.mode === 'raw' ? pipeline.raw : pipelineText(pipeline.stages);
+  const parsed = parsePipeline(text);
+  return parsed.ok ? { ok: true, text, stages: parsed.value.stages } : { ok: false };
 }

@@ -2,7 +2,7 @@
 
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportDialogOptions, exportFileName } from './save-file';
+import { codeDialogOptions, exportDialogOptions, exportFileName } from './save-file';
 
 describe('exportFileName', () => {
   it('names the file after the collection, with the format’s extension', () => {
@@ -21,6 +21,19 @@ describe('exportDialogOptions', () => {
     expect(exportDialogOptions('users', 'csv', '/home/me/Downloads')).toMatchObject({
       defaultPath: join('/home/me/Downloads', 'users.csv'),
       filters: [{ name: 'CSV', extensions: ['csv'] }],
+    });
+  });
+});
+
+describe('codeDialogOptions', () => {
+  it('names the file as the language expects, Java after its class', () => {
+    expect(codeDialogOptions('java', '/home/me/Downloads')).toMatchObject({
+      defaultPath: join('/home/me/Downloads', 'Pipeline.java'),
+      filters: [{ name: 'Java', extensions: ['java'] }],
+    });
+    expect(codeDialogOptions('node', '/d')).toMatchObject({
+      defaultPath: join('/d', 'pipeline.mjs'),
+      filters: [{ name: 'JavaScript', extensions: ['mjs'] }],
     });
   });
 });

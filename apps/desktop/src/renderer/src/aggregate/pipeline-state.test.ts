@@ -6,6 +6,7 @@ import {
   changeOperator,
   checkStage,
   emptyPipeline,
+  exportablePipeline,
   moveStage,
   newStage,
   rawPreview,
@@ -205,5 +206,33 @@ describe('running the whole pipeline', () => {
     expect(withRunPageSize(pipeline, 100)).toMatchObject({ pageSize: 100, run: { skip: 0 } });
     expect(startRun(pipeline, '[]').run).toMatchObject({ id: 2, skip: 0 });
     expect(runNextPage(emptyPipeline, 10)).toBe(emptyPipeline);
+  });
+});
+
+describe('exporting to code', () => {
+  it('keeps stages that are off, so the code can say they were left out', () => {
+    const builder = withStages(stage('$match', '{ a: 1 }'), stage('$limit', '5', false));
+    const exported = exportablePipeline(builder);
+    expect(
+      exported.ok && exported.stages.map(({ operator, enabled }) => [operator, enabled]),
+    ).toEqual([
+      ['$match', true],
+      ['$limit', false],
+    ]);
+  });
+
+  it('refuses a stage that is on and does not read on its own', () => {
+    expect(exportablePipeline(withStages(stage('$match', '{ a: ')))).toEqual({ ok: false });
+    // A body that would add a stage of its own.
+    expect(exportablePipeline(withStages(stage('$match', '{} }, { $out: "x"')))).toEqual({
+      ok: false,
+    });
+    expect(exportablePipeline(withStages(stage('$match', '{', false))).ok).toBe(true);
+  });
+
+  it('exports raw text as written', () => {
+    const raw = { ...emptyPipeline, mode: 'raw' as const, raw: '[ { $limit: 1 } ] // the end' };
+    expect(exportablePipeline(raw)).toMatchObject({ ok: true, text: raw.raw });
+    expect(exportablePipeline({ ...raw, raw: '[ {' })).toEqual({ ok: false });
   });
 });

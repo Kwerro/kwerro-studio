@@ -1321,6 +1321,63 @@ test('runs a pipeline that writes only after confirming, by name when it replace
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
+test('exports a pipeline to code, copied or saved by main', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ n: { $lt: NumberLong(3) } }');
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await panel.getByRole('combobox', { name: 'Stage 2 operator' }).selectOption('$limit');
+  await panel.getByTestId('pipeline-stage').nth(1).getByText('On', { exact: true }).click();
+
+  await panel.getByRole('button', { name: 'Export to code' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export pipeline to code' });
+  const code = dialog.getByLabel('Code', { exact: true });
+  const languages = dialog.getByRole('group', { name: 'Language' });
+  // Types are kept, and the stage that is off is named as left out.
+  await expect(code).toContainText('$match: { n: { $lt: Long.fromString("3") } }');
+  await expect(code).toContainText('// Stage 2 is off in Burrowly, so it is left out.');
+  await expect(code).not.toContainText('$limit');
+
+  await languages.getByRole('button', { name: 'Python' }).click();
+  await expect(languages.getByRole('button', { name: 'Python' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(code).toContainText('{"$match": {"n": {"$lt": Int64(3)}}}');
+  const python = await code.textContent();
+
+  // Main writes the same code to the clipboard.
+  await dialog.getByRole('button', { name: 'Copy' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Copied to the clipboard.');
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(python);
+
+  // And to the file picked in main's Save dialog.
+  await languages.getByRole('button', { name: 'Java' }).click();
+  await expect(code).toContainText('new Document("$lt", 3L)');
+  const java = await code.textContent();
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-code-'));
+  try {
+    const file = join(dir, 'Pipeline.java');
+    await answerSaveDialog(file);
+    await dialog.getByRole('button', { name: 'Save…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Saved to ${file}.`);
+    expect(readFileSync(file, 'utf8')).toBe(java);
+    expect(readdirSync(dir)).toEqual(['Pipeline.java']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'Remove Stage 2' }).click();
+  await panel.getByRole('button', { name: 'Remove Stage 1' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('shows statistics, indexes and validation rules of a collection', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

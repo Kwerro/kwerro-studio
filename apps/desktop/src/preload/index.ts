@@ -103,6 +103,7 @@ const api: BurrowlyApi = {
     preview: (request) => invoke('aggregate:preview', request),
     run: (request) => invoke('aggregate:run', request),
     count: (request) => invoke('aggregate:count', request),
+    exportCode: (request) => invoke('aggregate:export-code', request),
   },
 };
 

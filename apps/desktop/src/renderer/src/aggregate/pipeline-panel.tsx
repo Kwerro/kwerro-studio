@@ -7,6 +7,7 @@ import { browseKey } from '../browse/queries';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { PipelineCodeDialog } from './code-dialog';
 import { PipelineBuilder } from './pipeline-builder';
 import { PipelineResults } from './pipeline-results';
 import {
@@ -33,6 +34,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | undefined>();
   /** A pipeline that writes, being confirmed and run. */
   const [writing, setWriting] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const queryClient = useQueryClient();
 
   const switchMode = (next: PipelineEditorMode) => {
@@ -124,6 +126,14 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
               }));
             }}
           />
+          <Button
+            size="sm"
+            variant="secondary"
+            title={t('aggregate.exportCodeHint')}
+            onClick={() => setExporting(true)}
+          >
+            {t('aggregate.exportCode')}
+          </Button>
           <Button size="sm" title={t('aggregate.runHint')} onClick={run}>
             {t('aggregate.run')}
           </Button>
@@ -143,6 +153,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
         )}
       </div>
       <PipelineResults tab={tab} />
+      {exporting && <PipelineCodeDialog tab={tab} onClose={() => setExporting(false)} />}
       {writing !== null && (
         <PipelineWriteDialog
           tab={tab}

@@ -183,6 +183,7 @@ describe('parseQueryDocument: shell helpers', () => {
     ['RegExp("x")', { type: 'regex', pattern: 'x', options: '' }],
     ['MinKey()', { type: 'minKey' }],
     ['MaxKey', { type: 'maxKey' }],
+    ['Code("function (a) { return a; }")', { type: 'code', code: 'function (a) { return a; }' }],
   ])('%s', (text, expected) => {
     expect(value(text)).toEqual(expected);
   });
@@ -204,6 +205,8 @@ describe('parseQueryDocument: shell helpers', () => {
     ['Timestamp(-1, 0)', 'invalidTimestamp'],
     ['RegExp("a", "g")', 'invalidRegexFlags'],
     ['MinKey(1)', 'invalidArguments'],
+    ['Code(1)', 'invalidArguments'],
+    ['Code("a", "b")', 'invalidArguments'],
   ])('%s fails with %s over the whole call', (text, code) => {
     expect(valueFailure(text)).toEqual({ code, offset: 0, length: text.length });
   });
