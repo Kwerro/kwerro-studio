@@ -885,10 +885,18 @@ test('helps write script methods: suggestions, argument hints, hover help and wa
   const deprecated = script.locator('.squiggly-inline-deprecated');
   await expect(deprecated).toBeVisible();
   await expect(script.locator('.squiggly-error')).toHaveCount(0);
-  await deprecated.hover();
-  const hover = page.locator('.monaco-hover').first();
-  await expect(hover).toContainText('count(filter?, options?)');
+  // Hover help opened from the keyboard (Ctrl/Cmd+K Ctrl/Cmd+I) with the cursor in `count`,
+  // not the mouse: no reliance on where the pointer lands. Monaco may keep an empty hover
+  // element around, so the hover is found by its text.
+  await expect(script.locator('.monaco-editor.focused')).toBeVisible();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 11; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ControlOrMeta+K');
+  await page.keyboard.press('ControlOrMeta+I');
+  const hover = page.locator('.monaco-hover', { hasText: 'count(filter?, options?)' });
+  await expect(hover).toBeVisible();
   await expect(hover).toContainText('countDocuments');
+  await page.keyboard.press('Escape');
 
   await bar.getByRole('button', { name: 'Reset' }).click();
 });
