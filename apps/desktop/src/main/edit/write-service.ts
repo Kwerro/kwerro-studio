@@ -90,6 +90,8 @@ const PIPELINE_WRITE_ERRORS: OperationErrors = {
 
 /** Server-side limit of a bulk change. */
 const BULK_MAX_TIME_MS = 5 * 60_000;
+/** An index build from a script reads every document: it may take this long. */
+const INDEX_MAX_TIME_MS = 60 * 60_000;
 /** Counting what a bulk change matches; after this the count is unknown. */
 const PREVIEW_COUNT_MAX_TIME_MS = 5_000;
 /** How long a preview may be run after it was shown. */
@@ -151,6 +153,8 @@ export interface WriteServiceOptions {
   maxTimeMs?: number;
   /** Server-side time limit for a bulk change (5 minutes). */
   bulkMaxTimeMs?: number;
+  /** Server-side time limit for an index build from a script (an hour). */
+  indexMaxTimeMs?: number;
   /** The session's undoable changes; one is made when not given. */
   journal?: UndoJournal;
 }
@@ -851,6 +855,7 @@ export class WriteService {
           limits: {
             single: this.maxTimeMs,
             many: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
+            index: this.options.indexMaxTimeMs ?? INDEX_MAX_TIME_MS,
           },
         }),
       undefined,

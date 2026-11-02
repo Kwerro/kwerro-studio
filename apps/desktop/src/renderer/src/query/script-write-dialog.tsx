@@ -179,6 +179,23 @@ const FACTS: Record<ScriptWriteFact, { one: MessageKey; many: MessageKey; unknow
     total: { one: 'script.write.fact.totalOne', many: 'script.write.fact.total' },
     mayInsert: { one: 'script.write.fact.mayInsert', many: 'script.write.fact.mayInsert' },
     operations: { one: 'script.write.fact.operationsOne', many: 'script.write.fact.operations' },
+    createsIndex: { one: 'script.write.fact.createsIndex', many: 'script.write.fact.createsIndex' },
+    indexExists: { one: 'script.write.fact.indexExists', many: 'script.write.fact.indexExists' },
+    dropsIndex: { one: 'script.write.fact.dropsIndex', many: 'script.write.fact.dropsIndex' },
+    hidesIndex: { one: 'script.write.fact.hidesIndex', many: 'script.write.fact.hidesIndex' },
+    unhidesIndex: { one: 'script.write.fact.unhidesIndex', many: 'script.write.fact.unhidesIndex' },
+    createsSearchIndex: {
+      one: 'script.write.fact.createsSearchIndex',
+      many: 'script.write.fact.createsSearchIndex',
+    },
+    updatesSearchIndex: {
+      one: 'script.write.fact.updatesSearchIndex',
+      many: 'script.write.fact.updatesSearchIndex',
+    },
+    dropsSearchIndex: {
+      one: 'script.write.fact.dropsSearchIndex',
+      many: 'script.write.fact.dropsSearchIndex',
+    },
   };
 
 function PreviewSummary({ preview }: { preview: ScriptWritePreviewResponse }) {

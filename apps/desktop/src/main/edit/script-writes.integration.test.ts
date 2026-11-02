@@ -25,7 +25,8 @@ let client: MongoClient;
 const sent: { name: string; command: Document }[] = [];
 
 beforeAll(async () => {
-  server = await startMongod();
+  // Test commands allow a failpoint that holds an index build, so Stop can be tested.
+  server = await startMongod({ instance: { args: ['--setParameter', 'enableTestCommands=1'] } });
   client = new MongoClient(server.getUri(), { monitorCommands: true });
   client.on('commandStarted', (event) =>
     sent.push({ name: event.commandName, command: event.command }),
@@ -584,6 +585,139 @@ describe('script writes: findOneAnd… and bulkWrite', () => {
       ) as string,
     });
     expect(await coll('people').countDocuments({ _id: 2 })).toBe(0);
+  });
+});
+
+describe('script writes: indexes', () => {
+  const go = async (service: WriteService, statement: string) =>
+    (await run(service, (await preview(service, statement)).previewId)).response;
+  const indexes = async () =>
+    ((await coll('people').listIndexes().toArray()) as Document[]).map((index) => ({
+      name: String(index['name']),
+      hidden: index['hidden'] === true,
+      unique: index['unique'] === true,
+    }));
+
+  it('previews an index build without building, then builds it with its options', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.createIndex({ email: 1 }, { unique: true, sparse: true })',
+    );
+    expect(shown).toMatchObject({
+      operation: 'createIndex',
+      facts: [
+        { fact: 'createsIndex', name: 'email_1' },
+        { fact: 'total', count: 10 },
+      ],
+      notes: ['indexBuild'],
+      confirm: { by: 'click' },
+    });
+    expect(writesSent()).toEqual([]);
+    expect((await run(service, shown.previewId)).response.indexes).toEqual([
+      { name: 'email_1', change: 'created' },
+    ]);
+    expect(await indexes()).toContainEqual({ name: 'email_1', hidden: false, unique: true });
+    const created = sent.find((command) => command.name === 'createIndexes')?.command;
+    expect(created?.['comment']).toMatch(/^burrowly-script:/);
+    expect(created?.['maxTimeMS']).toBe(60 * 60_000);
+  });
+
+  it('says when an index of that name exists, and builds several at once', async () => {
+    const { service } = writes();
+    await coll('people').createIndex({ n: 1 });
+    const shown = await preview(service, 'db.people.createIndex({ n: 1 })');
+    expect(shown.facts).toContainEqual({ fact: 'indexExists', name: 'n_1' });
+    expect(
+      (await go(service, 'db.people.createIndexes([{ a: 1 }, { b: -1, c: 1 }])')).indexes,
+    ).toEqual([
+      { name: 'a_1', change: 'created' },
+      { name: 'b_-1_c_1', change: 'created' },
+    ]);
+  });
+
+  it('drops an index by name or key pattern, and every one but _id', async () => {
+    const { service } = writes();
+    await coll('people').createIndexes([
+      { key: { a: 1 } },
+      { key: { b: 1 }, name: 'bee' },
+      { key: { c: 1 } },
+    ]);
+    expect((await go(service, 'db.people.dropIndex("a_1")')).indexes).toEqual([
+      { name: 'a_1', change: 'dropped' },
+    ]);
+    expect((await go(service, 'db.people.dropIndex({ b: 1 })')).indexes).toEqual([
+      { name: 'bee', change: 'dropped' },
+    ]);
+    const all = await preview(service, 'db.people.dropIndexes()');
+    expect(all.facts).toEqual([{ fact: 'dropsIndex', name: 'c_1' }]);
+    expect(all.notes).toEqual(['noUndo']);
+    // Only what the preview found is dropped, never an index made since.
+    await coll('people').createIndex({ d: 1 });
+    await run(service, all.previewId);
+    expect((await indexes()).map((index) => index.name).sort()).toEqual(['_id_', 'd_1']);
+  });
+
+  it('refuses to drop, hide or show an index that does not exist, sending nothing', async () => {
+    const { service } = writes();
+    for (const statement of [
+      'db.people.dropIndex("nope")',
+      'db.people.dropIndex({ nope: 1 })',
+      'db.people.dropIndexes(["nope"])',
+      'db.people.hideIndex("nope")',
+      'db.people.dropIndexes()',
+    ]) {
+      await expect(preview(service, statement)).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    }
+    expect(writesSent()).toEqual([]);
+  });
+
+  it('hides an index from the planner and shows it again', async () => {
+    const { service } = writes();
+    await coll('people').createIndex({ n: 1 });
+    expect((await go(service, 'db.people.hideIndex({ n: 1 })')).indexes).toEqual([
+      { name: 'n_1', change: 'hidden' },
+    ]);
+    expect(await indexes()).toContainEqual({ name: 'n_1', hidden: true, unique: false });
+    await go(service, 'db.people.unhideIndex("n_1")');
+    expect(await indexes()).toContainEqual({ name: 'n_1', hidden: false, unique: false });
+  });
+
+  it('stops an index build on the server, leaving no index', async () => {
+    const admin = client.db('admin');
+    await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'alwaysOn' });
+    try {
+      const { service } = writes();
+      const shown = await preview(service, 'db.people.createIndex({ held: 1 })');
+      const requestId = randomUUID();
+      const running = service.scriptRun({ previewId: shown.previewId, requestId });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await service.cancel(requestId);
+      await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    } finally {
+      await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'off' });
+    }
+    // The build was aborted, not left to finish.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect((await indexes()).map((index) => index.name)).not.toContain('held_1');
+  });
+
+  it('previews search index changes, which this server refuses to run', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.createSearchIndex("default", { mappings: { dynamic: true } })',
+    );
+    expect(shown).toMatchObject({
+      facts: [{ fact: 'createsSearchIndex', name: 'default' }],
+      notes: ['searchAsync'],
+    });
+    const described = await preview(
+      service,
+      'db.people.createSearchIndex({ name: "vectors", type: "vectorSearch", definition: { fields: [] } })',
+    );
+    expect(described.facts).toEqual([{ fact: 'createsSearchIndex', name: 'vectors' }]);
+    await expect(run(service, shown.previewId)).rejects.toBeInstanceOf(Error);
   });
 });
 

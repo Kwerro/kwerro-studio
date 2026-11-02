@@ -35,6 +35,8 @@ import { toWriteError } from './write-errors';
 export interface WriteLimits {
   single: number;
   many: number;
+  /** An index build (an hour by default). */
+  index: number;
 }
 
 /** A write as previewed: exactly what runs once confirmed. */
@@ -46,6 +48,8 @@ export interface ScriptWritePlan {
   collection?: string;
   maxTimeMS: number;
   confirm: ScriptWritePreviewResponse['confirm'];
+  /** For index drops, hides and shows: the indexes found by the preview, by name, which are what run. */
+  indexes?: string[];
 }
 
 export interface ScriptWritePreview {
@@ -81,6 +85,29 @@ const FIND_AND_REPLACE_OPTIONS = [
 const FIND_AND_UPDATE_OPTIONS = [...FIND_AND_REPLACE_OPTIONS, 'arrayFilters'];
 /** The `updateMany` and `deleteMany` of a bulkWrite counted for its preview; past this, it is confirmed by name. */
 const BULK_COUNTED = 20;
+/** Options that describe an index, passed with its keys. */
+const INDEX_SPEC_OPTIONS = [
+  'name',
+  'unique',
+  'sparse',
+  'hidden',
+  'expireAfterSeconds',
+  'partialFilterExpression',
+  'collation',
+  'wildcardProjection',
+  'weights',
+  'default_language',
+  'language_override',
+  'textIndexVersion',
+  '2dsphereIndexVersion',
+  'bits',
+  'min',
+  'max',
+  'storageEngine',
+];
+/** The server's code for a collection that does not exist. */
+const NAMESPACE_NOT_FOUND = 26;
+
 /** The operations a bulkWrite may hold, in the order a preview lists them. */
 const BULK_KINDS = [
   'insertOne',
@@ -104,15 +131,124 @@ function updateArg(statement: ScriptStatement): Document | Document[] {
   return driverValue('update', value) as Document | Document[];
 }
 
+/** A summary of a write that counts no documents, such as an index change. */
+function nothingCounted(
+  operation: WriteOperation,
+  target: ScriptWriteRunResponse['target'],
+): ScriptWriteRunResponse {
+  return { operation, target, counts: {}, ids: [], moreIds: false };
+}
+
+/** The options describing an index, as the driver takes them with its keys. */
+function indexSpec(statement: ScriptStatement): Document {
+  return optionsOf(statement, INDEX_SPEC_OPTIONS);
+}
+
+/** The name the server gives an index without one: `a_1_b_-1`. */
+function defaultIndexName(keys: Document): string {
+  const entries: [string, unknown][] =
+    keys instanceof Map ? [...(keys as Map<string, unknown>).entries()] : Object.entries(keys);
+  return entries.map(([field, kind]) => `${field}_${String(kind)}`).join('_');
+}
+
+/** The collection's indexes; none when it does not exist yet. */
+async function listIndexes(
+  client: MongoClient,
+  database: string,
+  collection: string,
+  maxTimeMS: number,
+): Promise<Document[]> {
+  try {
+    const reply = await client
+      .db(database)
+      .command({ listIndexes: collection, cursor: {}, maxTimeMS });
+    const cursor = reply['cursor'] as { firstBatch?: Document[] } | undefined;
+    return cursor?.firstBatch ?? [];
+  } catch (error: unknown) {
+    if (numericCode(error) === NAMESPACE_NOT_FOUND) return [];
+    throw error;
+  }
+}
+
+const relaxed = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: true });
+
+/**
+ * The indexes a drop, hide or show names, found among the collection's
+ * by name or key pattern; refused before anything is sent when one does
+ * not exist. `dropIndexes()` and `dropIndexes("*")` name every index but
+ * `_id`.
+ */
+function indexesNamed(
+  statement: ScriptStatement,
+  operation: 'dropIndex' | 'dropIndexes' | 'hideIndex' | 'unhideIndex',
+  existing: readonly Document[],
+  collection: string,
+): string[] {
+  const value = statement.args[operation === 'dropIndexes' ? 'indexes' : 'index'];
+  const wanted: unknown = value ? driverValue('index', value) : '*';
+  const all = existing.map((index) => String(index['name'])).filter((name) => name !== '_id_');
+  if (wanted === '*') {
+    if (all.length === 0) {
+      throw new UserFacingError('INVALID_QUERY', `${collection} has no indexes to drop but _id.`);
+    }
+    return all;
+  }
+  const find = (target: unknown): string => {
+    const found = existing.find((index) =>
+      typeof target === 'string'
+        ? index['name'] === target
+        : relaxed(index['key']) === relaxed(target),
+    );
+    if (!found) {
+      throw new UserFacingError(
+        'INVALID_QUERY',
+        typeof target === 'string'
+          ? `${collection} has no index named ${target}.`
+          : `${collection} has no index with the key pattern ${relaxed(target)}.`,
+      );
+    }
+    return String(found['name']);
+  };
+  return Array.isArray(wanted) ? wanted.map(find) : [find(wanted)];
+}
+
+/** A search index's name and definition: `("name", { … })` or `({ name, definition, type })`. */
+function searchIndex(statement: ScriptStatement): {
+  name: string;
+  definition: Document;
+  type?: string;
+} {
+  const named = statement.args.name;
+  const definition = statement.args.definition;
+  const given = named ? driverValue('name', named) : undefined;
+  if (typeof given === 'string') {
+    return {
+      name: given,
+      definition: definition ? (driverValue('definition', definition) as Document) : {},
+    };
+  }
+  const description = (given ?? {}) as Document;
+  const name: unknown = description['name'];
+  const type: unknown = description['type'];
+  return {
+    name: typeof name === 'string' ? name : 'default',
+    definition: (description['definition'] ?? {}) as Document,
+    ...(typeof type === 'string' && { type }),
+  };
+}
+
 /** A document argument, as the driver takes it. */
-function documentArg(statement: ScriptStatement, name: 'document' | 'replacement'): Document {
+function documentArg(
+  statement: ScriptStatement,
+  name: 'document' | 'replacement' | 'keys',
+): Document {
   const value = statement.args[name];
   if (!value) throw new UserFacingError('INVALID_QUERY', `The ${name} is missing.`);
   return driverValue(name, value) as Document;
 }
 
 /** A list-of-documents argument, as the driver takes it. */
-function documentsArg(statement: ScriptStatement, name: 'documents'): Document[] {
+function documentsArg(statement: ScriptStatement, name: 'documents' | 'keys'): Document[] {
   const value = statement.args[name];
   if (!value) throw new UserFacingError('INVALID_QUERY', `The ${name} are missing.`);
   return driverValue(name, value) as Document[];
@@ -434,14 +570,85 @@ export async function previewScriptWrite({
       };
     }
     case 'createIndex':
-    case 'createIndexes':
+    case 'createIndexes': {
+      const keys =
+        operation === 'createIndex'
+          ? [documentArg(statement, 'keys')]
+          : documentsArg(statement, 'keys');
+      const named = statement.options['name'];
+      const names = keys.map((key) =>
+        named?.value.type === 'string' ? named.value.value : defaultIndexName(key),
+      );
+      const [existing, total] = await Promise.all([
+        listIndexes(client, database, collection, limits.single),
+        totalOf(client, database, collection, limits.single),
+      ]);
+      return {
+        plan: plan(limits.index),
+        response: {
+          operation,
+          target,
+          facts: [
+            ...names.flatMap((name) => [
+              { fact: 'createsIndex' as const, name },
+              ...(existing.some((index) => index['name'] === name)
+                ? [{ fact: 'indexExists' as const, name }]
+                : []),
+            ]),
+            { fact: 'total', count: total },
+          ],
+          samples: [],
+          notes: ['indexBuild'],
+          confirm: click,
+        },
+      };
+    }
     case 'dropIndex':
     case 'dropIndexes':
     case 'hideIndex':
-    case 'unhideIndex':
+    case 'unhideIndex': {
+      const existing = await listIndexes(client, database, collection, limits.single);
+      const names = indexesNamed(statement, operation, existing, collection);
+      const fact =
+        operation === 'hideIndex'
+          ? ('hidesIndex' as const)
+          : operation === 'unhideIndex'
+            ? ('unhidesIndex' as const)
+            : ('dropsIndex' as const);
+      const drops = fact === 'dropsIndex';
+      return {
+        plan: { ...plan(limits.single), indexes: names },
+        response: {
+          operation,
+          target,
+          facts: names.map((name) => ({ fact, name })),
+          samples: [],
+          notes: drops ? ['noUndo'] : [],
+          confirm: click,
+        },
+      };
+    }
     case 'createSearchIndex':
     case 'updateSearchIndex':
-    case 'dropSearchIndex':
+    case 'dropSearchIndex': {
+      const fact =
+        operation === 'createSearchIndex'
+          ? ('createsSearchIndex' as const)
+          : operation === 'updateSearchIndex'
+            ? ('updatesSearchIndex' as const)
+            : ('dropsSearchIndex' as const);
+      return {
+        plan: plan(limits.single),
+        response: {
+          operation,
+          target,
+          facts: [{ fact, name: searchIndex(statement).name }],
+          samples: [],
+          notes: ['searchAsync', ...(fact === 'dropsSearchIndex' ? (['noUndo'] as const) : [])],
+          confirm: click,
+        },
+      };
+    }
     case 'renameCollection':
     case 'validate':
     case 'drop':
@@ -579,14 +786,76 @@ export async function runScriptWrite(
       }
     }
     case 'createIndex':
-    case 'createIndexes':
+    case 'createIndexes': {
+      const spec = indexSpec(statement);
+      const keys =
+        operation === 'createIndex'
+          ? [documentArg(statement, 'keys')]
+          : documentsArg(statement, 'keys');
+      const indexes = keys.map((key) => ({
+        key,
+        name: typeof spec['name'] === 'string' ? spec['name'] : defaultIndexName(key),
+        ...spec,
+      }));
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      // Written out as a command: the driver's helper would not send the comment Stop finds it by.
+      await client.db(database).command({
+        createIndexes: plan.collection,
+        indexes,
+        maxTimeMS,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, target),
+        indexes: indexes.map(({ name }) => ({ name, change: 'created' as const })),
+      };
+    }
     case 'dropIndex':
-    case 'dropIndexes':
+    case 'dropIndexes': {
+      // Exactly the indexes the preview found, by name: never one made since.
+      const names = plan.indexes ?? [];
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      await client.db(database).command({
+        dropIndexes: plan.collection,
+        index: names.length === 1 ? names[0] : names,
+        maxTimeMS,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, target),
+        indexes: names.map((name) => ({ name, change: 'dropped' as const })),
+      };
+    }
     case 'hideIndex':
-    case 'unhideIndex':
-    case 'createSearchIndex':
-    case 'updateSearchIndex':
-    case 'dropSearchIndex':
+    case 'unhideIndex': {
+      const hidden = operation === 'hideIndex';
+      const [name = ''] = plan.indexes ?? [];
+      await client.db(database).command({
+        collMod: plan.collection,
+        index: { name, hidden },
+        comment,
+      });
+      return {
+        ...nothingCounted(operation, target),
+        indexes: [{ name, change: hidden ? 'hidden' : 'unhidden' }],
+      };
+    }
+    case 'createSearchIndex': {
+      const name = await collection().createSearchIndex(searchIndex(statement));
+      return { ...nothingCounted(operation, target), indexes: [{ name, change: 'created' }] };
+    }
+    case 'updateSearchIndex': {
+      const { name, definition } = searchIndex(statement);
+      await collection().updateSearchIndex(name, definition);
+      return { ...nothingCounted(operation, target), indexes: [{ name, change: 'updated' }] };
+    }
+    case 'dropSearchIndex': {
+      const { name } = searchIndex(statement);
+      await collection().dropSearchIndex(name);
+      return { ...nothingCounted(operation, target), indexes: [{ name, change: 'dropped' }] };
+    }
     case 'renameCollection':
     case 'validate':
     case 'drop':

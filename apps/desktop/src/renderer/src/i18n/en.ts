@@ -224,6 +224,15 @@ export const en = {
   'script.write.fact.total': '{target} holds about {count} documents now.',
   'script.write.fact.operationsOne': 'One {name} operation.',
   'script.write.fact.operations': '{count} {name} operations.',
+  'script.write.fact.createsIndex': 'Builds the index {name}.',
+  'script.write.fact.indexExists':
+    'An index named {name} already exists: the same index is left as it is; a different one is refused.',
+  'script.write.fact.dropsIndex': 'Drops the index {name}.',
+  'script.write.fact.hidesIndex': 'Hides the index {name} from the query planner.',
+  'script.write.fact.unhidesIndex': 'Lets the query planner use the index {name} again.',
+  'script.write.fact.createsSearchIndex': 'Creates the Atlas Search index {name}.',
+  'script.write.fact.updatesSearchIndex': 'Changes the Atlas Search index {name}.',
+  'script.write.fact.dropsSearchIndex': 'Drops the Atlas Search index {name}.',
   'script.write.fact.mayInsert': 'With upsert, a new document is inserted when none matches.',
   'script.write.samples': 'Documents it writes (the first few):',
   'script.write.note.ordered':
@@ -232,6 +241,10 @@ export const en = {
     'Not in order: it carries on past errors, and says how many failed.',
   'script.write.note.everyDocument':
     'This reaches every document in the collection, or how many it reaches is unknown.',
+  'script.write.note.indexBuild':
+    'Building an index reads every document of the collection. It may take a while; it can be stopped, and stops by itself after an hour.',
+  'script.write.note.searchAsync':
+    'Atlas builds and drops search indexes in the background; it may take a while after this finishes.',
   'script.write.note.noUndo': 'This cannot be undone.',
   'script.write.confirmName': 'Type the {of} name, {name}, to confirm',
   'script.write.of.collection': 'collection',
@@ -250,6 +263,11 @@ export const en = {
   'script.written.after': 'The document after the change:',
   'script.written.deletedDocument': 'The document deleted:',
   'script.written.none': 'No document matched.',
+  'script.written.index.created': 'Index {name}: created.',
+  'script.written.index.dropped': 'Index {name}: dropped.',
+  'script.written.index.hidden': 'Index {name}: hidden from the query planner.',
+  'script.written.index.unhidden': 'Index {name}: used by the query planner again.',
+  'script.written.index.updated': 'Index {name}: changed.',
   'script.written.noUndo': 'Script writes cannot be undone.',
   'script.summary.value': 'One value',
   'script.summary.document': 'One document',

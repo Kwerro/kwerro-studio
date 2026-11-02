@@ -38,6 +38,19 @@ export const scriptWriteFacts = [
   'mayInsert',
   /** A bulkWrite's operations of one kind (`name`), and how many. */
   'operations',
+  /** An index it builds (`name`). */
+  'createsIndex',
+  /** An index of that name already exists (`name`): the same one is left as it is, another is refused. */
+  'indexExists',
+  /** An index it drops (`name`). */
+  'dropsIndex',
+  /** An index it hides from the query planner, or shows again (`name`). */
+  'hidesIndex',
+  'unhidesIndex',
+  /** An Atlas Search index it creates, changes or drops (`name`). */
+  'createsSearchIndex',
+  'updatesSearchIndex',
+  'dropsSearchIndex',
 ] as const;
 export type ScriptWriteFact = (typeof scriptWriteFacts)[number];
 
@@ -49,6 +62,10 @@ export const scriptWriteNotes = [
   'unordered',
   /** It reaches every document of the collection (or how many is unknown). */
   'everyDocument',
+  /** An index build reads every document; it may take a while, and can be stopped. */
+  'indexBuild',
+  /** Atlas builds and drops search indexes in the background, after the command returns. */
+  'searchAsync',
   /** Script writes cannot be undone. */
   'noUndo',
 ] as const;
@@ -122,6 +139,15 @@ export const ScriptWriteRunResponseSchema = z.object({
    */
   returned: z
     .object({ document: z.string().nullable(), when: z.enum(['before', 'after']) })
+    .optional(),
+  /** For index writes: each index and what happened to it. */
+  indexes: z
+    .array(
+      z.object({
+        name: z.string().max(1024),
+        change: z.enum(['created', 'dropped', 'hidden', 'unhidden', 'updated']),
+      }),
+    )
     .optional(),
 });
 export type ScriptWriteRunResponse = z.infer<typeof ScriptWriteRunResponseSchema>;

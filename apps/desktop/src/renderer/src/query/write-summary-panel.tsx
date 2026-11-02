@@ -11,7 +11,7 @@ import { t } from '../i18n';
  * returned it; showing it never runs the write again.
  */
 export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse }) {
-  const { operation, target, counts, ids, moreIds, returned } = written;
+  const { operation, target, counts, ids, moreIds, returned, indexes } = written;
   const returnedLabel =
     operation === 'findOneAndDelete'
       ? t('script.written.deletedDocument')
@@ -40,6 +40,13 @@ export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse
           );
         })}
       </dl>
+      {indexes && indexes.length > 0 && (
+        <ul className="flex flex-col gap-0.5" data-testid="written-indexes">
+          {indexes.map(({ name, change }) => (
+            <li key={`${change}-${name}`}>{t(`script.written.index.${change}`, { name })}</li>
+          ))}
+        </ul>
+      )}
       {returned && (
         <div className="flex flex-col gap-1" data-testid="written-document">
           {returned.document === null ? (

@@ -1175,6 +1175,18 @@ test('writes from a script only after a preview, and shows what the write did', 
     await expect(summary.getByTestId('written-inserted')).toHaveText('2');
     await expect(summary.getByTestId('written-deleted')).toHaveText('1');
 
+    // Index writes say which index changed.
+    await typeQuery(script, 'db.scribbles.createIndex({ a: 1 })');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('Builds the index a_1.');
+    await dialog.getByRole('button', { name: 'Run createIndex' }).click();
+    await expect(summary.getByTestId('written-indexes')).toHaveText('Index a_1: created.');
+    await typeQuery(script, 'db.scribbles.dropIndex({ a: 1 })');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('Drops the index a_1.');
+    await dialog.getByRole('button', { name: 'Run dropIndex' }).click();
+    await expect(summary.getByTestId('written-indexes')).toHaveText('Index a_1: dropped.');
+
     // A write runs on its own.
     await typeQuery(script, 'db.scribbles.find({})\ndb.scribbles.insertOne({ _id: 3 })');
     await bar.getByRole('button', { name: 'Run All' }).click();
