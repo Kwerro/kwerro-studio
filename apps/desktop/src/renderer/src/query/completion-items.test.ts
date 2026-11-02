@@ -226,6 +226,17 @@ describe('completionItems', () => {
       'readConcern',
       'verbosity',
       'timestamp',
+      'update',
+      'replacement',
+      'updateOrReplacement',
+      'documents',
+      'documentOrDocuments',
+      'bulkOperations',
+      'indexNames',
+      'nameOrDocument',
+      'profilingLevel',
+      'opid',
+      'writeConcern',
       'any',
     ];
     for (const kind of kinds) expect(Object.hasOwn(en, `script.kind.${kind}`), kind).toBe(true);

@@ -79,9 +79,12 @@ export function scriptProblems(script: string): EditorProblem[] {
   const warnings = statements.flatMap((statement) =>
     statement.hints.map((hint): EditorProblem => ({
       error: { offset: hint.offset, length: hint.length },
-      message: t(`script.hint.${hint.code}`),
+      message: t(
+        `script.hint.${hint.code}`,
+        hint.runsAs === undefined ? undefined : { runsAs: hint.runsAs },
+      ),
       severity: 'warning',
-      tag: hint.code === 'countIsDeprecated' ? 'deprecated' : 'unnecessary',
+      tag: hint.code === 'noEffect' ? 'unnecessary' : 'deprecated',
     })),
   );
   return [

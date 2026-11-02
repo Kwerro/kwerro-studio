@@ -132,6 +132,12 @@ export const en = {
   'query.error.expectedString': 'This must be text in quotes, such as "name".',
   'query.error.leftToShell':
     '“{text}” is left to the Shell: Script mode runs literal method calls only, without user management, replica set or sharding commands, other databases or JavaScript.',
+  'query.error.expectedUpdate':
+    'An update needs $ operators, such as { $set: { field: value } }, or a pipeline in brackets.',
+  'query.error.expectedReplacement':
+    'A replacement is a whole document, without $ operators; use an update method to change fields.',
+  'query.error.invalidBulkOperation':
+    'Each operation must be one of insertOne, updateOne, updateMany, replaceOne, deleteOne or deleteMany, with its fields, such as { insertOne: { document: { … } } }.',
   'query.error.notAPipeline':
     'A pipeline is a list of stages in brackets, such as [ { $match: { … } } ].',
   'query.error.notAStage':
@@ -338,6 +344,51 @@ export const en = {
     'Runs a command on this database. Only commands that read are allowed; others are refused before anything is sent.',
   'script.doc.db.adminCommand':
     'Runs a command on the admin database. Only commands that read are allowed.',
+  'script.doc.insertOne': 'Inserts one document. One without an _id gets a new ObjectId.',
+  'script.doc.insertMany':
+    'Inserts a list of documents. In order by default: it stops at the first error, keeping what it inserted.',
+  'script.doc.updateOne': 'Updates the first document the filter matches.',
+  'script.doc.updateMany': 'Updates every document the filter matches.',
+  'script.doc.replaceOne':
+    'Replaces the first document the filter matches with a whole new one, keeping its _id.',
+  'script.doc.deleteOne': 'Deletes the first document the filter matches.',
+  'script.doc.deleteMany': 'Deletes every document the filter matches.',
+  'script.doc.findOneAndUpdate':
+    'Updates the first document the filter matches and returns it, as it was before unless returnDocument is "after".',
+  'script.doc.findOneAndReplace':
+    'Replaces the first document the filter matches and returns it, as it was before unless returnDocument is "after".',
+  'script.doc.findOneAndDelete': 'Deletes the first document the filter matches and returns it.',
+  'script.doc.bulkWrite':
+    'Runs a list of inserts, updates, replaces and deletes. In order by default: it stops at the first error, keeping what it did.',
+  'script.doc.insert': 'Deprecated: runs as insertOne, or insertMany for a list.',
+  'script.doc.update':
+    'Deprecated: runs as updateOne, updateMany with multi: true, or replaceOne for a whole document.',
+  'script.doc.remove': 'Deprecated: runs as deleteMany, or deleteOne with justOne.',
+  'script.doc.save':
+    'Deprecated: runs as insertOne, or as replaceOne with upsert when the document has an _id.',
+  'script.doc.findAndModify':
+    'Deprecated: runs as findOneAndUpdate, findOneAndReplace or findOneAndDelete.',
+  'script.doc.createIndex': 'Builds an index on the keys given, such as { email: 1 }.',
+  'script.doc.createIndexes': 'Builds several indexes at once, with the same options.',
+  'script.doc.dropIndex': 'Drops one index, by name or key pattern.',
+  'script.doc.dropIndexes': 'Drops the indexes named, or every index but _id when none are named.',
+  'script.doc.hideIndex': 'Hides an index from the query planner, while keeping it up to date.',
+  'script.doc.unhideIndex': 'Lets the query planner use a hidden index again.',
+  'script.doc.createSearchIndex': 'Creates an Atlas Search index.',
+  'script.doc.updateSearchIndex': 'Changes the definition of an Atlas Search index.',
+  'script.doc.dropSearchIndex': 'Drops an Atlas Search index.',
+  'script.doc.renameCollection':
+    'Renames the collection. With dropTarget, a collection already holding the new name is dropped first.',
+  'script.doc.validate':
+    'Checks the collection’s data and indexes. It can block the collection while it runs, especially with full: true.',
+  'script.doc.drop': 'Drops the collection with its documents and indexes.',
+  'script.doc.db.createCollection':
+    'Creates a collection, optionally capped, time-series, clustered or with validation rules.',
+  'script.doc.db.createView': 'Creates a view: a pipeline over a collection, read like one.',
+  'script.doc.db.setProfilingLevel':
+    'Sets the database profiler: 0 off, 1 slow operations, 2 everything.',
+  'script.doc.db.killOp': 'Stops a running operation, by its id from currentOp.',
+  'script.doc.db.dropDatabase': 'Drops this database with every collection in it.',
   'script.doc.chain.sort': 'The order of the results: { field: 1 } or { field: -1 }.',
   'script.doc.chain.projection': 'Which fields to return.',
   'script.doc.chain.skip': 'How many results to skip.',
@@ -381,9 +432,21 @@ export const en = {
   'script.kind.readConcern': 'a level, or { level: … }',
   'script.kind.verbosity': 'a verbosity, or true or false',
   'script.kind.timestamp': 'a Timestamp',
+  'script.kind.update': 'an update: { $set: … } and other $ operators, or a pipeline',
+  'script.kind.replacement': 'a whole document, without $ operators',
+  'script.kind.updateOrReplacement': 'an update with $ operators, or a whole document',
+  'script.kind.documents': 'a list of documents',
+  'script.kind.documentOrDocuments': 'a document, or a list of documents',
+  'script.kind.bulkOperations': 'a list of operations, such as { insertOne: { document: … } }',
+  'script.kind.indexNames': 'an index name, a list of names, or "*"',
+  'script.kind.nameOrDocument': 'a name, or the whole description as a document',
+  'script.kind.profilingLevel': '0 (off), 1 (slow operations) or 2 (everything)',
+  'script.kind.opid': 'an operation id from currentOp',
+  'script.kind.writeConcern': 'a write concern: { w, j, wtimeout }',
   'script.kind.any': 'any value',
   'script.kind.oneOf': 'one of {values}',
   'script.hint.countIsDeprecated': 'count is deprecated; it runs as countDocuments.',
+  'script.hint.writeIsDeprecated': 'This method is deprecated; it runs as {runsAs}.',
   'script.hint.noEffect': 'This has no effect here: results are read a page at a time.',
   'completion.statement': 'A query on this collection.',
   'completion.collection': 'Collection',

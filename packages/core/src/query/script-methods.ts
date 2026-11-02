@@ -50,6 +50,28 @@ export type ValueKind =
   /** One of the three explain verbosities, or `true`/`false`. */
   | 'verbosity'
   | 'timestamp'
+  /** An update: a document of update operators (`{ $set: … }`) or a pipeline. */
+  | 'update'
+  /** A whole document to store in place of one: no `$` operators at the top. */
+  | 'replacement'
+  /** A list of documents. */
+  | 'documents'
+  /** An update, or a whole document to store in its place, as the deprecated `update` takes. */
+  | 'updateOrReplacement'
+  /** One document or a list of them, as the deprecated `insert` takes. */
+  | 'documentOrDocuments'
+  /** A list of `{ insertOne: … }`, `{ updateMany: … }` and like operations. */
+  | 'bulkOperations'
+  /** An index name, a list of names, or `"*"` for every index but `_id`. */
+  | 'indexNames'
+  /** Text or a document, such as a search index's name or its whole description. */
+  | 'nameOrDocument'
+  /** The profiler level: 0, 1 or 2. */
+  | 'profilingLevel'
+  /** An operation id from `currentOp`: a number, or `"shard:number"` on a sharded cluster. */
+  | 'opid'
+  /** A write concern: `{ w: …, j: …, wtimeout: … }`. */
+  | 'writeConcern'
   | 'any'
   | { oneOf: readonly string[] };
 
@@ -58,7 +80,32 @@ export type OptionsSpec = Readonly<Record<string, ValueKind>>;
 
 /** The names positional arguments are kept under. */
 export type ArgumentName =
-  'filter' | 'field' | 'pipeline' | 'name' | 'command' | 'verbosity' | 'applySkipLimit';
+  | 'filter'
+  | 'field'
+  | 'pipeline'
+  | 'name'
+  | 'command'
+  | 'verbosity'
+  | 'applySkipLimit'
+  // Writes
+  | 'document'
+  | 'documents'
+  | 'update'
+  | 'replacement'
+  | 'operations'
+  | 'keys'
+  | 'index'
+  | 'indexes'
+  | 'definition'
+  | 'newName'
+  | 'dropTarget'
+  | 'source'
+  | 'level'
+  | 'opid'
+  /** The deprecated `findAndModify`'s one document. */
+  | 'spec'
+  /** The deprecated `remove`'s second argument: `true`, or its options. */
+  | 'justOne';
 
 export type ArgumentSpec =
   | {
@@ -77,7 +124,7 @@ export type ArgumentSpec =
     };
 
 /** Hints shown on methods that run but are worth a word. */
-export type ScriptHintCode = 'countIsDeprecated' | 'noEffect';
+export type ScriptHintCode = 'countIsDeprecated' | 'noEffect' | 'writeIsDeprecated';
 
 /** A method later in a chain, such as `.sort(…)` after `find(…)`. */
 export interface ChainSpec {
@@ -276,6 +323,89 @@ const ROLE_OPTIONS = {
   showAuthenticationRestrictions: 'boolean',
 } as const satisfies OptionsSpec;
 
+const WRITE_CONCERN = { writeConcern: 'writeConcern' } as const satisfies OptionsSpec;
+
+const INSERT_OPTIONS = {
+  ...WRITE_CONCERN,
+  comment: 'any',
+  bypassDocumentValidation: 'boolean',
+} as const satisfies OptionsSpec;
+
+const DELETE_OPTIONS = {
+  ...WRITE_CONCERN,
+  comment: 'any',
+  collation: 'document',
+  hint: 'hint',
+  let: 'document',
+} as const satisfies OptionsSpec;
+
+const REPLACE_OPTIONS = {
+  ...DELETE_OPTIONS,
+  upsert: 'boolean',
+  bypassDocumentValidation: 'boolean',
+} as const satisfies OptionsSpec;
+
+const UPDATE_OPTIONS = {
+  ...REPLACE_OPTIONS,
+  arrayFilters: 'documents',
+} as const satisfies OptionsSpec;
+
+const FIND_AND_DELETE_OPTIONS = {
+  ...DELETE_OPTIONS,
+  projection: 'document',
+  sort: 'sort',
+  maxTimeMS: 'count',
+} as const satisfies OptionsSpec;
+
+const FIND_AND_REPLACE_OPTIONS = {
+  ...FIND_AND_DELETE_OPTIONS,
+  upsert: 'boolean',
+  bypassDocumentValidation: 'boolean',
+  returnDocument: { oneOf: ['before', 'after'] },
+  /** The shell's older way to say `returnDocument: "after"`. */
+  returnNewDocument: 'boolean',
+} as const satisfies OptionsSpec;
+
+const INDEX_OPTIONS = {
+  name: 'string',
+  unique: 'boolean',
+  sparse: 'boolean',
+  hidden: 'boolean',
+  expireAfterSeconds: 'count',
+  partialFilterExpression: 'document',
+  collation: 'document',
+  wildcardProjection: 'document',
+  weights: 'document',
+  default_language: 'string',
+  language_override: 'string',
+  textIndexVersion: 'count',
+  '2dsphereIndexVersion': 'count',
+  bits: 'count',
+  min: 'any',
+  max: 'any',
+  storageEngine: 'document',
+  comment: 'any',
+  ...WRITE_CONCERN,
+} as const satisfies OptionsSpec;
+
+const CREATE_COLLECTION_OPTIONS = {
+  capped: 'boolean',
+  size: 'count',
+  max: 'count',
+  validator: 'document',
+  validationLevel: { oneOf: ['off', 'strict', 'moderate'] },
+  validationAction: { oneOf: ['error', 'warn', 'errorAndLog'] },
+  timeseries: 'document',
+  expireAfterSeconds: 'count',
+  clusteredIndex: 'document',
+  changeStreamPreAndPostImages: 'document',
+  collation: 'document',
+  storageEngine: 'document',
+  indexOptionDefaults: 'document',
+  comment: 'any',
+  ...WRITE_CONCERN,
+} as const satisfies OptionsSpec;
+
 /** What a method returns, which decides the result tab's view. */
 export type ResultShape =
   | 'documents'
@@ -283,6 +413,8 @@ export type ResultShape =
   | 'values'
   | 'value'
   | 'stream'
+  /** A write: a summary of what changed, or the document a `findOneAnd…` returns. */
+  | 'write'
   /** Depends on the chain's ending (find) or the command (runCommand). */
   | 'varies';
 
@@ -298,6 +430,10 @@ export interface OperationSpec {
   hint?: ScriptHintCode;
   result: ResultShape;
   signature: string;
+  /** It changes data or schema: it runs only after a preview and confirmation, never on read-only connections. */
+  write?: true;
+  /** A deprecated write, and the operations it may run as (decided by its arguments). */
+  runsAs?: readonly string[];
 }
 
 const CURSOR_CHAIN = [
@@ -654,6 +790,395 @@ export const SCRIPT_OPERATIONS = {
     result: 'varies',
     signature: 'db.adminCommand(command)',
   },
+  insertOne: {
+    scope: 'collection',
+    method: 'insertOne',
+    args: [
+      { name: 'document', kind: 'document' },
+      { options: INSERT_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'insertOne(document, options?)',
+  },
+  insertMany: {
+    scope: 'collection',
+    method: 'insertMany',
+    args: [
+      { name: 'documents', kind: 'documents' },
+      { options: { ...INSERT_OPTIONS, ordered: 'boolean' }, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'insertMany(documents, options?)',
+  },
+  updateOne: {
+    scope: 'collection',
+    method: 'updateOne',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'update', kind: 'update' },
+      { options: { ...UPDATE_OPTIONS, sort: 'sort' }, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'updateOne(filter, update, options?)',
+  },
+  updateMany: {
+    scope: 'collection',
+    method: 'updateMany',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'update', kind: 'update' },
+      { options: UPDATE_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'updateMany(filter, update, options?)',
+  },
+  replaceOne: {
+    scope: 'collection',
+    method: 'replaceOne',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'replacement', kind: 'replacement' },
+      { options: { ...REPLACE_OPTIONS, sort: 'sort' }, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'replaceOne(filter, replacement, options?)',
+  },
+  deleteOne: {
+    scope: 'collection',
+    method: 'deleteOne',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { options: DELETE_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'deleteOne(filter, options?)',
+  },
+  deleteMany: {
+    scope: 'collection',
+    method: 'deleteMany',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { options: DELETE_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'deleteMany(filter, options?)',
+  },
+  findOneAndUpdate: {
+    scope: 'collection',
+    method: 'findOneAndUpdate',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'update', kind: 'update' },
+      { options: { ...FIND_AND_REPLACE_OPTIONS, arrayFilters: 'documents' }, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'findOneAndUpdate(filter, update, options?)',
+  },
+  findOneAndReplace: {
+    scope: 'collection',
+    method: 'findOneAndReplace',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'replacement', kind: 'replacement' },
+      { options: FIND_AND_REPLACE_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'findOneAndReplace(filter, replacement, options?)',
+  },
+  findOneAndDelete: {
+    scope: 'collection',
+    method: 'findOneAndDelete',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { options: FIND_AND_DELETE_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'findOneAndDelete(filter, options?)',
+  },
+  bulkWrite: {
+    scope: 'collection',
+    method: 'bulkWrite',
+    args: [
+      { name: 'operations', kind: 'bulkOperations' },
+      {
+        options: { ...INSERT_OPTIONS, ordered: 'boolean', let: 'document' },
+        optional: true,
+      },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'bulkWrite(operations, options?)',
+  },
+  insert: {
+    scope: 'collection',
+    method: 'insert',
+    args: [
+      { name: 'documents', kind: 'documentOrDocuments' },
+      { options: { ...INSERT_OPTIONS, ordered: 'boolean' }, optional: true },
+    ],
+    hint: 'writeIsDeprecated',
+    result: 'write',
+    write: true,
+    runsAs: ['insertOne', 'insertMany'],
+    signature: 'insert(documents, options?)',
+  },
+  update: {
+    scope: 'collection',
+    method: 'update',
+    args: [
+      { name: 'filter', kind: 'document' },
+      { name: 'update', kind: 'updateOrReplacement' },
+      { options: { ...UPDATE_OPTIONS, multi: 'boolean' }, optional: true },
+    ],
+    hint: 'writeIsDeprecated',
+    result: 'write',
+    write: true,
+    runsAs: ['updateOne', 'updateMany', 'replaceOne'],
+    signature: 'update(filter, update, options?)',
+  },
+  remove: {
+    scope: 'collection',
+    method: 'remove',
+    args: [
+      { name: 'filter', kind: 'document' },
+      {
+        options: { ...DELETE_OPTIONS, justOne: 'boolean' },
+        optional: true,
+        shorthand: { option: 'justOne', kind: 'boolean' },
+      },
+    ],
+    hint: 'writeIsDeprecated',
+    result: 'write',
+    write: true,
+    runsAs: ['deleteOne', 'deleteMany'],
+    signature: 'remove(filter, justOne? | options?)',
+  },
+  save: {
+    scope: 'collection',
+    method: 'save',
+    args: [
+      { name: 'document', kind: 'document' },
+      { options: WRITE_CONCERN, optional: true },
+    ],
+    hint: 'writeIsDeprecated',
+    result: 'write',
+    write: true,
+    runsAs: ['insertOne', 'replaceOne'],
+    signature: 'save(document, options?)',
+  },
+  findAndModify: {
+    scope: 'collection',
+    method: 'findAndModify',
+    args: [
+      {
+        options: {
+          query: 'document',
+          sort: 'sort',
+          update: 'updateOrReplacement',
+          remove: 'boolean',
+          new: 'boolean',
+          fields: 'document',
+          upsert: 'boolean',
+          arrayFilters: 'documents',
+          collation: 'document',
+          hint: 'hint',
+          let: 'document',
+          maxTimeMS: 'count',
+          bypassDocumentValidation: 'boolean',
+          comment: 'any',
+          ...WRITE_CONCERN,
+        },
+        optional: true,
+      },
+    ],
+    hint: 'writeIsDeprecated',
+    result: 'write',
+    write: true,
+    runsAs: ['findOneAndUpdate', 'findOneAndReplace', 'findOneAndDelete'],
+    signature: 'findAndModify(spec)',
+  },
+  createIndex: {
+    scope: 'collection',
+    method: 'createIndex',
+    args: [
+      { name: 'keys', kind: 'document' },
+      { options: INDEX_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'createIndex(keys, options?)',
+  },
+  createIndexes: {
+    scope: 'collection',
+    method: 'createIndexes',
+    args: [
+      { name: 'keys', kind: 'documents' },
+      { options: INDEX_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'createIndexes(keyPatterns, options?)',
+  },
+  dropIndex: {
+    scope: 'collection',
+    method: 'dropIndex',
+    args: [{ name: 'index', kind: 'hint' }],
+    result: 'write',
+    write: true,
+    signature: 'dropIndex(index)',
+  },
+  dropIndexes: {
+    scope: 'collection',
+    method: 'dropIndexes',
+    args: [{ name: 'indexes', kind: 'indexNames', optional: true }],
+    result: 'write',
+    write: true,
+    signature: 'dropIndexes(indexes?)',
+  },
+  hideIndex: {
+    scope: 'collection',
+    method: 'hideIndex',
+    args: [{ name: 'index', kind: 'hint' }],
+    result: 'write',
+    write: true,
+    signature: 'hideIndex(index)',
+  },
+  unhideIndex: {
+    scope: 'collection',
+    method: 'unhideIndex',
+    args: [{ name: 'index', kind: 'hint' }],
+    result: 'write',
+    write: true,
+    signature: 'unhideIndex(index)',
+  },
+  createSearchIndex: {
+    scope: 'collection',
+    method: 'createSearchIndex',
+    args: [
+      { name: 'name', kind: 'nameOrDocument' },
+      { name: 'definition', kind: 'document', optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'createSearchIndex(name | description, definition?)',
+  },
+  updateSearchIndex: {
+    scope: 'collection',
+    method: 'updateSearchIndex',
+    args: [
+      { name: 'name', kind: 'string' },
+      { name: 'definition', kind: 'document' },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'updateSearchIndex(name, definition)',
+  },
+  dropSearchIndex: {
+    scope: 'collection',
+    method: 'dropSearchIndex',
+    args: [{ name: 'name', kind: 'string' }],
+    result: 'write',
+    write: true,
+    signature: 'dropSearchIndex(name)',
+  },
+  renameCollection: {
+    scope: 'collection',
+    method: 'renameCollection',
+    args: [
+      { name: 'newName', kind: 'string' },
+      { name: 'dropTarget', kind: 'boolean', optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'renameCollection(newName, dropTarget?)',
+  },
+  validate: {
+    scope: 'collection',
+    method: 'validate',
+    args: [
+      {
+        options: { full: 'boolean', metadata: 'boolean', checkBSONConformance: 'boolean' },
+        optional: true,
+        shorthand: { option: 'full', kind: 'boolean' },
+      },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'validate(full? | options?)',
+  },
+  drop: {
+    scope: 'collection',
+    method: 'drop',
+    args: [{ options: WRITE_CONCERN, optional: true }],
+    result: 'write',
+    write: true,
+    signature: 'drop(options?)',
+  },
+  'db.createCollection': {
+    scope: 'database',
+    method: 'createCollection',
+    args: [
+      { name: 'name', kind: 'string' },
+      { options: CREATE_COLLECTION_OPTIONS, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'db.createCollection(name, options?)',
+  },
+  'db.createView': {
+    scope: 'database',
+    method: 'createView',
+    args: [
+      { name: 'name', kind: 'string' },
+      { name: 'source', kind: 'string' },
+      { name: 'pipeline', kind: 'pipeline' },
+      { options: { collation: 'document', comment: 'any', ...WRITE_CONCERN }, optional: true },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'db.createView(name, source, pipeline, options?)',
+  },
+  'db.setProfilingLevel': {
+    scope: 'database',
+    method: 'setProfilingLevel',
+    args: [
+      { name: 'level', kind: 'profilingLevel' },
+      {
+        options: { slowms: 'count', sampleRate: 'any', filter: 'document' },
+        optional: true,
+        shorthand: { option: 'slowms', kind: 'count' },
+      },
+    ],
+    result: 'write',
+    write: true,
+    signature: 'db.setProfilingLevel(level, slowms? | options?)',
+  },
+  'db.killOp': {
+    scope: 'database',
+    method: 'killOp',
+    args: [{ name: 'opid', kind: 'opid' }],
+    result: 'write',
+    write: true,
+    signature: 'db.killOp(opid)',
+  },
+  'db.dropDatabase': {
+    scope: 'database',
+    method: 'dropDatabase',
+    args: [{ options: WRITE_CONCERN, optional: true }],
+    result: 'write',
+    write: true,
+    signature: 'db.dropDatabase(options?)',
+  },
 } as const satisfies Record<string, OperationSpec>;
 export type ScriptOperation = keyof typeof SCRIPT_OPERATIONS;
 
@@ -670,6 +1195,68 @@ export function operationNamed(
 export function operationSpec(operation: ScriptOperation): OperationSpec {
   return SCRIPT_OPERATIONS[operation];
 }
+
+/** Deprecated writes: the parser reads each as the modern operation it runs as. */
+export type DeprecatedWrite = 'insert' | 'update' | 'remove' | 'save' | 'findAndModify';
+
+/** An operation a statement can hold once read: every one but the deprecated writes. */
+export type StatementOperation = Exclude<ScriptOperation, DeprecatedWrite>;
+
+/** Operations that change data or schema. */
+export type WriteOperation = {
+  [K in StatementOperation]: (typeof SCRIPT_OPERATIONS)[K] extends { write: true } ? K : never;
+}[StatementOperation];
+
+/** Operations that only read. */
+export type ReadOperation = Exclude<StatementOperation, WriteOperation>;
+
+/** Whether an operation changes data or schema. */
+export function isWriteOperation(operation: ScriptOperation): operation is WriteOperation {
+  return (SCRIPT_OPERATIONS[operation] as OperationSpec).write === true;
+}
+
+/** The operations of a bulkWrite, and the fields each takes. */
+export const BULK_OPERATIONS = {
+  insertOne: { document: 'document' },
+  updateOne: {
+    filter: 'document',
+    update: 'update',
+    upsert: 'boolean',
+    arrayFilters: 'documents',
+    collation: 'document',
+    hint: 'hint',
+    sort: 'sort',
+  },
+  updateMany: {
+    filter: 'document',
+    update: 'update',
+    upsert: 'boolean',
+    arrayFilters: 'documents',
+    collation: 'document',
+    hint: 'hint',
+  },
+  replaceOne: {
+    filter: 'document',
+    replacement: 'replacement',
+    upsert: 'boolean',
+    collation: 'document',
+    hint: 'hint',
+    sort: 'sort',
+  },
+  deleteOne: { filter: 'document', collation: 'document', hint: 'hint' },
+  deleteMany: { filter: 'document', collation: 'document', hint: 'hint' },
+} as const satisfies Record<string, OptionsSpec>;
+export type BulkOperation = keyof typeof BULK_OPERATIONS;
+
+/** The fields each bulk operation must have. */
+export const BULK_REQUIRED: Readonly<Record<BulkOperation, readonly string[]>> = {
+  insertOne: ['document'],
+  updateOne: ['filter', 'update'],
+  updateMany: ['filter', 'update'],
+  replaceOne: ['filter', 'replacement'],
+  deleteOne: ['filter'],
+  deleteMany: ['filter'],
+};
 
 export function isChainMethod(name: string): name is ChainMethod {
   return Object.hasOwn(CHAIN_METHODS, name);

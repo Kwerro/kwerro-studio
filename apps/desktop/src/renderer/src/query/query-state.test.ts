@@ -412,6 +412,16 @@ describe('Script mode', () => {
     expect(scriptProblems(broken)).toHaveLength(1);
   });
 
+  it('says what a deprecated write runs as, struck through', () => {
+    expect(scriptProblems('db.users.insert([{ a: 1 }])')).toEqual([
+      expect.objectContaining({
+        message: 'This method is deprecated; it runs as insertMany.',
+        severity: 'warning',
+        tag: 'deprecated',
+      }),
+    ]);
+  });
+
   it('warns, without failing, on methods that run but are deprecated or have no effect', () => {
     const script = 'db.users.count({});\ndb.users.find({}).batchSize(10)';
     const problems = scriptProblems(script);

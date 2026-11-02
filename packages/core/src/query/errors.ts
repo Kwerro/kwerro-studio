@@ -46,6 +46,10 @@ export const queryErrorCodes = [
   'expectedArray',
   'expectedString',
   'leftToShell',
+  // Script writes
+  'expectedUpdate',
+  'expectedReplacement',
+  'invalidBulkOperation',
   // Aggregation: [ { $stage: … }, … ]
   'notAPipeline',
   'notAStage',

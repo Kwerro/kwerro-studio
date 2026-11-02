@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { BSON, type Db, type MongoClient } from 'mongodb';
-import type { ScriptOperation, ScriptStatement } from '@burrowly/core';
+import { isWriteOperation, type ReadOperation, type ScriptStatement } from '@burrowly/core';
 import type { CollectionRef, IpcParsedRequest, ScriptRunResponse } from '@burrowly/shared';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { queryRejection, toBrowseError } from '../browse/browse-errors';
@@ -81,6 +81,14 @@ export class ScriptRunner {
   async run(request: IpcParsedRequest<'script:run'>): Promise<ScriptRunResponse> {
     const { requestId, connectionId, database } = request;
     const statement = parsedStatement(request.statement);
+    const { operation } = statement;
+    // Writes never run here: they go through WriteService, after a preview and confirmation.
+    if (isWriteOperation(operation)) {
+      throw new UserFacingError(
+        'INVALID_QUERY',
+        'This method changes data: it runs only after a preview and confirmation.',
+      );
+    }
     return await this.options.operations.run(
       `script.${statement.operation}`,
       connectionId,
@@ -92,7 +100,7 @@ export class ScriptRunner {
           collection: collectionOf(statement, request.collection),
           signal,
         };
-        const result = await this.dispatch(statement.operation, run);
+        const result = await this.dispatch(operation, run);
         this.options.logger.debug('script.ran', {
           operation: statement.operation,
           kind: result.kind,
@@ -118,7 +126,7 @@ export class ScriptRunner {
   }
 
   /** The one function for each operation. */
-  private dispatch(operation: ScriptOperation, run: Run): Promise<ScriptRunResponse> {
+  private dispatch(operation: ReadOperation, run: Run): Promise<ScriptRunResponse> {
     switch (operation) {
       case 'findOne':
         return this.findOne(run);
