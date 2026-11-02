@@ -36,6 +36,8 @@ export const scriptWriteFacts = [
   'total',
   /** With upsert: it inserts a document when none matches. */
   'mayInsert',
+  /** A bulkWrite's operations of one kind (`name`), and how many. */
+  'operations',
 ] as const;
 export type ScriptWriteFact = (typeof scriptWriteFacts)[number];
 
@@ -114,5 +116,12 @@ export const ScriptWriteRunResponseSchema = z.object({
   ids: z.array(z.string()).max(SCRIPT_WRITE_MAX_IDS),
   /** More ids than are listed. */
   moreIds: z.boolean(),
+  /**
+   * For `findOneAnd…`: the document it returned, as canonical Extended
+   * JSON (null when none matched), as it was before the change or after.
+   */
+  returned: z
+    .object({ document: z.string().nullable(), when: z.enum(['before', 'after']) })
+    .optional(),
 });
 export type ScriptWriteRunResponse = z.infer<typeof ScriptWriteRunResponseSchema>;

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type Collection, type Document, type MongoClient, type UpdateResult } from 'mongodb';
+import {
+  BSON,
+  type AnyBulkWriteOperation,
+  type BulkWriteResult,
+  type Collection,
+  type Document,
+  type ModifyResult,
+  type MongoClient,
+  type UpdateResult,
+} from 'mongodb';
 import type { ScriptStatement, ScriptValue, WriteOperation } from '@burrowly/core';
 import {
   BULK_SAMPLE_SIZE,
@@ -11,7 +20,7 @@ import {
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
-import { driverValue, filterOf, optionsOf } from '../script/script-values';
+import { driverValue, filterOf, maxTimeOf, optionsOf } from '../script/script-values';
 import { toWriteError } from './write-errors';
 
 /*
@@ -62,6 +71,25 @@ const REPLACE_OPTIONS = ['upsert', 'collation', 'hint', 'let', 'bypassDocumentVa
 const DELETE_OPTIONS = ['collation', 'hint', 'let'];
 /** What a preview counts and samples with, so it matches what the write will. */
 const MATCH_OPTIONS = ['collation', 'hint'];
+const FIND_AND_DELETE_OPTIONS = ['projection', 'sort', 'collation', 'hint', 'let'];
+const FIND_AND_REPLACE_OPTIONS = [
+  ...FIND_AND_DELETE_OPTIONS,
+  'upsert',
+  'returnDocument',
+  'bypassDocumentValidation',
+];
+const FIND_AND_UPDATE_OPTIONS = [...FIND_AND_REPLACE_OPTIONS, 'arrayFilters'];
+/** The `updateMany` and `deleteMany` of a bulkWrite counted for its preview; past this, it is confirmed by name. */
+const BULK_COUNTED = 20;
+/** The operations a bulkWrite may hold, in the order a preview lists them. */
+const BULK_KINDS = [
+  'insertOne',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+] as const;
 
 const canonical = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: false });
 
@@ -122,6 +150,10 @@ function totalOf(client: MongoClient, database: string, collection: string, maxT
     .catch(() => null);
 }
 
+/** Confirming by typing the collection's name. */
+const byCollectionName = (collection: string) =>
+  ({ by: 'name', name: collection, of: 'collection' }) as const;
+
 /** How many documents a filter matches; null when counting takes too long, or with $where. */
 async function countMatches(
   target: Collection,
@@ -153,6 +185,78 @@ function updated(result: UpdateResult): Pick<ScriptWriteRunResponse, 'counts' | 
       ...(upsertedCount > 0 && { upserted: upsertedCount }),
     },
     ...idList(upsertedId === null ? [] : [upsertedId]),
+  };
+}
+
+/** A bulkWrite's result, as the summary says it. */
+function bulkDone(
+  result: BulkWriteResult,
+): Pick<ScriptWriteRunResponse, 'counts' | 'ids' | 'moreIds'> {
+  return {
+    counts: {
+      inserted: result.insertedCount,
+      matched: result.matchedCount,
+      modified: result.modifiedCount,
+      deleted: result.deletedCount,
+      upserted: result.upsertedCount,
+    },
+    ...idList([
+      ...(Object.values(result.insertedIds) as unknown[]),
+      ...(Object.values(result.upsertedIds) as unknown[]),
+    ]),
+  };
+}
+
+/** A bulkWrite's operations, as the driver takes them. */
+function bulkOperations(statement: ScriptStatement): AnyBulkWriteOperation[] {
+  const value = statement.args.operations;
+  if (!value) throw new UserFacingError('INVALID_QUERY', 'The operations are missing.');
+  return driverValue('operations', value) as AnyBulkWriteOperation[];
+}
+
+/** Asks a `findOneAnd…` for what it changed, not only the document. */
+const WITH_METADATA = { includeResultMetadata: true } as const;
+
+/**
+ * What a `findOneAnd…` needs beyond the statement's options: BSON types
+ * kept as read, and `returnNewDocument: true` (the
+ * shell's older spelling) as `returnDocument: "after"`.
+ */
+function findAndModifyOptions(statement: ScriptStatement): Document {
+  return {
+    ...PRESERVE_TYPES,
+    ...(flag(statement, 'returnNewDocument') && { returnDocument: 'after' }),
+  };
+}
+
+/** A `findOneAnd…`'s result: what it changed, and the document it returned. */
+function modified(
+  result: ModifyResult,
+  statement: ScriptStatement,
+  kind: 'update' | 'delete',
+): Pick<ScriptWriteRunResponse, 'counts' | 'ids' | 'moreIds' | 'returned'> {
+  const { value, lastErrorObject } = result;
+  const after =
+    flag(statement, 'returnNewDocument') ||
+    (statement.options['returnDocument']?.value.type === 'string' &&
+      statement.options['returnDocument'].value.value === 'after');
+  const returned = {
+    document: value ? canonical(value) : null,
+    when: kind === 'update' && after ? ('after' as const) : ('before' as const),
+  };
+  if (kind === 'delete') {
+    return { counts: { deleted: value ? 1 : 0 }, ids: [], moreIds: false, returned };
+  }
+  const existed = lastErrorObject?.['updatedExisting'] === true;
+  const upserted: unknown = lastErrorObject?.['upserted'];
+  return {
+    counts: {
+      matched: existed ? 1 : 0,
+      modified: existed ? 1 : 0,
+      ...(upserted !== undefined && { upserted: 1 }),
+    },
+    ...idList(upserted === undefined ? [] : [upserted]),
+    returned,
   };
 }
 
@@ -230,9 +334,12 @@ export async function previewScriptWrite({
     case 'updateOne':
     case 'replaceOne':
     case 'deleteOne':
+    case 'findOneAndUpdate':
+    case 'findOneAndReplace':
+    case 'findOneAndDelete':
     case 'updateMany':
     case 'deleteMany': {
-      const one = operation.endsWith('One');
+      const one = operation !== 'updateMany' && operation !== 'deleteMany';
       const filter = filterOf(statement);
       const coll = client.db(database).collection(collection);
       const matching = optionsOf(statement, MATCH_OPTIONS);
@@ -256,11 +363,15 @@ export async function previewScriptWrite({
         (Object.keys(filter).length === 0 ||
           matches === null ||
           (total !== null && matches >= total));
-      const confirm = everyDocument
-        ? ({ by: 'name', name: collection, of: 'collection' } as const)
-        : click;
+      const confirm = everyDocument ? byCollectionName(collection) : click;
+      // findOneAnd… may say how long it may take; never longer than a single write's limit.
+      const maxTimeMS = !one
+        ? limits.many
+        : operation.startsWith('findOneAnd')
+          ? maxTimeOf(statement, limits.single)
+          : limits.single;
       return {
-        plan: plan(one ? limits.single : limits.many, confirm),
+        plan: plan(maxTimeMS, confirm),
         response: {
           operation,
           target,
@@ -275,10 +386,53 @@ export async function previewScriptWrite({
         },
       };
     }
-    case 'findOneAndUpdate':
-    case 'findOneAndReplace':
-    case 'findOneAndDelete':
-    case 'bulkWrite':
+    case 'bulkWrite': {
+      const operations = bulkOperations(statement);
+      const coll = client.db(database).collection(collection);
+      const total = await totalOf(client, database, collection, limits.single);
+      // Writes to many documents decide whether this is confirmed by name.
+      const many = operations.flatMap((entry) => {
+        const [kind, body] = Object.entries(entry)[0] ?? [];
+        return kind === 'updateMany' || kind === 'deleteMany' ? [body as Document] : [];
+      });
+      let everyDocument = many.length > BULK_COUNTED;
+      for (const body of everyDocument ? [] : many) {
+        const filter = (body['filter'] ?? {}) as Document;
+        const options: Document = {};
+        const collation: unknown = body['collation'];
+        const hint: unknown = body['hint'];
+        if (collation !== undefined) options['collation'] = collation;
+        if (hint !== undefined) options['hint'] = hint;
+        const matches =
+          Object.keys(filter).length === 0 ? null : await countMatches(coll, filter, options);
+        if (matches === null || (total !== null && matches >= total)) {
+          everyDocument = true;
+          break;
+        }
+      }
+      const confirm = everyDocument ? byCollectionName(collection) : click;
+      return {
+        plan: plan(limits.many, confirm),
+        response: {
+          operation,
+          target,
+          facts: [
+            ...BULK_KINDS.flatMap((kind) => {
+              const count = operations.filter((entry) => kind in entry).length;
+              return count > 0 ? [{ fact: 'operations' as const, name: kind, count }] : [];
+            }),
+            { fact: 'total', count: total },
+          ],
+          samples: [],
+          notes: [
+            ordered(statement) ? 'ordered' : 'unordered',
+            ...(everyDocument ? (['everyDocument'] as const) : []),
+            'noUndo',
+          ],
+          confirm,
+        },
+      };
+    }
     case 'createIndex':
     case 'createIndexes':
     case 'dropIndex':
@@ -380,10 +534,50 @@ export async function runScriptWrite(
       );
       return { operation, target, counts: { deleted: deletedCount }, ids: [], moreIds: false };
     }
-    case 'findOneAndUpdate':
-    case 'findOneAndReplace':
-    case 'findOneAndDelete':
-    case 'bulkWrite':
+    case 'findOneAndUpdate': {
+      const result = await collection().findOneAndUpdate(
+        filterOf(statement),
+        updateArg(statement),
+        {
+          ...options(FIND_AND_UPDATE_OPTIONS),
+          ...findAndModifyOptions(statement),
+          ...WITH_METADATA,
+        },
+      );
+      return { operation, target, ...modified(result, statement, 'update') };
+    }
+    case 'findOneAndReplace': {
+      const result = await collection().findOneAndReplace(
+        filterOf(statement),
+        documentArg(statement, 'replacement'),
+        {
+          ...options(FIND_AND_REPLACE_OPTIONS),
+          ...findAndModifyOptions(statement),
+          ...WITH_METADATA,
+        },
+      );
+      return { operation, target, ...modified(result, statement, 'update') };
+    }
+    case 'findOneAndDelete': {
+      const result = await collection().findOneAndDelete(filterOf(statement), {
+        ...options(FIND_AND_DELETE_OPTIONS),
+        ...findAndModifyOptions(statement),
+        ...WITH_METADATA,
+      });
+      return { operation, target, ...modified(result, statement, 'delete') };
+    }
+    case 'bulkWrite': {
+      const operations = bulkOperations(statement);
+      try {
+        const result = await collection().bulkWrite(
+          operations,
+          options(['ordered', 'bypassDocumentValidation', 'let']),
+        );
+        return { operation, target, ...bulkDone(result) };
+      } catch (error: unknown) {
+        throw bulkSoFar(error, operations.length, ordered(statement));
+      }
+    }
     case 'createIndex':
     case 'createIndexes':
     case 'dropIndex':
@@ -403,6 +597,31 @@ export async function runScriptWrite(
     case 'db.dropDatabase':
       return notYet();
   }
+}
+
+/**
+ * A bulkWrite that failed part way: what it did before. In order, it
+ * stopped at the first error; otherwise it carried on, and says how many
+ * operations failed.
+ */
+function bulkSoFar(error: unknown, total: number, inOrder: boolean): unknown {
+  if (!(error instanceof Error) || error.name !== 'MongoBulkWriteError') return error;
+  if (numericCode(error) === INTERRUPTED) return error;
+  const { result, writeErrors } = error as { result?: BulkWriteResult; writeErrors?: unknown };
+  const failed = Array.isArray(writeErrors) ? writeErrors.length : 1;
+  const done = result ? bulkDone(result).counts : {};
+  const parts = Object.entries(done)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name} ${count}`);
+  const what =
+    parts.length > 0 ? `Done before the error: ${parts.join(', ')}.` : 'Nothing was done.';
+  const why = toWriteError(error).message;
+  return new UserFacingError(
+    'WRITE_REFUSED',
+    inOrder
+      ? `Stopped at an error among ${total} operations; what was done before it stays. ${what} ${why}`
+      : `${failed} of ${total} operations failed; the others ran. ${what} ${why}`,
+  );
 }
 
 /**

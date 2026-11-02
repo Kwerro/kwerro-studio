@@ -11,7 +11,11 @@ import { t } from '../i18n';
  * returned it; showing it never runs the write again.
  */
 export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse }) {
-  const { operation, target, counts, ids, moreIds } = written;
+  const { operation, target, counts, ids, moreIds, returned } = written;
+  const returnedLabel =
+    operation === 'findOneAndDelete'
+      ? t('script.written.deletedDocument')
+      : t(returned?.when === 'after' ? 'script.written.after' : 'script.written.before');
   const where = target.collection ?? target.database;
   return (
     <section
@@ -36,6 +40,20 @@ export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse
           );
         })}
       </dl>
+      {returned && (
+        <div className="flex flex-col gap-1" data-testid="written-document">
+          {returned.document === null ? (
+            <span className="text-muted">{t('script.written.none')}</span>
+          ) : (
+            <>
+              <span className="text-xs text-muted">{returnedLabel}</span>
+              <pre className="overflow-auto rounded border border-border bg-sidebar p-2 font-mono text-xs whitespace-pre-wrap">
+                {inlineLiteralText(parseCanonical(returned.document))}
+              </pre>
+            </>
+          )}
+        </div>
+      )}
       {ids.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted">{t('script.written.ids')}</span>

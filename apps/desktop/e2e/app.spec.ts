@@ -1151,6 +1151,30 @@ test('writes from a script only after a preview, and shows what the write did', 
     await expect(summary.getByTestId('written-deleted')).toHaveText('1');
     expect(await scribbles.countDocuments()).toBe(1);
 
+    // findOneAnd… shows the document it returned.
+    await typeQuery(
+      script,
+      'db.scribbles.findOneAndUpdate({ _id: 2 }, { $set: { c: 1 } }, { returnDocument: "after" })',
+    );
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Run findOneAndUpdate' }).click();
+    await expect(summary.getByTestId('written-document')).toContainText(
+      'The document after the change:',
+    );
+    await expect(summary.getByTestId('written-document')).toContainText('c: 1');
+
+    // A bulkWrite lists its operations by kind.
+    await typeQuery(
+      script,
+      'db.scribbles.bulkWrite([{ insertOne: { document: { _id: 10 } } }, { insertOne: { document: { _id: 11 } } }, { deleteOne: { filter: { _id: 10 } } }])',
+    );
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('2 insertOne operations.');
+    await expect(dialog).toContainText('One deleteOne operation.');
+    await dialog.getByRole('button', { name: 'Run bulkWrite' }).click();
+    await expect(summary.getByTestId('written-inserted')).toHaveText('2');
+    await expect(summary.getByTestId('written-deleted')).toHaveText('1');
+
     // A write runs on its own.
     await typeQuery(script, 'db.scribbles.find({})\ndb.scribbles.insertOne({ _id: 3 })');
     await bar.getByRole('button', { name: 'Run All' }).click();

@@ -178,6 +178,7 @@ const FACTS: Record<ScriptWriteFact, { one: MessageKey; many: MessageKey; unknow
     matchesFirst: { one: 'script.write.fact.matchesFirst', many: 'script.write.fact.matchesNone' },
     total: { one: 'script.write.fact.totalOne', many: 'script.write.fact.total' },
     mayInsert: { one: 'script.write.fact.mayInsert', many: 'script.write.fact.mayInsert' },
+    operations: { one: 'script.write.fact.operationsOne', many: 'script.write.fact.operations' },
   };
 
 function PreviewSummary({ preview }: { preview: ScriptWritePreviewResponse }) {

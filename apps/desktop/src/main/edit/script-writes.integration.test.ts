@@ -417,6 +417,176 @@ describe('script writes: updates, replaces and deletes', () => {
   });
 });
 
+describe('script writes: findOneAnd… and bulkWrite', () => {
+  const go = async (service: WriteService, statement: string, confirmation?: string) =>
+    (await run(service, (await preview(service, statement)).previewId, confirmation)).response;
+
+  it('returns the document as it was before, or after when asked, with every type kept', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.findOneAndUpdate({ n: { $gte: 5 } }, { $inc: { n: 1 } }, { sort: { n: -1 }, projection: { _id: 1, n: 1 } })',
+    );
+    expect(shown.facts[0]).toEqual({ fact: 'matchesFirst', count: 1 });
+    expect(shown.samples).toEqual(['{"_id":{"$numberInt":"9"},"n":{"$numberInt":"9"}}']);
+    expect(writesSent()).toEqual([]);
+    const done = (await run(service, shown.previewId)).response;
+    expect(done).toMatchObject({
+      operation: 'findOneAndUpdate',
+      counts: { matched: 1, modified: 1 },
+      returned: { document: '{"_id":{"$numberInt":"9"},"n":{"$numberInt":"9"}}', when: 'before' },
+    });
+    expect(
+      await go(
+        service,
+        'db.people.findOneAndUpdate({ _id: 9 }, { $set: { l: NumberLong("5") } }, { returnDocument: "after" })',
+      ),
+    ).toMatchObject({
+      returned: {
+        document: '{"_id":{"$numberInt":"9"},"n":{"$numberInt":"10"},"l":{"$numberLong":"5"}}',
+        when: 'after',
+      },
+    });
+    // The shell's older spelling, returnNewDocument, means the same.
+    expect(
+      await go(
+        service,
+        'db.people.findOneAndReplace({ _id: 8 }, { replaced: true }, { returnNewDocument: true })',
+      ),
+    ).toMatchObject({
+      returned: { document: '{"_id":{"$numberInt":"8"},"replaced":true}', when: 'after' },
+    });
+  });
+
+  it('says when nothing matched, and when an upsert inserted', async () => {
+    const { service } = writes();
+    expect(await go(service, 'db.people.findOneAndDelete({ n: 999 })')).toMatchObject({
+      counts: { deleted: 0 },
+      returned: { document: null },
+    });
+    expect(
+      await go(
+        service,
+        'db.people.findOneAndUpdate({ _id: 60 }, { $set: { n: 60 } }, { upsert: true })',
+      ),
+    ).toMatchObject({
+      counts: { matched: 0, modified: 0, upserted: 1 },
+      ids: ['{"$numberInt":"60"}'],
+      returned: { document: null, when: 'before' },
+    });
+    expect(await go(service, 'db.people.findOneAndDelete({ _id: 60 })')).toMatchObject({
+      counts: { deleted: 1 },
+      returned: { document: '{"_id":{"$numberInt":"60"},"n":{"$numberInt":"60"}}' },
+    });
+  });
+
+  it('runs findAndModify as the findOneAnd… it stands for', async () => {
+    const { service } = writes();
+    expect(
+      await go(
+        service,
+        'db.people.findAndModify({ query: { _id: 1 }, update: { $set: { x: 1 } }, new: true, fields: { x: 1 } })',
+      ),
+    ).toMatchObject({
+      operation: 'findOneAndUpdate',
+      returned: { document: '{"_id":{"$numberInt":"1"},"x":{"$numberInt":"1"}}', when: 'after' },
+    });
+    expect(
+      await go(service, 'db.people.findAndModify({ query: { _id: 2 }, remove: true })'),
+    ).toMatchObject({
+      operation: 'findOneAndDelete',
+      counts: { deleted: 1 },
+    });
+  });
+
+  it('sends a findOneAnd…’s own time limit when lower than Burrowly’s, and never higher', async () => {
+    const { service } = writes();
+    await go(service, 'db.people.findOneAndDelete({ _id: 3 }, { maxTimeMS: 2000 })');
+    expect(sent.find((command) => command.name === 'findAndModify')?.command['maxTimeMS']).toBe(
+      2000,
+    );
+    sent.length = 0;
+    await go(service, 'db.people.findOneAndDelete({ _id: 4 }, { maxTimeMS: 999999 })');
+    expect(sent.find((command) => command.name === 'findAndModify')?.command['maxTimeMS']).toBe(
+      30_000,
+    );
+  });
+
+  it('previews a bulkWrite by its operations, and runs them all', async () => {
+    const { service } = writes();
+    const statement =
+      'db.people.bulkWrite([{ insertOne: { document: { _id: 100 } } }, { insertOne: { document: { _id: 101 } } }, { updateMany: { filter: { n: { $lt: 3 } }, update: { $set: { low: true } } } }, { replaceOne: { filter: { _id: 5 }, replacement: { five: true } } }, { deleteOne: { filter: { _id: 9 } } }, { updateOne: { filter: { _id: 200 }, update: { $set: { n: 200 } }, upsert: true } }])';
+    const shown = await preview(service, statement);
+    expect(shown).toMatchObject({
+      operation: 'bulkWrite',
+      facts: [
+        { fact: 'operations', name: 'insertOne', count: 2 },
+        { fact: 'operations', name: 'updateOne', count: 1 },
+        { fact: 'operations', name: 'updateMany', count: 1 },
+        { fact: 'operations', name: 'replaceOne', count: 1 },
+        { fact: 'operations', name: 'deleteOne', count: 1 },
+        { fact: 'total', count: 10 },
+      ],
+      notes: ['ordered', 'noUndo'],
+      confirm: { by: 'click' },
+    });
+    expect(writesSent()).toEqual([]);
+    const done = (await run(service, shown.previewId)).response;
+    expect(done).toMatchObject({
+      counts: { inserted: 2, matched: 4, modified: 4, deleted: 1, upserted: 1 },
+    });
+    expect([...done.ids].sort()).toEqual([
+      '{"$numberInt":"100"}',
+      '{"$numberInt":"101"}',
+      '{"$numberInt":"200"}',
+    ]);
+    expect(await coll('people').findOne({ _id: 5 })).toEqual({ _id: 5, five: true });
+    expect(await coll('people').countDocuments({ low: true })).toBe(3);
+  });
+
+  it('asks for the name when a bulkWrite reaches every document', async () => {
+    const { service } = writes();
+    for (const statement of [
+      'db.people.bulkWrite([{ deleteMany: { filter: {} } }])',
+      'db.people.bulkWrite([{ updateMany: { filter: { n: { $gte: 0 } }, update: { $set: { a: 1 } } } }])',
+    ]) {
+      const shown = await preview(service, statement);
+      expect(shown.confirm).toEqual({ by: 'name', name: 'people', of: 'collection' });
+      await expect(run(service, shown.previewId)).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+      });
+    }
+    expect(writesSent()).toEqual([]);
+  });
+
+  it('says what a bulkWrite did before an error, in order or not', async () => {
+    const { service } = writes();
+    const ordered = await preview(
+      service,
+      'db.people.bulkWrite([{ insertOne: { document: { _id: 300 } } }, { insertOne: { document: { _id: 1 } } }, { deleteOne: { filter: { _id: 2 } } }])',
+    );
+    await expect(run(service, ordered.previewId)).rejects.toMatchObject({
+      code: 'WRITE_REFUSED',
+      message: expect.stringMatching(
+        /^Stopped at an error among 3 operations; what was done before it stays\. Done before the error: inserted 1\. Another document/,
+      ) as string,
+    });
+    expect(await coll('people').countDocuments({ _id: 2 })).toBe(1);
+
+    const unordered = await preview(
+      service,
+      'db.people.bulkWrite([{ insertOne: { document: { _id: 1 } } }, { deleteOne: { filter: { _id: 2 } } }], { ordered: false })',
+    );
+    await expect(run(service, unordered.previewId)).rejects.toMatchObject({
+      code: 'WRITE_REFUSED',
+      message: expect.stringMatching(
+        /^1 of 2 operations failed; the others ran\. Done before the error: deleted 1\./,
+      ) as string,
+    });
+    expect(await coll('people').countDocuments({ _id: 2 })).toBe(0);
+  });
+});
+
 describe('script writes: read-only connections', () => {
   it('refuses the preview before anything is sent', async () => {
     const { service } = writes({ readOnly: () => true });
