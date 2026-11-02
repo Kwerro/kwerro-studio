@@ -16,6 +16,8 @@ import {
   pipelineText,
 } from './aggregate-statement';
 import { countOptions, findRead } from './find-statement';
+import * as info from './info-reads';
+import { checkedCommand, profilingStatus, runReadCommand } from './run-command';
 import {
   boundedList,
   countValue,
@@ -131,37 +133,85 @@ export class ScriptRunner {
       case 'aggregate':
       case 'db.aggregate':
         return this.pipelineCount(run);
-      case 'watch':
       case 'getIndexes':
+        return info.getIndexes(this.infoRun(run));
       case 'getIndexKeys':
+        return info.getIndexKeys(this.infoRun(run));
       case 'stats':
+        return info.stats(this.infoRun(run));
       case 'dataSize':
       case 'storageSize':
       case 'totalIndexSize':
       case 'totalSize':
+        return info.size(this.infoRun(run), operation);
       case 'isCapped':
+        return info.isCapped(this.infoRun(run));
       case 'latencyStats':
+        return info.latencyStats(this.infoRun(run));
       case 'getShardDistribution':
+        return info.getShardDistribution(this.infoRun(run));
       case 'getSearchIndexes':
+        return info.getSearchIndexes(this.infoRun(run));
       case 'db.getCollectionNames':
+        return info.getCollectionNames(this.infoRun(run));
       case 'db.getCollectionInfos':
+        return info.getCollectionInfos(this.infoRun(run));
       case 'db.stats':
+        return info.databaseStats(this.infoRun(run));
       case 'db.version':
+        return info.version(this.infoRun(run));
       case 'db.serverStatus':
+        return info.serverStatus(this.infoRun(run));
       case 'db.hostInfo':
+        return info.hostInfo(this.infoRun(run));
       case 'db.getProfilingStatus':
+        return this.profilingStatus(run);
       case 'db.currentOp':
-      case 'db.watch':
+        return info.currentOp(this.infoRun(run));
       case 'db.getUsers':
+        return info.getUsers(this.infoRun(run));
       case 'db.getUser':
+        return info.getUser(this.infoRun(run));
       case 'db.getRoles':
+        return info.getRoles(this.infoRun(run));
       case 'db.getRole':
+        return info.getRole(this.infoRun(run));
       case 'db.runCommand':
       case 'db.adminCommand':
+        return this.runCommand(run, operation === 'db.adminCommand');
+      case 'watch':
+      case 'db.watch':
         return Promise.reject(
           new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.'),
         );
     }
+  }
+
+  private infoRun(run: Run): info.InfoRun {
+    return {
+      ...run,
+      maxTimeMS: maxTimeOf(run.statement, this.maxTimeMs),
+      listBudget: this.options.listBudget ?? LIST_BUDGET,
+    };
+  }
+
+  /**
+   * `db.runCommand` and `db.adminCommand`: only commands on the read-only
+   * allowlist, checked by name and every field before anything is sent.
+   */
+  private async runCommand(
+    { statement, client, db, signal }: Run,
+    admin: boolean,
+  ): Promise<ScriptRunResponse> {
+    const argument = statement.args.command?.value;
+    if (!argument) throw new UserFacingError('INVALID_QUERY', 'Name the command to run.');
+    const { command } = checkedCommand(argument, this.maxTimeMs);
+    const reply = await runReadCommand(admin ? client.db('admin') : db, command, signal);
+    return { kind: 'document', document: reply, notices: [] };
+  }
+
+  private async profilingStatus({ db, signal }: Run): Promise<ScriptRunResponse> {
+    return { kind: 'document', document: await profilingStatus(db, signal), notices: [] };
   }
 
   /**

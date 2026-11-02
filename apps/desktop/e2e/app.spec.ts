@@ -941,7 +941,7 @@ test('runs counts, findOne and distinct from a script, each in a view that fits'
   await expect(panel.getByRole('status').filter({ hasText: 'count is deprecated' })).toBeVisible();
 
   // A method that cannot run yet is refused before anything runs.
-  await typeQuery(script, 'db.paged.getIndexes()');
+  await typeQuery(script, 'db.paged.watch()');
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(bar.getByRole('alert')).toContainText('cannot be run from a script yet');
 
@@ -1046,6 +1046,62 @@ test('runs aggregate from a script, and writes only through the confirm dialog',
   }
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
+});
+
+test('shows collection and database information, and runs only read-only commands', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const summary = panel.getByTestId('script-result-summary');
+  const show = async (index: number) => {
+    const tab = results.getByRole('tab').nth(index);
+    await tab.focus();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  };
+
+  await typeQuery(
+    script,
+    [
+      'db.paged.getIndexes()',
+      'db.paged.isCapped()',
+      'db.getCollectionNames()',
+      'db.runCommand({ ping: 1 })',
+    ].join('\n'),
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByRole('tab')).toHaveCount(4);
+
+  // The indexes are documents.
+  await expect(summary).toHaveText('1 documents');
+  // isCapped is one value, a Boolean.
+  await show(1);
+  await expect(panel.getByTestId('script-value')).toHaveText('false');
+  await expect(panel.getByText('Boolean', { exact: true })).toBeVisible();
+  // The collection names are a list of values.
+  await show(2);
+  await expect(panel.getByTestId('values-view')).toContainText('"paged"');
+  // A command's reply is one document.
+  await show(3);
+  await expect(summary).toHaveText('One document');
+
+  // A command off the allowlist is refused and pointed to the Shell; nothing is dropped.
+  await typeQuery(script, 'db.runCommand({ drop: "paged" })');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Run other commands in the Shell.');
+  // A statement on the database is named as one.
+  await expect(results.getByTestId('result-label')).toHaveText([
+    'db.runCommand({ drop: "paged" })',
+  ]);
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+  // The collection is still there, documents and all.
+  await expect(panel.getByTestId('page-range')).toHaveText(/^1–25 of about 12\d$/);
 });
 
 test('keeps a history of queries run, and saved queries, per collection', async () => {

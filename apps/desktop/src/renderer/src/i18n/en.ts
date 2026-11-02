@@ -145,8 +145,7 @@ export const en = {
   'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
   'query.cannotSwitchMethod':
     'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
-  'query.notRunnableYet':
-    'This method cannot be run from a script yet. Script mode runs find, findOne, countDocuments, estimatedDocumentCount, distinct, count and aggregate for now.',
+  'query.notRunnableYet': 'This cannot be run from a script yet: explain() and watch() come soon.',
   'script.writeAlone':
     'A pipeline that writes ($out or $merge) runs on its own: put the cursor on it, or select only it, and run it.',
   'script.dbAggregateWrites':

@@ -38,6 +38,20 @@ const READ_COMMANDS = new Set([
   'hello',
   'isMaster',
   'ping',
+  'listIndexes',
+  'listCollections',
+  'collStats',
+  'dbStats',
+  'buildInfo',
+  'serverStatus',
+  'hostInfo',
+  'usersInfo',
+  'rolesInfo',
+  'connectionStatus',
+  'getParameter',
+  'explain',
+  // Only ever { profile: -1 }, which reads the level; checked below.
+  'profile',
 ]);
 
 let server: MongoMemoryServer;
@@ -59,6 +73,14 @@ beforeAll(async () => {
     })),
   );
   await people.createIndex({ n: 1 });
+  await setup.db('script').createCollection('capped', { capped: true, size: 4096 });
+  // A user with SCRAM credentials, which must never reach the renderer.
+  await setup.db('script').command({
+    createUser: 'ann',
+    pwd: 'correct horse battery staple',
+    roles: [{ role: 'read', db: 'script' }],
+    customData: { team: 'blue' },
+  });
   await setup
     .db('script')
     .collection('types')
@@ -439,6 +461,208 @@ describe('aggregate and db.aggregate', () => {
   });
 });
 
+const parse = (text: string | null | undefined) =>
+  text ? (JSON.parse(text) as Record<string, unknown>) : null;
+
+describe('collection information', () => {
+  it('lists indexes and their keys', async () => {
+    const indexes = await run('db.people.getIndexes()');
+    expect(indexes.kind === 'documents' && indexes.documents.map(parse)).toEqual([
+      expect.objectContaining({ name: '_id_' }),
+      expect.objectContaining({ name: 'n_1' }),
+    ]);
+    const keys = await run('db.people.getIndexKeys()');
+    expect(keys.kind === 'documents' && keys.documents.map(parse)).toEqual([
+      { _id: { $numberInt: '1' } },
+      { n: { $numberInt: '1' } },
+    ]);
+  });
+
+  it('gives statistics and sizes', async () => {
+    const stats = await run('db.people.stats({ scale: 1 })');
+    expect(stats.kind === 'document' && parse(stats.document)).toMatchObject({
+      ns: 'script.people',
+      count: { $numberInt: String(PEOPLE) },
+    });
+    expect(stats.kind === 'document' && parse(stats.document)).not.toHaveProperty('indexDetails');
+    for (const method of ['dataSize', 'storageSize', 'totalIndexSize', 'totalSize']) {
+      const size = await run(`db.people.${method}()`);
+      expect(
+        size.kind === 'value' && Number(Object.values(parse(size.value) ?? {})[0]),
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it('says whether a collection is capped', async () => {
+    await expect(run('db.people.isCapped()')).resolves.toMatchObject({ value: 'false' });
+    await expect(run('db.capped.isCapped()')).resolves.toMatchObject({ value: 'true' });
+  });
+
+  it('gives latency statistics', async () => {
+    const latency = await run('db.people.latencyStats({ histograms: true })');
+    expect(latency.kind === 'documents' && parse(latency.documents[0])).toHaveProperty(
+      'latencyStats',
+    );
+  });
+
+  it('says a collection that is not sharded has no shard distribution', async () => {
+    await expect(run('db.people.getShardDistribution()')).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+      message: 'This collection is not sharded.',
+    });
+  });
+
+  it('passes on the server’s refusal to list search indexes outside Atlas', async () => {
+    await expect(run('db.people.getSearchIndexes()')).rejects.toHaveProperty('code');
+  });
+});
+
+describe('database information', () => {
+  it('lists collection names and infos', async () => {
+    const names = await run('db.getCollectionNames()');
+    expect(names.kind === 'values' && names.values).toEqual(['"capped"', '"people"', '"types"']);
+    const infos = await run('db.getCollectionInfos({ name: "capped" })');
+    expect(infos.kind === 'documents' && parse(infos.documents[0])).toMatchObject({
+      name: 'capped',
+      options: { capped: true },
+    });
+  });
+
+  it('gives database statistics, the version, server status, host and profiler', async () => {
+    const stats = await run('db.stats(1024)');
+    expect(stats.kind === 'document' && parse(stats.document)).toMatchObject({ db: 'script' });
+    const version = await run('db.version()');
+    expect(version.kind === 'value' && version.value).toMatch(/^"\d+\.\d+/);
+    const status = await run('db.serverStatus({ repl: 0, metrics: 0 })');
+    const statusDocument = status.kind === 'document' ? parse(status.document) : null;
+    expect(statusDocument).toHaveProperty('uptime');
+    expect(statusDocument).not.toHaveProperty('metrics');
+    const host = await run('db.hostInfo()');
+    expect(host.kind === 'document' && parse(host.document)).toHaveProperty('system');
+    const profiling = await run('db.getProfilingStatus()');
+    expect(profiling.kind === 'document' && parse(profiling.document)).toMatchObject({
+      was: { $numberInt: '0' },
+    });
+  });
+
+  it('lists current operations, filtered as the shell does', async () => {
+    const all = await run('db.currentOp(true)');
+    expect(all.kind === 'documents' && all.documents.length).toBeGreaterThan(0);
+    const none = await run('db.currentOp({ ns: "script.nothing_runs_here" })');
+    expect(none).toMatchObject({ kind: 'documents', documents: [] });
+    const currentOp = sent.find((command) =>
+      JSON.stringify(command.command['pipeline']).includes('$currentOp'),
+    );
+    expect(currentOp?.command['$db']).toBe('admin');
+  });
+});
+
+describe('users and roles', () => {
+  /**
+   * Anything that would give away a password. The mechanism names
+   * (`SCRAM-SHA-256`) are not secret and may show.
+   */
+  const SECRETS = /credentials|storedKey|serverKey|salt|iterationCount|correct horse/i;
+
+  it('lists users and one user without credentials, never asking for them', async () => {
+    const users = await run('db.getUsers({ showCustomData: true })');
+    expect(users.kind === 'documents' && users.documents.map(parse)).toEqual([
+      expect.objectContaining({ user: 'ann', customData: { team: 'blue' } }),
+    ]);
+    const user = await run('db.getUser("ann", { showPrivileges: true })');
+    expect(user.kind === 'document' && parse(user.document)).toMatchObject({ user: 'ann' });
+    await expect(run('db.getUser("nobody")')).resolves.toMatchObject({ document: null });
+    expect(JSON.stringify([users, user])).not.toMatch(SECRETS);
+    for (const { name, command } of sent.filter((entry) => entry.name === 'usersInfo')) {
+      expect(name).toBe('usersInfo');
+      expect(command).not.toHaveProperty('showCredentials');
+    }
+  });
+
+  it('refuses showCredentials before anything is sent', async () => {
+    await expect(run('db.getUsers({ showCredentials: true })')).rejects.toMatchObject({
+      code: 'INVALID_QUERY',
+    });
+    await expect(
+      run('db.runCommand({ usersInfo: 1, showCredentials: true })'),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    expect(sent).toEqual([]);
+  });
+
+  it('lists roles and one role', async () => {
+    const roles = await run('db.getRoles({ showBuiltinRoles: true })');
+    expect(roles.kind === 'documents' && roles.documents.length).toBeGreaterThan(0);
+    const role = await run('db.getRole("read", { showPrivileges: true })');
+    expect(role.kind === 'document' && parse(role.document)).toMatchObject({ role: 'read' });
+  });
+
+  it('never logs users, roles, server status or operations', async () => {
+    const logger = makeLogger();
+    const { scripts } = runner({ logger });
+    for (const statement of [
+      'db.getUsers({ showCustomData: true })',
+      'db.serverStatus()',
+      'db.hostInfo()',
+      'db.currentOp(true)',
+      'db.runCommand({ dropDatabase: 1 })',
+    ]) {
+      await scripts.run(request(statement)).catch(() => undefined);
+    }
+    const logged = JSON.stringify(
+      [logger.debug, logger.info, logger.warn, logger.error].flatMap(
+        (method) => vi.mocked(method).mock.calls,
+      ),
+    );
+    expect(logged).not.toMatch(/ann|blue|uptime|hostname|dropDatabase/);
+  });
+});
+
+describe('runCommand and adminCommand', () => {
+  it('runs read-only commands on the database, or on admin', async () => {
+    await expect(run('db.runCommand({ ping: 1 })')).resolves.toMatchObject({
+      kind: 'document',
+      document: expect.stringContaining('"ok"') as string,
+    });
+    const stats = await run('db.runCommand({ collStats: "people", scale: 1024 })');
+    expect(stats.kind === 'document' && parse(stats.document)).toMatchObject({
+      ns: 'script.people',
+    });
+    expect(stats.kind === 'document' && stats.document).not.toContain('$clusterTime');
+    await run('db.adminCommand("buildInfo")');
+    expect(sent.find((command) => command.name === 'buildInfo')?.command['$db']).toBe('admin');
+    const explained = await run(
+      'db.runCommand({ explain: { find: "people", filter: { n: 3 } }, verbosity: "executionStats" })',
+    );
+    expect(explained.kind === 'document' && parse(explained.document)).toHaveProperty(
+      'executionStats',
+    );
+  });
+
+  it('refuses any other command before anything is sent, pointing to the Shell', async () => {
+    for (const statement of [
+      'db.runCommand({ drop: "people" })',
+      'db.adminCommand({ shutdown: 1 })',
+      'db.runCommand({ ping: 1, writeConcern: { w: 1 } })',
+      'db.runCommand({ explain: { aggregate: "people", pipeline: [{ $out: "x" }], cursor: {} } })',
+      'db.runCommand("dropDatabase")',
+    ]) {
+      await expect(run(statement)).rejects.toMatchObject({
+        code: 'INVALID_QUERY',
+        message: expect.stringContaining('Shell') as string,
+      });
+    }
+    expect(sent).toEqual([]);
+    expect(await setup.db('script').collection('people').countDocuments()).toBe(PEOPLE);
+  });
+
+  it('keeps the time limit as a ceiling', async () => {
+    await run('db.runCommand({ dbStats: 1, maxTimeMS: 600000 })', { maxTimeMs: 1234 });
+    expect(Number(sent.find((command) => command.name === 'dbStats')?.command['maxTimeMS'])).toBe(
+      1234,
+    );
+  });
+});
+
 describe('ScriptRunner: limits and errors', () => {
   it('stops at the time limit, even when the statement asks for more', async () => {
     await expect(
@@ -478,7 +702,7 @@ describe('ScriptRunner: limits and errors', () => {
   });
 
   it('refuses methods it cannot run yet, sending nothing', async () => {
-    await expect(run('db.people.getIndexes()')).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    await expect(run('db.people.watch()')).rejects.toMatchObject({ code: 'INVALID_QUERY' });
     expect(sent).toEqual([]);
   });
 
@@ -520,9 +744,37 @@ describe('ScriptRunner: only reads', () => {
     );
     await aggregatePage('db.aggregate([{ $documents: [{ a: 1 }] }])');
     await run('db.people.aggregate([]).itcount()');
+    for (const statement of [
+      'db.people.getIndexes()',
+      'db.people.getIndexKeys()',
+      'db.people.stats()',
+      'db.people.totalSize()',
+      'db.people.isCapped()',
+      'db.people.latencyStats()',
+      'db.getCollectionNames()',
+      'db.getCollectionInfos()',
+      'db.stats()',
+      'db.version()',
+      'db.serverStatus()',
+      'db.hostInfo()',
+      'db.getProfilingStatus()',
+      'db.currentOp()',
+      'db.getUsers()',
+      'db.getUser("ann")',
+      'db.getRoles()',
+      'db.getRole("read")',
+      'db.runCommand({ connectionStatus: 1 })',
+      'db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })',
+      'db.runCommand({ listIndexes: "people" })',
+      'db.runCommand({ explain: { count: "people", query: {} } })',
+    ]) {
+      await run(statement);
+    }
     expect(sent.length).toBeGreaterThan(0);
     for (const { name, command } of sent) {
       expect(READ_COMMANDS).toContain(name);
+      // The profiler is only ever read.
+      if (name === 'profile') expect(command['profile']).toBe(-1);
       expect(JSON.stringify(command)).not.toMatch(/"\$(out|merge)"/);
     }
   });

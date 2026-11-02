@@ -191,7 +191,7 @@ describe('Script mode', () => {
   };
 
   it('does not run methods that are not runnable yet', () => {
-    for (const text of ['db.users.find().explain()', 'db.stats()']) {
+    for (const text of ['db.users.find().explain()', 'db.users.watch()']) {
       expect(runQuery(script(text))).toMatchObject({ ok: false });
     }
   });
@@ -240,6 +240,13 @@ describe('Script mode', () => {
     expect(
       runQuery(script('db.aggregate([{ $documents: [] }, { $merge: { into: "x" } }])')),
     ).toMatchObject({ ok: false, notice: expect.stringContaining('db.aggregate') as string });
+  });
+
+  it('names a statement on the database as one', () => {
+    expect(runQuery(script('db.runCommand({ ping: 1 })'))).toMatchObject({
+      ok: true,
+      update: { results: [{ label: 'db.runCommand({ ping: 1 })', run: 'script' }] },
+    });
   });
 
   it('runs a find ending in count() once through main', () => {

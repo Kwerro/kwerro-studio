@@ -102,6 +102,31 @@ const SCRIPT_RUNS = new Set<ScriptOperation>([
   'count',
   'estimatedDocumentCount',
   'distinct',
+  'getIndexes',
+  'getIndexKeys',
+  'stats',
+  'dataSize',
+  'storageSize',
+  'totalIndexSize',
+  'totalSize',
+  'isCapped',
+  'latencyStats',
+  'getShardDistribution',
+  'getSearchIndexes',
+  'db.getCollectionNames',
+  'db.getCollectionInfos',
+  'db.stats',
+  'db.version',
+  'db.serverStatus',
+  'db.hostInfo',
+  'db.getProfilingStatus',
+  'db.currentOp',
+  'db.getUsers',
+  'db.getUser',
+  'db.getRoles',
+  'db.getRole',
+  'db.runCommand',
+  'db.adminCommand',
 ]);
 
 /** A find with cursor options but no ending: it pages like a plain find, carrying its statement. */
@@ -152,7 +177,12 @@ function resultView(
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^db\s*\.\s*/, '');
-  const named = statement.collection ? oneLine : `${collection}.${oneLine}`;
+  // A statement on the database keeps its `db.`; one on the tab's collection gets its name.
+  const named = statement.operation.startsWith('db.')
+    ? `db.${oneLine}`
+    : statement.collection
+      ? oneLine
+      : `${collection}.${oneLine}`;
   const label =
     named.length > LABEL_MAX_LENGTH ? `${named.slice(0, LABEL_MAX_LENGTH - 1)}…` : named;
   return {
