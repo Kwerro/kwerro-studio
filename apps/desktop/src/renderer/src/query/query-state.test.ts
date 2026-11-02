@@ -20,6 +20,7 @@ import {
   selectResult,
   switchEditorMode,
   withResultSort,
+  writeResult,
   type RunTarget,
 } from './query-state';
 
@@ -241,13 +242,54 @@ describe('Script mode', () => {
     expect(runQuery(script(text))).toEqual({
       ok: true,
       update: {},
-      write: { script: text, collection: 'orders' },
+      write: { kind: 'pipeline', script: text, collection: 'orders' },
     });
     // With another statement, or on the database, it is refused before anything runs.
     expect(runQuery(script(`${text}\nfind({})`), 'all')).toMatchObject({ ok: false });
     expect(
       runQuery(script('db.aggregate([{ $documents: [] }, { $merge: { into: "x" } }])')),
     ).toMatchObject({ ok: false, notice: expect.stringContaining('db.aggregate') as string });
+  });
+
+  it('sends a write method to the script write dialog, alone', () => {
+    const text = 'db.orders.insertMany([{ a: 1 }, { a: 2 }])';
+    expect(runQuery(script(text))).toEqual({
+      ok: true,
+      update: {},
+      write: { kind: 'statement', script: text, collection: 'orders' },
+    });
+    // A bare write on the tab's collection, and a deprecated one.
+    expect(runQuery(script('insert({ a: 1 })'))).toMatchObject({
+      write: { kind: 'statement', collection: 'users' },
+    });
+    // With anything else, nothing runs.
+    expect(runQuery(script(`find({})\n${text}`), 'all')).toMatchObject({
+      ok: false,
+      notice: expect.stringContaining('on its own') as string,
+    });
+  });
+
+  it('shows what a write did in a result tab of its own, never run again', () => {
+    const tab = script('db.orders.insertOne({ a: 1 })');
+    const written = {
+      operation: 'insertOne',
+      target: { database: 'shop', collection: 'orders' },
+      counts: { inserted: 1 },
+      ids: ['{"$oid":"64b7f0f0f0f0f0f0f0f0f0f0"}'],
+      moreIds: false,
+    };
+    const update = writeResult(
+      tab,
+      { kind: 'statement', script: 'db.orders.insertOne({ a: 1 })', collection: 'orders' },
+      written,
+      'users',
+      () => 'collection',
+    );
+    expect(update).toMatchObject({
+      activeResult: 0,
+      runId: tab.runId + 1,
+      results: [{ run: 'write', written, label: 'orders.insertOne({ a: 1 })' }],
+    });
   });
 
   it('names a statement on the database as one', () => {

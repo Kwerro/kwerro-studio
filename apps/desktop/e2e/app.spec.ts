@@ -684,8 +684,8 @@ test('edits a query as a script, opened from the context menu', async () => {
   await panel.getByRole('button', { name: 'JSON', exact: true }).click();
   await expect(panel.getByTestId('json-view')).toContainText('"label": "item 9"');
 
-  // Only query methods are accepted; nothing else runs, and Fields refuses the switch.
-  await typeQuery(script, 'db.paged.drop()');
+  // Methods Script mode does not have are marked; nothing runs, and Fields refuses the switch.
+  await typeQuery(script, 'db.paged.reIndex()');
   await expect(script.locator('.squiggly-error')).toBeVisible();
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(bar.getByRole('alert')).toHaveText(
@@ -1091,6 +1091,53 @@ test('runs aggregate from a script, and writes only through the confirm dialog',
     expect(await written.countDocuments()).toBe(3);
     await written.drop();
   } finally {
+    await seed.close();
+  }
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('writes from a script only after a preview, and shows what the write did', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const dialog = page.getByRole('dialog', { name: 'Run this write?' });
+  const seed = new MongoClient(mongod.getUri());
+  const scribbles = seed.db('shop').collection('scribbles');
+
+  try {
+    // Cancelled: nothing is written.
+    await typeQuery(script, 'db.scribbles.insertOne({ _id: 0 })');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('Inserts one document.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await scribbles.countDocuments()).toBe(0);
+
+    // Confirmed: it runs, and its summary opens as a result tab.
+    await typeQuery(script, 'db.scribbles.insertMany([{ _id: 1, a: "x" }, { _id: 2, a: "y" }])');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('Writes to scribbles.');
+    await expect(dialog).toContainText('Inserts 2 documents.');
+    await expect(dialog).toContainText('This cannot be undone.');
+    await dialog.getByRole('button', { name: 'Run insertMany' }).click();
+    await expect(dialog).toHaveCount(0);
+    const summary = panel.getByTestId('write-summary');
+    await expect(summary).toContainText('insertMany on scribbles is done.');
+    await expect(summary.getByTestId('written-inserted')).toHaveText('2');
+    await expect(results.getByTestId('result-status')).toHaveText('✓');
+    expect(await scribbles.countDocuments()).toBe(2);
+
+    // A write runs on its own.
+    await typeQuery(script, 'db.scribbles.find({})\ndb.scribbles.insertOne({ _id: 3 })');
+    await bar.getByRole('button', { name: 'Run All' }).click();
+    await expect(panel.getByText(/A write runs on its own/)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await scribbles.drop().catch(() => undefined);
     await seed.close();
   }
   await bar.getByRole('button', { name: 'Reset' }).click();

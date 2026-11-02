@@ -7,6 +7,7 @@ import {
   type CollectionType,
   type Query,
   type QueryText,
+  type ScriptWriteRunResponse,
   type Sort,
 } from '@burrowly/shared';
 import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
@@ -61,9 +62,12 @@ export interface ResultView extends ResultSource {
    * How it runs: a find pages through its documents (`browse:find`), an
    * aggregate through its output (`aggregate:run`, read-only, as Milestone
    * 6's results); a `watch` is a live list of changes; any other statement
-   * is run once by main (`script:run`).
+   * is run once by main (`script:run`). A `write` shows what a confirmed
+   * write did; it is never run again.
    */
-  run: 'find' | 'aggregate' | 'script' | 'watch';
+  run: 'find' | 'aggregate' | 'script' | 'watch' | 'write';
+  /** For a write: its summary, as main returned it. */
+  written?: ScriptWriteRunResponse;
   applied: AppliedQuery;
   sort: Sort;
   skip: number;

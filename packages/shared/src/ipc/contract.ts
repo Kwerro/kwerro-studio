@@ -78,6 +78,12 @@ import {
   PipelineWriteRunResponseSchema,
 } from '../edit/pipeline';
 import {
+  ScriptWritePreviewRequestSchema,
+  ScriptWritePreviewResponseSchema,
+  ScriptWriteRunRequestSchema,
+  ScriptWriteRunResponseSchema,
+} from '../edit/script';
+import {
   PipelineCountRequestSchema,
   PipelineCountResponseSchema,
   PipelineRunRequestSchema,
@@ -335,6 +341,14 @@ export const ipcContract = {
   'edit:pipeline-run': {
     request: PipelineWriteRunRequestSchema,
     response: PipelineWriteRunResponseSchema,
+  },
+  'edit:script-preview': {
+    request: ScriptWritePreviewRequestSchema,
+    response: ScriptWritePreviewResponseSchema,
+  },
+  'edit:script-run': {
+    request: ScriptWriteRunRequestSchema,
+    response: ScriptWriteRunResponseSchema,
   },
   'edit:cancel': {
     request: EditCancelRequestSchema,

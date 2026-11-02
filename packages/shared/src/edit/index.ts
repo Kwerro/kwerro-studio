@@ -5,3 +5,4 @@ export * from './documents';
 export * from './bulk';
 export * from './undo';
 export * from './pipeline';
+export * from './script';
