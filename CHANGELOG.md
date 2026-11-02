@@ -8,6 +8,36 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 6.5: Script methods (reads).** Script mode runs much more than `find`, still
+  without evaluating any JavaScript: every argument is a literal, and main reads each statement
+  again.
+  - **Collection reads:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`,
+    `aggregate`, and the deprecated `count`, which runs as `countDocuments` with a notice.
+  - **`find` options**, in the chain or as `find(filter, projection, options)`: `hint`,
+    `collation`, `comment`, `maxTimeMS`, `min`, `max`, `returnKey`, `showRecordId`,
+    `allowDiskUse`, `readPref`, `readConcern`, and (accepted, with no effect on pages)
+    `batchSize`, `noCursorTimeout` and `tailable`. Chains can end in `count()`, `size()` or
+    `itcount()`. Paging, sorting and export keep the options.
+  - **Explain** at all three verbosities on `find`, `aggregate`, `count` and `distinct`, in a
+    plan view with the stage tree, totals, a warning on collection scans and the raw output.
+  - **Change streams:** `db.coll.watch(…)` and `db.watch(…)` as a live list with Stop, Restart
+    and Clear, on replica sets and sharded clusters.
+  - **Information:** indexes, sizes, statistics, latency and shard distribution of a collection;
+    collection names and infos, statistics, version, server status, host info, profiling level,
+    current operations, users and roles of a database (never with credentials);
+    `db.aggregate` for stages such as `$documents` and `$currentOp`.
+  - **Commands:** `db.runCommand` and `db.adminCommand` for a list of read-only commands; any
+    other command is refused before anything is sent.
+  - Each result opens in the view that fits it: a number, a document, a list of documents or
+    values, a plan or a live stream. Every method has a server-side time limit and can be
+    stopped. A pipeline ending in `$out` or `$merge` opens the same confirmation as in the
+    pipeline builder.
+  - **Editor help:** autocomplete for every method, option and fixed value in the place it may
+    appear, argument hints as you type, hover help for methods, options and operators, and
+    warnings on deprecated calls and on calls that have no effect here.
+  - A manual test checklist for sharded clusters, Atlas Search and other servers
+    (`docs/manual-testing/script-methods.md`).
+
 - **Milestone 6: Aggregation.**
   - An **Aggregation** section on every collection tab (also in the sidebar's context menu).
     Build a pipeline stage by stage: add, remove, move (Alt+Up/Down) and switch stages off,

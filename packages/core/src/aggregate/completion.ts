@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { completionSpot, type CompletionSpot, type QueryPart } from '../query/completion';
+import {
+  completionSpot,
+  shiftSpot,
+  type CompletionSpot,
+  type QueryPart,
+} from '../query/completion';
 
 /*
  * Autocomplete inside the body of one pipeline stage. `$match` reads as a
@@ -302,6 +307,6 @@ export function pipelineCompletionSpot(text: string, offset: number): PipelineCo
     at: 'inStage',
     stage,
     operator: operator ?? '',
-    spot: spot.at === 'none' ? spot : { ...spot, from: spot.from + bodyStart },
+    spot: shiftSpot(spot, bodyStart),
   };
 }

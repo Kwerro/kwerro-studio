@@ -190,6 +190,132 @@ describe('Script mode', () => {
     return { start: offset, end: offset };
   };
 
+  it('shows a watch as a live list', () => {
+    expect(
+      runQuery(script('db.users.watch()\ndb.watch([], { fullDocument: "updateLookup" })'), 'all'),
+    ).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'watch' },
+          { run: 'watch', label: 'db.watch([], { fullDocument: "updateLoo…' },
+        ],
+      },
+    });
+  });
+
+  it('pages a find with cursor options, carrying its statement for main', () => {
+    const text = 'db.users.find({ a: 1 }).hint({ a: 1 }).limit(5)';
+    const result = runQuery(script(text));
+    // Fields mode has no place for a hint, so the draft is left alone.
+    expect(result.ok && 'draft' in result.update).toBe(false);
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [{ run: 'find', applied: { filter: '{ a: 1 }', limit: 5, script: text } }],
+        applied: { filter: '{ a: 1 }', limit: 5, script: text },
+      },
+    });
+  });
+
+  it('pages an aggregate through its output, and counts one ending in itcount()', () => {
+    const result = runQuery(
+      script(
+        'db.orders.aggregate([{ $match: { a: 1 } }])\ndb.aggregate([{ $documents: [{ a: 1 }] }]).itcount()',
+      ),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'aggregate', collection: 'orders' },
+          { run: 'script', collection: 'users' },
+        ],
+      },
+    });
+  });
+
+  it('sends a pipeline that writes to the write dialog, alone', () => {
+    const text = 'db.orders.aggregate([{ $match: {} }, { $out: "copy" }])';
+    expect(runQuery(script(text))).toEqual({
+      ok: true,
+      update: {},
+      write: { script: text, collection: 'orders' },
+    });
+    // With another statement, or on the database, it is refused before anything runs.
+    expect(runQuery(script(`${text}\nfind({})`), 'all')).toMatchObject({ ok: false });
+    expect(
+      runQuery(script('db.aggregate([{ $documents: [] }, { $merge: { into: "x" } }])')),
+    ).toMatchObject({ ok: false, notice: expect.stringContaining('db.aggregate') as string });
+  });
+
+  it('names a statement on the database as one', () => {
+    expect(runQuery(script('db.runCommand({ ping: 1 })'))).toMatchObject({
+      ok: true,
+      update: { results: [{ label: 'db.runCommand({ ping: 1 })', run: 'script' }] },
+    });
+  });
+
+  it('runs explains once through main, never as a write', () => {
+    const result = runQuery(
+      script(
+        [
+          'db.users.find({ a: 1 }).explain("executionStats")',
+          'db.users.explain().count({ a: 1 })',
+          'db.users.aggregate([{ $out: "copy" }]).explain()',
+        ].join('\n'),
+      ),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: { results: [{ run: 'script' }, { run: 'script' }, { run: 'script' }] },
+    });
+    expect(result.ok && result.write).toBeUndefined();
+  });
+
+  it('runs a find ending in count() once through main', () => {
+    expect(runQuery(script('db.users.find({ a: 1 }).count()'))).toMatchObject({
+      ok: true,
+      update: { results: [{ run: 'script', applied: { filter: '' } }] },
+    });
+  });
+
+  it('runs other reads once through main, in their own result tabs', () => {
+    const result = runQuery(
+      script('db.orders.countDocuments({ a: 1 })\nfind({ b: 2 })\ndistinct("city")'),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'script', collection: 'orders', label: 'orders.countDocuments({ a: 1 })' },
+          { run: 'find', collection: 'users', applied: { filter: '{ b: 2 }' } },
+          { run: 'script', collection: 'users', text: 'distinct("city")' },
+        ],
+        // The statement shown first records its own history in main.
+        resultSource: { collection: 'orders' },
+        record: null,
+        applied: noQuery,
+      },
+    });
+  });
+
+  it('switches to Fields only for a plain find', () => {
+    const refused = switchEditorMode(
+      script('db.users.countDocuments({ a: 1 })'),
+      'fields',
+      'users',
+    );
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? '' : refused.notice).toContain('Only a find');
+    expect(
+      switchEditorMode(script('db.users.find({ a: 1 }).toArray()'), 'fields', 'users'),
+    ).toMatchObject({ ok: true, update: { draft: { filter: '{ a: 1 }' } } });
+  });
+
   it('runs the one query of a script in a result tab named by its query', () => {
     const result = runQuery(script('db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)'));
     expect(result).toEqual({
@@ -207,6 +333,7 @@ describe('Script mode', () => {
             type: 'collection',
             label: 'users.find({ a: 1 }, { a: 1 }).sort({ a…',
             text: 'db.users.find({ a: 1 }, { a: 1 }).sort({ a: -1 }).limit(3)',
+            run: 'find',
             applied: { filter: '{ a: 1 }', projection: '{ a: 1 }', skip: 0, limit: 3 },
             sort: [['a', -1]],
             skip: 0,
@@ -283,6 +410,23 @@ describe('Script mode', () => {
       notice: 'The query was not run: fix the marked script first.',
     });
     expect(scriptProblems(broken)).toHaveLength(1);
+  });
+
+  it('warns, without failing, on methods that run but are deprecated or have no effect', () => {
+    const script = 'db.users.count({});\ndb.users.find({}).batchSize(10)';
+    const problems = scriptProblems(script);
+    expect(problems).toEqual([
+      expect.objectContaining({ severity: 'warning', tag: 'deprecated' }),
+      expect.objectContaining({ severity: 'warning', tag: 'unnecessary' }),
+    ]);
+    const [deprecated, noEffect] = problems;
+    expect(
+      script.slice(
+        deprecated?.error.offset,
+        (deprecated?.error.offset ?? 0) + (deprecated?.error.length ?? 0),
+      ),
+    ).toBe('count');
+    expect(noEffect?.message).toMatch(/no effect/);
   });
 
   it('refuses too many queries and an empty script', () => {

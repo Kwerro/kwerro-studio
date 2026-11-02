@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
 import { Double, Long, MongoClient } from 'mongodb';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
   expect,
@@ -137,6 +137,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'edit',
       'export',
       'query',
+      'script',
       'system',
     ],
   });
@@ -846,6 +847,60 @@ test('suggests field names from a sample, operators, helpers and methods', async
   await bar.getByRole('button', { name: 'Reset' }).click();
 });
 
+test('helps write script methods: suggestions, argument hints, hover help and warnings', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  const expectSuggestion = async (label: string) => {
+    await expect(async () => {
+      await page.keyboard.press('Control+Space');
+      await expect(suggestion(label)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  };
+
+  // Methods of the database after db., and of the collection after its name.
+  await typeQuery(script, 'db.getU');
+  await expectSuggestion('getUser');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.countD');
+  await expectSuggestion('countDocuments');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => editorText(script)).toBe('db.paged.countDocuments({  })');
+
+  // An option's name, and a read preference with the method's signature above.
+  await typeQuery(script, 'db.paged.find({}, {}, { maxT');
+  await expectSuggestion('maxTimeMS');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.find().readPref(');
+  await expect(page.locator('.parameter-hints-widget')).toContainText('readPref(mode, tagSets?)');
+  await expectSuggestion('secondaryPreferred');
+  await page.keyboard.press('Escape');
+
+  // A deprecated method runs, but is struck through and explained on hover.
+  await typeQuery(script, 'db.paged.count({})');
+  const deprecated = script.locator('.squiggly-inline-deprecated');
+  await expect(deprecated).toBeVisible();
+  await expect(script.locator('.squiggly-error')).toHaveCount(0);
+  // Hover help opened from the keyboard (Ctrl/Cmd+K Ctrl/Cmd+I) with the cursor in `count`,
+  // not the mouse: no reliance on where the pointer lands. Monaco may keep an empty hover
+  // element around, so the hover is found by its text.
+  await expect(script.locator('.monaco-editor.focused')).toBeVisible();
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 11; i += 1) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ControlOrMeta+K');
+  await page.keyboard.press('ControlOrMeta+I');
+  const hover = page.locator('.monaco-hover', { hasText: 'count(filter?, options?)' });
+  await expect(hover).toBeVisible();
+  await expect(hover).toContainText('countDocuments');
+  await page.keyboard.press('Escape');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
 test('runs queries on other collections of the database, each in a named tab', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();
@@ -886,6 +941,247 @@ test('runs queries on other collections of the database, each in a named tab', a
   await expect(bar.getByRole('alert')).toHaveText(
     'Fields mode queries this tab’s collection “paged”, and this script queries “orders”.',
   );
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('runs counts, findOne and distinct from a script, each in a view that fits', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  // Selected with the keyboard: four tabs may not fit the strip, whatever the window's width.
+  const show = async (name: RegExp) => {
+    const tab = results.getByRole('tab', { name });
+    await tab.focus();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  };
+
+  await typeQuery(
+    script,
+    [
+      'db.paged.countDocuments({ n: { $lt: 10 } })',
+      'db.paged.findOne({ n: 3 }, { _id: 0, label: 1 })',
+      'db.orders.distinct("total")',
+      'db.paged.count({ n: { $lt: 10 } })',
+    ].join('\n'),
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-status')).toHaveText(['1', '1', '2', '1']);
+
+  // A count is one value, with its type.
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  await expect(panel.getByText('Int32', { exact: true })).toBeVisible();
+
+  // findOne shows its document in the document views.
+  await show(/findOne/);
+  await expect(panel.getByTestId('script-result-summary')).toHaveText('One document');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 3"');
+
+  // distinct lists its values, read from another collection of the database.
+  await show(/distinct/);
+  await expect(panel.getByTestId('script-result-summary')).toHaveText('2 values');
+  await expect(panel.getByTestId('values-view')).toContainText('500');
+
+  // The deprecated count runs as countDocuments, and says so.
+  await show(/paged\.count\(/);
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  await expect(panel.getByRole('status').filter({ hasText: 'count is deprecated' })).toBeVisible();
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('pages a find with cursor options, and counts a chain ending in size()', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const range = panel.getByTestId('page-range');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+
+  // Options Fields mode has no place for still page, sort and count like any find.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }, { label: 1 }).hint({ _id: 1 }).comment("e2e").limit(4)',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–4 of 4');
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(panel.getByTestId('json-view')).toContainText('"label": "item 3"');
+
+  // Fields mode cannot hold a hint, so the switch is refused.
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Fields' })
+    .click();
+  await expect(bar.getByRole('alert')).toContainText('Only a find');
+
+  // count() ignores the chain's skip and limit; size() applies them.
+  await typeQuery(
+    script,
+    'db.paged.find({ n: { $lt: 10 } }).limit(4).count()\ndb.paged.find({ n: { $lt: 10 } }).limit(4).size()',
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByTestId('result-status')).toHaveText(['1', '1']);
+  await expect(panel.getByTestId('script-value')).toHaveText('10');
+  // Labels are shortened, so the tab is found by its place.
+  const size = results.getByRole('tab').nth(1);
+  await expect(size).toHaveAttribute('title', /size\(\)$/);
+  await size.focus();
+  await expect(size).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(panel.getByTestId('script-value')).toHaveText('4');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('runs aggregate from a script, and writes only through the confirm dialog', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const range = panel.getByTestId('pipeline-range');
+
+  // A pipeline's output pages like Milestone 6's results, read-only.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $match: { n: { $lt: 30 } } }, { $sort: { n: -1 } }, { $project: { _id: 0, n: 1 } }])',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(range).toHaveText(/^1–\d+ of 30$/);
+  // Relaxed or canonical, as an earlier test left the JSON view.
+  await expect(panel.getByTestId('json-view')).toContainText(/"n": (29|\{ "\$numberInt": "29" \})/);
+  // No edit actions on a pipeline's output.
+  await expect(panel.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+
+  // db.aggregate runs on the database itself.
+  await typeQuery(script, 'db.aggregate([{ $documents: [{ a: 1 }, { a: 2 }] }])');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(range).toHaveText('1–2 of 2');
+
+  // A pipeline that writes asks first, through Milestone 6's dialog.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $match: { n: { $lt: 3 } } }, { $out: "script_copy" }])',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run a pipeline that writes' });
+  await expect(dialog).toContainText('$out writes a new collection, script_copy.');
+  await expect(dialog).toContainText('The pipeline outputs 3 documents.');
+  await dialog.getByRole('button', { name: 'Write to script_copy' }).click();
+  await expect(dialog).toContainText('Done. script_copy now holds 3 documents.');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const seed = new MongoClient(mongod.getUri());
+  try {
+    const written = seed.db('shop').collection('script_copy');
+    expect(await written.countDocuments()).toBe(3);
+    await written.drop();
+  } finally {
+    await seed.close();
+  }
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
+test('shows collection and database information, and runs only read-only commands', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const summary = panel.getByTestId('script-result-summary');
+  const show = async (index: number) => {
+    const tab = results.getByRole('tab').nth(index);
+    await tab.focus();
+    await expect(tab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  };
+
+  await typeQuery(
+    script,
+    [
+      'db.paged.getIndexes()',
+      'db.paged.isCapped()',
+      'db.getCollectionNames()',
+      'db.runCommand({ ping: 1 })',
+    ].join('\n'),
+  );
+  await bar.getByRole('button', { name: 'Run All' }).click();
+  await expect(results.getByRole('tab')).toHaveCount(4);
+
+  // The indexes are documents.
+  await expect(summary).toHaveText('1 documents');
+  // isCapped is one value, a Boolean.
+  await show(1);
+  await expect(panel.getByTestId('script-value')).toHaveText('false');
+  await expect(panel.getByText('Boolean', { exact: true })).toBeVisible();
+  // The collection names are a list of values.
+  await show(2);
+  await expect(panel.getByTestId('values-view')).toContainText('"paged"');
+  // A command's reply is one document.
+  await show(3);
+  await expect(summary).toHaveText('One document');
+
+  // A command off the allowlist is refused and pointed to the Shell; nothing is dropped.
+  await typeQuery(script, 'db.runCommand({ drop: "paged" })');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Run other commands in the Shell.');
+  // A statement on the database is named as one.
+  await expect(results.getByTestId('result-label')).toHaveText([
+    'db.runCommand({ drop: "paged" })',
+  ]);
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+  // The collection is still there, documents and all.
+  await expect(panel.getByTestId('page-range')).toHaveText(/^1–25 of about 12\d$/);
+});
+
+test('explains a query in a plan view, with the raw output a click away', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const view = panel.getByTestId('explain-view');
+
+  await typeQuery(script, 'db.paged.find({ n: 5 }).explain("executionStats")');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(view).toContainText('Query plan with execution statistics');
+  await expect(view.getByTestId('explain-totals')).toContainText('Returned1');
+  // No index on n: the plan reads every document, and says so.
+  await expect(view.getByTestId('plan-stage').filter({ hasText: 'COLLSCAN' })).toBeVisible();
+  await expect(view.getByRole('status')).toContainText('reads every document');
+
+  // The raw output is the server's whole answer.
+  await view.getByRole('button', { name: 'Raw' }).click();
+  await expect(view).toContainText('queryPlanner');
+  await view.getByRole('button', { name: 'Plan' }).click();
+
+  // A pipeline's stages after the query are listed too.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $group: { _id: null, n: { $sum: 1 } } }]).explain("executionStats")',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(view.getByTestId('plan-stage').first()).toBeVisible();
 
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
@@ -1576,9 +1872,14 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
 });
 
 /** Saves a connection to the test server through the API; returns its id. */
-async function saveTestConnection(name: string, readOnly: boolean, id?: string): Promise<string> {
+async function saveTestConnection(
+  name: string,
+  readOnly: boolean,
+  id?: string,
+  uri = mongod.getUri(),
+): Promise<string> {
   const page = await app.firstWindow();
-  const port = Number(new URL(mongod.getUri()).port);
+  const port = Number(new URL(uri).port);
   return page.evaluate(
     async ({ name, readOnly, id, port }) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
@@ -2134,4 +2435,64 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   await expect(page.getByTestId('editor-status')).toContainText('Kerberos sign-in failed');
   await editor.getByRole('button', { name: 'Cancel' }).click();
   await expect(editor).toBeHidden();
+});
+
+test('watches changes live on a replica set, and stops on Stop', async () => {
+  const page = await app.firstWindow();
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ launchTimeout: 60_000 }],
+  });
+  const seed = new MongoClient(replSet.getUri());
+  let connectionId = '';
+  try {
+    await seed.db('live').collection('feed').insertOne({ n: 0 });
+    connectionId = await saveTestConnection('Live E2E', false, undefined, replSet.getUri());
+    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    await page.reload();
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await tree.getByRole('treeitem', { name: /Live E2E/ }).dblclick();
+    const live = tree.getByRole('treeitem', { name: /^live/ });
+    await live.click();
+    await expect(live).toHaveAttribute('aria-expanded', 'true');
+    await tree.getByRole('treeitem', { name: 'feed', exact: true }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+    const panel = page.getByRole('tabpanel');
+    const bar = panel.getByRole('search', { name: 'Query' });
+    const script = await queryEditor(bar, 'Query script');
+    const status = panel.getByTestId('watch-status');
+    const count = panel.getByTestId('watch-count');
+
+    await typeQuery(script, 'db.feed.watch([{ $match: { operationType: "insert" } }])');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(status).toHaveText(/Live/);
+    await seed.db('live').collection('feed').insertOne({ n: 1, label: 'first change' });
+    await expect(count).toHaveText('1 events');
+    await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+    await expect(panel.getByTestId('json-view')).toContainText('first change');
+
+    // Stop closes the stream; later changes do not arrive. Restart opens it again.
+    await panel.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(status).toHaveText('Stopped');
+    await seed.db('live').collection('feed').insertOne({ n: 2 });
+    await page.waitForTimeout(1_500);
+    await expect(count).toHaveText('1 events');
+    await panel.getByRole('button', { name: 'Restart' }).click();
+    await expect(status).toHaveText(/Live/);
+    await expect(count).toHaveText('0 events');
+
+    // Closing the result stops it: Reset closes every result.
+    await bar.getByRole('button', { name: 'Reset' }).click();
+    await expect(panel.getByRole('tablist', { name: 'Results' })).toHaveCount(0);
+  } finally {
+    if (connectionId) {
+      await page.evaluate(
+        (id) =>
+          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        connectionId,
+      );
+    }
+    await seed.close();
+    await replSet.stop();
+  }
 });

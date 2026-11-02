@@ -86,8 +86,8 @@ describe('parseQueryScript', () => {
     ['db.users.drop()', 'unsupportedMethod', 'drop'],
     ['db.users.deleteMany({})', 'unsupportedMethod', 'deleteMany'],
     ['db.users.aggregate([])', 'unsupportedMethod', 'aggregate'],
-    ['db.users.find().forEach(printjson)', 'unsupportedMethod', 'forEach'],
-    ['db.users.find().toArray()', 'unsupportedMethod', 'toArray'],
+    ['db.users.find().forEach(printjson)', 'leftToShell', 'forEach'],
+    ['db.users.find().toArray().limit(1)', 'notInChain', 'limit'],
     ['db.users.find().find()', 'unsupportedMethod', 'find'],
     ['db.users.find().sort({ a: 1 }).sort({ b: 1 })', 'duplicateMethod', 'sort'],
     ['db.users.find({}, { a: 1 }).projection({ b: 1 })', 'duplicateMethod', 'projection'],
@@ -113,7 +113,7 @@ describe('parseQueryScript', () => {
 
   it('refuses calls with the wrong number of arguments', () => {
     for (const text of [
-      'find({}, {}, {})',
+      'find({}, {}, {}, {})',
       'find().sort()',
       'find().limit()',
       'find().skip(1, 2)',
@@ -207,7 +207,7 @@ describe('parseQueryScripts', () => {
   it('reads every query, with where each starts and ends', () => {
     const { statements, errors } = parseQueryScripts(text);
     expect(errors).toEqual([]);
-    expect(statements.map((statement) => statement.filter)).toEqual([
+    expect(statements.map((statement) => statement.query?.filter)).toEqual([
       '{ a: 1 }',
       '{ b: 2 }',
       '{ c: 3 }',
@@ -222,7 +222,10 @@ describe('parseQueryScripts', () => {
     const broken =
       'db.users.find({ a: 1 })\ndb.users.find({ b: })\n  .limit(2)\ndb.users.drop()\nfind({ c: 3 })';
     const { statements, errors } = parseQueryScripts(broken);
-    expect(statements.map((statement) => statement.filter)).toEqual(['{ a: 1 }', '{ c: 3 }']);
+    expect(statements.map((statement) => statement.query?.filter)).toEqual([
+      '{ a: 1 }',
+      '{ c: 3 }',
+    ]);
     expect(errors.map((error) => error.code)).toEqual(['unexpectedToken', 'unsupportedMethod']);
   });
 
@@ -242,7 +245,7 @@ describe('statementsAt', () => {
   const text = 'find({ a: 1 })\n\nfind({ b: 2 })\n  .limit(1)\n\nfind({ c: 3 })';
   const { statements } = parseQueryScripts(text);
   const filters = (start: number, end = start) =>
-    statementsAt(statements, { start, end }).map((statement) => statement.filter);
+    statementsAt(statements, { start, end }).map((statement) => statement.query?.filter);
   const at = (needle: string) => text.indexOf(needle);
 
   it('runs the query the cursor is in, including its continuation lines', () => {
@@ -255,7 +258,9 @@ describe('statementsAt', () => {
   it('on a blank line, runs the query above it, else the one below', () => {
     expect(filters(at('\n\nfind({ b') + 1)).toEqual(['{ a: 1 }']);
     const leading = parseQueryScripts('\n\nfind({ z: 1 })').statements;
-    expect(statementsAt(leading, { start: 0, end: 0 }).map((s) => s.filter)).toEqual(['{ z: 1 }']);
+    expect(statementsAt(leading, { start: 0, end: 0 }).map((s) => s.query?.filter)).toEqual([
+      '{ z: 1 }',
+    ]);
   });
 
   it('runs every query a selection touches', () => {

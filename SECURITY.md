@@ -89,6 +89,20 @@ impact, should be reported to those projects.
 - Pipelines that write go through the write service like any other change: refused on
   read-only connections, previewed without changing anything, confirmed (by the collection's
   name when `$out` replaces one), limited to 5 minutes on the server and stoppable.
+- Script-mode statements (`findOne`, `distinct`, `explain`, `watch`, `runCommand` and the
+  others) cross IPC as text. Main parses them again and maps each one to a fixed operation; no
+  method is looked up by name from what the user typed. Every method has a server-side time
+  limit and can be cancelled.
+- `db.runCommand` and `db.adminCommand` run only an allowlist of read-only commands, checked in
+  main by name and by every field, so an option cannot make a listed command write. Anything
+  else is refused before it is sent. A lint rule keeps command documents not written out in
+  the code in that one module.
+- Users and roles are never read with their credentials: `showCredentials` is not an option,
+  and credentials a server returns anyway are removed in main. Server status, host info and
+  current operations are shown, never logged.
+- Change streams are bounded (streams per connection, events kept, event size, running time)
+  and close on Stop, on closing their tab, on reload and on disconnect. Events are never
+  logged.
 - Exported code is written by main from the parsed pipeline, never taken from the renderer,
   and never contains a connection string. Pipeline history and saved pipelines are kept in
   `pipelines.json`, readable by the user only, under the same history setting as queries.

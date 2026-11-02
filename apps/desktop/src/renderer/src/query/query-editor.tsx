@@ -264,12 +264,18 @@ export function QueryEditor({
     monaco.editor.setModelMarkers(
       model,
       'burrowly',
-      (problems ?? []).map(({ error, message }) => {
+      (problems ?? []).map(({ error, message, severity, tag }) => {
         const start = model.getPositionAt(error.offset);
         const end = model.getPositionAt(error.offset + Math.max(error.length, 1));
         const empty = end.lineNumber === start.lineNumber && end.column === start.column;
         return {
-          severity: monaco.MarkerSeverity.Error,
+          severity:
+            severity === 'warning' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error,
+          ...(tag && {
+            tags: [
+              tag === 'deprecated' ? monaco.MarkerTag.Deprecated : monaco.MarkerTag.Unnecessary,
+            ],
+          }),
           message,
           startLineNumber: start.lineNumber,
           startColumn: start.column,
@@ -304,7 +310,7 @@ export function QueryEditor({
 
   const shown = Math.min(Math.max(lines, minLines), Math.max(maxLines, minLines));
   const height = shown * LINE_HEIGHT + PADDING;
-  const invalid = (problems?.length ?? 0) > 0;
+  const invalid = problems?.some((problem) => problem.severity !== 'warning') ?? false;
   return (
     <div
       className={cn(

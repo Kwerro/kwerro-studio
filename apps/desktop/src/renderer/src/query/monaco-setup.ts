@@ -16,6 +16,7 @@ import 'monaco-editor/features/contextmenu/register';
 import 'monaco-editor/features/cursorUndo/register';
 import 'monaco-editor/features/gotoError/register';
 import 'monaco-editor/features/hover/register';
+import 'monaco-editor/features/parameterHints/register';
 import 'monaco-editor/features/placeholderText/register';
 import 'monaco-editor/features/snippet/register';
 import 'monaco-editor/features/suggest/register';
@@ -24,7 +25,11 @@ import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
 import 'monaco-editor/features/wordOperations/register';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import { queryHelperNames } from '@burrowly/core';
-import { registerQueryCompletions } from './completion-provider';
+import {
+  registerQueryCompletions,
+  registerQueryHover,
+  registerScriptSignatures,
+} from './completion-provider';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -145,12 +150,15 @@ function applyTheme(): void {
       'editorSuggestWidget.selectedBackground': `#${token('hover')}`,
       'editorHoverWidget.background': `#${token('surface')}`,
       'editorHoverWidget.border': `#${token('border')}`,
+      'editorWarning.foreground': `#${token('warning')}`,
     },
   });
   monaco.editor.setTheme(name);
 }
 
 registerQueryCompletions(monaco, QUERY_LANGUAGE);
+registerQueryHover(monaco, QUERY_LANGUAGE);
+registerScriptSignatures(monaco, QUERY_LANGUAGE);
 
 applyTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

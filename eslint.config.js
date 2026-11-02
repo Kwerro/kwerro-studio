@@ -50,7 +50,67 @@ const COMMAND_WRITES = [
   'dropIndexes',
   'renameCollection',
   'applyOps',
+  'collMod',
+  'profile',
+  'killOp',
+  'setParameter',
+  'createUser',
+  'updateUser',
+  'dropUser',
+  'dropAllUsersFromDatabase',
+  'grantRolesToUser',
+  'revokeRolesFromUser',
+  'createRole',
+  'updateRole',
+  'dropRole',
+  'dropAllRolesFromDatabase',
+  'grantPrivilegesToRole',
+  'revokePrivilegesFromRole',
+  'grantRolesToRole',
+  'revokeRolesFromRole',
+  'createSearchIndexes',
+  'updateSearchIndex',
+  'dropSearchIndex',
 ].join('|');
+
+/** The write guard's rules for main, shared by the files with exceptions below. */
+const WRITE_GUARD = [
+  {
+    selector: `CallExpression[callee.type='MemberExpression'][callee.property.name=/^(${DRIVER_WRITES})$/]`,
+    message: 'Writes go through WriteService in main/edit (read-only enforcement).',
+  },
+  {
+    selector: `CallExpression[callee.property.name='command'] > ObjectExpression:first-child > Property:first-child[key.name=/^(${COMMAND_WRITES})$/]`,
+    message: 'Write commands go through WriteService in main/edit (read-only enforcement).',
+  },
+];
+
+/** A command whose name is not written out here could be anything. */
+const COMMAND_GUARD = [
+  {
+    selector: `CallExpression[callee.property.name='command'] > :first-child:not(ObjectExpression)`,
+    message:
+      'Commands from the user are checked against the read-only allowlist in main/script/run-command.ts.',
+  },
+  {
+    selector: `CallExpression[callee.property.name='command'] > ObjectExpression:first-child > SpreadElement:first-child`,
+    message:
+      'Write the command’s name first; commands from the user go through main/script/run-command.ts.',
+  },
+];
+
+/** A change stream's pipeline from the user is checked in one place. */
+const WATCH_GUARD = {
+  selector: `CallExpression[callee.property.name='watch'] > :first-child:not(ArrayExpression)`,
+  message: 'Change streams from the user open through main/script/watch-service.ts.',
+};
+
+/** A pipeline not written out here may hold $out or $merge, which write. */
+const PIPELINE_GUARD = {
+  selector: `CallExpression[callee.property.name='aggregate'] > :first-child:not(ArrayExpression)`,
+  message:
+    'Pipelines from the user run through aggregateRead in main/aggregate/read-pipeline.ts, or WriteService when they write.',
+};
 
 export default tseslint.config(
   {
@@ -115,28 +175,33 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         NO_EVAL,
-        {
-          selector: `CallExpression[callee.type='MemberExpression'][callee.property.name=/^(${DRIVER_WRITES})$/]`,
-          message: 'Writes go through WriteService in main/edit (read-only enforcement).',
-        },
-        {
-          selector: `CallExpression[callee.property.name='command'] > ObjectExpression:first-child > Property:first-child[key.name=/^(${COMMAND_WRITES})$/]`,
-          message: 'Write commands go through WriteService in main/edit (read-only enforcement).',
-        },
-        {
-          // A pipeline not written out here may hold $out or $merge, which write.
-          selector: `CallExpression[callee.property.name='aggregate'] > :first-child:not(ArrayExpression)`,
-          message:
-            'Pipelines from the user run through aggregateRead in main/aggregate/read-pipeline.ts, or WriteService when they write.',
-        },
+        ...WRITE_GUARD,
+        ...COMMAND_GUARD,
+        PIPELINE_GUARD,
+        WATCH_GUARD,
       ],
+    },
+  },
+  {
+    // The one place a change stream's pipeline from the user reaches the driver.
+    files: ['apps/desktop/src/main/script/watch-service.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', NO_EVAL, ...WRITE_GUARD, ...COMMAND_GUARD, PIPELINE_GUARD],
+    },
+  },
+  {
+    // The read-only command allowlist: it checks a command's name and fields before
+    // sending it, and reads the profiler with { profile: -1 }, which changes nothing.
+    files: ['apps/desktop/src/main/script/run-command.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', NO_EVAL, WRITE_GUARD[0], PIPELINE_GUARD, WATCH_GUARD],
     },
   },
   {
     // The guarded read path: it refuses $out and $merge before calling the driver.
     files: ['apps/desktop/src/main/aggregate/read-pipeline.ts'],
     rules: {
-      'no-restricted-syntax': ['error', NO_EVAL],
+      'no-restricted-syntax': ['error', NO_EVAL, ...WRITE_GUARD, ...COMMAND_GUARD, WATCH_GUARD],
     },
   },
   {

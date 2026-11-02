@@ -58,6 +58,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     },
     saveExportFile: vi.fn(),
     exporter: { export: vi.fn(), cancel: vi.fn() },
+    scripts: { run: vi.fn(), historyRef: vi.fn() },
+    watches: { start: vi.fn(), stop: vi.fn() },
     writes: {
       targetInfo: vi.fn(),
       updateDocument: vi.fn(),
@@ -267,6 +269,18 @@ describe('pipeline history handlers', () => {
     expect(deps.pipelines.record).toHaveBeenCalledWith(run, raw);
   });
 
+  it('keeps a Script aggregate with the script statements, not the pipelines', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.aggregate.run).mockResolvedValue(page);
+    const script = 'db.users.aggregate([{ $match: { a: 1 } }])';
+    await createHandlers(deps)['aggregate:run']({ ...run, script, recordHistory: script });
+    expect(deps.queries.record).toHaveBeenCalledWith(
+      { ...run, script },
+      { mode: 'script', script },
+    );
+    expect(deps.pipelines.record).not.toHaveBeenCalled();
+  });
+
   it('records nothing when the run fails or no history is asked for', async () => {
     const deps = makeDeps();
     vi.mocked(deps.aggregate.run).mockRejectedValueOnce(new Error('refused'));
@@ -290,6 +304,43 @@ describe('pipeline history handlers', () => {
     expect(deps.logger.warn).toHaveBeenCalledWith('pipelines.history_not_recorded', {
       code: 'ENOSPC',
     });
+  });
+});
+
+describe('script handlers', () => {
+  const request = {
+    requestId: '22222222-2222-4222-8222-222222222222',
+    connectionId: '11111111-1111-4111-8111-111111111111',
+    database: 'app',
+    collection: 'users',
+    statement: 'db.orders.countDocuments({ a: 1 })',
+  };
+  const result = { kind: 'value' as const, value: '{"$numberInt":"3"}', notices: [] };
+  const ref = { connectionId: request.connectionId, database: 'app', collection: 'orders' };
+
+  it('records the statement under the collection it reads once it has run', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.scripts.run).mockResolvedValue(result);
+    vi.mocked(deps.scripts.historyRef).mockReturnValue(ref);
+    await expect(
+      createHandlers(deps)['script:run']({ ...request, recordHistory: true }),
+    ).resolves.toEqual(result);
+    expect(deps.scripts.run).toHaveBeenCalledWith(request);
+    expect(deps.queries.record).toHaveBeenCalledWith(ref, {
+      mode: 'script',
+      script: request.statement,
+    });
+  });
+
+  it('records nothing when the statement fails or no history is asked for', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.scripts.run).mockRejectedValueOnce(new Error('refused'));
+    await expect(
+      createHandlers(deps)['script:run']({ ...request, recordHistory: true }),
+    ).rejects.toThrow('refused');
+    vi.mocked(deps.scripts.run).mockResolvedValue(result);
+    await createHandlers(deps)['script:run'](request);
+    expect(deps.queries.record).not.toHaveBeenCalled();
   });
 });
 

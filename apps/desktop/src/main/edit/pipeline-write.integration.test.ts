@@ -79,6 +79,52 @@ const run = (service: WriteService, previewId: string, confirmation?: string) =>
     ...(confirmation !== undefined && { confirmation }),
   });
 
+const previewScript = (service: WriteService, script: string) =>
+  service.pipelinePreview({
+    connectionId: CONNECTION_ID,
+    database: 'pw',
+    // The tab's collection; the statement names its own.
+    collection: 'summary',
+    pipeline: '[]',
+    script,
+  });
+
+describe('Script-mode aggregates that write', () => {
+  it('previews and runs the statement’s pipeline, on the collection it names, with its options', async () => {
+    const { service } = writes();
+    const shown = await previewScript(
+      service,
+      'db.orders.aggregate([{ $match: { n: { $lt: 5 } } }, { $out: "firsts" }], { collation: { locale: "en" }, comment: "theirs", maxTimeMS: 60000 })',
+    );
+    expect(shown).toMatchObject({ operator: '$out', output: 5, replaces: false });
+    await run(service, shown.previewId);
+    expect(await coll('firsts').countDocuments()).toBe(5);
+    const written = sent.find(
+      (command) => command.name === 'aggregate' && JSON.stringify(command.command).includes('$out'),
+    )?.command;
+    expect(written).toMatchObject({
+      aggregate: 'orders',
+      collation: { locale: 'en' },
+      maxTimeMS: 60000,
+    });
+    // Stop finds the run by the write path's own comment, never the statement's.
+    expect(String(written?.['comment'])).toMatch(/^burrowly-pipeline:/);
+  });
+
+  it('refuses read-only connections, and db.aggregate, before anything is sent', async () => {
+    await expect(
+      previewScript(
+        writes({ readOnly: () => true }).service,
+        'db.orders.aggregate([{ $out: "x" }])',
+      ),
+    ).rejects.toMatchObject({ code: 'READ_ONLY' });
+    await expect(
+      previewScript(writes().service, 'db.aggregate([{ $documents: [{ a: 1 }] }, { $out: "x" }])'),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('pipelines that write, against mongod', () => {
   it('previews a new collection, writes it, and reports its size', async () => {
     const { service, logger } = writes();

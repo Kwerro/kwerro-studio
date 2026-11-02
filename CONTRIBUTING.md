@@ -71,6 +71,15 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   `apps/desktop/src/main/aggregate/read-pipeline.ts`, which refuses stages that write; pipelines
   that write go through `WriteService`. A lint rule forbids `.aggregate()` with a pipeline that
   is not an array written out in the code anywhere else in main outside `main/edit`.
+- Script methods live in one table, `packages/core/src/query/script-methods.ts`, read by the
+  parser, autocomplete and hover help. A new method is added there, then to the switch in
+  `apps/desktop/src/main/script/script-runner.ts` that maps each operation to one fixed
+  function. Never look a method up by name from the user's text.
+- `db.runCommand`/`adminCommand` run only through the allowlist in
+  `apps/desktop/src/main/script/run-command.ts`; a new command needs a rule for each of its
+  fields and an integration test showing it only reads. Change streams open only in
+  `watch-service.ts`. Lint rules forbid `.command()` and `.watch()` with values not written
+  out in the code anywhere else in main.
 - Exported code is written from parsed values by the generators in
   `packages/core/src/aggregate/export-code.ts`, with no code-generation dependency. A change to
   how a type is written updates every language's goldens; CI runs the Node.js output, and the

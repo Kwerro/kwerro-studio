@@ -36,8 +36,14 @@ export type CollectionSection = (typeof collectionSections)[number];
 export const queryEditorModes = ['fields', 'script'] as const;
 export type QueryEditorMode = (typeof queryEditorModes)[number];
 
-/** The parts of the last query run, apart from its sort (which is `sort`). */
-export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'>;
+/**
+ * The parts of the last query run, apart from its sort (which is `sort`).
+ * A Script-mode find with cursor options (`hint`, `collation`, …) also
+ * carries its statement, which main reads them from.
+ */
+export type AppliedQuery = Pick<Query, 'filter' | 'projection' | 'skip' | 'limit'> & {
+  script?: string;
+};
 
 /** Where a result's documents come from: a collection of the tab's database. */
 export interface ResultSource {
@@ -49,8 +55,15 @@ export interface ResultSource {
 export interface ResultView extends ResultSource {
   /** A short name for its tab, e.g. `orders.find({ status: "A" })`. */
   label: string;
-  /** Its query as written in the script, shown on hover. */
+  /** Its statement as written in the script, shown on hover. */
   text: string;
+  /**
+   * How it runs: a find pages through its documents (`browse:find`), an
+   * aggregate through its output (`aggregate:run`, read-only, as Milestone
+   * 6's results); a `watch` is a live list of changes; any other statement
+   * is run once by main (`script:run`).
+   */
+  run: 'find' | 'aggregate' | 'script' | 'watch';
   applied: AppliedQuery;
   sort: Sort;
   skip: number;

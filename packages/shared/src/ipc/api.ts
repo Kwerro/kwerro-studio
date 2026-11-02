@@ -79,6 +79,14 @@ import type {
   PipelineExportCodeResponse,
 } from '../aggregate/export-code';
 import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
+import type { ScriptRunRequest, ScriptRunResponse } from '../query/script';
+import type {
+  WatchEvents,
+  WatchStartRequest,
+  WatchStartResponse,
+  WatchStopRequest,
+  WatchStopResponse,
+} from '../query/watch';
 import type {
   AuthSupport,
   ConnectionState,
@@ -158,6 +166,20 @@ export interface BurrowlyApi {
     savedList(request: CollectionRef): Promise<SavedListResponse>;
     savedSave(request: SaveQueryRequest): Promise<SavedQuery>;
     savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
+  };
+  script: {
+    /**
+     * Runs one Script-mode statement other than a plain find, such as a
+     * count or `distinct`. Main parses the text again and only reads.
+     * Cancel it with `browse.cancel`.
+     */
+    run(request: ScriptRunRequest): Promise<ScriptRunResponse>;
+    /** Opens a change stream (`watch(…)`); its events arrive through `onWatchEvents`. */
+    watchStart(request: WatchStartRequest): Promise<WatchStartResponse>;
+    /** Closes a change stream; its last batch says it ended. */
+    watchStop(request: WatchStopRequest): Promise<WatchStopResponse>;
+    /** Subscribes to the events of open change streams. Returns a function that unsubscribes. */
+    onWatchEvents(listener: (events: WatchEvents) => void): () => void;
   };
   export: {
     /**

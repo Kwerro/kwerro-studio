@@ -26,12 +26,24 @@ export type Query = z.infer<typeof QuerySchema>;
 export const emptyQuery: Query = { filter: '', projection: '', sort: '', skip: 0, limit: 0 };
 
 /**
+ * A Script-mode find with cursor options (`hint`, `collation`, …), as
+ * written. When present, main parses it again and reads the filter,
+ * projection and options from it, ignoring the filter and projection
+ * fields.
+ */
+export const ScriptTextSchema = QueryTextSchema.optional();
+
+/**
  * What `browse:find` needs from a query. Sort, skip and limit are not here:
  * the page's own sort pairs, skip and limit already carry them.
  */
-export const FindQuerySchema = QuerySchema.pick({ filter: true, projection: true });
+export const FindQuerySchema = QuerySchema.pick({ filter: true, projection: true }).extend({
+  script: ScriptTextSchema,
+});
 export type FindQuery = z.infer<typeof FindQuerySchema>;
 
 /** What `browse:count` needs: which documents the query selects, within its skip and limit. */
-export const CountQuerySchema = QuerySchema.pick({ filter: true, skip: true, limit: true });
+export const CountQuerySchema = QuerySchema.pick({ filter: true, skip: true, limit: true }).extend({
+  script: ScriptTextSchema,
+});
 export type CountQuery = z.infer<typeof CountQuerySchema>;

@@ -23,6 +23,11 @@ export interface EditContext {
   projected: boolean;
   /** The shown result has a skip or limit, which bulk operations cannot honour. */
   bounded: boolean;
+  /**
+   * The shown result is a find with cursor options (a collation, a hint, …),
+   * so its filter alone may select other documents than those shown.
+   */
+  scripted?: boolean;
 }
 
 /** For each action, null when it is allowed, else why it is not. */
@@ -37,7 +42,13 @@ function all(reason: MessageKey | null): Editability {
  * write, and the server has the last word; this only keeps actions the
  * server would refuse out of the way, with the reason shown instead.
  */
-export function editability({ readOnly, target, projected, bounded }: EditContext): Editability {
+export function editability({
+  readOnly,
+  target,
+  projected,
+  bounded,
+  scripted = false,
+}: EditContext): Editability {
   if (readOnly) return all('edit.off.readOnly');
   if (!target) return all('edit.off.unknown');
   if (target.type === 'view') return all('edit.off.view');
@@ -51,6 +62,9 @@ export function editability({ readOnly, target, projected, bounded }: EditContex
   if (bounded) {
     result.bulkUpdate = 'edit.off.bounded';
     result.bulkDelete = 'edit.off.bounded';
+  } else if (scripted) {
+    result.bulkUpdate = 'edit.off.scripted';
+    result.bulkDelete = 'edit.off.scripted';
   }
   return result;
 }

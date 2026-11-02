@@ -25,6 +25,7 @@ import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { queryDocument } from '../query/query-documents';
+import { countOptions, findRead, findStatement } from '../script/find-statement';
 import { loggableErrorCode, queryRejection, toBrowseError } from './browse-errors';
 import {
   toCollectionOptions,
@@ -157,21 +158,30 @@ export class BrowseService {
       'find',
       connectionId,
       async (client, signal) => {
-        const filter = (query && queryDocument(query.filter, 'filter')) ?? {};
-        const projection = query ? queryDocument(query.projection, 'projection') : undefined;
+        // A Script-mode find with cursor options carries its statement; main reads it again.
+        const scripted = query?.script
+          ? findRead(findStatement(query.script), this.maxTimeMs)
+          : undefined;
+        const filter = scripted?.filter ?? (query && queryDocument(query.filter, 'filter')) ?? {};
+        const projection = scripted
+          ? scripted.projection
+          : query
+            ? queryDocument(query.projection, 'projection')
+            : undefined;
         const budget = this.options.pageBudget ?? DEFAULT_PAGE_BUDGET;
         const cursor = client
           .db(database)
           .collection(collection)
           .find(filter, {
             ...PRESERVE_TYPES,
+            allowDiskUse: true,
+            ...scripted?.options,
             ...(projection && { projection }),
             sort: pageSort(sort),
             skip,
             limit: limit + 1,
             batchSize: limit + 1,
-            maxTimeMS: this.maxTimeMs,
-            allowDiskUse: true,
+            maxTimeMS: scripted?.maxTimeMS ?? this.maxTimeMs,
             signal,
           });
         const documents: string[] = [];
@@ -223,9 +233,15 @@ export class BrowseService {
       connectionId,
       async (client, signal) => {
         const target = client.db(database).collection(collection);
-        const filter = query && queryDocument(query.filter, 'filter');
-        const skip = query?.skip ?? 0;
-        const limit = query?.limit ?? 0;
+        const statement = query?.script ? findStatement(query.script) : undefined;
+        const scripted = statement && findRead(statement, COUNT_MAX_TIME_MS);
+        const filter = scripted
+          ? Object.keys(scripted.filter).length > 0
+            ? scripted.filter
+            : undefined
+          : query && queryDocument(query.filter, 'filter');
+        const skip = scripted?.skip ?? query?.skip ?? 0;
+        const limit = scripted?.limit ?? query?.limit ?? 0;
         if (type === 'collection' && !filter) {
           const total = await target.estimatedDocumentCount({ maxTimeMS: this.maxTimeMs });
           signal.throwIfAborted();
@@ -234,9 +250,10 @@ export class BrowseService {
         }
         try {
           const count = await target.countDocuments(filter ?? {}, {
+            ...(statement && countOptions(statement)),
             ...(skip > 0 && { skip }),
             ...(limit > 0 && { limit }),
-            maxTimeMS: COUNT_MAX_TIME_MS,
+            maxTimeMS: scripted?.maxTimeMS ?? COUNT_MAX_TIME_MS,
             signal,
           });
           return { count, estimated: false };

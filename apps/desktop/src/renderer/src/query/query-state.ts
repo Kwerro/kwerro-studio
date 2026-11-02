@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  isPlainFind,
+  mentionsWriteStage,
   parseQueryDocument,
   parseQueryScripts,
   parseQuerySort,
@@ -10,6 +12,8 @@ import {
   withScriptSort,
   type QueryScript,
   type QuerySyntaxError,
+  type ScriptOperation,
+  type ScriptStatement,
 } from '@burrowly/core';
 import {
   emptyQuery,
@@ -22,7 +26,7 @@ import {
 } from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
 import { t } from '../i18n';
-import type { AppliedQuery, ResultView, TabQuery } from '../browse/store';
+import { noQuery, type AppliedQuery, type ResultView, type TabQuery } from '../browse/store';
 
 /** The parts of a query typed as text, each in its own editor. */
 export const queryTextParts = ['filter', 'projection', 'sort'] as const;
@@ -47,52 +51,158 @@ export function queryErrors(draft: Query): QueryErrors {
 
 /** A problem to underline in an editor, with its explanation. */
 export interface EditorProblem {
-  error: QuerySyntaxError;
+  /** Where it is: a syntax error, or the span of a warning. */
+  error: Pick<QuerySyntaxError, 'offset' | 'length'>;
   message: string;
+  /** A warning runs anyway: a deprecated method, or one with no effect here. Errors by default. */
+  severity?: 'warning';
+  /** Shown struck through (deprecated) or faded (no effect). */
+  tag?: 'deprecated' | 'unnecessary';
 }
 
 /** How long a result tab's name may be before it is shortened. */
 const LABEL_MAX_LENGTH = 40;
 
-/** The collection a query of a script reads: the one it names, else the tab's. */
-function collectionOf(statement: QueryScript, tabCollection: string): string {
+/** The collection a statement of a script reads: the one it names, else the tab's. */
+function collectionOf(statement: QueryScript | ScriptStatement, tabCollection: string): string {
   return statement.collection?.name ?? tabCollection;
 }
 
-/** Everything wrong in a script: its syntax errors. */
+/** A statement's query when Fields mode could hold it: a find with no other options. */
+function fieldsQuery(statement: ScriptStatement | undefined): QueryScript | undefined {
+  return statement && isPlainFind(statement) ? statement.query : undefined;
+}
+
+/** Everything wrong in a script: its syntax errors, and warnings on methods that run anyway. */
 export function scriptProblems(script: string): EditorProblem[] {
-  const { errors } = parseQueryScripts(script);
-  return errors.map((error) => ({ error, message: syntaxErrorText(error, script) }));
+  const { statements, errors } = parseQueryScripts(script);
+  const warnings = statements.flatMap((statement) =>
+    statement.hints.map((hint): EditorProblem => ({
+      error: { offset: hint.offset, length: hint.length },
+      message: t(`script.hint.${hint.code}`),
+      severity: 'warning',
+      tag: hint.code === 'countIsDeprecated' ? 'deprecated' : 'unnecessary',
+    })),
+  );
+  return [
+    ...errors.map((error) => ({ error, message: syntaxErrorText(error, script) })),
+    ...warnings,
+  ];
 }
 
 /** Where to run in a script: what is selected (or the cursor), or every query. */
 export type RunTarget = { start: number; end: number } | 'all';
 
+/** A pipeline that writes, to run only through the write dialog, after confirming. */
+export interface ScriptWrite {
+  /** The statement as written. */
+  script: string;
+  /** The collection it runs on. */
+  collection: string;
+}
+
 export type RunResult =
-  { ok: true; update: Partial<TabQuery> } | { ok: false; notice: string; openOptions?: boolean };
+  | { ok: true; update: Partial<TabQuery>; write?: ScriptWrite }
+  | { ok: false; notice: string; openOptions?: boolean };
 
 /** Whether a collection of the tab's database is a view or time-series (they count differently). */
 export type CollectionTypeOf = (collection: string) => CollectionType;
 
 /**
- * A query of a script as a result tab: named by its query on one line,
- * shortened (`orders.find({ status: "A" })`), with the whole query for hover.
+ * Statements main runs through `script:run`, beside plain finds, which page
+ * through `browse:find`. More join as their slices land.
+ */
+const SCRIPT_RUNS = new Set<ScriptOperation>([
+  'findOne',
+  'countDocuments',
+  'count',
+  'estimatedDocumentCount',
+  'distinct',
+  'getIndexes',
+  'getIndexKeys',
+  'stats',
+  'dataSize',
+  'storageSize',
+  'totalIndexSize',
+  'totalSize',
+  'isCapped',
+  'latencyStats',
+  'getShardDistribution',
+  'getSearchIndexes',
+  'db.getCollectionNames',
+  'db.getCollectionInfos',
+  'db.stats',
+  'db.version',
+  'db.serverStatus',
+  'db.hostInfo',
+  'db.getProfilingStatus',
+  'db.currentOp',
+  'db.getUsers',
+  'db.getUser',
+  'db.getRoles',
+  'db.getRole',
+  'db.runCommand',
+  'db.adminCommand',
+]);
+
+/** A find with cursor options but no ending: it pages like a plain find, carrying its statement. */
+function isPagedFind(statement: ScriptStatement): boolean {
+  return statement.operation === 'find' && !statement.ending && !statement.explain;
+}
+
+const isAggregate = (statement: ScriptStatement): boolean =>
+  statement.operation === 'aggregate' || statement.operation === 'db.aggregate';
+
+/** An aggregate without an ending: it pages through its output. */
+function isPagedAggregate(statement: ScriptStatement): boolean {
+  return isAggregate(statement) && !statement.ending && !statement.explain;
+}
+
+/** Whether a statement's pipeline writes (`$out`, `$merge`, anywhere in it). */
+function writesPipeline(statement: ScriptStatement): boolean {
+  const pipeline = statement.args.pipeline?.value;
+  return isAggregate(statement) && pipeline !== undefined && mentionsWriteStage(pipeline);
+}
+
+const isWatch = (statement: ScriptStatement): boolean =>
+  statement.operation === 'watch' || statement.operation === 'db.watch';
+
+/** Whether a statement can be run from a script yet. */
+function isRunnable(statement: ScriptStatement): boolean {
+  if (statement.operation === 'find' || isAggregate(statement) || isWatch(statement)) return true;
+  // The parser allows explain only on what can be explained (count, distinct).
+  return SCRIPT_RUNS.has(statement.operation) && !statement.ending;
+}
+
+/**
+ * A statement of a script as a result tab: named by its statement on one
+ * line, shortened (`orders.find({ status: "A" })`), with the whole
+ * statement for hover. A plain find pages through its documents; any other
+ * statement is run once by main.
  */
 function resultView(
-  statement: QueryScript,
+  statement: ScriptStatement,
   script: string,
   tabCollection: string,
   typeOf: CollectionTypeOf,
 ): ResultView {
-  const sort = parseQuerySort(statement.sort);
-  const { filter, projection, skip, limit } = statement;
+  const query = isPagedFind(statement) ? statement.query : undefined;
+  const sort = parseQuerySort(query?.sort ?? '');
+  const { filter, projection, skip, limit } = query ?? noQuery;
   const text = script.slice(statement.start, statement.end);
+  // Options Fields mode has no place for travel with the statement, which main reads them from.
+  const options = query && !isPlainFind(statement) ? { script: text } : {};
   const collection = collectionOf(statement, tabCollection);
   const oneLine = text
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^db\s*\.\s*/, '');
-  const named = statement.collection ? oneLine : `${collection}.${oneLine}`;
+  // A statement on the database keeps its `db.`; one on the tab's collection gets its name.
+  const named = statement.operation.startsWith('db.')
+    ? `db.${oneLine}`
+    : statement.collection
+      ? oneLine
+      : `${collection}.${oneLine}`;
   const label =
     named.length > LABEL_MAX_LENGTH ? `${named.slice(0, LABEL_MAX_LENGTH - 1)}…` : named;
   return {
@@ -100,7 +210,14 @@ function resultView(
     type: typeOf(collection),
     label,
     text,
-    applied: { filter, projection, skip, limit },
+    run: query
+      ? 'find'
+      : isPagedAggregate(statement)
+        ? 'aggregate'
+        : isWatch(statement)
+          ? 'watch'
+          : 'script',
+    applied: { filter, projection, skip, limit, ...options },
     sort: sort.ok ? sort.value : [],
     skip: 0,
     previousSkips: [],
@@ -108,10 +225,17 @@ function resultView(
   };
 }
 
-/** The tab fields that show one result. */
+/** The tab fields that show one result. A statement main runs once records its own history. */
 function showing(view: ResultView): Partial<TabQuery> {
   const { applied, sort, skip, previousSkips, collection, type, record } = view;
-  return { applied, sort, skip, previousSkips, resultSource: { collection, type }, record };
+  return {
+    applied,
+    sort,
+    skip,
+    previousSkips,
+    resultSource: { collection, type },
+    record: view.run === 'find' ? record : null,
+  };
 }
 
 /**
@@ -168,13 +292,33 @@ export function runQuery(
   if (chosen.length > MAX_RESULTS) {
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
+  if (!chosen.every(isRunnable)) return { ok: false, notice: t('query.notRunnableYet') };
+  // A pipeline that writes runs alone, through the write dialog that asks first.
+  // An explain never writes: main refuses to explain a pipeline that would.
+  const writing = chosen.find((statement) => writesPipeline(statement) && !statement.explain);
+  if (writing) {
+    if (writing.operation === 'db.aggregate') {
+      return { ok: false, notice: t('script.dbAggregateWrites') };
+    }
+    if (chosen.length > 1 || writing.ending) {
+      return { ok: false, notice: t('script.writeAlone') };
+    }
+    return {
+      ok: true,
+      update: {},
+      write: {
+        script: tab.script.slice(writing.start, writing.end),
+        collection: collectionOf(writing, collection),
+      },
+    };
+  }
   const views = chosen.map((statement) => resultView(statement, tab.script, collection, typeOf));
   const [first] = views;
   if (!first) return { ok: false, notice: t('query.nothingToRun') };
   // A script of one query on the tab's collection keeps the Fields draft in step.
-  const [only] = statements;
+  const only = statements.length === 1 ? fieldsQuery(statements[0]) : undefined;
   const draft: Query | undefined =
-    only && statements.length === 1 && collectionOf(only, collection) === collection
+    only && collectionOf(only, collection) === collection
       ? {
           filter: only.filter,
           projection: only.projection,
@@ -260,7 +404,9 @@ export function switchEditorMode(
       notice: t('query.cannotSwitchMany', { count: String(statements.length) }),
     };
   }
-  const [statement] = statements;
+  const [first] = statements;
+  const statement = first && fieldsQuery(first);
+  if (first && !statement) return { ok: false, notice: t('query.cannotSwitchMethod') };
   if (statement && collectionOf(statement, collection) !== collection) {
     return {
       ok: false,
@@ -380,8 +526,8 @@ export function openQuery(tab: TabQuery, collection: string, query: QueryText): 
 /** The Fields query of a script holding one query on the collection; undefined otherwise. */
 function singleQueryOn(script: string, collection: string): Query | undefined {
   const { statements, errors } = parseQueryScripts(script);
-  const [only] = statements;
-  if (errors.length > 0 || statements.length !== 1 || !only) return undefined;
+  const only = statements.length === 1 ? fieldsQuery(statements[0]) : undefined;
+  if (errors.length > 0 || !only) return undefined;
   if (collectionOf(only, collection) !== collection) return undefined;
   const { filter, projection, sort, skip, limit } = only;
   return { filter, projection, sort, skip, limit };
@@ -389,16 +535,18 @@ function singleQueryOn(script: string, collection: string): Query | undefined {
 
 /** The applied query as `browse:find` takes it; undefined when it changes nothing. */
 export function findQuery(applied: AppliedQuery): FindQuery | undefined {
-  return blank(applied.filter) && blank(applied.projection)
+  const script = applied.script ? { script: applied.script } : {};
+  return blank(applied.filter) && blank(applied.projection) && !applied.script
     ? undefined
-    : { filter: applied.filter, projection: applied.projection };
+    : { filter: applied.filter, projection: applied.projection, ...script };
 }
 
 /** The applied query as `browse:count` takes it; undefined when it changes nothing. */
 export function countQuery(applied: AppliedQuery): CountQuery | undefined {
-  return blank(applied.filter) && applied.skip === 0 && applied.limit === 0
+  const script = applied.script ? { script: applied.script } : {};
+  return blank(applied.filter) && applied.skip === 0 && applied.limit === 0 && !applied.script
     ? undefined
-    : { filter: applied.filter, skip: applied.skip, limit: applied.limit };
+    : { filter: applied.filter, skip: applied.skip, limit: applied.limit, ...script };
 }
 
 /** Which optional parts the typed query uses, for the folded Options summary. */

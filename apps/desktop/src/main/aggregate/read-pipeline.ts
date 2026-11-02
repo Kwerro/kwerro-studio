@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { AggregateOptions, AggregationCursor, Collection, Document } from 'mongodb';
+import type { AggregateOptions, AggregationCursor, Collection, Db, Document } from 'mongodb';
 import {
   mentionsWriteStage,
   parsePipeline,
@@ -98,11 +98,12 @@ function driverOperator(stage: Document): string | undefined {
 
 /**
  * Runs a read pipeline, with stages Burrowly adds (a `$limit`, say) around
- * it. Every stage is checked again here, so nothing that writes is sent
- * even if a caller built its list wrongly.
+ * it, on a collection or (`db.aggregate`) on the database itself. Every
+ * stage is checked again here, so nothing that writes is sent even if a
+ * caller built its list wrongly.
  */
 export function aggregateRead(
-  target: Collection,
+  target: Collection | Db,
   stages: readonly Document[],
   options: AggregateOptions & { signal?: AbortSignal },
 ): AggregationCursor {

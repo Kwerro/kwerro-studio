@@ -240,6 +240,22 @@ describe('JSON export', () => {
     expect((JSON.parse(limited.text) as { name: string }[]).map((d) => d.name)).toEqual(['Grace']);
   });
 
+  it('exports a Script-mode find with cursor options, read again from its statement', async () => {
+    const script =
+      'db.people.find({ name: { $gte: "b" } }, { name: 1 }).collation({ locale: "en", strength: 2 }).skip(1).limit(1)';
+    const { text } = await exportTo('scripted.json', [
+      'people',
+      {
+        // The filter field is ignored: main reads the statement.
+        query: { filter: '{ nothing: 1 }', projection: '', skip: 0, limit: 0, script },
+        sort: [['name', 1]],
+        jsonMode: 'relaxed',
+      },
+    ]);
+    // Case-insensitive: Ada, Grace and Linus are all >= "b" but Ada; skip one, keep one.
+    expect(JSON.parse(text)).toEqual([{ _id: 3, name: 'Linus' }]);
+  });
+
   it('writes an empty array when nothing matches', async () => {
     const { text, result } = await exportTo('none.json', [
       'people',

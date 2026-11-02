@@ -1,19 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  CHAIN_METHODS,
   expressionOperators,
   keyText,
+  operationNamed,
+  SCRIPT_OPERATIONS,
   stageOperators,
-  type PipelineCompletionSpot,
+  VERBOSITIES,
+  type ArgumentSpec,
+  type ChainMethod,
   type CompletionSpot,
+  type MethodScope,
+  type PipelineCompletionSpot,
+  type ScriptOperation,
   type StageCompletionSpot,
+  type ValueKind,
 } from '@burrowly/core';
 import { fieldTypes, type FieldType, type SchemaField } from '@burrowly/shared';
 import { t, type MessageKey } from '../i18n';
 import type { CompletionSource } from './completion-registry';
 
 export type CompletionItemKind =
-  'field' | 'operator' | 'helper' | 'constant' | 'method' | 'collection' | 'statement' | 'type';
+  | 'field'
+  | 'operator'
+  | 'helper'
+  | 'constant'
+  | 'method'
+  | 'collection'
+  | 'statement'
+  | 'type'
+  | 'property';
 
 /** A suggestion, independent of the editor that shows it. */
 export interface CompletionItem {
@@ -68,6 +85,14 @@ const PROJECTION_OPERATORS: [string, string][] = [
   ['$slice', '$0'],
   ['$elemMatch', '{ $0 }'],
 ];
+
+/** What a query operator does, for hover help; undefined for one without a description. */
+export function operatorDoc(name: string): string | undefined {
+  const known = [...TOP_OPERATORS, ...FIELD_OPERATORS, ...PROJECTION_OPERATORS].some(
+    ([operator]) => operator === name,
+  );
+  return known ? t(`completion.op.${name}` as MessageKey) : undefined;
+}
 
 const HELPERS: { name: string; label: string; snippet: string; doc: MessageKey }[] = [
   {
@@ -140,13 +165,91 @@ const HELPER_FOR_TYPE: Partial<Record<FieldType, string>> = {
   regex: 'RegExp',
 };
 
-const METHOD_SNIPPETS: Record<string, string> = {
-  find: 'find({ $0 })',
-  sort: 'sort({ $0 })',
-  projection: 'projection({ $0 })',
-  skip: 'skip($0)',
-  limit: 'limit($0)',
-};
+/** What a script method is: an operation, or a method later in a chain. */
+export type ScriptMethod =
+  { scope: 'operation'; name: ScriptOperation } | { scope: 'chain'; name: ChainMethod };
+
+/** A script method's signature and what it does, for completion, hover and argument hints. */
+export function methodHelp(method: ScriptMethod): { signature: string; doc: string } {
+  if (method.scope === 'operation') {
+    return {
+      signature: SCRIPT_OPERATIONS[method.name].signature,
+      doc: t(`script.doc.${method.name}` as MessageKey),
+    };
+  }
+  return {
+    signature: CHAIN_METHODS[method.name].signature,
+    doc: t(`script.doc.chain.${method.name}` as MessageKey),
+  };
+}
+
+/** How a value of this kind is described: "a whole number of 0 or more". */
+export function kindText(kind: ValueKind): string {
+  if (typeof kind === 'string') return t(`script.kind.${kind}` as MessageKey);
+  return t('script.kind.oneOf', { values: kind.oneOf.map((value) => `"${value}"`).join(', ') });
+}
+
+/** What to type inside a method's parentheses: a document, a list, text or nothing. */
+function argumentSnippet(args: readonly ArgumentSpec[]): string {
+  const first = args[0];
+  if (!first) return '';
+  if ('options' in first) return '$0';
+  if ('name' in first && first.name === 'filter') return '{ $0 }';
+  switch (first.kind) {
+    case 'pipeline':
+      return '[$0]';
+    case 'string':
+      return '"$0"';
+    case 'document':
+    case 'sort':
+      return '{ $0 }';
+    case 'command':
+      return '{ $1: 1 }';
+    default:
+      return '$0';
+  }
+}
+
+/** The script method a method spot offers by this name. */
+function scriptMethod(scope: MethodScope | 'database', name: string): ScriptMethod | undefined {
+  if (scope === 'chain' || name === 'explain') {
+    return Object.hasOwn(CHAIN_METHODS, name)
+      ? { scope: 'chain', name: name as ChainMethod }
+      : undefined;
+  }
+  const operation = operationNamed(scope === 'database' ? 'database' : 'collection', name);
+  return operation && { scope: 'operation', name: operation };
+}
+
+function methodItems(
+  scope: MethodScope | 'database',
+  names: string[],
+  order = '1',
+): CompletionItem[] {
+  return names.flatMap((name, index) => {
+    const method = scriptMethod(scope, name);
+    if (!method) return [];
+    const args =
+      method.scope === 'operation'
+        ? SCRIPT_OPERATIONS[method.name].args
+        : CHAIN_METHODS[method.name].args;
+    const { signature, doc } = methodHelp(method);
+    return [
+      {
+        label: name,
+        kind: 'method' as const,
+        insertText: `${name}(${argumentSnippet(args)})`,
+        snippet: true,
+        detail: signature,
+        documentation: doc,
+        sortText: `${order}${String(index).padStart(3, '0')}`,
+      },
+    ];
+  });
+}
+
+/** Explains a verbosity where one is offered. */
+const VERBOSITY_DOCS = new Set<string>(VERBOSITIES);
 
 const BARE_COLLECTION = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
 
@@ -276,24 +379,52 @@ export function completionItems(spot: CompletionSpot, source: CompletionSource):
     case 'value':
       return valueItems(spot, source);
     case 'method':
-      return spot.methods.map((method) => ({
-        label: method,
-        kind: 'method',
-        insertText: METHOD_SNIPPETS[method] ?? method,
-        snippet: true,
-        documentation: t(`completion.method.${method}` as MessageKey),
-      }));
+      return methodItems(spot.scope, spot.methods);
     case 'collection': {
       const names = source.collections.length > 0 ? source.collections : [source.collection];
-      return names.map((name) => ({
-        label: name,
-        kind: 'collection',
-        insertText: literal(collectionTarget(name)),
-        snippet: true,
-        // The tab's own collection first.
-        sortText: name === source.collection ? '0' : `1${name}`,
-      }));
+      return [
+        ...names.map((name) => ({
+          label: name,
+          kind: 'collection' as const,
+          insertText: literal(collectionTarget(name)),
+          snippet: true,
+          detail: t('completion.collection'),
+          // The tab's own collection first, then the others, then the database's methods.
+          sortText: name === source.collection ? '0' : `1${name}`,
+        })),
+        ...methodItems('database', spot.methods, '2'),
+      ];
     }
+    case 'option':
+      return spot.options.map((option, index) => ({
+        label: option.name,
+        kind: 'property',
+        insertText: spot.quoted ? option.name : `${option.name}: $0`,
+        snippet: !spot.quoted,
+        detail: t('completion.option', { kind: kindText(option.kind) }),
+        sortText: String(index).padStart(3, '0'),
+      }));
+    case 'choice':
+      return spot.choices.map((choice, index) => ({
+        label: choice.value,
+        kind: 'constant',
+        insertText: choice.string && !spot.quoted ? JSON.stringify(choice.value) : choice.value,
+        ...(VERBOSITY_DOCS.has(choice.value) && {
+          documentation: t(`completion.verbosity.${choice.value}` as MessageKey),
+        }),
+        sortText: String(index).padStart(3, '0'),
+      }));
+    case 'fieldName':
+      return source.fields.map((field, index) => ({
+        label: field.path,
+        kind: 'field',
+        insertText: spot.quoted ? field.path : JSON.stringify(field.path),
+        detail: fieldDetail(field, source.sampled),
+        sortText: `0${String(index).padStart(4, '0')}`,
+      }));
+    case 'pipeline':
+      // The completion provider reads the pipeline itself.
+      return [];
     case 'statement': {
       const target = literal(collectionTarget(source.collection));
       return [

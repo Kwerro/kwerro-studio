@@ -39,6 +39,13 @@ export const queryErrorCodes = [
   'duplicateMethod',
   'expectedDocument',
   'invalidCount',
+  // Script methods (Milestone 6.5)
+  'notInChain',
+  'invalidOption',
+  'invalidOptionValue',
+  'expectedArray',
+  'expectedString',
+  'leftToShell',
   // Aggregation: [ { $stage: … }, … ]
   'notAPipeline',
   'notAStage',

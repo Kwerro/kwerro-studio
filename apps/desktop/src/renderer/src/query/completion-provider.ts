@@ -2,14 +2,22 @@
 
 import {
   completionSpot,
+  hoverTarget,
   pipelineCompletionSpot,
+  scriptCallAt,
+  shiftSpot,
   stageCompletionSpot,
   type CompletionSpot,
+  type PipelineCompletionSpot,
   type StageCompletionSpot,
 } from '@burrowly/core';
 import type * as MonacoApi from 'monaco-editor/editor/editor.api';
+import { t } from '../i18n';
 import {
   completionItems,
+  kindText,
+  methodHelp,
+  operatorDoc,
   stageCompletionItems,
   stageOperatorItems,
   type CompletionItem,
@@ -38,6 +46,7 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
     collection: monaco.languages.CompletionItemKind.Module,
     statement: monaco.languages.CompletionItemKind.Snippet,
     type: monaco.languages.CompletionItemKind.TypeParameter,
+    property: monaco.languages.CompletionItemKind.Property,
   };
 
   monaco.languages.registerCompletionItemProvider(language, {
@@ -86,6 +95,79 @@ export function registerQueryCompletions(monaco: Monaco, language: string): void
   });
 }
 
+/** The spot in a pipeline's text that starts at `start` (0 for a whole pipeline editor). */
+function pipelineSpot(text: string, offset: number, start: number): PipelineCompletionSpot {
+  const found = pipelineCompletionSpot(text.slice(start), offset - start);
+  if (found.at === 'stageOperator') return shiftSpot(found, start);
+  if (found.at === 'inStage') return { ...found, spot: shiftSpot(found.spot, start) };
+  return found;
+}
+
+/**
+ * Registers hover help: what a script method, an option or a query operator
+ * does, from the same table and texts as completion.
+ */
+export function registerQueryHover(monaco: Monaco, language: string): void {
+  monaco.languages.registerHoverProvider(language, {
+    provideHover(model, position) {
+      const source = completionSourceFor(model.uri.toString());
+      if (!source || source.kind === 'stage' || source.kind === 'pipeline') return null;
+      const target = hoverTarget(model.getValue(), model.getOffsetAt(position), source.kind);
+      if (!target) return null;
+      let contents: string[];
+      if (target.at === 'operation') {
+        const { signature, doc } = methodHelp({ scope: 'operation', name: target.operation });
+        contents = [`\`${signature}\``, doc];
+      } else if (target.at === 'chain') {
+        const { signature, doc } = methodHelp({ scope: 'chain', name: target.method });
+        contents = [`\`.${signature}\``, doc];
+      } else if (target.at === 'option') {
+        contents = [`\`${target.name}\``, t('completion.option', { kind: kindText(target.kind) })];
+      } else {
+        const doc = operatorDoc(target.name);
+        if (!doc) return null;
+        contents = [`\`${target.name}\``, doc];
+      }
+      const start = model.getPositionAt(target.from);
+      const end = model.getPositionAt(target.to);
+      return {
+        range: new monaco.Range(start.lineNumber, start.column, end.lineNumber, end.column),
+        contents: contents.map((value) => ({ value })),
+      };
+    },
+  });
+}
+
+/**
+ * Registers argument hints for script methods: the signature, with the
+ * argument at the cursor marked, as `(` and `,` are typed.
+ */
+export function registerScriptSignatures(monaco: Monaco, language: string): void {
+  monaco.languages.registerSignatureHelpProvider(language, {
+    signatureHelpTriggerCharacters: ['(', ','],
+    signatureHelpRetriggerCharacters: [','],
+    provideSignatureHelp(model, position) {
+      if (completionSourceFor(model.uri.toString())?.kind !== 'script') return null;
+      const call = scriptCallAt(model.getValue(), model.getOffsetAt(position));
+      if (!call) return null;
+      return {
+        value: {
+          signatures: [
+            {
+              label: call.signature,
+              documentation: methodHelp(call.method).doc,
+              parameters: call.parameters.map((label) => ({ label })),
+            },
+          ],
+          activeSignature: 0,
+          activeParameter: Math.min(call.argument, Math.max(call.parameters.length - 1, 0)),
+        },
+        dispose: () => undefined,
+      };
+    },
+  });
+}
+
 /** Where the cursor is in the text, and what to offer there; undefined for nothing. */
 async function spotAndItems(
   tabSource: CompletionSource,
@@ -93,34 +175,46 @@ async function spotAndItems(
   offset: number,
 ): Promise<{ spot: { from: number }; items: CompletionItem[] } | undefined> {
   let source = tabSource;
-  let spot: CompletionSpot | StageCompletionSpot;
-  if (tabSource.kind === 'pipeline') {
-    const found = pipelineCompletionSpot(text, offset);
-    if (found.at === 'none') return undefined;
-    if (found.at === 'stageOperator') return { spot: found, items: stageOperatorItems(found) };
-    source = {
-      ...tabSource,
-      operator: found.operator,
-      ...tabSource.fieldsAtStage?.(found.stage),
-    };
-    spot = found.spot;
-  } else if (tabSource.kind === 'stage') {
+  let spot: CompletionSpot | StageCompletionSpot = { at: 'none' };
+  /** The collection the statement at the cursor names, in a script. */
+  let named: string | undefined;
+  if (tabSource.kind === 'stage') {
     spot = stageCompletionSpot(text, offset, tabSource.operator ?? '');
   } else {
-    spot = completionSpot(text, offset, tabSource.kind);
+    // A whole pipeline's text, or the pipeline argument of a script's aggregate or watch.
+    let found: PipelineCompletionSpot | undefined;
+    if (tabSource.kind === 'pipeline') {
+      found = pipelineSpot(text, offset, 0);
+    } else {
+      const scriptSpot = completionSpot(text, offset, tabSource.kind);
+      if (scriptSpot.at === 'pipeline') {
+        found = pipelineSpot(text, offset, scriptSpot.start);
+        named = scriptSpot.collection;
+      } else {
+        spot = scriptSpot;
+        if ('collection' in scriptSpot) named = scriptSpot.collection;
+      }
+    }
+    if (found) {
+      if (found.at === 'none') return undefined;
+      if (found.at === 'stageOperator') return { spot: found, items: stageOperatorItems(found) };
+      source = {
+        ...tabSource,
+        operator: found.operator,
+        ...tabSource.fieldsAtStage?.(found.stage),
+      };
+      spot = found.spot;
+    }
   }
-  if (spot.at === 'none') return undefined;
-  // A script's query on another collection completes that collection's fields.
+  if (spot.at === 'none' || spot.at === 'pipeline') return undefined;
+  // A script's statement on another collection completes that collection's fields.
   const other =
-    tabSource.kind === 'script' &&
-    (spot.at === 'key' || spot.at === 'value') &&
-    spot.collection !== undefined &&
-    spot.collection !== tabSource.collection
-      ? spot.collection
+    tabSource.kind === 'script' && named !== undefined && named !== tabSource.collection
+      ? named
       : undefined;
   if (other && tabSource.fieldsFor) {
     source = {
-      ...tabSource,
+      ...source,
       ...(await tabSource.fieldsFor(other).catch(() => ({ fields: [], sampled: 0 }))),
     };
   }

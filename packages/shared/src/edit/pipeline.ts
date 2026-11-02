@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { RequestIdSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
-import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
+import { QUERY_TEXT_MAX_LENGTH, ScriptTextSchema } from '../query/query';
 
 export const pipelineWriteStages = ['$out', '$merge'] as const;
 export type PipelineWriteStage = (typeof pipelineWriteStages)[number];
@@ -20,6 +20,12 @@ export const PipelineWritePreviewRequestSchema = z.strictObject({
   collection: CollectionNameSchema,
   /** The stages to run, as `[ { $stage: … }, … ]`; commented-out stages are left out. */
   pipeline: z.string().max(QUERY_TEXT_MAX_LENGTH),
+  /**
+   * A Script-mode `db.collection.aggregate([…], options)`, as written. When
+   * present, main parses it again and previews its pipeline and options,
+   * ignoring `pipeline`.
+   */
+  script: ScriptTextSchema,
 });
 export type PipelineWritePreviewRequest = z.infer<typeof PipelineWritePreviewRequestSchema>;
 

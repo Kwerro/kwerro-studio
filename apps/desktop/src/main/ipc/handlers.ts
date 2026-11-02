@@ -17,6 +17,8 @@ import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
+import type { ScriptRunner } from '../script/script-runner';
+import type { WatchService } from '../script/watch-service';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
 
@@ -69,6 +71,8 @@ export function createHandlers(deps: {
   /** Shows the native Save dialog for an export; null when cancelled. */
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
+  scripts: Pick<ScriptRunner, 'run' | 'historyRef'>;
+  watches: Pick<WatchService, 'start' | 'stop'>;
   writes: Pick<
     WriteService,
     | 'targetInfo'
@@ -170,6 +174,37 @@ export function createHandlers(deps: {
     'query:saved-list': (request) => deps.queries.listSaved(request),
     'query:saved-save': (request) => deps.queries.save(request),
     'query:saved-delete': ({ id }) => deps.queries.deleteSaved(id),
+    'script:run': async ({ recordHistory, ...request }) => {
+      const result = await deps.scripts.run(request);
+      if (recordHistory) {
+        // The result is read either way; a history that cannot be written must not hide it.
+        const ref = deps.scripts.historyRef(request);
+        await deps.queries
+          .record(ref, { mode: 'script', script: request.statement })
+          .catch((error: unknown) => {
+            deps.logger.warn('queries.history_not_recorded', {
+              code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+            });
+          });
+      }
+      return result;
+    },
+    'script:watch-start': async ({ recordHistory, ...request }) => {
+      const started = await deps.watches.start(request);
+      if (recordHistory) {
+        // The stream is open either way; a history that cannot be written must not close it.
+        const ref = deps.scripts.historyRef({ ...request, requestId: started.streamId });
+        await deps.queries
+          .record(ref, { mode: 'script', script: request.statement })
+          .catch((error: unknown) => {
+            deps.logger.warn('queries.history_not_recorded', {
+              code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+            });
+          });
+      }
+      return started;
+    },
+    'script:watch-stop': ({ streamId }) => deps.watches.stop(streamId),
     'export:start': async (request) => {
       const path = await deps.saveExportFile(request.collection, request.format);
       if (!path) return { path: null, documents: 0 };
@@ -192,10 +227,15 @@ export function createHandlers(deps: {
       const page = await deps.aggregate.run(request);
       if (recordHistory !== undefined) {
         // The page is read either way; a history that cannot be written must not hide it.
-        await deps.pipelines.record(request, recordHistory).catch((error: unknown) => {
-          deps.logger.warn('pipelines.history_not_recorded', {
-            code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-          });
+        // A Script statement is kept with the other statements of Script mode.
+        const recorded = request.script
+          ? deps.queries.record(request, { mode: 'script', script: request.script })
+          : deps.pipelines.record(request, recordHistory);
+        await recorded.catch((error: unknown) => {
+          deps.logger.warn(
+            request.script ? 'queries.history_not_recorded' : 'pipelines.history_not_recorded',
+            { code: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+          );
         });
       }
       return page;

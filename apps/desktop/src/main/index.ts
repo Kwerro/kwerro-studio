@@ -8,6 +8,8 @@ import { exportPipelineCode } from './aggregate/code-export';
 import { PipelineStore } from './aggregate/pipeline-store';
 import { BrowseService } from './browse/browse-service';
 import { ReadOperations } from './browse/read-operations';
+import { ScriptRunner } from './script/script-runner';
+import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
 import { QueryStore } from './query/query-store';
@@ -135,7 +137,10 @@ if (!app.requestSingleInstanceLock()) {
       logger,
       onStateChanged: (state) => {
         // Undo is for this session's connection: a closed connection forgets its changes.
-        if (state.status === 'disconnected') writes.forgetConnection(state.id);
+        if (state.status === 'disconnected') {
+          writes.forgetConnection(state.id);
+          watches.forgetConnection(state.id);
+        }
         sendEvent('connections:state-changed', state);
       },
     });
@@ -155,7 +160,19 @@ if (!app.requestSingleInstanceLock()) {
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const watches = new WatchService({
+      sessions,
+      logger,
+      send: (events) => sendEvent('script:watch-events', events),
+    });
     const aggregate = new AggregateService({ operations, logger });
+    const scripts = new ScriptRunner({ operations, logger });
+    // Change streams belong to the window that opened them: a reload or close stops them all.
+    app.on('web-contents-created', (_event, contents) => {
+      contents.on('did-start-loading', () => watches.stopAll());
+      contents.on('destroyed', () => watches.stopAll());
+    });
+    app.once('before-quit', () => watches.stopAll());
     const pipelines = new PipelineStore({
       file: join(userData, 'pipelines.json'),
       logger,
@@ -193,6 +210,8 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        scripts,
+        watches,
         writes,
         aggregate,
         pipelines,
