@@ -847,6 +847,52 @@ test('suggests field names from a sample, operators, helpers and methods', async
   await bar.getByRole('button', { name: 'Reset' }).click();
 });
 
+test('helps write script methods: suggestions, argument hints, hover help and warnings', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  const expectSuggestion = async (label: string) => {
+    await expect(async () => {
+      await page.keyboard.press('Control+Space');
+      await expect(suggestion(label)).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+  };
+
+  // Methods of the database after db., and of the collection after its name.
+  await typeQuery(script, 'db.getU');
+  await expectSuggestion('getUser');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.countD');
+  await expectSuggestion('countDocuments');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => editorText(script)).toBe('db.paged.countDocuments({  })');
+
+  // An option's name, and a read preference with the method's signature above.
+  await typeQuery(script, 'db.paged.find({}, {}, { maxT');
+  await expectSuggestion('maxTimeMS');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.find().readPref(');
+  await expect(page.locator('.parameter-hints-widget')).toContainText('readPref(mode, tagSets?)');
+  await expectSuggestion('secondaryPreferred');
+  await page.keyboard.press('Escape');
+
+  // A deprecated method runs, but is struck through and explained on hover.
+  await typeQuery(script, 'db.paged.count({})');
+  const deprecated = script.locator('.squiggly-inline-deprecated');
+  await expect(deprecated).toBeVisible();
+  await expect(script.locator('.squiggly-error')).toHaveCount(0);
+  await deprecated.hover();
+  const hover = page.locator('.monaco-hover').first();
+  await expect(hover).toContainText('count(filter?, options?)');
+  await expect(hover).toContainText('countDocuments');
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+});
+
 test('runs queries on other collections of the database, each in a named tab', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();

@@ -51,8 +51,13 @@ export function queryErrors(draft: Query): QueryErrors {
 
 /** A problem to underline in an editor, with its explanation. */
 export interface EditorProblem {
-  error: QuerySyntaxError;
+  /** Where it is: a syntax error, or the span of a warning. */
+  error: Pick<QuerySyntaxError, 'offset' | 'length'>;
   message: string;
+  /** A warning runs anyway: a deprecated method, or one with no effect here. Errors by default. */
+  severity?: 'warning';
+  /** Shown struck through (deprecated) or faded (no effect). */
+  tag?: 'deprecated' | 'unnecessary';
 }
 
 /** How long a result tab's name may be before it is shortened. */
@@ -68,10 +73,21 @@ function fieldsQuery(statement: ScriptStatement | undefined): QueryScript | unde
   return statement && isPlainFind(statement) ? statement.query : undefined;
 }
 
-/** Everything wrong in a script: its syntax errors. */
+/** Everything wrong in a script: its syntax errors, and warnings on methods that run anyway. */
 export function scriptProblems(script: string): EditorProblem[] {
-  const { errors } = parseQueryScripts(script);
-  return errors.map((error) => ({ error, message: syntaxErrorText(error, script) }));
+  const { statements, errors } = parseQueryScripts(script);
+  const warnings = statements.flatMap((statement) =>
+    statement.hints.map((hint): EditorProblem => ({
+      error: { offset: hint.offset, length: hint.length },
+      message: t(`script.hint.${hint.code}`),
+      severity: 'warning',
+      tag: hint.code === 'countIsDeprecated' ? 'deprecated' : 'unnecessary',
+    })),
+  );
+  return [
+    ...errors.map((error) => ({ error, message: syntaxErrorText(error, script) })),
+    ...warnings,
+  ];
 }
 
 /** Where to run in a script: what is selected (or the cursor), or every query. */

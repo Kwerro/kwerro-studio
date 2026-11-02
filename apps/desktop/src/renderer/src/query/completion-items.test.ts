@@ -1,8 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { completionSpot, type QueryPart } from '@burrowly/core';
-import { completionItems } from './completion-items';
+import {
+  CHAIN_METHODS,
+  completionSpot,
+  SCRIPT_OPERATIONS,
+  type ChainMethod,
+  type QueryPart,
+  type ScriptOperation,
+  type ValueKind,
+} from '@burrowly/core';
+import { en } from '../i18n/en';
+import { completionItems, kindText, methodHelp, operatorDoc } from './completion-items';
 import type { CompletionSource } from './completion-registry';
 
 const source = (kind: QueryPart | 'script' = 'filter', collection = 'users'): CompletionSource => ({
@@ -120,15 +129,109 @@ describe('completionItems', () => {
     expect(items('|', source('script', 'first names'))[0]?.insertText).toBe(
       'db.getCollection("first names").find({ $0 })',
     );
-    expect(labels(items('db.|', source('script')))).toEqual(['users', 'orders', 'customers']);
-    expect(items('db.|', source('script'))[0]?.sortText).toBe('0');
-    expect(labels(items('db.users.find({}).|', source('script')))).toEqual([
-      'sort',
-      'projection',
-      'skip',
-      'limit',
-    ]);
+    const afterDb = items('db.|', source('script'));
+    expect(labels(afterDb).slice(0, 3)).toEqual(['users', 'orders', 'customers']);
+    expect(afterDb[0]?.sortText).toBe('0');
+    expect(labels(items('db.users.find({}).|', source('script')))).toEqual(
+      expect.arrayContaining(['sort', 'projection', 'skip', 'limit', 'hint', 'explain']),
+    );
     expect(labels(items('db.users.find({ |', source('script')))).toContain('createdAt');
+  });
+
+  it('offers every method with its signature and help, and a snippet for its arguments', () => {
+    const afterDb = items('db.|', source('script'));
+    const getUser = afterDb.find((item) => item.label === 'getUser');
+    expect(getUser).toMatchObject({
+      kind: 'method',
+      insertText: 'getUser("$0")',
+      detail: 'db.getUser(name, options?)',
+    });
+    expect(getUser?.sortText?.startsWith('2')).toBe(true);
+    expect(afterDb.find((item) => item.label === 'runCommand')?.insertText).toBe(
+      'runCommand({ $1: 1 })',
+    );
+    const methods = items('db.users.|', source('script'));
+    expect(methods.find((item) => item.label === 'find')?.insertText).toBe('find({ $0 })');
+    expect(methods.find((item) => item.label === 'aggregate')?.insertText).toBe('aggregate([$0])');
+    expect(methods.find((item) => item.label === 'distinct')?.insertText).toBe('distinct("$0")');
+    expect(methods.find((item) => item.label === 'getIndexes')?.insertText).toBe('getIndexes()');
+    expect(methods.find((item) => item.label === 'count')?.documentation).toMatch(/Deprecated/);
+    const chain = items('db.users.find({}).|', source('script'));
+    expect(chain.find((item) => item.label === 'count')).toMatchObject({
+      detail: 'count(applySkipLimit?)',
+    });
+    expect(chain.find((item) => item.label === 'limit')?.insertText).toBe('limit($0)');
+    expect(chain.find((item) => item.label === 'sort')?.insertText).toBe('sort({ $0 })');
+  });
+
+  it('offers options with what each takes, and fixed values quoted as text', () => {
+    const options = items('db.users.find({}, {}, { |', source('script'));
+    expect(options.find((item) => item.label === 'maxTimeMS')).toMatchObject({
+      kind: 'property',
+      insertText: 'maxTimeMS: $0',
+      detail: 'Option: a whole number of 0 or more',
+    });
+    expect(items('db.users.find({}, {}, { "max|', source('script'))[0]?.insertText).not.toContain(
+      ':',
+    );
+    const modes = items('db.users.find().readPref(|', source('script'));
+    expect(modes.find((item) => item.label === 'secondary')?.insertText).toBe('"secondary"');
+    expect(
+      items('db.users.find().readPref("|', source('script')).find(
+        (item) => item.label === 'secondary',
+      )?.insertText,
+    ).toBe('secondary');
+    expect(labels(items('db.users.find().returnKey(|', source('script')))).toEqual([
+      'true',
+      'false',
+    ]);
+    expect(
+      items('db.users.find().explain(|', source('script')).find(
+        (item) => item.label === 'executionStats',
+      )?.documentation,
+    ).toBeDefined();
+  });
+
+  it('offers field names as text for distinct', () => {
+    expect(
+      items('db.users.distinct(|', source('script')).find((item) => item.label === 'first name')
+        ?.insertText,
+    ).toBe('"first name"');
+    expect(
+      items('db.users.distinct("ad|', source('script')).find(
+        (item) => item.label === 'address.city',
+      )?.insertText,
+    ).toBe('address.city');
+  });
+
+  it('has help for every operation, chain method, value kind and offered operator', () => {
+    for (const name of Object.keys(SCRIPT_OPERATIONS) as ScriptOperation[]) {
+      expect(Object.hasOwn(en, `script.doc.${name}`), name).toBe(true);
+      expect(methodHelp({ scope: 'operation', name }).doc).toBeTruthy();
+    }
+    for (const name of Object.keys(CHAIN_METHODS) as ChainMethod[]) {
+      expect(Object.hasOwn(en, `script.doc.chain.${name}`), name).toBe(true);
+    }
+    const kinds: Extract<ValueKind, string>[] = [
+      'document',
+      'pipeline',
+      'array',
+      'string',
+      'count',
+      'boolean',
+      'sort',
+      'hint',
+      'command',
+      'documentOrBoolean',
+      'readConcern',
+      'verbosity',
+      'timestamp',
+      'any',
+    ];
+    for (const kind of kinds) expect(Object.hasOwn(en, `script.kind.${kind}`), kind).toBe(true);
+    expect(kindText({ oneOf: ['a', 'b'] })).toBe('one of "a", "b"');
+    expect(operatorDoc('$gt')).toBe('Greater than the value.');
+    expect(operatorDoc('$frobnicate')).toBeUndefined();
   });
 
   it('offers nothing inside strings that are values, and inside comments', () => {

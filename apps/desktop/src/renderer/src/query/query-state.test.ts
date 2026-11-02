@@ -412,6 +412,23 @@ describe('Script mode', () => {
     expect(scriptProblems(broken)).toHaveLength(1);
   });
 
+  it('warns, without failing, on methods that run but are deprecated or have no effect', () => {
+    const script = 'db.users.count({});\ndb.users.find({}).batchSize(10)';
+    const problems = scriptProblems(script);
+    expect(problems).toEqual([
+      expect.objectContaining({ severity: 'warning', tag: 'deprecated' }),
+      expect.objectContaining({ severity: 'warning', tag: 'unnecessary' }),
+    ]);
+    const [deprecated, noEffect] = problems;
+    expect(
+      script.slice(
+        deprecated?.error.offset,
+        (deprecated?.error.offset ?? 0) + (deprecated?.error.length ?? 0),
+      ),
+    ).toBe('count');
+    expect(noEffect?.message).toMatch(/no effect/);
+  });
+
   it('refuses too many queries and an empty script', () => {
     const many = Array.from({ length: MAX_RESULTS + 1 }, () => 'find({})').join('\n');
     expect(runQuery(script(many), 'all')).toEqual({

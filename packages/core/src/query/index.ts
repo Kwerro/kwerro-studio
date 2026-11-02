@@ -25,7 +25,19 @@ export {
   type ScriptValue,
 } from './script';
 export * from './script-methods';
-export { chainMethods, completionSpot, type CompletionSpot, type QueryPart } from './completion';
+export {
+  completionSpot,
+  hoverTarget,
+  scriptCallAt,
+  shiftSpot,
+  signatureParameters,
+  type Choice,
+  type CompletionSpot,
+  type HoverTarget,
+  type MethodScope,
+  type QueryPart,
+  type ScriptCall,
+} from './completion';
 export { fieldTypeOf, schemaOfDocuments } from './page-schema';
 export {
   explainSummary,
