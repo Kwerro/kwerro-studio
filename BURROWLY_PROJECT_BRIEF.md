@@ -447,21 +447,21 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Playwright E2E tests for the builder and its previews, raw mode, paged runs in each view, pipelines that write, export to code (clipboard and file), and history and saved pipelines.
 > - **Known limitations:**
 >   - Pipelines that write are not kept in history.
->   - `$documents` and other database-level stages wait for Milestone 6.5's `db.aggregate`. Atlas-only stages (`$search`, `$vectorSearch`) and `$merge` on sharded clusters are not covered by CI; see `docs/manual-testing/aggregation.md`.
+>   - `$documents` and other database-level stages are not offered in the builder; Script mode runs them with `db.aggregate` (Milestone 6.5). Atlas-only stages (`$search`, `$vectorSearch`) and `$merge` on sharded clusters are not covered by CI; see `docs/manual-testing/aggregation.md`.
 >   - The Python, Java and C# output is checked against goldens in CI, but compiled against real drivers only by hand (the manual guide).
 >   - A tab's pipeline is not kept across restarts until sessions are built; save it to keep it.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-### Milestone 6.5: Script methods
+### Milestone 6.5: Script methods (reads done 2026-11-02; writes in progress)
 Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.
 
-- [ ] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
-- [ ] **More `find` cursor options:** `hint`, `collation`, `comment`, `maxTimeMS`, `min`, `max`, `returnKey`, `showRecordId`, `allowDiskUse`, `batchSize`, `readPref`, `readConcern`, `noCursorTimeout`, `tailable` (capped collections), and `find(filter, projection, options)`. Also `count()`/`size()`/`itcount()` at the end of a chain (a number), and `toArray()`/`pretty()` (accepted, changing nothing).
-- [ ] **Explain:** `.explain()` and `.explain("queryPlanner" | "executionStats" | "allPlansExecution")` on `find`, `aggregate`, `count` and `distinct`, shown in the explain plan viewer (Milestone 9).
-- [ ] **Change streams:** `db.coll.watch(pipeline?, options?)` and `db.watch(…)`, shown as a live list that stops when its tab closes or on Stop, with a cap on how many events are kept.
-- [ ] **Collection information:** `getIndexes`, `getIndexKeys`, `stats` (and `dataSize`, `storageSize`, `totalIndexSize`, `totalSize`), `isCapped`, `latencyStats`, `getShardDistribution`, `getSearchIndexes`.
-- [ ] **Database information:** `db.getCollectionNames`, `db.getCollectionInfos`, `db.stats`, `db.version`, `db.serverStatus`, `db.hostInfo`, `db.getProfilingStatus`, `db.currentOp`, `db.aggregate` (database-level stages such as `$documents`, `$currentOp`, `$listSessions`), `db.getUsers`, `db.getRoles`, `db.getUser`, `db.getRole`.
-- [ ] **Commands:** `db.runCommand({…})` and `db.adminCommand({…})` for an allowlist of read-only commands (e.g. `ping`, `buildInfo`, `listCollections`, `collStats`, `dbStats`, `serverStatus`, `hostInfo`, `connectionStatus`, `getParameter`, `explain`). Other commands are refused and pointed to the Shell.
+- [x] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
+- [x] **More `find` cursor options:** `hint`, `collation`, `comment`, `maxTimeMS`, `min`, `max`, `returnKey`, `showRecordId`, `allowDiskUse`, `batchSize`, `readPref`, `readConcern`, `noCursorTimeout`, `tailable` (capped collections), and `find(filter, projection, options)`. Also `count()`/`size()`/`itcount()` at the end of a chain (a number), and `toArray()`/`pretty()` (accepted, changing nothing).
+- [x] **Explain:** `.explain()` and `.explain("queryPlanner" | "executionStats" | "allPlansExecution")` on `find`, `aggregate`, `count` and `distinct`, also written `db.coll.explain(…).find(…)`. Shown in a minimal plan viewer until the visual one of Milestone 9.
+- [x] **Change streams:** `db.coll.watch(pipeline?, options?)` and `db.watch(…)`, shown as a live list that stops when its tab closes or on Stop, with a cap on how many events are kept.
+- [x] **Collection information:** `getIndexes`, `getIndexKeys`, `stats` (and `dataSize`, `storageSize`, `totalIndexSize`, `totalSize`), `isCapped`, `latencyStats`, `getShardDistribution`, `getSearchIndexes`.
+- [x] **Database information:** `db.getCollectionNames`, `db.getCollectionInfos`, `db.stats`, `db.version`, `db.serverStatus`, `db.hostInfo`, `db.getProfilingStatus`, `db.currentOp`, `db.aggregate` (database-level stages such as `$documents`, `$currentOp`, `$listSessions`), `db.getUsers`, `db.getRoles`, `db.getUser`, `db.getRole`.
+- [x] **Commands:** `db.runCommand({…})` and `db.adminCommand({…})` for an allowlist of read-only commands (e.g. `ping`, `buildInfo`, `listCollections`, `collStats`, `dbStats`, `serverStatus`, `hostInfo`, `connectionStatus`, `getParameter`, `explain`). Other commands are refused and pointed to the Shell.
 - [ ] **Writes**, refused on read-only connections. Before running they show how many documents would be affected, and ask for confirmation as in Milestone 5:
   - `insertOne`, `insertMany`
   - `updateOne`, `updateMany`, `replaceOne` (update documents and aggregation-pipeline updates)
@@ -471,7 +471,108 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
   - The deprecated `insert`, `update`, `remove`, `save` and `findAndModify` run as their modern equivalents, with a hint.
 - [ ] **Indexes** (writes, same rules): `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`, `hideIndex`, `unhideIndex`; Atlas Search: `createSearchIndex`, `updateSearchIndex`, `dropSearchIndex`.
 - [ ] **Collections and databases** (writes, same rules): `db.createCollection` (with validators, capped, time-series and clustered options), `db.createView`, `db.coll.renameCollection`, `db.coll.validate`, `db.setProfilingLevel`, `db.killOp`. The destructive `db.coll.drop()` and `db.dropDatabase()` ask you to type the name to confirm.
-- [ ] Autocomplete, syntax checks and hover help for every method and option above, including where each one can appear in a chain.
+- [x] Autocomplete, syntax checks, argument hints and hover help for every read method and option above, including where each one can appear in a chain.
+- [ ] The same for the write methods, indexes, collections and databases.
+
+> Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`; the writes follow on `feat/milestone-6.5-script-writes`, and the milestone is done when both have merged):
+> - **One method table.** `packages/core/src/query/script-methods.ts` lists every method Script mode accepts. For each one it records:
+>   - where it may be called (on a collection, on `db`, or later in a chain)
+>   - what each argument must be
+>   - which options it takes, and what may follow it
+>
+>   The parser, autocomplete, argument hints and hover help all read this table. `LEFT_TO_SHELL` lists the names that belong to the Shell; using one gives the syntax error `leftToShell`, which says so.
+> - **Nothing is evaluated.**
+>   - The parser reads each statement into a typed `ScriptStatement`, and every argument is a literal in the Fields-mode grammar.
+>   - Only the statement's text crosses IPC. Main parses it again, then maps the operation to one fixed function through a switch that covers every operation. No method is looked up by name from the user's text.
+>   - `$function`, `$accumulator` and `$where` pass to the server unchanged.
+>   - New syntax error codes: `notInChain`, `invalidOption`, `invalidOptionValue`, `expectedArray`, `expectedString` and `leftToShell`.
+> - **Limits and cancelling.**
+>   - Every method has a 30 s server-side limit. A statement's own `maxTimeMS` may lower it, never raise it.
+>   - Each run has a request id, and `browse:cancel` aborts it, as for finds.
+>   - `distinct`, `estimatedDocumentCount` and `listIndexes` run as `db.command` literals, because the driver's helpers for them take no abort signal.
+>   - Lists returned by `script:run` stop at 16 MB of Extended JSON, and the result says it was cut short.
+>   - The driver silently ignores Int32 values for `skip`, `limit`, `batchSize` and `scale`, so main converts them to plain numbers.
+> - **Result tabs.** Each statement's result opens in the view that fits it: a number or value, one document (or none), a list of documents or of values, an explain plan, or a live stream.
+>   - A `find` with cursor options pages like any find (through the new `script` field of `browse:find`, `browse:count` and `export:start`), so paging, sorting by header and export all keep the options.
+>   - An `aggregate` pages like a pipeline in Milestone 6 (`aggregate:run` and `aggregate:count`).
+>   - Bulk update and delete are off for finds with cursor options, and `returnKey`/`showRecordId` count as projected for editing.
+>   - Only a plain find can switch to Fields mode.
+> - **Find chains.**
+>   - `count()` ignores skip and limit unless written `count(true)`, as in the shell. `size()` applies them.
+>   - `itcount()` counts on the server instead of reading every document.
+>   - `toArray()` and `pretty()` are accepted and change nothing.
+>   - `batchSize`, `noCursorTimeout` and `tailable` are accepted but have no effect, because pages are read with their own short cursors. The editor fades them and says why.
+>   - A deprecated `count(…)` runs as `countDocuments`, is struck through in the editor, and its result carries a notice.
+> - **Aggregate.**
+>   - Script pipelines read only through `aggregateRead`, which now also takes a `Db` for `db.aggregate`.
+>   - A pipeline ending in `$out` or `$merge` must be run on its own, and goes to Milestone 6's write dialog through `edit:pipeline-preview`'s new `script` field. That write path is unchanged: read-only refusal, preview, confirmation, time limit and Stop.
+>   - A write run never sends the statement's own `comment`, because the run keeps its `burrowly-pipeline:` comment so that Stop can find it.
+>   - `db.aggregate` writes are refused until the writes land.
+>   - **Different from mongosh:** a `db.aggregate` whose first stage is `$currentOp` runs on `admin`, where the server requires it.
+>   - Stages written as separate arguments (`aggregate({…}, {…})`) are not accepted; the stages go in one array.
+> - **Explain.**
+>   - `find` and `aggregate` are explained through the cursor's `explain` with the verbosity and the time limit. `count` and `distinct` use the `explain` command, written out in the code.
+>   - Explaining a pipeline that writes is refused, never run, and never sent to the write dialog.
+>   - `explainSummary` in `packages/core` reads the plans of the classic engine, the slot-based engine (`explainVersion` "2"), sharded clusters and pipelines with a `$cursor` stage. The viewer shows the stage tree with counts and times, the totals, a warning on a collection scan and the rejected plans, with the raw output a click away. Milestone 9's visual viewer replaces it.
+> - **Change streams.**
+>   - A `WatchService` in main opens `watch(…)` and `db.watch(…)` and pushes events in batches through `script:watch-events`, at most every 250 ms and at most 4 MB each. Its limits:
+>     - 4 streams per connection
+>     - a 1 s server wait per batch request
+>     - 1,000 events waiting in main, oldest dropped and counted
+>     - events over 1 MB sent in short form (what changed and where)
+>     - one hour of running, then the stream stops and Restart reopens it
+>   - The renderer keeps the newest 1,000 events and 32 MB.
+>   - A stream ends on Stop, when its result or tab closes, on a new run or Reset, on reload, on disconnect, when what it watches is dropped or renamed, or on a server error. The status says which.
+>   - Pipelines that write are refused, and a standalone server gets a message saying a replica set is needed.
+> - **Information.**
+>   - `stats()` returns one document, or one per shard, without `indexDetails` unless asked.
+>   - `getShardDistribution()` gives sizes and document counts per shard, without chunk counts.
+>   - `serverStatus`, `hostInfo` and `currentOp` results are shown and never logged.
+>   - `db.getUsers`/`getUser`/`getRoles`/`getRole` never ask for credentials: `showCredentials` is not an option, and a `credentials` field the server returns anyway is removed in main. A test checks that no hash reaches the renderer.
+> - **Commands.**
+>   - `db.runCommand` and `db.adminCommand` (on `admin`) take only these commands: `ping`, `hello`, `buildInfo`, `hostInfo`, `connectionStatus`, `serverStatus`, `getParameter`, `listCollections`, `listIndexes`, `collStats`, `dbStats` and `explain`.
+>   - Main checks each command by its name and by every field it holds, with its own rule per field. A command only qualifies as `explain` if it wraps a `find`, `count`, `distinct` or `aggregate` with no stage that writes.
+>   - `"ping"` stands for `{ ping: 1 }`.
+>   - Burrowly sets `maxTimeMS` on the commands that take it.
+>   - Anything else is refused before anything is sent and pointed to the Shell. Command names outside the allowlist are never logged.
+>   - Autocomplete offers no command names, because the allowlist lives in main.
+> - **Lint guards** (extended, none loosened). In main, outside their one module:
+>   - a `.command()` whose document is not written out in the code, or starts with a spread, is a lint error; only `run-command.ts` (and `main/edit`) may do this
+>   - `.watch()` with a pipeline not written out is a lint error; only `watch-service.ts` may do this
+>
+>   The list of write commands now also has `profile`, `collMod`, `killOp`, `setParameter`, and the user, role and search-index commands.
+> - **Only reads, proven.** Integration tests record every command sent (command monitoring) and check that every method in this PR sends only allowlisted reads, on read-only and on writable connections. `profile` is allowed only with `-1`, which only reads the level.
+> - **History.** Script statements are recorded in `queries.json` once they have run (a find's first page, a result, or a stream that opened). Each is filed under the collection it reads, and `db.*` statements under the tab's collection. Script pipelines that write are not recorded, as in Milestone 6.
+> - **Editor help.**
+>   - Completion knows what the statement is so far (`db`, a collection, an `explain(…)` prefix, or a call and its chain). It offers:
+>     - the database's methods after `db.`
+>     - every collection method and `explain` after a collection
+>     - only explainable methods after `explain(…)`
+>     - each operation's own chain, without methods already used
+>     - option names in options documents
+>     - fixed values: read preferences, verbosities, read concern levels, `fullDocument` modes, and true/false
+>     - field names for `distinct`
+>     - the pipeline completer inside `aggregate`/`watch`
+>   - Argument hints use Monaco's own `parameterHints` feature, so nothing was added.
+>   - Hover help explains methods, options and query operators.
+>   - Deprecated and no-effect calls are warnings: struck through or faded, and they run.
+> - **Logging.** Operation names, error codes, counts and stream endings. Never statement text, arguments, field values, server messages, events, user or role documents, or command names outside the allowlist.
+> - **New IPC:**
+>   - `script:run` (value, document, documents, values or explain, with notices), `script:watch-start` and `script:watch-stop`.
+>   - The push event `script:watch-events`.
+>   - A `script` field on `browse:find`, `browse:count`, `export:start`, `aggregate:run`, `aggregate:count` and `edit:pipeline-preview`.
+> - **No new dependencies**, and no change to the CSP or credential handling.
+> - **Tests.**
+>   - Unit tests for the method table and grammar, every option and refusal, explain summaries (classic, SBE, sharded), completion, argument hints and hover, the command allowlist, result state and the live list.
+>   - Integration tests against a real `mongod` and replica set: every read method and option, endings, explain at each verbosity, information methods (no credentials returned), the command allowlist, cancelling and time limits, change streams (events, options, Stop, limits, endings, short events, standalone refusal), only reads sent, and no values logged.
+>   - Playwright E2E tests for counts, `findOne` and `distinct`; find options and `size()`; aggregate and its write dialog; information and commands; explain; editor help; and a live change stream on a replica set.
+>   - Checklist for what CI cannot cover: [docs/manual-testing/script-methods.md](docs/manual-testing/script-methods.md).
+> - **Known limitations:**
+>   - `getSearchIndexes` needs Atlas or a server with Atlas Search, and `getShardDistribution` a sharded cluster; neither runs in CI.
+>   - Plans from the slot-based engine have no per-stage counts or times; the viewer shows the totals.
+>   - `tailable`, `batchSize` and `noCursorTimeout` have no effect on page reads; use `watch` for live changes.
+>   - A change stream's events are not kept across reloads or restarts.
+>   - Not verified by hand on Windows and Linux; those rely on CI.
 
 > Left to the Shell (Milestone 7), not Script mode: user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.
 
@@ -483,7 +584,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 - [ ] Dump and restore for collections and databases
 
 ### Milestone 9: Analysis and ops
-- [ ] Visual **explain plan** viewer
+- [ ] Visual **explain plan** viewer (Milestone 6.5 has a minimal one: stage tree, totals and raw output)
 - [ ] Index management (create, drop, hide, TTL, partial)
 - [ ] Schema analysis (field types, frequency, value distribution)
 - [ ] GridFS browser; users and roles viewer; server status and current ops
