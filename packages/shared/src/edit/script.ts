@@ -30,6 +30,8 @@ export const scriptWriteFacts = [
   'inserts',
   /** Documents the filter matches (null: counting took too long). */
   'matches',
+  /** For a write to one document: 1 when at least one matches (the first is changed), else 0. */
+  'matchesFirst',
   /** The collection's documents, from metadata. */
   'total',
   /** With upsert: it inserts a document when none matches. */
@@ -43,6 +45,8 @@ export const scriptWriteNotes = [
   'ordered',
   /** Not in order: it carries on past errors and reports them. */
   'unordered',
+  /** It reaches every document of the collection (or how many is unknown). */
+  'everyDocument',
   /** Script writes cannot be undone. */
   'noUndo',
 ] as const;

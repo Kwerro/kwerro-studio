@@ -216,6 +216,9 @@ export const en = {
   'script.write.fact.inserts': 'Inserts {count} documents.',
   'script.write.fact.matchesOne': 'The filter matches one document.',
   'script.write.fact.matches': 'The filter matches {count} documents.',
+  'script.write.fact.matchesFirst':
+    'At least one document matches the filter; only the first is changed.',
+  'script.write.fact.matchesNone': 'No document matches the filter.',
   'script.write.fact.matchesUnknown': 'Counting the matching documents took too long.',
   'script.write.fact.totalOne': '{target} holds one document now.',
   'script.write.fact.total': '{target} holds about {count} documents now.',
@@ -225,6 +228,8 @@ export const en = {
     'In order: it stops at the first error, and what it did before stays done.',
   'script.write.note.unordered':
     'Not in order: it carries on past errors, and says how many failed.',
+  'script.write.note.everyDocument':
+    'This reaches every document in the collection, or how many it reaches is unknown.',
   'script.write.note.noUndo': 'This cannot be undone.',
   'script.write.confirmName': 'Type the {of} name, {name}, to confirm',
   'script.write.of.collection': 'collection',

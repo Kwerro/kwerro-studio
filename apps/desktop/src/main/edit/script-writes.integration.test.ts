@@ -211,6 +211,212 @@ describe('script writes: preview and run', () => {
   });
 });
 
+/** A filter that takes about 1 ms per document, so a write lasts long enough to stop. */
+const SLOW =
+  '{ $expr: { $function: { body: "function () { sleep(1); return true; }", args: [], lang: "js" } } }';
+
+describe('script writes: updates, replaces and deletes', () => {
+  it('previews an updateMany by what it matches, then changes exactly those documents', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.updateMany({ n: { $lt: 5 } }, { $set: { low: true } })',
+    );
+    expect(shown).toMatchObject({
+      operation: 'updateMany',
+      facts: [
+        { fact: 'matches', count: 5 },
+        { fact: 'total', count: 10 },
+      ],
+      notes: ['noUndo'],
+      confirm: { by: 'click' },
+    });
+    expect(shown.samples).toHaveLength(5);
+    expect(writesSent()).toEqual([]);
+    const done = await run(service, shown.previewId);
+    expect(done.response).toMatchObject({ counts: { matched: 5, modified: 5 }, ids: [] });
+    expect(await coll('people').countDocuments({ low: true })).toBe(5);
+  });
+
+  it('asks for the collection’s name before a change to every document, and sends nothing without it', async () => {
+    const { service } = writes();
+    for (const statement of [
+      'db.people.updateMany({}, { $set: { all: true } })',
+      'db.people.updateMany({ n: { $gte: 0 } }, { $set: { all: true } })',
+      'db.people.deleteMany({})',
+      // $where cannot be counted, so how many it reaches is unknown.
+      'db.people.deleteMany({ $where: "this.n >= 0" })',
+    ]) {
+      const shown = await preview(service, statement);
+      expect(shown.confirm).toEqual({ by: 'name', name: 'people', of: 'collection' });
+      expect(shown.notes).toContain('everyDocument');
+      await expect(run(service, shown.previewId)).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+      });
+      await expect(run(service, shown.previewId, 'People')).rejects.toMatchObject({
+        code: 'INVALID_REQUEST',
+      });
+    }
+    expect(writesSent()).toEqual([]);
+    const shown = await preview(service, 'db.people.updateMany({}, { $set: { all: true } })');
+    await run(service, shown.previewId, 'people');
+    expect(await coll('people').countDocuments({ all: true })).toBe(10);
+  });
+
+  it('previews a write to one document by its first match, in the statement’s sort', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.updateOne({ n: { $gte: 3 } }, { $inc: { n: 100 } }, { sort: { n: -1 } })',
+    );
+    expect(shown.facts[0]).toEqual({ fact: 'matchesFirst', count: 1 });
+    expect(shown.samples).toEqual(['{"_id":{"$numberInt":"9"},"n":{"$numberInt":"9"}}']);
+    expect(shown.confirm).toEqual({ by: 'click' });
+    const done = await run(service, shown.previewId);
+    expect(done.response.counts).toEqual({ matched: 1, modified: 1 });
+    expect(await coll('people').findOne({ _id: 9 })).toEqual({ _id: 9, n: 109 });
+
+    const none = await preview(service, 'db.people.deleteOne({ n: 999 })');
+    expect(none.facts[0]).toEqual({ fact: 'matchesFirst', count: 0 });
+  });
+
+  it('upserts, saying it may, and lists the new id', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.people.updateOne({ _id: 50 }, { $set: { n: 50 } }, { upsert: true })',
+    );
+    expect(shown.facts).toContainEqual({ fact: 'mayInsert' });
+    const done = await run(service, shown.previewId);
+    expect(done.response).toMatchObject({
+      counts: { matched: 0, modified: 0, upserted: 1 },
+      ids: ['{"$numberInt":"50"}'],
+    });
+  });
+
+  it('runs pipeline updates, replaces whole documents and deletes', async () => {
+    const { service } = writes();
+    const go = async (statement: string, confirmation?: string) =>
+      (await run(service, (await preview(service, statement)).previewId, confirmation)).response;
+
+    await go(
+      'db.people.updateMany({ n: { $lt: 2 } }, [{ $set: { twice: { $multiply: ["$n", 2] } } }])',
+    );
+    expect(await coll('people').findOne({ _id: 1 })).toEqual({ _id: 1, n: 1, twice: 2 });
+
+    expect(await go('db.people.replaceOne({ _id: 2 }, { name: "two" })')).toMatchObject({
+      counts: { matched: 1, modified: 1 },
+    });
+    expect(await coll('people').findOne({ _id: 2 })).toEqual({ _id: 2, name: 'two' });
+
+    expect(await go('db.people.deleteOne({ n: { $gte: 8 } })')).toMatchObject({
+      counts: { deleted: 1 },
+    });
+    expect(await go('db.people.deleteMany({ n: { $gte: 5 } })')).toMatchObject({
+      counts: { deleted: 4 },
+    });
+    expect(await coll('people').countDocuments()).toBe(5);
+  });
+
+  it('sends the statement’s options and the run’s own comment and time limits', async () => {
+    const { service } = writes();
+    await coll('people').createIndex({ n: 1 }, { name: 'n_1' });
+    const statement =
+      'db.people.updateMany({ tags: "a" }, { $set: { "tags.$[t]": "b" } }, { arrayFilters: [{ t: "a" }], collation: { locale: "en" }, hint: "n_1", let: { x: 1 }, comment: "theirs" })';
+    sent.length = 0;
+    await run(service, (await preview(service, statement)).previewId);
+    const update = sent.find((command) => command.name === 'update')?.command;
+    expect(update?.['comment']).toMatch(/^burrowly-script:/);
+    expect(update?.['maxTimeMS']).toBe(5 * 60_000);
+    // Sent with its type kept: an Int32, as written.
+    expect(String((update?.['let'] as Document)['x'])).toBe('1');
+    expect((update?.['updates'] as Document[])[0]).toMatchObject({
+      multi: true,
+      arrayFilters: [{ t: 'a' }],
+      collation: { locale: 'en' },
+      hint: 'n_1',
+    });
+    // A write to one document has the single-document limit.
+    sent.length = 0;
+    await run(service, (await preview(service, 'db.people.deleteOne({ _id: 1 })')).previewId);
+    expect(sent.find((command) => command.name === 'delete')?.command['maxTimeMS']).toBe(30_000);
+  });
+
+  it('runs deprecated update, remove and save as their modern operations', async () => {
+    const { service } = writes();
+    const go = async (statement: string, confirmation?: string) => {
+      const shown = await preview(service, statement);
+      return { shown, done: (await run(service, shown.previewId, confirmation)).response };
+    };
+    expect(
+      (await go('db.people.update({}, { $set: { m: 1 } }, { multi: true })', 'people')).done,
+    ).toMatchObject({
+      operation: 'updateMany',
+      counts: { matched: 10 },
+    });
+    expect((await go('db.people.update({ _id: 3 }, { only: true })')).done).toMatchObject({
+      operation: 'replaceOne',
+    });
+    expect(await coll('people').findOne({ _id: 3 })).toEqual({ _id: 3, only: true });
+    expect((await go('db.people.remove({ n: { $lt: 3 } }, true)')).done).toMatchObject({
+      operation: 'deleteOne',
+      counts: { deleted: 1 },
+    });
+    // save replaces the document with its _id, or inserts it when there is none.
+    expect((await go('db.people.save({ _id: 4, saved: 1 })')).done).toMatchObject({
+      operation: 'replaceOne',
+      counts: { matched: 1 },
+    });
+    expect((await go('db.people.save({ _id: 77, saved: 2 })')).done).toMatchObject({
+      operation: 'replaceOne',
+      counts: { upserted: 1 },
+      ids: ['{"$numberInt":"77"}'],
+    });
+    expect((await go('db.people.save({ fresh: true })')).done).toMatchObject({
+      operation: 'insertOne',
+      counts: { inserted: 1 },
+    });
+    expect(await coll('people').findOne({ _id: 4 })).toEqual({ _id: 4, saved: 1 });
+  });
+
+  it('stops a long change on the server, saying what it did stays done', async () => {
+    await coll('slow').insertMany(Array.from({ length: 3000 }, (_, i) => ({ _id: i })));
+    const { service } = writes();
+    const shown = await preview(service, `db.slow.updateMany(${SLOW}, { $set: { seen: true } })`);
+    const requestId = randomUUID();
+    const running = service.scriptRun({
+      previewId: shown.previewId,
+      requestId,
+      confirmation: 'slow',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await service.cancel(requestId);
+    await expect(running).rejects.toMatchObject({
+      code: 'CANCELLED',
+      message: expect.stringContaining('What it did before then stays done') as string,
+    });
+    expect(sent.some((command) => command.name === 'killOp')).toBe(true);
+    const left = await client
+      .db('admin')
+      .aggregate([
+        { $currentOp: { allUsers: true } },
+        { $match: { 'command.comment': `burrowly-script:${requestId}` } },
+      ])
+      .toArray();
+    expect(left).toEqual([]);
+  });
+
+  it('stops a change at its time limit', async () => {
+    await coll('slow').insertMany(Array.from({ length: 3000 }, (_, i) => ({ _id: i })));
+    const { service } = writes({ bulkMaxTimeMs: 300 });
+    const shown = await preview(service, `db.slow.deleteMany(${SLOW})`);
+    await expect(run(service, shown.previewId, 'slow')).rejects.toMatchObject({
+      code: 'TIMEOUT',
+      message: expect.stringContaining('took too long') as string,
+    });
+  });
+});
+
 describe('script writes: read-only connections', () => {
   it('refuses the preview before anything is sent', async () => {
     const { service } = writes({ readOnly: () => true });

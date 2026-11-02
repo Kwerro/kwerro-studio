@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type Document, type MongoClient } from 'mongodb';
+import { BSON, type Collection, type Document, type MongoClient, type UpdateResult } from 'mongodb';
 import type { ScriptStatement, ScriptValue, WriteOperation } from '@burrowly/core';
 import {
   BULK_SAMPLE_SIZE,
@@ -8,9 +8,10 @@ import {
   type ScriptWritePreviewResponse,
   type ScriptWriteRunResponse,
 } from '@burrowly/shared';
-import { numericCode } from '../browse/browse-errors';
+import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
+import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
-import { driverValue, optionsOf } from '../script/script-values';
+import { driverValue, filterOf, optionsOf } from '../script/script-values';
 import { toWriteError } from './write-errors';
 
 /*
@@ -45,6 +46,22 @@ export interface ScriptWritePreview {
 
 /** The server's code for an operation stopped by killOp. */
 const INTERRUPTED = 11601;
+/** Counting what a filter matches gives up after this long; the count is then unknown. */
+const COUNT_MAX_TIME_MS = 5_000;
+
+/** Options each write passes on, read each in its fixed way. */
+const UPDATE_OPTIONS = [
+  'upsert',
+  'arrayFilters',
+  'collation',
+  'hint',
+  'let',
+  'bypassDocumentValidation',
+];
+const REPLACE_OPTIONS = ['upsert', 'collation', 'hint', 'let', 'bypassDocumentValidation'];
+const DELETE_OPTIONS = ['collation', 'hint', 'let'];
+/** What a preview counts and samples with, so it matches what the write will. */
+const MATCH_OPTIONS = ['collation', 'hint'];
 
 const canonical = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: false });
 
@@ -52,8 +69,15 @@ const notYet = (): never => {
   throw new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.');
 };
 
+/** An update: a document of operators, or a pipeline. */
+function updateArg(statement: ScriptStatement): Document | Document[] {
+  const value = statement.args.update;
+  if (!value) throw new UserFacingError('INVALID_QUERY', 'The update is missing.');
+  return driverValue('update', value) as Document | Document[];
+}
+
 /** A document argument, as the driver takes it. */
-function documentArg(statement: ScriptStatement, name: 'document'): Document {
+function documentArg(statement: ScriptStatement, name: 'document' | 'replacement'): Document {
   const value = statement.args[name];
   if (!value) throw new UserFacingError('INVALID_QUERY', `The ${name} is missing.`);
   return driverValue(name, value) as Document;
@@ -96,6 +120,40 @@ function totalOf(client: MongoClient, database: string, collection: string, maxT
     .collection(collection)
     .estimatedDocumentCount({ maxTimeMS })
     .catch(() => null);
+}
+
+/** How many documents a filter matches; null when counting takes too long, or with $where. */
+async function countMatches(
+  target: Collection,
+  filter: Document,
+  options: Document,
+): Promise<number | null> {
+  try {
+    return await target.countDocuments(filter, { ...options, maxTimeMS: COUNT_MAX_TIME_MS });
+  } catch (error: unknown) {
+    // Counting is an aggregation, where the server refuses $where.
+    const whereRefused = queryRejection(error) !== undefined && mentionsWhere(filter);
+    if (toBrowseError(error).code === 'TIMEOUT' || whereRefused) return null;
+    throw error;
+  }
+}
+
+function flag(statement: ScriptStatement, name: string): boolean {
+  const value = statement.options[name]?.value;
+  return value?.type === 'boolean' && value.value;
+}
+
+/** An update's or replacement's result, as the summary says it. */
+function updated(result: UpdateResult): Pick<ScriptWriteRunResponse, 'counts' | 'ids' | 'moreIds'> {
+  const { matchedCount, modifiedCount, upsertedCount, upsertedId } = result;
+  return {
+    counts: {
+      matched: matchedCount,
+      modified: modifiedCount,
+      ...(upsertedCount > 0 && { upserted: upsertedCount }),
+    },
+    ...idList(upsertedId === null ? [] : [upsertedId]),
+  };
 }
 
 /** Ids as the summary lists them: canonical Extended JSON, the first SCRIPT_WRITE_MAX_IDS. */
@@ -170,10 +228,53 @@ export async function previewScriptWrite({
       };
     }
     case 'updateOne':
-    case 'updateMany':
     case 'replaceOne':
     case 'deleteOne':
-    case 'deleteMany':
+    case 'updateMany':
+    case 'deleteMany': {
+      const one = operation.endsWith('One');
+      const filter = filterOf(statement);
+      const coll = client.db(database).collection(collection);
+      const matching = optionsOf(statement, MATCH_OPTIONS);
+      const sort = one ? optionsOf(statement, ['sort']) : {};
+      const [matches, total, samples] = await Promise.all([
+        countMatches(coll, filter, { ...matching, ...(one && { limit: 1 }) }),
+        totalOf(client, database, collection, limits.single),
+        coll
+          .find(filter, {
+            ...PRESERVE_TYPES,
+            ...matching,
+            ...sort,
+            limit: one ? 1 : BULK_SAMPLE_SIZE,
+            maxTimeMS: limits.single,
+          })
+          .toArray(),
+      ]);
+      // A change to every document, or to an unknown number of them, is confirmed by name.
+      const everyDocument =
+        !one &&
+        (Object.keys(filter).length === 0 ||
+          matches === null ||
+          (total !== null && matches >= total));
+      const confirm = everyDocument
+        ? ({ by: 'name', name: collection, of: 'collection' } as const)
+        : click;
+      return {
+        plan: plan(one ? limits.single : limits.many, confirm),
+        response: {
+          operation,
+          target,
+          facts: [
+            { fact: one ? 'matchesFirst' : 'matches', count: matches },
+            { fact: 'total', count: total },
+            ...(flag(statement, 'upsert') ? [{ fact: 'mayInsert' as const }] : []),
+          ],
+          samples: samples.map(canonical),
+          notes: [...(everyDocument ? (['everyDocument'] as const) : []), 'noUndo'],
+          confirm,
+        },
+      };
+    }
     case 'findOneAndUpdate':
     case 'findOneAndReplace':
     case 'findOneAndDelete':
@@ -241,11 +342,44 @@ export async function runScriptWrite(
         throw insertedSoFar(error, documents.length, ordered(statement));
       }
     }
-    case 'updateOne':
-    case 'updateMany':
-    case 'replaceOne':
-    case 'deleteOne':
-    case 'deleteMany':
+    case 'updateOne': {
+      const result = await collection().updateOne(
+        filterOf(statement),
+        updateArg(statement),
+        options([...UPDATE_OPTIONS, 'sort']),
+      );
+      return { operation, target, ...updated(result) };
+    }
+    case 'updateMany': {
+      const result = await collection().updateMany(
+        filterOf(statement),
+        updateArg(statement),
+        options(UPDATE_OPTIONS),
+      );
+      return { operation, target, ...updated(result) };
+    }
+    case 'replaceOne': {
+      const result = await collection().replaceOne(
+        filterOf(statement),
+        documentArg(statement, 'replacement'),
+        options([...REPLACE_OPTIONS, 'sort']),
+      );
+      return { operation, target, ...updated(result) };
+    }
+    case 'deleteOne': {
+      const { deletedCount } = await collection().deleteOne(
+        filterOf(statement),
+        options(DELETE_OPTIONS),
+      );
+      return { operation, target, counts: { deleted: deletedCount }, ids: [], moreIds: false };
+    }
+    case 'deleteMany': {
+      const { deletedCount } = await collection().deleteMany(
+        filterOf(statement),
+        options(DELETE_OPTIONS),
+      );
+      return { operation, target, counts: { deleted: deletedCount }, ids: [], moreIds: false };
+    }
     case 'findOneAndUpdate':
     case 'findOneAndReplace':
     case 'findOneAndDelete':

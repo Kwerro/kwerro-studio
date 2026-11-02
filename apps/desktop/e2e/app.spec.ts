@@ -1131,6 +1131,26 @@ test('writes from a script only after a preview, and shows what the write did', 
     await expect(results.getByTestId('result-status')).toHaveText('✓');
     expect(await scribbles.countDocuments()).toBe(2);
 
+    // A change to every document is confirmed by typing the collection's name.
+    await typeQuery(script, 'db.scribbles.updateMany({}, { $set: { b: 1 } })');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('The filter matches 2 documents.');
+    const confirmRun = dialog.getByRole('button', { name: 'Run updateMany' });
+    await expect(confirmRun).toBeDisabled();
+    await dialog.getByLabel('Type the collection name, scribbles, to confirm').fill('scribbles');
+    await confirmRun.click();
+    await expect(summary.getByTestId('written-matched')).toHaveText('2');
+    await expect(summary.getByTestId('written-modified')).toHaveText('2');
+    expect(await scribbles.countDocuments({ b: 1 })).toBe(2);
+
+    // A write to one document needs a click.
+    await typeQuery(script, 'db.scribbles.deleteOne({ _id: 1 })');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('only the first is changed');
+    await dialog.getByRole('button', { name: 'Run deleteOne' }).click();
+    await expect(summary.getByTestId('written-deleted')).toHaveText('1');
+    expect(await scribbles.countDocuments()).toBe(1);
+
     // A write runs on its own.
     await typeQuery(script, 'db.scribbles.find({})\ndb.scribbles.insertOne({ _id: 3 })');
     await bar.getByRole('button', { name: 'Run All' }).click();

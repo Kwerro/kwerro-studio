@@ -175,6 +175,7 @@ const FACTS: Record<ScriptWriteFact, { one: MessageKey; many: MessageKey; unknow
       many: 'script.write.fact.matches',
       unknown: 'script.write.fact.matchesUnknown',
     },
+    matchesFirst: { one: 'script.write.fact.matchesFirst', many: 'script.write.fact.matchesNone' },
     total: { one: 'script.write.fact.totalOne', many: 'script.write.fact.total' },
     mayInsert: { one: 'script.write.fact.mayInsert', many: 'script.write.fact.mayInsert' },
   };
@@ -216,7 +217,14 @@ function PreviewSummary({ preview }: { preview: ScriptWritePreviewResponse }) {
         </>
       )}
       {notes.map((note) => (
-        <p key={note} className={note === 'noUndo' ? 'text-xs text-warning' : 'text-xs text-muted'}>
+        <p
+          key={note}
+          className={
+            note === 'noUndo' || note === 'everyDocument'
+              ? 'text-xs text-warning'
+              : 'text-xs text-muted'
+          }
+        >
           {t(`script.write.note.${note}`)}
         </p>
       ))}
