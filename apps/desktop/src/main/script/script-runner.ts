@@ -16,6 +16,7 @@ import {
   pipelineText,
 } from './aggregate-statement';
 import { countOptions, findRead } from './find-statement';
+import * as explain from './explain-reads';
 import * as info from './info-reads';
 import { checkedCommand, profilingStatus, runReadCommand } from './run-command';
 import {
@@ -122,15 +123,23 @@ export class ScriptRunner {
       case 'findOne':
         return this.findOne(run);
       case 'countDocuments':
-      case 'count':
         return this.countDocuments(run);
+      case 'count':
+        return run.statement.explain
+          ? explain.explainCount(this.explainRun(run))
+          : this.countDocuments(run);
       case 'estimatedDocumentCount':
         return this.estimatedDocumentCount(run);
       case 'distinct':
-        return this.distinct(run);
+        return run.statement.explain
+          ? explain.explainDistinct(this.explainRun(run))
+          : this.distinct(run);
       case 'find':
-        return this.find(run);
+        return run.statement.explain ? explain.explainFind(this.explainRun(run)) : this.find(run);
       case 'aggregate':
+        return run.statement.explain
+          ? explain.explainAggregate(this.explainRun(run))
+          : this.pipelineCount(run);
       case 'db.aggregate':
         return this.pipelineCount(run);
       case 'getIndexes':
@@ -185,6 +194,10 @@ export class ScriptRunner {
           new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.'),
         );
     }
+  }
+
+  private explainRun(run: Run): explain.ExplainRun {
+    return { ...run, maxTimeMS: maxTimeOf(run.statement, this.maxTimeMs) };
   }
 
   private infoRun(run: Run): info.InfoRun {

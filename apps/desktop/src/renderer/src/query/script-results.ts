@@ -2,7 +2,7 @@
 
 import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
 import { parseCanonical, type BsonValue } from '@burrowly/core';
-import type { ScriptNoticeCode } from '@burrowly/shared';
+import type { ExplainVerbosity, ScriptNoticeCode } from '@burrowly/shared';
 import { cancellable, collectionQueryKey, type DocumentPage } from '../browse/document-queries';
 import type { CollectionTab, ResultView } from '../browse/store';
 
@@ -11,7 +11,13 @@ export type ScriptResult =
   | { kind: 'value'; value: BsonValue; notices: ScriptNoticeCode[] }
   | { kind: 'document'; document: BsonValue | null; notices: ScriptNoticeCode[] }
   | { kind: 'documents'; documents: BsonValue[]; truncated: boolean; notices: ScriptNoticeCode[] }
-  | { kind: 'values'; values: BsonValue[]; truncated: boolean; notices: ScriptNoticeCode[] };
+  | { kind: 'values'; values: BsonValue[]; truncated: boolean; notices: ScriptNoticeCode[] }
+  | {
+      kind: 'explain';
+      plan: BsonValue;
+      verbosity: ExplainVerbosity;
+      notices: ScriptNoticeCode[];
+    };
 
 /**
  * How one statement of a run is fetched. Its key sits under the tab's
@@ -44,6 +50,8 @@ function scriptResultOptions(tab: CollectionTab, view: ResultView, index: number
             return { ...result, documents: result.documents.map(parseCanonical) };
           case 'values':
             return { ...result, values: result.values.map(parseCanonical) };
+          case 'explain':
+            return { ...result, plan: parseCanonical(result.plan) };
         }
       }),
     staleTime: Infinity,
@@ -70,6 +78,7 @@ export function useScriptResults(tab: CollectionTab) {
 export function scriptResultSize(result: ScriptResult): { count: number; more: boolean } {
   switch (result.kind) {
     case 'value':
+    case 'explain':
       return { count: 1, more: false };
     case 'document':
       return { count: result.document === null ? 0 : 1, more: false };

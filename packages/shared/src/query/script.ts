@@ -29,6 +29,10 @@ export const ScriptRunRequestSchema = z.strictObject({
 });
 export type ScriptRunRequest = z.infer<typeof ScriptRunRequestSchema>;
 
+/** How much an explain says: the plan, its execution, or every plan's execution. */
+export const explainVerbosities = ['queryPlanner', 'executionStats', 'allPlansExecution'] as const;
+export type ExplainVerbosity = (typeof explainVerbosities)[number];
+
 /** Notes main adds to a result, such as a method that ran as its modern equivalent. */
 export const scriptNoticeCodes = ['countIsDeprecated'] as const;
 export type ScriptNoticeCode = (typeof scriptNoticeCodes)[number];
@@ -57,6 +61,13 @@ export const ScriptRunResponseSchema = z.discriminatedUnion('kind', [
     kind: z.literal('values'),
     values: z.array(z.string()).max(SCRIPT_LIST_MAX_ITEMS),
     truncated: z.boolean(),
+    notices,
+  }),
+  /** What the server says it would do (or did, with execution statistics): its explain output. */
+  z.object({
+    kind: z.literal('explain'),
+    plan: z.string(),
+    verbosity: z.enum(explainVerbosities),
     notices,
   }),
 ]);

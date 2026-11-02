@@ -191,7 +191,7 @@ describe('Script mode', () => {
   };
 
   it('does not run methods that are not runnable yet', () => {
-    for (const text of ['db.users.find().explain()', 'db.users.watch()']) {
+    for (const text of ['db.users.watch()', 'db.watch()']) {
       expect(runQuery(script(text))).toMatchObject({ ok: false });
     }
   });
@@ -247,6 +247,24 @@ describe('Script mode', () => {
       ok: true,
       update: { results: [{ label: 'db.runCommand({ ping: 1 })', run: 'script' }] },
     });
+  });
+
+  it('runs explains once through main, never as a write', () => {
+    const result = runQuery(
+      script(
+        [
+          'db.users.find({ a: 1 }).explain("executionStats")',
+          'db.users.explain().count({ a: 1 })',
+          'db.users.aggregate([{ $out: "copy" }]).explain()',
+        ].join('\n'),
+      ),
+      'all',
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      update: { results: [{ run: 'script' }, { run: 'script' }, { run: 'script' }] },
+    });
+    expect(result.ok && result.write).toBeUndefined();
   });
 
   it('runs a find ending in count() once through main', () => {

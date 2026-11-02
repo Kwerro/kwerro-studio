@@ -1104,6 +1104,40 @@ test('shows collection and database information, and runs only read-only command
   await expect(panel.getByTestId('page-range')).toHaveText(/^1–25 of about 12\d$/);
 });
 
+test('explains a query in a plan view, with the raw output a click away', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const script = await queryEditor(bar, 'Query script');
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const view = panel.getByTestId('explain-view');
+
+  await typeQuery(script, 'db.paged.find({ n: 5 }).explain("executionStats")');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(view).toContainText('Query plan with execution statistics');
+  await expect(view.getByTestId('explain-totals')).toContainText('Returned1');
+  // No index on n: the plan reads every document, and says so.
+  await expect(view.getByTestId('plan-stage').filter({ hasText: 'COLLSCAN' })).toBeVisible();
+  await expect(view.getByRole('status')).toContainText('reads every document');
+
+  // The raw output is the server's whole answer.
+  await view.getByRole('button', { name: 'Raw' }).click();
+  await expect(view).toContainText('queryPlanner');
+  await view.getByRole('button', { name: 'Plan' }).click();
+
+  // A pipeline's stages after the query are listed too.
+  await typeQuery(
+    script,
+    'db.paged.aggregate([{ $group: { _id: null, n: { $sum: 1 } } }]).explain("executionStats")',
+  );
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(view.getByTestId('plan-stage').first()).toBeVisible();
+
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+});
+
 test('keeps a history of queries run, and saved queries, per collection', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();

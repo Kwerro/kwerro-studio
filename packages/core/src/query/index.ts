@@ -27,3 +27,10 @@ export {
 export * from './script-methods';
 export { chainMethods, completionSpot, type CompletionSpot, type QueryPart } from './completion';
 export { fieldTypeOf, schemaOfDocuments } from './page-schema';
+export {
+  explainSummary,
+  type ExplainSummary,
+  type ExplainTotals,
+  type PipelineStageSummary,
+  type PlanStage,
+} from './explain';

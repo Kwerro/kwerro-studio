@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { Decimal128, Int32, Long, MongoClient, ObjectId, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IpcParsedRequest } from '@burrowly/shared';
+import { explainSummary, parseCanonical } from '@burrowly/core';
+import type { IpcParsedRequest, ScriptRunResponse } from '@burrowly/shared';
 import { AggregateService } from '../aggregate/aggregate-service';
 import { BrowseService } from '../browse/browse-service';
 import { ReadOperations } from '../browse/read-operations';
@@ -663,6 +664,75 @@ describe('runCommand and adminCommand', () => {
   });
 });
 
+/** A real explain's summary, as the viewer reads it. */
+function summaryOf(result: ScriptRunResponse) {
+  if (result.kind !== 'explain') throw new Error(`not an explain: ${result.kind}`);
+  return explainSummary(parseCanonical(result.plan));
+}
+
+describe('explain', () => {
+  it('explains a find’s plan, with the index it uses', async () => {
+    const result = await run('db.people.find({ n: { $lt: 5 } }).hint({ n: 1 }).explain()');
+    expect(result).toMatchObject({ kind: 'explain', verbosity: 'queryPlanner' });
+    const summary = summaryOf(result);
+    expect(summary.namespace).toBe('script.people');
+    expect(JSON.stringify(summary.winningPlan)).toContain('n_1');
+    expect(summary.collectionScan).toBe(false);
+    expect(summary.totals).toEqual({});
+  });
+
+  it('gives execution statistics and flags a collection scan', async () => {
+    const summary = summaryOf(
+      await run('db.people.explain("executionStats").find({ city: "Oslo" })'),
+    );
+    expect(summary.totals).toMatchObject({
+      nReturned: PEOPLE / 2,
+      totalDocsExamined: PEOPLE,
+    });
+    expect(summary.collectionScan).toBe(true);
+  });
+
+  it('explains a pipeline through aggregateRead, with its later stages', async () => {
+    const summary = summaryOf(
+      await run(
+        'db.people.aggregate([{ $match: { n: { $lt: 100 } } }, { $group: { _id: "$city", n: { $sum: 1 } } }]).explain("executionStats")',
+      ),
+    );
+    expect(summary.winningPlan).not.toBeNull();
+    expect(summary.totals.nReturned ?? summary.pipeline.length).toBeGreaterThan(0);
+    expect(sent.find((command) => command.name === 'explain')?.command['explain']).toMatchObject({
+      aggregate: 'people',
+    });
+  });
+
+  it('explains count and distinct, and a find ending in size()', async () => {
+    for (const statement of [
+      'db.people.explain().count({ n: { $gte: 10 } })',
+      'db.people.explain("executionStats").distinct("city", { n: { $lt: 10 } })',
+      'db.people.explain().find({ n: 1 }).skip(1).limit(2).size()',
+    ]) {
+      const summary = summaryOf(await run(statement));
+      expect(summary.winningPlan).not.toBeNull();
+    }
+    const counted = sent.filter((command) => command.name === 'explain').at(-1)?.command;
+    expect(counted?.['explain']).toMatchObject({ count: 'people', skip: 1, limit: 2 });
+  });
+
+  it('keeps the time limit as a ceiling', async () => {
+    await run('db.people.explain("executionStats").count({}, { maxTimeMS: 600000 })', {
+      maxTimeMs: 4321,
+    });
+    expect(sent.find((command) => command.name === 'explain')?.command['maxTimeMS']).toBe(4321);
+  });
+
+  it('refuses to explain a pipeline that writes, sending nothing', async () => {
+    await expect(
+      run('db.people.aggregate([{ $match: {} }, { $out: "copy" }]).explain("executionStats")'),
+    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('ScriptRunner: limits and errors', () => {
   it('stops at the time limit, even when the statement asks for more', async () => {
     await expect(
@@ -767,6 +837,9 @@ describe('ScriptRunner: only reads', () => {
       'db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 })',
       'db.runCommand({ listIndexes: "people" })',
       'db.runCommand({ explain: { count: "people", query: {} } })',
+      'db.people.find({ n: 1 }).explain("allPlansExecution")',
+      'db.people.aggregate([{ $sort: { n: 1 } }]).explain("executionStats")',
+      'db.people.explain("executionStats").distinct("city")',
     ]) {
       await run(statement);
     }

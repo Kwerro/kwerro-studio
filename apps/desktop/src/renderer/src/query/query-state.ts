@@ -150,8 +150,9 @@ function writesPipeline(statement: ScriptStatement): boolean {
 
 /** Whether a statement can be run from a script yet. */
 function isRunnable(statement: ScriptStatement): boolean {
-  if (statement.operation === 'find' || isAggregate(statement)) return !statement.explain;
-  return SCRIPT_RUNS.has(statement.operation) && !statement.explain && !statement.ending;
+  if (statement.operation === 'find' || isAggregate(statement)) return true;
+  // The parser allows explain only on what can be explained (count, distinct).
+  return SCRIPT_RUNS.has(statement.operation) && !statement.ending;
 }
 
 /**
@@ -268,7 +269,8 @@ export function runQuery(
   }
   if (!chosen.every(isRunnable)) return { ok: false, notice: t('query.notRunnableYet') };
   // A pipeline that writes runs alone, through the write dialog that asks first.
-  const writing = chosen.find(writesPipeline);
+  // An explain never writes: main refuses to explain a pipeline that would.
+  const writing = chosen.find((statement) => writesPipeline(statement) && !statement.explain);
   if (writing) {
     if (writing.operation === 'db.aggregate') {
       return { ok: false, notice: t('script.dbAggregateWrites') };

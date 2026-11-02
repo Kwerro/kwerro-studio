@@ -19,6 +19,7 @@ import { JsonModeSwitch, ViewSwitch } from '../browse/view-switches';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { ExplainView } from './explain-view';
 import type { ScriptResult } from './script-results';
 
 const LINE_HEIGHT = 20;
@@ -118,6 +119,8 @@ function summary(result: ScriptResult): string {
       return t('script.summary.documents', { count: formatCount(result.documents.length) });
     case 'values':
       return t('script.summary.values', { count: formatCount(result.values.length) });
+    case 'explain':
+      return t('script.summary.explain');
   }
 }
 
@@ -143,6 +146,8 @@ function ResultBody({ tab, result }: { tab: CollectionTab; result: ScriptResult 
       ) : (
         <ValuesView values={result.values} mode={tab.jsonMode} />
       );
+    case 'explain':
+      return <ExplainView plan={result.plan} verbosity={result.verbosity} />;
   }
 }
 
