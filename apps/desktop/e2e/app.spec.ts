@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
 import { Double, Long, MongoClient } from 'mongodb';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
   expect,
@@ -940,11 +940,6 @@ test('runs counts, findOne and distinct from a script, each in a view that fits'
   await expect(panel.getByTestId('script-value')).toHaveText('10');
   await expect(panel.getByRole('status').filter({ hasText: 'count is deprecated' })).toBeVisible();
 
-  // A method that cannot run yet is refused before anything runs.
-  await typeQuery(script, 'db.paged.watch()');
-  await bar.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(bar.getByRole('alert')).toContainText('cannot be run from a script yet');
-
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
 });
@@ -1823,9 +1818,14 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
 });
 
 /** Saves a connection to the test server through the API; returns its id. */
-async function saveTestConnection(name: string, readOnly: boolean, id?: string): Promise<string> {
+async function saveTestConnection(
+  name: string,
+  readOnly: boolean,
+  id?: string,
+  uri = mongod.getUri(),
+): Promise<string> {
   const page = await app.firstWindow();
-  const port = Number(new URL(mongod.getUri()).port);
+  const port = Number(new URL(uri).port);
   return page.evaluate(
     async ({ name, readOnly, id, port }) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
@@ -2381,4 +2381,64 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   await expect(page.getByTestId('editor-status')).toContainText('Kerberos sign-in failed');
   await editor.getByRole('button', { name: 'Cancel' }).click();
   await expect(editor).toBeHidden();
+});
+
+test('watches changes live on a replica set, and stops on Stop', async () => {
+  const page = await app.firstWindow();
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ launchTimeout: 60_000 }],
+  });
+  const seed = new MongoClient(replSet.getUri());
+  let connectionId = '';
+  try {
+    await seed.db('live').collection('feed').insertOne({ n: 0 });
+    connectionId = await saveTestConnection('Live E2E', false, undefined, replSet.getUri());
+    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    await page.reload();
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await tree.getByRole('treeitem', { name: /Live E2E/ }).dblclick();
+    const live = tree.getByRole('treeitem', { name: /^live/ });
+    await live.click();
+    await expect(live).toHaveAttribute('aria-expanded', 'true');
+    await tree.getByRole('treeitem', { name: 'feed', exact: true }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+    const panel = page.getByRole('tabpanel');
+    const bar = panel.getByRole('search', { name: 'Query' });
+    const script = await queryEditor(bar, 'Query script');
+    const status = panel.getByTestId('watch-status');
+    const count = panel.getByTestId('watch-count');
+
+    await typeQuery(script, 'db.feed.watch([{ $match: { operationType: "insert" } }])');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(status).toHaveText(/Live/);
+    await seed.db('live').collection('feed').insertOne({ n: 1, label: 'first change' });
+    await expect(count).toHaveText('1 events');
+    await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+    await expect(panel.getByTestId('json-view')).toContainText('first change');
+
+    // Stop closes the stream; later changes do not arrive. Restart opens it again.
+    await panel.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(status).toHaveText('Stopped');
+    await seed.db('live').collection('feed').insertOne({ n: 2 });
+    await page.waitForTimeout(1_500);
+    await expect(count).toHaveText('1 events');
+    await panel.getByRole('button', { name: 'Restart' }).click();
+    await expect(status).toHaveText(/Live/);
+    await expect(count).toHaveText('0 events');
+
+    // Closing the result stops it: Reset closes every result.
+    await bar.getByRole('button', { name: 'Reset' }).click();
+    await expect(panel.getByRole('tablist', { name: 'Results' })).toHaveCount(0);
+  } finally {
+    if (connectionId) {
+      await page.evaluate(
+        (id) =>
+          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        connectionId,
+      );
+    }
+    await seed.close();
+    await replSet.stop();
+  }
 });

@@ -145,7 +145,25 @@ export const en = {
   'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
   'query.cannotSwitchMethod':
     'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
-  'query.notRunnableYet': 'This cannot be run from a script yet: watch() comes soon.',
+  'query.notRunnableYet': 'This cannot be run from a script.',
+  'watch.result': 'Change stream',
+  'watch.opening': 'Opening the change stream…',
+  'watch.live': 'Live',
+  'watch.events': '{count} events',
+  'watch.dropped': '{count} older events dropped',
+  'watch.stop': 'Stop',
+  'watch.restart': 'Restart',
+  'watch.clear': 'Clear',
+  'watch.failed': 'The change stream did not open: {message}',
+  'watch.waiting': 'Waiting for changes. Newest first.',
+  'watch.shortened':
+    'Some events were too large to show whole (over 1 MB); they show what changed and where.',
+  'watch.ended.stopped': 'Stopped',
+  'watch.ended.timeLimit':
+    'Stopped after an hour, the longest a stream runs. Restart to watch again.',
+  'watch.ended.invalidated': 'Ended: what it watched was dropped or renamed.',
+  'watch.ended.disconnected': 'Ended: the connection closed.',
+  'watch.ended.failed': 'Ended: {message}',
   'script.writeAlone':
     'A pipeline that writes ($out or $merge) runs on its own: put the cursor on it, or select only it, and run it.',
   'script.dbAggregateWrites':

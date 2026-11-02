@@ -190,10 +190,18 @@ describe('Script mode', () => {
     return { start: offset, end: offset };
   };
 
-  it('does not run methods that are not runnable yet', () => {
-    for (const text of ['db.users.watch()', 'db.watch()']) {
-      expect(runQuery(script(text))).toMatchObject({ ok: false });
-    }
+  it('shows a watch as a live list', () => {
+    expect(
+      runQuery(script('db.users.watch()\ndb.watch([], { fullDocument: "updateLookup" })'), 'all'),
+    ).toMatchObject({
+      ok: true,
+      update: {
+        results: [
+          { run: 'watch' },
+          { run: 'watch', label: 'db.watch([], { fullDocument: "updateLoo…' },
+        ],
+      },
+    });
   });
 
   it('pages a find with cursor options, carrying its statement for main', () => {

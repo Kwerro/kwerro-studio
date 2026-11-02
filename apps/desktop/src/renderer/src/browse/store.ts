@@ -60,9 +60,10 @@ export interface ResultView extends ResultSource {
   /**
    * How it runs: a find pages through its documents (`browse:find`), an
    * aggregate through its output (`aggregate:run`, read-only, as Milestone
-   * 6's results); any other statement is run once by main (`script:run`).
+   * 6's results); a `watch` is a live list of changes; any other statement
+   * is run once by main (`script:run`).
    */
-  run: 'find' | 'aggregate' | 'script';
+  run: 'find' | 'aggregate' | 'script' | 'watch';
   applied: AppliedQuery;
   sort: Sort;
   skip: number;

@@ -5,3 +5,4 @@ export * from './history';
 export * from './query';
 export * from './schema';
 export * from './script';
+export * from './watch';

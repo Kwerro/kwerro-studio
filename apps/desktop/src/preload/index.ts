@@ -101,6 +101,9 @@ const api: BurrowlyApi = {
   },
   script: {
     run: (request) => invoke('script:run', request),
+    watchStart: (request) => invoke('script:watch-start', request),
+    watchStop: (request) => invoke('script:watch-stop', request),
+    onWatchEvents: (listener) => subscribe('script:watch-events', listener),
   },
   aggregate: {
     preview: (request) => invoke('aggregate:preview', request),

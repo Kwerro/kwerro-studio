@@ -99,6 +99,12 @@ const COMMAND_GUARD = [
   },
 ];
 
+/** A change stream's pipeline from the user is checked in one place. */
+const WATCH_GUARD = {
+  selector: `CallExpression[callee.property.name='watch'] > :first-child:not(ArrayExpression)`,
+  message: 'Change streams from the user open through main/script/watch-service.ts.',
+};
+
 /** A pipeline not written out here may hold $out or $merge, which write. */
 const PIPELINE_GUARD = {
   selector: `CallExpression[callee.property.name='aggregate'] > :first-child:not(ArrayExpression)`,
@@ -166,6 +172,20 @@ export default tseslint.config(
       'apps/desktop/src/main/test-mongod.ts',
     ],
     rules: {
+      'no-restricted-syntax': [
+        'error',
+        NO_EVAL,
+        ...WRITE_GUARD,
+        ...COMMAND_GUARD,
+        PIPELINE_GUARD,
+        WATCH_GUARD,
+      ],
+    },
+  },
+  {
+    // The one place a change stream's pipeline from the user reaches the driver.
+    files: ['apps/desktop/src/main/script/watch-service.ts'],
+    rules: {
       'no-restricted-syntax': ['error', NO_EVAL, ...WRITE_GUARD, ...COMMAND_GUARD, PIPELINE_GUARD],
     },
   },
@@ -174,14 +194,14 @@ export default tseslint.config(
     // sending it, and reads the profiler with { profile: -1 }, which changes nothing.
     files: ['apps/desktop/src/main/script/run-command.ts'],
     rules: {
-      'no-restricted-syntax': ['error', NO_EVAL, WRITE_GUARD[0], PIPELINE_GUARD],
+      'no-restricted-syntax': ['error', NO_EVAL, WRITE_GUARD[0], PIPELINE_GUARD, WATCH_GUARD],
     },
   },
   {
     // The guarded read path: it refuses $out and $merge before calling the driver.
     files: ['apps/desktop/src/main/aggregate/read-pipeline.ts'],
     rules: {
-      'no-restricted-syntax': ['error', NO_EVAL, ...WRITE_GUARD, ...COMMAND_GUARD],
+      'no-restricted-syntax': ['error', NO_EVAL, ...WRITE_GUARD, ...COMMAND_GUARD, WATCH_GUARD],
     },
   },
   {

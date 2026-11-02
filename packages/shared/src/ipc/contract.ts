@@ -31,6 +31,13 @@ import {
 } from '../query/export';
 import { ScriptRunRequestSchema, ScriptRunResponseSchema } from '../query/script';
 import {
+  WatchEventsSchema,
+  WatchStartRequestSchema,
+  WatchStartResponseSchema,
+  WatchStopRequestSchema,
+  WatchStopResponseSchema,
+} from '../query/watch';
+import {
   CollectionRefSchema,
   DeletedCountSchema,
   HistoryDeleteRequestSchema,
@@ -281,6 +288,14 @@ export const ipcContract = {
     request: ScriptRunRequestSchema,
     response: ScriptRunResponseSchema,
   },
+  'script:watch-start': {
+    request: WatchStartRequestSchema,
+    response: WatchStartResponseSchema,
+  },
+  'script:watch-stop': {
+    request: WatchStopRequestSchema,
+    response: WatchStopResponseSchema,
+  },
   'export:start': {
     request: ExportRequestSchema,
     response: ExportResponseSchema,
@@ -391,6 +406,7 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
 export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
+  'script:watch-events': WatchEventsSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type IpcEvents = typeof ipcEvents;

@@ -82,6 +82,8 @@ import { TableView, type TableEditing } from './table-view';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
 import { PipelineWriteDialog } from '../aggregate/write-dialog';
 import { ScriptPipelineResults } from '../query/script-pipeline-results';
+import { WatchPanel } from '../query/watch-panel';
+import { startWatchStreams, streamKey, useWatchStreams } from '../query/watch-streams';
 import { ScriptResultPanel } from '../query/script-result-panel';
 import {
   scriptResultSize,
@@ -94,6 +96,8 @@ import type { ScriptWrite } from '../query/query-state';
 
 /** One open collection: its documents, statistics, indexes and validation rules. */
 export function CollectionTabView({ tab }: { tab: CollectionTab }) {
+  // Change streams follow the tabs from here on (once, whichever tab shows first).
+  useEffect(startWatchStreams, []);
   const { data } = useConnectionList();
   const connection = data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
   const { status } = useConnectionState(tab.connectionId);
@@ -173,7 +177,8 @@ function Sections({ tab }: { tab: CollectionTab }) {
 
 function Documents({ tab }: { tab: CollectionTab }) {
   // A statement other than a plain find has one result from main, not pages.
-  const shownRun = tab.results[tab.activeResult]?.run ?? 'find';
+  const shownView = tab.results[tab.activeResult];
+  const shownRun = shownView?.run ?? 'find';
   const scriptShown = shownRun === 'script';
   const aggregateShown = shownRun === 'aggregate';
   const page = useDocumentPage(tab, shownRun === 'find');
@@ -382,6 +387,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
           count={aggregateCount}
           onStop={stop}
         />
+      ) : shownView?.run === 'watch' ? (
+        <WatchPanel tab={tab} streamKey={streamKey(tab, shownView, tab.activeResult)} />
       ) : (
         <>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
@@ -764,6 +771,7 @@ function ResultTabs({
   const pages = useResultPages(tab);
   const scripts = useScriptResults(tab);
   const aggregates = useAggregatePages(tab);
+  const streams = useWatchStreams((state) => state.streams);
   return (
     <div
       role="tablist"
@@ -771,20 +779,27 @@ function ResultTabs({
       className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 pt-1.5"
     >
       {tab.results.map((view, index) => {
-        const result = { find: pages, aggregate: aggregates, script: scripts }[view.run][index];
+        const stream = view.run === 'watch' ? streams[streamKey(tab, view, index)] : undefined;
+        const result =
+          view.run === 'watch'
+            ? undefined
+            : { find: pages, aggregate: aggregates, script: scripts }[view.run][index];
         const paged = view.run === 'find' ? pages[index] : aggregates[index];
         const size =
-          view.run === 'script'
-            ? scripts[index]?.data && scriptResultSize(scripts[index].data)
-            : paged?.data && {
-                count: paged.data.documents.length,
-                more: paged.data.hasMore,
-              };
-        const status = result?.isError
-          ? '!'
-          : size
-            ? formatCount(size.count) + (size.more ? '+' : '')
-            : '…';
+          view.run === 'watch'
+            ? stream && stream.status !== 'opening' && { count: stream.events.length, more: false }
+            : view.run === 'script'
+              ? scripts[index]?.data && scriptResultSize(scripts[index].data)
+              : paged?.data && {
+                  count: paged.data.documents.length,
+                  more: paged.data.hasMore,
+                };
+        const status =
+          result?.isError || stream?.status === 'failed'
+            ? '!'
+            : size
+              ? formatCount(size.count) + (size.more ? '+' : '')
+              : '…';
         const selected = index === tab.activeResult;
         return (
           <div

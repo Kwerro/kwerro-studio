@@ -18,6 +18,7 @@ import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
+import type { WatchService } from '../script/watch-service';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
 
@@ -71,6 +72,7 @@ export function createHandlers(deps: {
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
   scripts: Pick<ScriptRunner, 'run' | 'historyRef'>;
+  watches: Pick<WatchService, 'start' | 'stop'>;
   writes: Pick<
     WriteService,
     | 'targetInfo'
@@ -187,6 +189,22 @@ export function createHandlers(deps: {
       }
       return result;
     },
+    'script:watch-start': async ({ recordHistory, ...request }) => {
+      const started = await deps.watches.start(request);
+      if (recordHistory) {
+        // The stream is open either way; a history that cannot be written must not close it.
+        const ref = deps.scripts.historyRef({ ...request, requestId: started.streamId });
+        await deps.queries
+          .record(ref, { mode: 'script', script: request.statement })
+          .catch((error: unknown) => {
+            deps.logger.warn('queries.history_not_recorded', {
+              code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+            });
+          });
+      }
+      return started;
+    },
+    'script:watch-stop': ({ streamId }) => deps.watches.stop(streamId),
     'export:start': async (request) => {
       const path = await deps.saveExportFile(request.collection, request.format);
       if (!path) return { path: null, documents: 0 };

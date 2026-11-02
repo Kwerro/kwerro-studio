@@ -148,9 +148,12 @@ function writesPipeline(statement: ScriptStatement): boolean {
   return isAggregate(statement) && pipeline !== undefined && mentionsWriteStage(pipeline);
 }
 
+const isWatch = (statement: ScriptStatement): boolean =>
+  statement.operation === 'watch' || statement.operation === 'db.watch';
+
 /** Whether a statement can be run from a script yet. */
 function isRunnable(statement: ScriptStatement): boolean {
-  if (statement.operation === 'find' || isAggregate(statement)) return true;
+  if (statement.operation === 'find' || isAggregate(statement) || isWatch(statement)) return true;
   // The parser allows explain only on what can be explained (count, distinct).
   return SCRIPT_RUNS.has(statement.operation) && !statement.ending;
 }
@@ -191,7 +194,13 @@ function resultView(
     type: typeOf(collection),
     label,
     text,
-    run: query ? 'find' : isPagedAggregate(statement) ? 'aggregate' : 'script',
+    run: query
+      ? 'find'
+      : isPagedAggregate(statement)
+        ? 'aggregate'
+        : isWatch(statement)
+          ? 'watch'
+          : 'script',
     applied: { filter, projection, skip, limit, ...options },
     sort: sort.ok ? sort.value : [],
     skip: 0,
