@@ -239,23 +239,23 @@ describe('Stop', () => {
   it('aborts an index build, leaving no index', async () => {
     const admin = setup.db('admin');
     const { start, stop } = await open();
+    const building = () =>
+      admin
+        .aggregate([
+          { $currentOp: { allUsers: true, idleConnections: false } },
+          { $match: { 'command.createIndexes': 'slow' } },
+        ])
+        .toArray();
     await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'alwaysOn' });
     try {
       const { result } = start('db.slow.createIndex({ held: 1 })');
-      await vi.waitFor(
-        async () => {
-          const building = await admin
-            .aggregate([
-              { $currentOp: { allUsers: true, idleConnections: false } },
-              { $match: { 'command.createIndexes': 'slow' } },
-            ])
-            .toArray();
-          expect(building.length).toBeGreaterThan(0);
-        },
-        { timeout: 5_000 },
-      );
+      await vi.waitFor(async () => expect((await building()).length).toBeGreaterThan(0), {
+        timeout: 5_000,
+      });
       stop();
       expect((await result).outcome).toMatchObject({ kind: 'stopped', reason: 'stop' });
+      // The kill is sent without waiting; the build must be gone while the failpoint still holds it.
+      await vi.waitFor(async () => expect(await building()).toEqual([]), { timeout: 5_000 });
     } finally {
       await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'off' });
     }

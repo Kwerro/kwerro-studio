@@ -59,8 +59,9 @@ const READ_COMMANDS = new Set([
   'profile',
 ]);
 /** A filter that takes about 1 ms per document, to make a read slow on purpose. */
+/** About 5 s over the 250 people, so it is still running when the test stops it. */
 const SLOW =
-  '{ $expr: { $function: { body: "function () { sleep(1); return true; }", args: [], lang: "js" } } }';
+  '{ $expr: { $function: { body: "function () { sleep(20); return true; }", args: [], lang: "js" } } }';
 
 const wasm = readFileSync(quickjsWasmPath());
 
