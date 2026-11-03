@@ -385,17 +385,16 @@ describe('script writes: updates, replaces and deletes', () => {
     const { service } = writes();
     const shown = await preview(service, `db.slow.updateMany(${SLOW}, { $set: { seen: true } })`);
     const requestId = randomUUID();
-    const running = service.scriptRun({
-      previewId: shown.previewId,
-      requestId,
-      confirmation: 'slow',
-    });
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    await service.cancel(requestId);
-    await expect(running).rejects.toMatchObject({
+    // The outcome is awaited from the start: the run may end while Stop is still waiting on killOp.
+    const stopped = expect(
+      service.scriptRun({ previewId: shown.previewId, requestId, confirmation: 'slow' }),
+    ).rejects.toMatchObject({
       code: 'CANCELLED',
       message: expect.stringContaining('What it did before then stays done') as string,
     });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await service.cancel(requestId);
+    await stopped;
     expect(sent.some((command) => command.name === 'killOp')).toBe(true);
     const left = await client
       .db('admin')
@@ -690,10 +689,13 @@ describe('script writes: indexes', () => {
       const { service } = writes();
       const shown = await preview(service, 'db.people.createIndex({ held: 1 })');
       const requestId = randomUUID();
-      const running = service.scriptRun({ previewId: shown.previewId, requestId });
+      // The outcome is awaited from the start: the build may end while Stop is still waiting on killOp.
+      const stopped = expect(
+        service.scriptRun({ previewId: shown.previewId, requestId }),
+      ).rejects.toMatchObject({ code: 'CANCELLED' });
       await new Promise((resolve) => setTimeout(resolve, 500));
       await service.cancel(requestId);
-      await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+      await stopped;
     } finally {
       await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'off' });
     }
@@ -886,11 +888,10 @@ describe('script writes: collections and databases', () => {
     const other = new MongoClient(server.getUri());
     await other.connect();
     try {
-      const slow = other
-        .db('sw')
-        .collection('slow')
-        .find({ $where: 'sleep(100) || true' })
-        .toArray();
+      // Awaited from the start: the query may fail before the assertion below is reached.
+      const interrupted = expect(
+        other.db('sw').collection('slow').find({ $where: 'sleep(100) || true' }).toArray(),
+      ).rejects.toMatchObject({ code: 11601 });
       let opid: unknown;
       for (let i = 0; i < 50 && opid === undefined; i += 1) {
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -909,7 +910,7 @@ describe('script writes: collections and databases', () => {
       expect((await run(service, shown.previewId)).response.objects).toEqual([
         { kind: 'operation', name: String(opid), change: 'killed' },
       ]);
-      await expect(slow).rejects.toMatchObject({ code: 11601 });
+      await interrupted;
     } finally {
       await other.close();
     }
