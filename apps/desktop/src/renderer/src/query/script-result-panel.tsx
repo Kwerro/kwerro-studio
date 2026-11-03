@@ -183,7 +183,7 @@ type Row = { number?: number; line: JsonLine };
  * A numbered list of values as Extended JSON, one line per scalar and
  * pretty-printed documents and arrays. Virtualized by line.
  */
-function ValuesView({ values, mode }: { values: BsonValue[]; mode: EJsonMode }) {
+export function ValuesView({ values, mode }: { values: BsonValue[]; mode: EJsonMode }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () =>

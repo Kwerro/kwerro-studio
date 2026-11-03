@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { randomUUID } from 'node:crypto';
+import {
+  SHELL_MAX_OPEN,
+  SHELL_TIME_LIMIT_MS,
+  type ShellEvaluateRequest,
+  type ShellEvaluateResponse,
+  type ShellOutput,
+  type ShellRef,
+  type ShellStatus,
+  type ShellStatusEvent,
+} from '@burrowly/shared';
+import { UserFacingError } from '../ipc/user-facing-error';
+import type { Logger } from '../logger';
+import { OutputBatcher } from './output-batcher';
+import type { ShellHistory } from './shell-history';
+import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from './shell-process';
+
+/*
+ * The shells open in the window: one shell host process each (D9). A shell
+ * belongs to a connection and a database. Its process is ended when the
+ * shell is closed or restarted, when its connection closes, and when the
+ * window reloads or closes; a crash leaves the shell `crashed` until Restart.
+ *
+ * Inputs are kept in history as they start (when the connection remembers
+ * history). Nothing the user types or the shell prints is logged.
+ */
+
+export interface ShellServiceOptions {
+  /** Whether a connection is connected now. */
+  isConnected: (connectionId: string) => boolean;
+  /** Starts a host; `ShellProcess.start` with the utility process in the app. */
+  startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
+  history: Pick<ShellHistory, 'record'>;
+  sendOutput: (output: ShellOutput) => void;
+  sendStatus: (status: ShellStatusEvent) => void;
+  logger: Logger;
+  timeLimitMs?: number;
+  newId?: () => string;
+}
+
+interface Shell extends ShellRef {
+  id: string;
+  /** Undefined while (re)starting, or after its connection closed. */
+  process: ShellProcess | undefined;
+  status: ShellStatus;
+  /** Counts starts, so a process that ends after Restart does not mark the new one. */
+  generation: number;
+}
+
+const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.');
+
+export class ShellService {
+  private readonly shells = new Map<string, Shell>();
+
+  constructor(private readonly options: ShellServiceOptions) {}
+
+  async open(ref: ShellRef): Promise<{ shellId: string }> {
+    this.requireConnected(ref.connectionId);
+    if (this.shells.size >= SHELL_MAX_OPEN) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `At most ${SHELL_MAX_OPEN} shells can be open at once. Close one first.`,
+      );
+    }
+    const shell: Shell = {
+      id: (this.options.newId ?? randomUUID)(),
+      connectionId: ref.connectionId,
+      database: ref.database,
+      process: undefined,
+      status: 'idle',
+      generation: 0,
+    };
+    this.shells.set(shell.id, shell);
+    try {
+      await this.start(shell);
+    } catch (error: unknown) {
+      this.shells.delete(shell.id);
+      throw error;
+    }
+    this.options.logger.info('shell.opened', { open: this.shells.size });
+    return { shellId: shell.id };
+  }
+
+  async evaluate({
+    shellId,
+    evaluationId,
+    code,
+  }: ShellEvaluateRequest): Promise<ShellEvaluateResponse> {
+    const shell = this.shells.get(shellId);
+    if (!shell) throw notFound();
+    const host = shell.process;
+    if (!host || host.hasEnded) {
+      throw new UserFacingError('UNAVAILABLE', 'This shell has ended. Restart it to go on.');
+    }
+    if (host.isRunning) {
+      throw new UserFacingError('INVALID_REQUEST', 'The shell is still running an input.');
+    }
+    // An input is kept as it starts; a history that cannot be written must not stop it.
+    void this.options.history
+      .record({ connectionId: shell.connectionId, database: shell.database }, code)
+      .catch((error: unknown) => {
+        this.options.logger.warn('shell.history_not_recorded', {
+          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+        });
+      });
+    const output = new OutputBatcher({
+      send: (lines, dropped) => this.options.sendOutput({ shellId, evaluationId, lines, dropped }),
+    });
+    this.setStatus(shell, 'running');
+    const run = await host.evaluate(code, {
+      evaluationId,
+      timeLimitMs: this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS,
+      onPrint: (lines, dropped) => output.add(lines, dropped),
+    });
+    output.flush();
+    // A shell closed while it ran has already said so.
+    if (shell.process === host && !host.hasEnded) this.setStatus(shell, 'idle');
+    return run;
+  }
+
+  stop(shellId: string): { stopped: boolean } {
+    const host = this.shells.get(shellId)?.process;
+    if (!host?.isRunning) return { stopped: false };
+    host.stop();
+    return { stopped: true };
+  }
+
+  /** Ends the shell's process and starts a new one; its variables are lost. */
+  async restart(shellId: string): Promise<{ shellId: string }> {
+    const shell = this.shells.get(shellId);
+    if (!shell) throw notFound();
+    this.requireConnected(shell.connectionId);
+    const old = shell.process;
+    shell.process = undefined;
+    old?.close();
+    await this.start(shell);
+    this.options.logger.info('shell.restarted');
+    return { shellId };
+  }
+
+  close(shellId: string): { closed: boolean } {
+    const shell = this.shells.get(shellId);
+    if (!shell) return { closed: false };
+    this.shells.delete(shellId);
+    shell.process?.close();
+    this.options.logger.info('shell.closed', { open: this.shells.size });
+    return { closed: true };
+  }
+
+  /** Ends the processes of a connection's shells; the shells stay, `closed`, until restarted. */
+  connectionClosed(connectionId: string): void {
+    for (const shell of this.shells.values()) {
+      if (shell.connectionId !== connectionId) continue;
+      const host = shell.process;
+      shell.process = undefined;
+      host?.close();
+      this.setStatus(shell, 'closed');
+    }
+  }
+
+  /** Ends every shell: the window that showed them reloaded or closed, or the app quits. */
+  closeAll(): void {
+    if (this.shells.size === 0) return;
+    const count = this.shells.size;
+    for (const shell of this.shells.values()) shell.process?.close();
+    this.shells.clear();
+    this.options.logger.info('shell.closed_all', { count });
+  }
+
+  private requireConnected(connectionId: string): void {
+    if (!this.options.isConnected(connectionId)) {
+      throw new UserFacingError('NOT_CONNECTED', 'Connect to this connection first.');
+    }
+  }
+
+  private async start(shell: Shell): Promise<void> {
+    const generation = ++shell.generation;
+    let host: ShellProcess;
+    try {
+      host = await this.options.startProcess({
+        onEnded: (reason) => {
+          if (shell.generation !== generation || reason === 'closed') return;
+          if (this.shells.get(shell.id) !== shell) return;
+          shell.process = undefined;
+          this.setStatus(shell, 'crashed');
+        },
+      });
+    } catch (error: unknown) {
+      if (!(error instanceof ShellProcessError)) throw error;
+      this.options.logger.warn('shell.start_failed');
+      if (this.shells.get(shell.id) === shell) this.setStatus(shell, 'crashed');
+      throw new UserFacingError('UNAVAILABLE', 'The shell could not start. Try again.');
+    }
+    // Closed, restarted again, or its connection closed while it started.
+    if (shell.generation !== generation || this.shells.get(shell.id) !== shell) {
+      host.close();
+      return;
+    }
+    if (!this.options.isConnected(shell.connectionId)) {
+      host.close();
+      this.setStatus(shell, 'closed');
+      throw new UserFacingError('NOT_CONNECTED', 'Connect to this connection first.');
+    }
+    shell.process = host;
+    this.setStatus(shell, 'idle');
+  }
+
+  private setStatus(shell: Shell, status: ShellStatus): void {
+    if (shell.status === status) return;
+    shell.status = status;
+    this.options.sendStatus({ shellId: shell.id, status });
+  }
+}

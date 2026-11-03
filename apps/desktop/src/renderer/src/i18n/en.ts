@@ -37,6 +37,7 @@ export const en = {
   'tree.open': 'Open',
   'tree.openScript': 'Open with query script',
   'tree.openAggregation': 'Open aggregation',
+  'tree.openShell': 'Open shell',
   'tree.loadFailed': 'Could not load: {message}',
   'tree.noDatabases': 'No databases',
   'tree.noCollections': 'No collections',
@@ -46,6 +47,9 @@ export const en = {
   'tabs.label': 'Open collections',
   'tabs.close': 'Close {name}',
   'tabs.title': '{connection}: {namespace}',
+  'tabs.shellName': 'Shell: {database}',
+  'tabs.shellTitle': '{connection}: shell on {database}',
+  'tabs.openShell': 'Open a shell on {database}',
 
   'collection.type.collection': 'Collection',
   'collection.type.view': 'View',
@@ -1293,6 +1297,54 @@ export const en = {
   'edit.delete.failed': 'Not deleted: {message}',
   'edit.saved': 'Document saved.',
   'edit.unchanged': 'Nothing to save: the document is unchanged.',
+  'shell.label': 'Shell',
+  'shell.title': '{connection} · {database}',
+  'shell.status.starting': 'Starting…',
+  'shell.status.idle': 'Ready',
+  'shell.status.running': 'Running…',
+  'shell.status.crashed': 'Ended',
+  'shell.status.closed': 'Closed',
+  'shell.status.failed': 'Not started',
+  'shell.stop': 'Stop',
+  'shell.clear': 'Clear output',
+  'shell.restart': 'Restart shell',
+  'shell.history': 'History',
+  'shell.historyOf': 'Inputs run on {database}',
+  'shell.historyEmpty':
+    'Inputs you run on this database appear here when the connection remembers query history.',
+  'shell.failed': 'The shell did not start: {message}',
+  'shell.banner.crashed':
+    'The shell stopped working, and its variables are gone. Restart it to go on.',
+  'shell.banner.closed':
+    'The connection closed, so the shell ended. Connect again, then restart the shell.',
+  'shell.connectFirst': 'Connect first to open a shell.',
+  'shell.empty':
+    'Type JavaScript below and press Enter to run it. Shift+Enter starts a new line, and Up and Down go through earlier inputs.',
+  'shell.input': 'Shell input',
+  'shell.placeholder': 'JavaScript, then Enter',
+  'shell.output': 'Shell output',
+  'shell.entry': 'Input and result',
+  'shell.removed': '{count} earlier entries were removed to save memory.',
+  'shell.restarted': 'The shell restarted. Its variables are gone.',
+  'shell.running': 'Running…',
+  'shell.linesDropped': '{count} earlier printed lines were left out.',
+  'shell.notice.localDeclarations':
+    'This input used await, so its let, const, function and class declarations are not kept for later inputs.',
+  'shell.errorAt': 'At line {line}, column {column}',
+  'shell.stopped.stop': 'Stopped.',
+  'shell.stopped.timeLimit': 'Stopped: an input may run for at most 10 minutes.',
+  'shell.stopped.memory': 'Stopped: the shell ran out of memory.',
+  'shell.variablesLost': 'The shell restarted, so its variables are gone.',
+  'shell.ended.crashed': 'The shell stopped working while this ran. Restart it to go on.',
+  'shell.ended.protocolError':
+    'The shell sent something Burrowly does not accept, so it was ended. Restart it to go on.',
+  'shell.ended.killedAfterStop':
+    'The shell did not stop in time, so it was ended. Restart it to go on.',
+  'shell.ended.closed': 'The shell was closed while this ran.',
+  'shell.cutShort':
+    'Showing the first {shown} of {total} documents: all of them are too large to show.',
+  'shell.document': '1 document',
+  'shell.documents': '{count} documents',
 } as const;
 
 export type MessageKey = keyof typeof en;

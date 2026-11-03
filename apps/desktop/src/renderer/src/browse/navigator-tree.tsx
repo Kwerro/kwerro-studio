@@ -9,6 +9,7 @@ import { StatusDot } from '../connections/status-indicator';
 import { useConnectionsUi } from '../connections/store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
+import { openShell } from '../shell/shell-store';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -20,6 +21,9 @@ const INDENT_PX = 14;
 function isExpanded(row: TreeRow): boolean {
   return 'expanded' in row && row.expanded;
 }
+
+/** The database a shell opened on a connection starts in, as in mongosh. */
+const DEFAULT_SHELL_DATABASE = 'test';
 
 function connect(id: string): void {
   // Failures show as the connection's state; the details view explains them.
@@ -75,9 +79,37 @@ export function NavigatorTree({
     else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
   };
 
-  /** Collections offer to open in Fields mode (as a click does), in Script mode, or on their pipeline. */
-  const menuFor = (row: TreeRow): MenuItem[] | undefined =>
-    row.kind === 'collection'
+  /**
+   * Collections offer to open in Fields mode (as a click does), in Script
+   * mode, or on their pipeline. Databases, and connected connections, offer
+   * a shell.
+   */
+  const menuFor = (row: TreeRow): MenuItem[] | undefined => {
+    if (row.kind === 'database') {
+      return [
+        {
+          label: t('tree.openShell'),
+          onSelect: () =>
+            openShell({ connectionId: row.connectionId, database: row.database.name }),
+        },
+      ];
+    }
+    if (row.kind === 'connection') {
+      const connected = row.status === 'connected' || row.status === 'reconnecting';
+      return [
+        {
+          label: t('tree.openShell'),
+          disabled: !connected,
+          ...(!connected && { hint: t('shell.connectFirst') }),
+          onSelect: () =>
+            openShell({
+              connectionId: row.connection.profile.id,
+              database: DEFAULT_SHELL_DATABASE,
+            }),
+        },
+      ];
+    }
+    return row.kind === 'collection'
       ? [
           { label: t('tree.open'), onSelect: () => openTab(target(row)) },
           {
@@ -90,6 +122,7 @@ export function NavigatorTree({
           },
         ]
       : undefined;
+  };
 
   const { virtualizer, tabbableKey, onKeyDown, setFocusedKey } = useTreeNavigation({
     rows,

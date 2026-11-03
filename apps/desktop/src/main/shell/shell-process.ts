@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
+import { parseCanonical } from '@burrowly/core';
 import {
   ShellHostMessageSchema,
+  type ShellDisplay,
+  type ShellEndReason,
   type ShellHostRequest,
   type ShellNotice,
   type ShellOutcome,
@@ -13,7 +16,8 @@ import type { Logger } from '../logger';
  * One shell host, seen from main. The host is an Electron utility process
  * that runs user JavaScript, so main treats it as untrusted: every message is
  * checked against the protocol schemas, and one that does not fit, or does
- * not belong to the running evaluation, ends the host.
+ * not belong to the running evaluation, ends the host. So does a result whose
+ * Extended JSON does not read as the data it claims to be.
  *
  * One evaluation runs at a time. Stop asks the host to interrupt it; if no
  * result arrives within the grace period, the host is killed. A watchdog
@@ -34,9 +38,6 @@ export interface ShellChild {
   kill(): void;
 }
 
-/** Why the host ended while (or before) an evaluation ran. */
-export type ShellEndReason = 'crashed' | 'protocolError' | 'killedAfterStop' | 'closed';
-
 export type ShellRunOutcome = ShellOutcome | { kind: 'hostEnded'; reason: ShellEndReason };
 
 export interface ShellRun {
@@ -45,6 +46,8 @@ export interface ShellRun {
 }
 
 export interface EvaluateOptions {
+  /** Ties printed output to this evaluation; a new id when not given. */
+  evaluationId?: string;
   timeLimitMs: number;
   /** A batch of printed lines; `dropped` counts lines the host left out of it. */
   onPrint: (lines: string[], dropped: number) => void;
@@ -53,6 +56,8 @@ export interface EvaluateOptions {
 export interface ShellProcessOptions {
   fork: () => ShellChild;
   logger: Logger;
+  /** Called once when the host ends, for whatever reason, whether or not an evaluation ran. */
+  onEnded?: (reason: ShellEndReason) => void;
   readyTimeoutMs?: number;
   stopGraceMs?: number;
   watchdogGraceMs?: number;
@@ -126,10 +131,12 @@ export class ShellProcess {
     return this.ended !== undefined;
   }
 
-  evaluate(code: string, { timeLimitMs, onPrint }: EvaluateOptions): Promise<ShellRun> {
+  evaluate(
+    code: string,
+    { evaluationId = randomUUID(), timeLimitMs, onPrint }: EvaluateOptions,
+  ): Promise<ShellRun> {
     if (this.ended) return Promise.reject(new ShellProcessError('ENDED'));
     if (this.running) return Promise.reject(new ShellProcessError('BUSY'));
-    const evaluationId = randomUUID();
     return new Promise((resolve) => {
       const watchdog = setTimeout(
         () => {
@@ -175,6 +182,11 @@ export class ShellProcess {
       running.onPrint(message.lines, message.dropped);
       return;
     }
+    if (message.outcome.kind === 'value' && !isWellFormed(message.outcome.display)) {
+      this.options.logger.warn('shell.protocol_error');
+      this.end('protocolError');
+      return;
+    }
     this.finish(
       message.notice
         ? { outcome: message.outcome, notice: message.notice }
@@ -202,5 +214,25 @@ export class ShellProcess {
     this.ended = this.endReason;
     if (code !== undefined) this.options.logger.warn('shell.host_exited', { code });
     this.finish({ outcome: { kind: 'hostEnded', reason: this.ended } });
+    this.options.onEnded?.(this.ended);
+  }
+}
+
+/** Data reads as Extended JSON of the shape it claims: one document, or an array of them. */
+function isWellFormed(display: ShellDisplay): boolean {
+  if (display.type === 'text') return true;
+  let value;
+  try {
+    value = parseCanonical(display.ejson);
+  } catch {
+    return false;
+  }
+  switch (display.shape) {
+    case 'document':
+      return value.type === 'document';
+    case 'documents':
+      return value.type === 'array' && value.items.every((item) => item.type === 'document');
+    case 'value':
+      return true;
   }
 }

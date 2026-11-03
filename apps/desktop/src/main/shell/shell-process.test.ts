@@ -211,6 +211,39 @@ describe('ShellProcess', () => {
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
     });
 
+    it('is killed for data whose Extended JSON is not the shape it claims', async () => {
+      for (const display of [
+        { type: 'data', shape: 'document', ejson: '[1' },
+        { type: 'data', shape: 'document', ejson: '[]' },
+        { type: 'data', shape: 'documents', ejson: '[{"a":1},2]' },
+      ]) {
+        child = new FakeChild();
+        const shell = await started();
+        const running = shell.evaluate('x', { timeLimitMs: 1_000, onPrint: () => undefined });
+        child.send({
+          type: 'result',
+          evaluationId: child.lastEvaluationId(),
+          outcome: { kind: 'value', display },
+        });
+        expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
+        expect(child.killed).toBe(true);
+      }
+    });
+
+    it('passes well-formed data on, and uses the evaluation id it is given', async () => {
+      const shell = await started();
+      const evaluationId = '0f8f6a4e-7b1c-4c4e-9a43-4c2e6f1d2b3a';
+      const running = shell.evaluate('x', {
+        evaluationId,
+        timeLimitMs: 1_000,
+        onPrint: () => undefined,
+      });
+      expect(child.lastEvaluationId()).toBe(evaluationId);
+      const display = { type: 'data', shape: 'documents', ejson: '[{"a":{"$numberInt":"1"}}]' };
+      child.send({ type: 'result', evaluationId, outcome: { kind: 'value', display } });
+      expect(await running).toEqual({ outcome: { kind: 'value', display } });
+    });
+
     it('is killed for an oversized printed line', async () => {
       const shell = await started();
       const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
@@ -274,6 +307,17 @@ describe('ShellProcess', () => {
       child.exit(1);
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'crashed' } });
       expect(logger.events).toContain('shell.host_exited {"code":1}');
+    });
+
+    it('tells once when the host ends, also while idle', async () => {
+      const onEnded = vi.fn();
+      const starting = ShellProcess.start({ fork: () => child, logger, onEnded });
+      child.send({ type: 'ready' });
+      const shell = await starting;
+      child.exit(1);
+      shell.close();
+      expect(onEnded).toHaveBeenCalledTimes(1);
+      expect(onEnded).toHaveBeenCalledWith('crashed');
     });
 
     it('ends a running evaluation when closed', async () => {

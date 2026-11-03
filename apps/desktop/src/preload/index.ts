@@ -118,6 +118,17 @@ const api: BurrowlyApi = {
     savedSave: (request) => invoke('aggregate:saved-save', request),
     savedDelete: (request) => invoke('aggregate:saved-delete', request),
   },
+  shell: {
+    open: (request) => invoke('shell:open', request),
+    evaluate: (request) => invoke('shell:evaluate', request),
+    stop: (request) => invoke('shell:stop', request),
+    restart: (request) => invoke('shell:restart', request),
+    close: (request) => invoke('shell:close', request),
+    historyList: (request) => invoke('shell:history-list', request),
+    historyDelete: (request) => invoke('shell:history-delete', request),
+    onOutput: (listener) => subscribe('shell:output', listener),
+    onStatus: (listener) => subscribe('shell:status', listener),
+  },
 };
 
 contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);

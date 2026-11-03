@@ -23,6 +23,10 @@ import { registerIpcHandlers } from './ipc/register';
 import { openFileDialogOptions } from './open-file';
 import { codeDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
+import { forkShellHost } from './shell/fork-shell-host';
+import { ShellHistory } from './shell/shell-history';
+import { ShellProcess } from './shell/shell-process';
+import { ShellService } from './shell/shell-service';
 import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
 
 const logger = createLogger();
@@ -140,6 +144,7 @@ if (!app.requestSingleInstanceLock()) {
         if (state.status === 'disconnected') {
           writes.forgetConnection(state.id);
           watches.forgetConnection(state.id);
+          shells.connectionClosed(state.id);
         }
         sendEvent('connections:state-changed', state);
       },
@@ -173,6 +178,26 @@ if (!app.requestSingleInstanceLock()) {
       contents.on('destroyed', () => watches.stopAll());
     });
     app.once('before-quit', () => watches.stopAll());
+    const shellHistory = new ShellHistory({
+      file: join(userData, 'shell-history.json'),
+      logger,
+      remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
+    });
+    const shells = new ShellService({
+      isConnected: (id) => sessions.client(id) !== undefined,
+      startProcess: ({ onEnded }) =>
+        ShellProcess.start({ fork: forkShellHost, logger, ...(onEnded && { onEnded }) }),
+      history: shellHistory,
+      sendOutput: (output) => sendEvent('shell:output', output),
+      sendStatus: (status) => sendEvent('shell:status', status),
+      logger,
+    });
+    // Shells belong to the window that opened them: a reload or close ends them all.
+    app.on('web-contents-created', (_event, contents) => {
+      contents.on('did-start-loading', () => shells.closeAll());
+      contents.on('destroyed', () => shells.closeAll());
+    });
+    app.once('before-quit', () => shells.closeAll());
     const pipelines = new PipelineStore({
       file: join(userData, 'pipelines.json'),
       logger,
@@ -228,6 +253,8 @@ if (!app.requestSingleInstanceLock()) {
             },
             logger,
           }),
+        shells,
+        shellHistory,
         logger,
       }),
       { logger, isTrustedSender: isTrustedUrl },

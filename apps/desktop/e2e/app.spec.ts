@@ -138,6 +138,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'export',
       'query',
       'script',
+      'shell',
       'system',
     ],
   });
@@ -2443,6 +2444,140 @@ test('undoes single-document changes this session, unless the document changed s
   } finally {
     await seed.close();
   }
+});
+
+/** The shell's input editor, once Monaco has loaded in it. */
+async function shellInput(scope: Locator): Promise<Locator> {
+  const input = scope.locator('[data-shell-input="Shell input"]');
+  await expect(input.locator('.monaco-editor')).toBeVisible();
+  return input;
+}
+
+/** Types into the shell input and presses Enter, once it has focus. */
+async function enterInput(input: Locator, text: string): Promise<void> {
+  await expect(input.locator('.monaco-editor')).toHaveClass(/\bfocused\b/);
+  const page = input.page();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', async () => {
+  const page = await app.firstWindow();
+  await saveTestConnection('Shell E2E', false);
+  await page.reload();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const tabs = page.getByRole('tablist', { name: 'Open collections' });
+  const connection = tree.getByRole('treeitem', { name: /Shell E2E/ });
+  await connection.dblclick();
+  await expect(connection).toHaveAttribute('aria-expanded', 'true');
+
+  // From the keyboard, a database's context menu opens a shell on it.
+  const shop = tree.getByRole('treeitem', { name: /^shop/ });
+  await shop.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Open shell' }).click();
+  const shellTab = tabs.getByRole('tab', { name: 'Shell: shop' });
+  await expect(shellTab).toHaveAttribute('aria-selected', 'true');
+  const panel = page.getByRole('tabpanel');
+  const status = panel.getByTestId('shell-status');
+  await expect(status).toHaveText('Ready');
+  const input = await shellInput(panel);
+  const entries = panel.getByRole('log', { name: 'Shell output' }).getByTestId('shell-entry');
+
+  // Variables carry over from one input to the next.
+  await enterInput(input, 'let a = 40');
+  await expect(entries).toHaveCount(1);
+  await expect.poll(() => editorText(input)).toBe('');
+  await enterInput(input, 'a + 2');
+  await expect(entries.nth(1).getByTestId('shell-value')).toHaveText('42');
+  await expect(entries.nth(1)).toContainText('Int32');
+
+  // Enter in an open input starts a new line; Ctrl/Cmd+Enter runs it.
+  await enterInput(input, '[1, 2,');
+  await page.keyboard.type('3');
+  await expect(entries).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(2).getByTestId('values-view')).toContainText('3');
+
+  // Printed lines, documents in the tree view, and errors with their line.
+  await enterInput(input, 'for (let i = 0; i < 3; i++) print("line " + i)');
+  await expect(entries.nth(3).getByTestId('shell-print')).toHaveText('line 0\nline 1\nline 2');
+  await enterInput(input, '[{ name: "Ada" }, { name: "Lin" }]');
+  await expect(entries.nth(4)).toContainText('2 documents');
+  await expect(entries.nth(4).getByRole('treeitem', { name: /^name Lin/ })).toBeVisible();
+  await enterInput(input, 'nope()');
+  await expect(entries.nth(5).getByRole('alert')).toContainText('ReferenceError');
+
+  // Up and Down walk the inputs run, newest first, back to what was typed.
+  await input.click();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => editorText(input)).toBe('nope()');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => editorText(input)).toBe('[{ name: "Ada" }, { name: "Lin" }]');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => editorText(input)).toBe('');
+
+  // The history picker lists what was kept, and puts a pick in the input.
+  await panel.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  await expect(history.getByRole('listitem').first()).toContainText('nope()');
+  await history.getByRole('button', { name: /^let a = 40/ }).click();
+  await expect(history).toBeHidden();
+  await expect.poll(() => editorText(input)).toBe('let a = 40');
+
+  // Clear empties the output; `cls` does too.
+  await panel.getByRole('button', { name: 'Clear output' }).click();
+  await expect(entries).toHaveCount(0);
+  await input.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await enterInput(input, 'a');
+  await expect(entries).toHaveCount(1);
+  await enterInput(input, 'cls');
+  await expect(entries).toHaveCount(0);
+
+  // Stop ends a busy loop and keeps the variables.
+  await enterInput(input, 'while (true);');
+  await expect(status).toHaveText('Running…');
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await expect(entries.first()).toContainText('Stopped.');
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  await enterInput(input, 'a');
+  await expect(entries.nth(1).getByTestId('shell-value')).toHaveText('40');
+
+  // Restart starts a new shell: the variables are gone.
+  await panel.getByRole('button', { name: 'Restart shell' }).first().click();
+  await expect(panel.getByText('The shell restarted. Its variables are gone.')).toBeVisible();
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  await enterInput(input, 'typeof a');
+  await expect(entries.last().getByTestId('shell-value')).toHaveText('undefined');
+
+  // A second shell on the same database, from the tab strip.
+  await page.getByRole('button', { name: 'Open a shell on shop' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(2);
+  await expect(page.getByRole('tabpanel').getByTestId('shell-status')).toHaveText('Ready');
+  await tabs.getByRole('button', { name: 'Close Shell: shop' }).last().click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(1);
+
+  // Disconnecting ends the shell; after connecting again, Restart brings it back.
+  await shellTab.click();
+  await connection.click();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await shellTab.click();
+  await expect(status).toHaveText('Closed');
+  await expect(panel.getByRole('alert')).toContainText('The connection closed');
+  await connection.dblclick();
+  await expect(shop).toBeVisible();
+  await shellTab.click();
+  await panel.getByRole('alert').getByRole('button', { name: 'Restart shell' }).click();
+  await expect(status).toHaveText('Ready');
+
+  await tabs.getByRole('button', { name: 'Close Shell: shop' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(0);
 });
 
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
