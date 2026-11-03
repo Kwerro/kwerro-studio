@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ShellHostRequest } from '@burrowly/shared';
+import type { Logger } from '../logger';
+import { ShellProcess, ShellProcessError, type ShellChild } from './shell-process';
+
+class FakeChild implements ShellChild {
+  readonly sent: ShellHostRequest[] = [];
+  killed = false;
+  private messageListener: (message: unknown) => void = () => undefined;
+  private exitListener: (code: number) => void = () => undefined;
+
+  postMessage(message: ShellHostRequest): void {
+    this.sent.push(message);
+  }
+  onMessage(listener: (message: unknown) => void): void {
+    this.messageListener = listener;
+  }
+  onExit(listener: (code: number) => void): void {
+    this.exitListener = listener;
+  }
+  kill(): void {
+    this.killed = true;
+  }
+  send(message: unknown): void {
+    this.messageListener(message);
+  }
+  exit(code: number): void {
+    this.exitListener(code);
+  }
+  lastEvaluationId(): string {
+    const last = this.sent.findLast((message) => message.type === 'evaluate');
+    if (!last) throw new Error('Nothing was evaluated.');
+    return last.evaluationId;
+  }
+}
+
+function makeLogger(): Logger & { events: string[] } {
+  const events: string[] = [];
+  const log = (event: string, meta?: Record<string, unknown>): void => {
+    events.push(meta ? `${event} ${JSON.stringify(meta)}` : event);
+  };
+  return { events, debug: log, info: log, warn: log, error: log };
+}
+
+describe('ShellProcess', () => {
+  let child: FakeChild;
+  let logger: ReturnType<typeof makeLogger>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    child = new FakeChild();
+    logger = makeLogger();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  async function started(): Promise<ShellProcess> {
+    const starting = ShellProcess.start({ fork: () => child, logger });
+    child.send({ type: 'ready' });
+    return starting;
+  }
+
+  describe('start', () => {
+    it('resolves once the host says it is ready', async () => {
+      const shell = await started();
+      expect(shell.hasEnded).toBe(false);
+      expect(logger.events).toEqual(['shell.host_started']);
+    });
+
+    it('fails and kills the host if it is not ready in time', async () => {
+      const starting = ShellProcess.start({ fork: () => child, logger, readyTimeoutMs: 1_000 });
+      const failure = expect(starting).rejects.toEqual(new ShellProcessError('START_FAILED'));
+      await vi.advanceTimersByTimeAsync(1_000);
+      await failure;
+      expect(child.killed).toBe(true);
+    });
+
+    it('fails if the host exits before it is ready', async () => {
+      const starting = ShellProcess.start({ fork: () => child, logger });
+      const failure = expect(starting).rejects.toEqual(new ShellProcessError('START_FAILED'));
+      child.exit(1);
+      await failure;
+    });
+
+    it('fails and kills the host if its first message is not ready', async () => {
+      const starting = ShellProcess.start({ fork: () => child, logger });
+      const failure = expect(starting).rejects.toEqual(new ShellProcessError('START_FAILED'));
+      child.send({ type: 'print', evaluationId: crypto.randomUUID(), text: 'early' });
+      await failure;
+      expect(child.killed).toBe(true);
+    });
+  });
+
+  describe('evaluate', () => {
+    it('sends the input and resolves with its outcome, passing printed lines on', async () => {
+      const shell = await started();
+      const printed: string[] = [];
+      const running = shell.evaluate('print(1); 2', {
+        timeLimitMs: 1_000,
+        onPrint: (text) => printed.push(text),
+      });
+      const evaluationId = child.lastEvaluationId();
+      expect(child.sent).toEqual([
+        { type: 'evaluate', evaluationId, code: 'print(1); 2', timeLimitMs: 1_000 },
+      ]);
+      child.send({ type: 'print', evaluationId, text: '1' });
+      child.send({
+        type: 'result',
+        evaluationId,
+        outcome: { kind: 'value', text: '2' },
+        notice: 'localDeclarations',
+      });
+      expect(await running).toEqual({
+        outcome: { kind: 'value', text: '2' },
+        notice: 'localDeclarations',
+      });
+      expect(printed).toEqual(['1']);
+      expect(shell.isRunning).toBe(false);
+    });
+
+    it('runs one evaluation at a time', async () => {
+      const shell = await started();
+      void shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      await expect(
+        shell.evaluate('2', { timeLimitMs: 1_000, onPrint: () => undefined }),
+      ).rejects.toEqual(new ShellProcessError('BUSY'));
+      expect(child.sent).toHaveLength(1);
+    });
+
+    it('never logs input, output or errors', async () => {
+      const shell = await started();
+      const running = shell.evaluate('secretInput()', {
+        timeLimitMs: 1_000,
+        onPrint: () => undefined,
+      });
+      const evaluationId = child.lastEvaluationId();
+      child.send({ type: 'print', evaluationId, text: 'secret output' });
+      child.send({
+        type: 'result',
+        evaluationId,
+        outcome: { kind: 'error', error: { name: 'Error', message: 'secret message' } },
+      });
+      await running;
+      expect(logger.events.join('\n')).not.toMatch(/secret/);
+    });
+  });
+
+  describe('an untrusted host', () => {
+    it.each([
+      ['a message that does not fit the protocol', { type: 'print', evaluationId: 'x', text: 1 }],
+      ['an unknown message type', { type: 'call' }],
+      ['a second ready', { type: 'ready' }],
+    ])('is killed for %s', async (_, message) => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.send(message);
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
+      expect(child.killed).toBe(true);
+      expect(shell.hasEnded).toBe(true);
+      expect(logger.events).toContain('shell.protocol_error');
+    });
+
+    it('is killed for a message about another evaluation', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.send({ type: 'result', evaluationId: crypto.randomUUID(), outcome: { kind: 'none' } });
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
+    });
+
+    it('is killed for a message when nothing is running', async () => {
+      const shell = await started();
+      child.send({ type: 'print', evaluationId: crypto.randomUUID(), text: 'x' });
+      expect(child.killed).toBe(true);
+      await expect(
+        shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined }),
+      ).rejects.toEqual(new ShellProcessError('ENDED'));
+    });
+
+    it('is killed for an oversized printed line', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.send({
+        type: 'print',
+        evaluationId: child.lastEvaluationId(),
+        text: 'x'.repeat(1024 * 1024 + 1),
+      });
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
+    });
+  });
+
+  describe('stop and limits', () => {
+    it('asks the host to stop the running evaluation', async () => {
+      const shell = await started();
+      const running = shell.evaluate('while (true) {}', {
+        timeLimitMs: 60_000,
+        onPrint: () => undefined,
+      });
+      const evaluationId = child.lastEvaluationId();
+      shell.stop();
+      expect(child.sent.at(-1)).toEqual({ type: 'stop', evaluationId });
+      child.send({
+        type: 'result',
+        evaluationId,
+        outcome: { kind: 'stopped', reason: 'stop', restarted: false },
+      });
+      expect(await running).toEqual({
+        outcome: { kind: 'stopped', reason: 'stop', restarted: false },
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(child.killed).toBe(false);
+    });
+
+    it('kills the host when it does not stop within the grace period', async () => {
+      const shell = await started();
+      const running = shell.evaluate('while (true) {}', {
+        timeLimitMs: 60_000,
+        onPrint: () => undefined,
+      });
+      shell.stop();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'killedAfterStop' } });
+      expect(child.killed).toBe(true);
+      expect(logger.events).toContain('shell.killed_after_stop');
+    });
+
+    it('kills the host when an evaluation runs well past its time limit', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      await vi.advanceTimersByTimeAsync(5_999);
+      expect(child.killed).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'killedAfterStop' } });
+    });
+
+    it('ends a running evaluation when the host crashes', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.exit(1);
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'crashed' } });
+      expect(logger.events).toContain('shell.host_exited {"code":1}');
+    });
+
+    it('ends a running evaluation when closed', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      shell.close();
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'closed' } });
+      expect(child.killed).toBe(true);
+    });
+  });
+});

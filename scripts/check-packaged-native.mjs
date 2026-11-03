@@ -6,6 +6,10 @@
  * Electron binary as Node and resolves each module from the bundled main
  * script inside the asar, exactly as the MongoDB driver does at runtime.
  *
+ * It also starts the shell's worker (Milestone 7) from inside the asar, as a
+ * shell host does, and evaluates `1 + 1`: that proves the QuickJS engine, its
+ * WebAssembly file and the prelude all load from the package.
+ *
  *   node scripts/check-packaged-native.mjs [release-dir]
  *
  * Checks every unpacked app found under `release-dir` (default:
@@ -46,6 +50,27 @@ for (const name of ${JSON.stringify(MODULES)}) {
 }
 `;
 
+const shellProbe = `
+const path = require('node:path');
+const { Worker } = require('node:worker_threads');
+const dir = path.join(process.resourcesPath, 'app.asar', 'out', 'main');
+const worker = new Worker(path.join(dir, 'shell-worker.js'), {
+  workerData: { wasmPath: path.join(dir, 'quickjs.wasm'), stopFlag: new SharedArrayBuffer(4) },
+});
+const timer = setTimeout(() => { console.error('The shell worker did not answer.'); process.exit(1); }, 30000);
+worker.on('error', (error) => { console.error('The shell worker failed: ' + error.message); process.exit(1); });
+worker.on('message', (message) => {
+  if (message.type === 'ready') {
+    worker.postMessage({ type: 'evaluate', evaluationId: '00000000-0000-4000-8000-000000000000', code: '1 + 1', timeLimitMs: 10000 });
+  } else if (message.type === 'result') {
+    clearTimeout(timer);
+    const ok = message.outcome.kind === 'value' && message.outcome.text === '2';
+    console.log('shell engine ' + (ok ? 'evaluated 1 + 1 = 2' : 'returned ' + JSON.stringify(message.outcome)) + ' (' + process.platform + '-' + process.arch + ')');
+    process.exit(ok ? 0 : 1);
+  }
+});
+`;
+
 const releaseDir = process.argv[2] ?? join(ROOT, 'apps', 'desktop', 'release');
 const apps = existsSync(releaseDir) ? [...findApps(releaseDir)] : [];
 if (apps.length === 0) {
@@ -54,14 +79,19 @@ if (apps.length === 0) {
 }
 let failed = false;
 for (const executable of apps) {
-  try {
-    execFileSync(executable, ['-e', probe], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-      stdio: 'inherit',
-    });
-  } catch {
-    console.error(`Native modules failed to load in ${executable}.`);
-    failed = true;
+  for (const [name, script] of [
+    ['Native modules', probe],
+    ['The shell engine', shellProbe],
+  ]) {
+    try {
+      execFileSync(executable, ['-e', script], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        stdio: 'inherit',
+      });
+    } catch {
+      console.error(`${name} failed to load in ${executable}.`);
+      failed = true;
+    }
   }
 }
 process.exit(failed ? 1 : 0);

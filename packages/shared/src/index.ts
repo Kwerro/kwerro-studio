@@ -8,3 +8,4 @@ export * from './browse';
 export * from './query';
 export * from './edit';
 export * from './aggregate';
+export * from './shell';

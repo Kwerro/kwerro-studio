@@ -32,6 +32,8 @@ distributed with their own license files (`LICENSE` and
 | @floating-ui/dom | MIT | https://floating-ui.com |
 | @floating-ui/react-dom | MIT | https://floating-ui.com/docs/react-dom |
 | @floating-ui/utils | MIT | https://floating-ui.com |
+| @jitl/quickjs-ffi-types | MIT | https://github.com/justjake/quickjs-emscripten#readme |
+| @jitl/quickjs-wasmfile-release-asyncify | MIT | https://github.com/justjake/quickjs-emscripten#readme |
 | @mongodb-js/saslprep | MIT | https://github.com/mongodb-js/devtools-shared/tree/main/packages/saslprep |
 | @radix-ui/number | MIT | https://radix-ui.com/primitives |
 | @radix-ui/primitive | MIT | https://radix-ui.com/primitives |
@@ -151,6 +153,7 @@ distributed with their own license files (`LICENSE` and
 | prebuild-install | MIT | https://github.com/prebuild/prebuild-install |
 | pump | MIT | https://github.com/mafintosh/pump#readme |
 | punycode | MIT | https://mths.be/punycode |
+| quickjs-emscripten-core | MIT | https://github.com/justjake/quickjs-emscripten#readme |
 | radix-ui | MIT | https://radix-ui.com/primitives |
 | rc | (BSD-2-Clause OR MIT OR Apache-2.0) | https://github.com/dominictarr/rc#readme |
 | react | MIT | https://react.dev/ |
