@@ -39,6 +39,8 @@ import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from '
 export interface ShellServiceOptions {
   /** The live client of a connected connection. */
   client: (connectionId: string) => MongoClient | undefined;
+  /** Whether a connection is read-only; true for one that no longer exists. */
+  readOnly: (connectionId: string) => Promise<boolean>;
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
   history: Pick<ShellHistory, 'record'>;
@@ -159,8 +161,11 @@ export class ShellService {
       return { ok: false, error: { name: 'BurrowlyError', message: 'The connection is closed.' } };
     }
     try {
+      // Read for each call, so a profile made read-only applies at once.
+      const readOnly = await this.options.readOnly(shell.connectionId).catch(() => true);
       return await runShellRead(operation, {
         client,
+        readOnly,
         evaluationId,
         signal,
         cursors: shell.cursors,

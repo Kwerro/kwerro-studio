@@ -50,6 +50,13 @@ const READ_COMMANDS = new Set([
   'buildInfo',
   'serverStatus',
   'hostInfo',
+  'getCmdLineOpts',
+  'currentOp',
+  'listCommands',
+  'usersInfo',
+  'rolesInfo',
+  // Only ever { profile: -1 }, which reads the level; checked below.
+  'profile',
 ]);
 /** A filter that takes about 1 ms per document, to make a read slow on purpose. */
 const SLOW =
@@ -63,7 +70,7 @@ interface Run {
 }
 
 /** A shell on `client`: inputs run in a real engine, calls answered as ShellService does. */
-async function openShell(client: MongoClient, database = 'shell') {
+async function openShell(client: MongoClient, { database = 'shell', readOnly = false } = {}) {
   const stopFlag = new Int32Array(new SharedArrayBuffer(4));
   const engine = await ShellEngine.create({ wasm, stopFlag });
   const cursors = new ShellCursors();
@@ -81,7 +88,7 @@ async function openShell(client: MongoClient, database = 'shell') {
         const operation = ShellOperationSchema.parse(raw);
         if (operation.op === 'use') return { ok: true, ejson: 'null' };
         try {
-          return await runShellRead(operation, { client, evaluationId, signal, cursors });
+          return await runShellRead(operation, { client, readOnly, evaluationId, signal, cursors });
         } catch (error: unknown) {
           return { ok: false, error: shellCallError(error, signal) };
         }
@@ -133,6 +140,7 @@ beforeAll(async () => {
   );
   await people.createIndex({ group: 1 });
   await setup.db('shell').createCollection('capped', { capped: true, size: 4096 });
+  await setup.db('shell').command({ createUser: 'ann', pwd: 'not-a-real-secret', roles: [] });
   client = new MongoClient(server.getUri(), { monitorCommands: true });
   client.on('commandStarted', (event) =>
     sent.push({ name: event.commandName, command: event.command }),
@@ -144,6 +152,9 @@ afterAll(async () => {
   // Nothing but reads, and only listed commands, ever reached the server.
   expect(sent.length).toBeGreaterThan(0);
   expect(sent.filter(({ name }) => !READ_COMMANDS.has(name)).map(({ name }) => name)).toEqual([]);
+  for (const { command } of sent.filter(({ name }) => name === 'profile')) {
+    expect(Number(command['profile'])).toBe(-1);
+  }
   await client?.close();
   await setup?.close();
   await server?.stop();
@@ -306,7 +317,7 @@ describe('shell reads', () => {
     });
     expect((await run('db.runCommand({ drop: "people" })')).outcome).toMatchObject({
       kind: 'error',
-      error: { message: expect.stringContaining('only these read-only commands') as string },
+      error: { message: expect.stringContaining('does not run writes yet') as string },
     });
     expect(sent).toEqual([]);
     expect(json((await run('db.runCommand({ ping: 1 }).ok')).outcome)).toEqual({
@@ -352,6 +363,80 @@ describe('shell reads', () => {
   });
 });
 
+describe('shell commands', () => {
+  it('runs read commands from the table, and the helpers built on them', async () => {
+    const { run } = await openShell(client);
+    expect(
+      json((await run('db.adminCommand({ listDatabases: 1 }).databases.length > 0')).outcome),
+    ).toBe(true);
+    expect(json((await run('db.serverCmdLineOpts().ok')).outcome)).toEqual({
+      $numberDouble: '1.0',
+    });
+    expect(json((await run('Array.isArray(db.currentOp().inprog)')).outcome)).toBe(true);
+    expect(json((await run('db.getProfilingLevel()')).outcome)).toEqual({ $numberInt: '0' });
+    expect(json((await run('db.people.latencyStats().toArray().length')).outcome)).toEqual({
+      $numberInt: '1',
+    });
+    expect((await run('db.people.getShardDistribution()')).outcome).toMatchObject({
+      kind: 'error',
+      error: { message: 'This collection is not sharded.' },
+    });
+  });
+
+  it('lists users and roles without credentials, and never asks for them', async () => {
+    const { run } = await openShell(client);
+    sent.length = 0;
+    expect(json((await run('db.getUsers().users.map((u) => u.user)')).outcome)).toEqual(['ann']);
+    expect(json((await run('"credentials" in db.getUser("ann")')).outcome)).toBe(false);
+    expect(JSON.stringify(json((await run('show users')).outcome))).not.toContain('credentials');
+    expect(json((await run('Array.isArray(db.getRoles())')).outcome)).toBe(true);
+    expect(sent.some(({ command }) => 'showCredentials' in command)).toBe(false);
+    sent.length = 0;
+    expect((await run('db.getUsers({ showCredentials: true })')).outcome).toMatchObject({
+      kind: 'error',
+      error: { message: expect.stringContaining('a field is not one') as string },
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it('refuses writes on read-only connections, and commands not in the table, sending nothing', async () => {
+    const readOnly = await openShell(client, { readOnly: true });
+    sent.length = 0;
+    for (const command of [
+      '{ drop: "people" }',
+      '{ profile: 1 }',
+      '{ insert: "people", documents: [{}] }',
+    ]) {
+      expect((await readOnly.run(`db.runCommand(${command})`)).outcome, command).toMatchObject({
+        kind: 'error',
+        error: { message: expect.stringContaining('This connection is read-only') as string },
+      });
+    }
+    expect((await readOnly.run('db.adminCommand({ fsync: 1 })')).outcome).toMatchObject({
+      kind: 'error',
+      error: { message: expect.stringContaining('does not run this command') as string },
+    });
+    expect(
+      (await readOnly.run('db.runCommand({ createUser: "bob", pwd: "x", roles: [] })')).outcome,
+    ).toMatchObject({
+      kind: 'error',
+      error: { message: expect.stringContaining('user management') as string },
+    });
+    expect(sent).toEqual([]);
+    // Reads still run, the profiler's level included.
+    expect(json((await readOnly.run('db.getProfilingStatus().was')).outcome)).toEqual({
+      $numberInt: '0',
+    });
+    // On a writable connection a write is not refused as read-only, but not run yet either.
+    const writable = await openShell(client);
+    expect((await writable.run('db.runCommand({ drop: "people" })')).outcome).toMatchObject({
+      kind: 'error',
+      error: { message: 'The shell does not run writes yet.' },
+    });
+    expect(await setup.db('shell').collection('people').countDocuments()).toBe(250);
+  });
+});
+
 describe('shell reads on a replica set', () => {
   let replSet: MongoMemoryReplSet;
   let replClient: MongoClient;
@@ -377,5 +462,10 @@ describe('shell reads on a replica set', () => {
     const rest = displayOf((await run('it')).outcome) as { ejson: string; more?: boolean };
     expect(JSON.parse(rest.ejson)).toHaveLength(10);
     expect(rest.more).toBeUndefined();
+    expect(
+      json((await run('db.adminCommand({ replSetGetStatus: 1 }).members.length')).outcome),
+    ).toEqual({
+      $numberInt: '1',
+    });
   });
 });

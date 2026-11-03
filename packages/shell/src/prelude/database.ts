@@ -203,6 +203,49 @@ export class Collection {
     });
   }
 
+  /** Read latencies from `$collStats`, as a cursor. */
+  latencyStats(options?: unknown): Cursor {
+    const histograms = optionsArgument(options)['histograms'] === true;
+    return this.aggregate([{ $collStats: { latencyStats: { histograms } } }]);
+  }
+
+  /** Atlas Search indexes (Atlas, or MongoDB 8 with mongot); the server refuses elsewhere. */
+  getSearchIndexes(name?: unknown): unknown {
+    const stage = typeof name === 'string' ? { name } : {};
+    return this.aggregate([{ $listSearchIndexes: stage }]).toArray();
+  }
+
+  /**
+   * How a sharded collection's data spreads over its shards: per shard, its
+   * data, documents and share of each; then the totals.
+   */
+  getShardDistribution(): unknown {
+    return andThen(this.aggregate([{ $collStats: { storageStats: {} } }]).toArray(), (entries) => {
+      const list = (Array.isArray(entries) ? entries : []).map(asObject);
+      if (!list.some((entry) => entry['shard'])) throw new Error('This collection is not sharded.');
+      const rows = list.map((entry) => {
+        const storage = asObject(entry['storageStats']);
+        return {
+          shard: String(entry['shard']),
+          data: Number(storage['size'] ?? 0),
+          docs: Number(storage['count'] ?? 0),
+        };
+      });
+      const data = rows.reduce((sum, row) => sum + row.data, 0);
+      const docs = rows.reduce((sum, row) => sum + row.docs, 0);
+      const share = (part: number, whole: number) =>
+        whole === 0 ? 0 : Math.round((part / whole) * 10_000) / 100;
+      return [
+        ...rows.map((row) => ({
+          ...row,
+          estimatedDataPercent: share(row.data, data),
+          estimatedDocsPercent: share(row.docs, docs),
+        })),
+        { shard: '(total)', data, docs, shards: rows.length },
+      ];
+    });
+  }
+
   /** The collection's `listCollections` entry, or null when it does not exist. */
   exists(): unknown {
     return andThen(
@@ -318,6 +361,72 @@ export class Database {
 
   isMaster(): unknown {
     return this.hello();
+  }
+
+  serverCmdLineOpts(): unknown {
+    return this.adminCommand({ getCmdLineOpts: 1 });
+  }
+
+  listCommands(): unknown {
+    return this.runCommand({ listCommands: 1 });
+  }
+
+  /** Operations running on the server; `true` includes idle ones, a document filters them. */
+  currentOp(filter?: unknown): unknown {
+    const fields =
+      filter === true
+        ? { $all: true }
+        : typeof filter === 'object' && filter !== null
+          ? (filter as Record<string, unknown>)
+          : {};
+    return this.adminCommand({ currentOp: 1, ...fields });
+  }
+
+  /** The profiler's level and settings, read with `{ profile: -1 }`, which changes nothing. */
+  getProfilingStatus(): unknown {
+    return andThen(this.runCommand({ profile: -1 }), (reply) => {
+      const status = { ...asObject(reply) };
+      delete status['ok'];
+      return status;
+    });
+  }
+
+  getProfilingLevel(): unknown {
+    return andThen(this.getProfilingStatus(), (status) => asObject(status)['was']);
+  }
+
+  /** The database's users, without credentials (main takes them out). */
+  getUsers(options?: unknown): unknown {
+    return this.runCommand({ usersInfo: 1, ...optionsArgument(options) });
+  }
+
+  getUser(name: unknown, options?: unknown): unknown {
+    if (typeof name !== 'string') throw new TypeError('getUser() takes the user’s name.');
+    return andThen(
+      this.runCommand({ usersInfo: { user: name, db: this.#name }, ...optionsArgument(options) }),
+      (reply) => {
+        const users = asObject(reply)['users'];
+        return Array.isArray(users) ? ((users[0] as unknown) ?? null) : null;
+      },
+    );
+  }
+
+  getRoles(options?: unknown): unknown {
+    return andThen(
+      this.runCommand({ rolesInfo: 1, ...optionsArgument(options) }),
+      (reply) => asObject(reply)['roles'] ?? [],
+    );
+  }
+
+  getRole(name: unknown, options?: unknown): unknown {
+    if (typeof name !== 'string') throw new TypeError('getRole() takes the role’s name.');
+    return andThen(
+      this.runCommand({ rolesInfo: { role: name, db: this.#name }, ...optionsArgument(options) }),
+      (reply) => {
+        const roles = asObject(reply)['roles'];
+        return Array.isArray(roles) ? ((roles[0] as unknown) ?? null) : null;
+      },
+    );
   }
 
   /** `db.aggregate`: a pipeline on the database itself, such as `$currentOp`. */

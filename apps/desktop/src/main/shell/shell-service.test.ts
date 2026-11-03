@@ -62,6 +62,7 @@ function setUp(
   const logger = makeLogger();
   let id = 0;
   const service = new ShellService({
+    readOnly: () => Promise.resolve(false),
     client: () =>
       (options.connected ?? (() => true))() ? (options.client ?? ({} as MongoClient)) : undefined,
     startProcess: ({ onEnded }) =>

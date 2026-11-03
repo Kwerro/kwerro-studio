@@ -21,7 +21,8 @@ import { numericCode, queryRejection, toBrowseError } from '../browse/browse-err
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
-import { READ_COMMAND_NAMES, checkedCommand, runReadCommand } from '../script/run-command';
+import { runReadCommand } from '../script/run-command';
+import { checkShellCommand } from './shell-commands';
 
 /*
  * The shell's reads, as main runs them. Every operation is one of the fixed
@@ -29,8 +30,9 @@ import { READ_COMMAND_NAMES, checkedCommand, runReadCommand } from '../script/ru
  * Extended JSON parsed in main, options are checked against a list per
  * operation, every operation has a server time limit no longer than 30 s
  * and carries a comment naming its evaluation, and pipelines and commands go
- * through the same read-only checks as Script mode. Nothing here writes,
- * and nothing is logged.
+ * through read-only checks: Script mode's for pipelines, the shell's command
+ * table (shell-commands.ts) for commands. Nothing here writes, and nothing
+ * is logged.
  *
  * Server cursors stay here, by id, so the shell holds no server state. A
  * cursor closes when it is read to the end, when the shell closes it, or when
@@ -118,6 +120,8 @@ export class ShellCursors {
 
 export interface ShellReadContext {
   client: MongoClient;
+  /** The connection is read-only: commands that write are refused before anything is sent. */
+  readOnly: boolean;
   evaluationId: string;
   signal: AbortSignal;
   cursors: ShellCursors;
@@ -447,19 +451,16 @@ async function read(
       return ok(canonical(Array.isArray(values) ? values : []));
     }
     case 'runCommand': {
-      // The Script-mode allowlist, checked by name and every field; nothing else is sent.
-      let command: Document;
-      try {
-        ({ command } = checkedCommand(parsed(operation.command, 'command'), SHELL_MAX_TIME_MS));
-      } catch (error: unknown) {
-        if (error instanceof UserFacingError && error.message.startsWith('Script mode')) {
-          return fail(
-            `For now the shell runs only these read-only commands: ${READ_COMMAND_NAMES.join(', ')}.`,
-          );
-        }
-        throw error;
-      }
-      return ok(await runReadCommand(client.db(operation.database), command, signal));
+      // The shell's command table, checked by name and every field; nothing else is sent.
+      const checked = checkShellCommand(parsed(operation.command, 'command'), {
+        readOnly: context.readOnly,
+        evaluationId,
+        maxTimeMS: SHELL_MAX_TIME_MS,
+      });
+      if (checked.category === 'write') return fail('The shell does not run writes yet.');
+      return ok(
+        await runReadCommand(client.db(operation.database), checked.command, signal, checked.clean),
+      );
     }
   }
 }

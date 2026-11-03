@@ -4,9 +4,11 @@ import { drive, requestFlow } from './call';
 import type { Database } from './database';
 
 /*
- * `show dbs`, `show collections` and `show profile`. The engine turns the
- * words into a call of `show("dbs")`. Lists are printed, one entry a line;
- * `show profile` is a cursor of the latest profiled operations.
+ * `show dbs`, `show collections`, `show users`, `show roles` and `show
+ * profile`. The engine turns the words into a call of `show("dbs")`.
+ * Databases and collections are printed, one a line; users and roles are
+ * shown as documents; `show profile` is a cursor of the latest profiled
+ * operations.
  */
 
 const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
@@ -26,6 +28,11 @@ type Print = (line: string) => void;
 function printLines(print: Print, rows: Array<[string, string]>): void {
   const width = Math.max(0, ...rows.map(([name]) => name.length));
   for (const [name, detail] of rows) print(detail ? `${name.padEnd(width)}  ${detail}` : name);
+}
+
+/** Follows a call's result, now or once its promise settles. */
+function andThen(result: unknown, next: (value: unknown) => unknown): unknown {
+  return result instanceof Promise ? result.then(next) : next(result);
 }
 
 /** Prints once a call's result is here, now or after its promise. */
@@ -63,11 +70,16 @@ export function show(what: string, database: Database, print: Print): unknown {
     case 'profile':
       return database.getCollection('system.profile').find({}).sort({ ts: -1 }).limit(5);
     case 'users':
+      return andThen(database.getUsers(), (reply) =>
+        Array.isArray((reply as { users?: unknown } | null)?.users)
+          ? (reply as { users: unknown[] }).users
+          : [],
+      );
     case 'roles':
-      throw new Error(`show ${what} comes with user management, planned for a later version.`);
+      return database.getRoles();
     default:
       throw new Error(
-        `Burrowly cannot show "${what}". Try show dbs, show collections or show profile.`,
+        `Burrowly cannot show "${what}". Try show dbs, collections, users, roles or profile.`,
       );
   }
 }

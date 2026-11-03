@@ -185,6 +185,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     const shells = new ShellService({
       client: (id) => sessions.client(id),
+      readOnly: async (id) => (await connections.profile(id))?.readOnly ?? true,
       startProcess: ({ onEnded }) =>
         ShellProcess.start({ fork: forkShellHost, logger, ...(onEnded && { onEnded }) }),
       history: shellHistory,

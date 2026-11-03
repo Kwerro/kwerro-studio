@@ -21,7 +21,7 @@ import { QueryValueError, toDriverDocument } from '../query/to-driver';
  * it so). Command names outside the allowlist are never logged.
  */
 
-type Check = (value: BsonValue) => boolean;
+export type Check = (value: BsonValue) => boolean;
 
 const isOne: Check = (value) =>
   value.type === 'boolean' ||
@@ -37,13 +37,18 @@ const isFlag: Check = (value) =>
   value.type === 'int64' ||
   value.type === 'double';
 
-interface CommandRule {
+/** The checks a command rule is made of, for the shell's command table too. */
+export const checks = { isOne, isName, isDocument, isBoolean, isCount, isFlag };
+
+export interface CommandRule {
   /** What the command's own field must hold: `1`, a collection name, … */
   value: Check;
   /** The other fields it may have, each checked. */
   fields: Readonly<Record<string, Check>>;
   /** Any other field may be a flag (serverStatus sections, getParameter names). */
   flags?: boolean;
+  /** Any other field passes this check (currentOp's filter fields). */
+  otherFields?: Check;
   /** Whether it takes `maxTimeMS`; Burrowly then always sets it. */
   maxTime?: boolean;
 }
@@ -79,7 +84,7 @@ const getParameterValue: Check = (value) =>
     ));
 
 /** The allowlist, by command name. */
-const READ_COMMANDS: Readonly<Record<string, CommandRule>> = {
+export const READ_COMMANDS: Readonly<Record<string, CommandRule>> = {
   ping: { value: isOne, fields: {} },
   hello: { value: isOne, fields: {} },
   buildInfo: { value: isOne, fields: {} },
@@ -106,7 +111,7 @@ const READ_COMMANDS: Readonly<Record<string, CommandRule>> = {
 };
 
 /** Fields any listed command may have. */
-const COMMON_FIELDS: Readonly<Record<string, Check>> = {
+export const COMMON_FIELDS: Readonly<Record<string, Check>> = {
   comment: () => true,
   maxTimeMS: isCount,
   readConcern: (value) => fitsKind('readConcern', value),
@@ -123,26 +128,28 @@ function refused(): never {
 }
 
 /** `"ping"` stands for `{ ping: 1 }`, as in the shell. */
-function commandDocument(value: BsonValue): BsonDocument {
+export function commandDocument(value: BsonValue, refuse: () => never): BsonDocument {
   if (value.type === 'string') {
     return { type: 'document', fields: [[value.value, { type: 'int32', value: '1' }]] };
   }
   if (value.type === 'document') return value;
-  return refused();
+  return refuse();
 }
 
 /**
- * The command a statement names, checked against the allowlist by its
- * name and every field. Returns its name (one of the allowlist's) and the
- * document to send, with `maxTimeMS` set no higher than `cap`.
+ * A command checked against its rule, field by field, as the driver sends
+ * it: `maxTimeMS` no higher than `cap` (and always set when the rule takes
+ * it), and any `extra` fields added after the check.
  */
-export function checkedCommand(value: BsonValue, cap: number): { name: string; command: Document } {
-  const document = commandDocument(value);
+export function checkedFields(
+  document: BsonDocument,
+  rule: CommandRule,
+  cap: number,
+  refuse: () => never,
+  extra: Document = {},
+): Document {
   const [first, ...rest] = document.fields;
-  if (!first) refused();
-  const [name, own] = first;
-  const rule = Object.hasOwn(READ_COMMANDS, name) ? READ_COMMANDS[name] : undefined;
-  if (!rule || !rule.value(own)) refused();
+  if (!first || !rule.value(first[1])) refuse();
   let maxTime = cap;
   const fields: [string, BsonValue][] = [first];
   for (const [key, field] of rest) {
@@ -152,17 +159,18 @@ export function checkedCommand(value: BsonValue, cap: number): { name: string; c
         ? COMMON_FIELDS[key]
         : rule.flags && isFlag(field)
           ? isFlag
-          : undefined;
-    if (!check || !check(field)) refused();
+          : rule.otherFields;
+    if (!check || !check(field)) refuse();
     if (key === 'maxTimeMS' && 'value' in field) {
       maxTime = Math.min(cap, Math.max(1, Number(field.value)));
       continue;
     }
+    if (Object.hasOwn(extra, key)) continue;
     fields.push([key, field]);
   }
   if (rule.maxTime) fields.push(['maxTimeMS', { type: 'int32', value: String(maxTime) }]);
   try {
-    return { name, command: toDriverDocument({ type: 'document', fields }) };
+    return { ...toDriverDocument({ type: 'document', fields }), ...extra };
   } catch (error: unknown) {
     if (!(error instanceof QueryValueError)) throw error;
     throw new UserFacingError(
@@ -172,18 +180,35 @@ export function checkedCommand(value: BsonValue, cap: number): { name: string; c
   }
 }
 
+/**
+ * The command a statement names, checked against the allowlist by its
+ * name and every field. Returns its name (one of the allowlist's) and the
+ * document to send, with `maxTimeMS` set no higher than `cap`.
+ */
+export function checkedCommand(value: BsonValue, cap: number): { name: string; command: Document } {
+  const document = commandDocument(value, refused);
+  const name = document.fields[0]?.[0] ?? '';
+  const rule = Object.hasOwn(READ_COMMANDS, name) ? READ_COMMANDS[name] : undefined;
+  if (!rule) refused();
+  return { name, command: checkedFields(document, rule, cap, refused) };
+}
+
 /** Fields of a reply that are about the cluster, not the answer. */
 const REPLY_NOISE = ['$clusterTime', 'operationTime'];
 
-/** Runs a checked command, returning its reply as canonical Extended JSON. */
+/**
+ * Runs a checked command, returning its reply as canonical Extended JSON;
+ * `clean` takes out what must not leave main (credentials) first.
+ */
 export async function runReadCommand(
   db: Db,
   command: Document,
   signal: AbortSignal,
+  clean: (reply: Document) => Document = (reply) => reply,
 ): Promise<string> {
   const reply = await db.command(command, { ...PRESERVE_TYPES, signal });
   for (const key of REPLY_NOISE) delete reply[key];
-  return BSON.EJSON.stringify(reply, { relaxed: false });
+  return BSON.EJSON.stringify(clean(reply), { relaxed: false });
 }
 
 /**
