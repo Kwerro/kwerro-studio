@@ -87,7 +87,12 @@ describe('ShellProcess', () => {
     it('fails and kills the host if its first message is not ready', async () => {
       const starting = ShellProcess.start({ fork: () => child, logger });
       const failure = expect(starting).rejects.toEqual(new ShellProcessError('START_FAILED'));
-      child.send({ type: 'print', evaluationId: crypto.randomUUID(), text: 'early' });
+      child.send({
+        type: 'print',
+        evaluationId: crypto.randomUUID(),
+        lines: ['early'],
+        dropped: 0,
+      });
       await failure;
       expect(child.killed).toBe(true);
     });
@@ -96,27 +101,27 @@ describe('ShellProcess', () => {
   describe('evaluate', () => {
     it('sends the input and resolves with its outcome, passing printed lines on', async () => {
       const shell = await started();
-      const printed: string[] = [];
+      const printed: Array<[string[], number]> = [];
       const running = shell.evaluate('print(1); 2', {
         timeLimitMs: 1_000,
-        onPrint: (text) => printed.push(text),
+        onPrint: (lines, dropped) => printed.push([lines, dropped]),
       });
       const evaluationId = child.lastEvaluationId();
       expect(child.sent).toEqual([
         { type: 'evaluate', evaluationId, code: 'print(1); 2', timeLimitMs: 1_000 },
       ]);
-      child.send({ type: 'print', evaluationId, text: '1' });
+      child.send({ type: 'print', evaluationId, lines: ['1', 'one'], dropped: 3 });
       child.send({
         type: 'result',
         evaluationId,
-        outcome: { kind: 'value', text: '2' },
+        outcome: { kind: 'value', display: { type: 'text', text: '2' } },
         notice: 'localDeclarations',
       });
       expect(await running).toEqual({
-        outcome: { kind: 'value', text: '2' },
+        outcome: { kind: 'value', display: { type: 'text', text: '2' } },
         notice: 'localDeclarations',
       });
-      expect(printed).toEqual(['1']);
+      expect(printed).toEqual([[['1', 'one'], 3]]);
       expect(shell.isRunning).toBe(false);
     });
 
@@ -136,7 +141,7 @@ describe('ShellProcess', () => {
         onPrint: () => undefined,
       });
       const evaluationId = child.lastEvaluationId();
-      child.send({ type: 'print', evaluationId, text: 'secret output' });
+      child.send({ type: 'print', evaluationId, lines: ['secret output'], dropped: 0 });
       child.send({
         type: 'result',
         evaluationId,
@@ -149,7 +154,10 @@ describe('ShellProcess', () => {
 
   describe('an untrusted host', () => {
     it.each([
-      ['a message that does not fit the protocol', { type: 'print', evaluationId: 'x', text: 1 }],
+      [
+        'a message that does not fit the protocol',
+        { type: 'print', evaluationId: 'x', lines: [1], dropped: 0 },
+      ],
       ['an unknown message type', { type: 'call' }],
       ['a second ready', { type: 'ready' }],
     ])('is killed for %s', async (_, message) => {
@@ -171,11 +179,36 @@ describe('ShellProcess', () => {
 
     it('is killed for a message when nothing is running', async () => {
       const shell = await started();
-      child.send({ type: 'print', evaluationId: crypto.randomUUID(), text: 'x' });
+      child.send({ type: 'print', evaluationId: crypto.randomUUID(), lines: ['x'], dropped: 0 });
       expect(child.killed).toBe(true);
       await expect(
         shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined }),
       ).rejects.toEqual(new ShellProcessError('ENDED'));
+    });
+
+    it.each([
+      ['too many printed lines', { lines: Array.from({ length: 10_001 }, () => 'x'), dropped: 0 }],
+      [
+        'too many printed bytes',
+        { lines: Array.from({ length: 9 }, () => 'x'.repeat(1024 * 1024)), dropped: 0 },
+      ],
+      ['a negative drop count', { lines: [], dropped: -1 }],
+    ])('is killed for %s', async (_, batch) => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.send({ type: 'print', evaluationId: child.lastEvaluationId(), ...batch });
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
+    });
+
+    it('is killed for a result that is not well formed', async () => {
+      const shell = await started();
+      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      child.send({
+        type: 'result',
+        evaluationId: child.lastEvaluationId(),
+        outcome: { kind: 'value', display: { type: 'data', shape: 'table', ejson: '{}' } },
+      });
+      expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
     });
 
     it('is killed for an oversized printed line', async () => {
@@ -184,7 +217,8 @@ describe('ShellProcess', () => {
       child.send({
         type: 'print',
         evaluationId: child.lastEvaluationId(),
-        text: 'x'.repeat(1024 * 1024 + 1),
+        lines: ['x'.repeat(1024 * 1024 + 1)],
+        dropped: 0,
       });
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
     });

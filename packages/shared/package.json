@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./ipc/api": "./src/ipc/api.ts",
-    "./ipc/result": "./src/ipc/result.ts"
+    "./ipc/result": "./src/ipc/result.ts",
+    "./shell": "./src/shell/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

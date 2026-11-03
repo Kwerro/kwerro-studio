@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, inject, it } from 'vitest';
-import type { ShellHostMessage, ShellHostRequest } from '@burrowly/shared';
+import type { ShellHostMessage, ShellHostRequest } from '@burrowly/shared/shell';
 import { runShellHost } from './host';
 
 /*
@@ -99,7 +99,10 @@ describe('shell host', () => {
     expect(await result(host)).toEqual({
       type: 'result',
       evaluationId: second,
-      outcome: { kind: 'value', text: '42' },
+      outcome: {
+        kind: 'value',
+        display: { type: 'data', shape: 'value', ejson: '{"$numberInt":"42"}' },
+      },
     });
     expect(host.received.map((message) => message.type)).toEqual([
       'ready',
@@ -107,7 +110,12 @@ describe('shell host', () => {
       'result',
       'result',
     ]);
-    expect(host.received[1]).toEqual({ type: 'print', evaluationId: first, text: 'counting 2' });
+    expect(host.received[1]).toEqual({
+      type: 'print',
+      evaluationId: first,
+      lines: ['counting 2'],
+      dropped: 0,
+    });
   });
 
   it('stops busy code from another thread, keeping variables', async () => {
@@ -127,7 +135,10 @@ describe('shell host', () => {
     });
     expect(Date.now() - stoppedAt).toBeLessThan(2_000);
     evaluate(host, 'kept');
-    expect((await result(host)).outcome).toEqual({ kind: 'value', text: 'still here' });
+    expect((await result(host)).outcome).toEqual({
+      kind: 'value',
+      display: { type: 'data', shape: 'value', ejson: '"still here"' },
+    });
   });
 
   it('ignores a stop for an evaluation that is not running', async () => {
@@ -135,7 +146,9 @@ describe('shell host', () => {
     await host.next('ready');
     host.send({ type: 'stop', evaluationId: randomUUID() });
     evaluate(host, '1 + 1');
-    expect((await result(host)).outcome).toEqual({ kind: 'value', text: '2' });
+    expect((await result(host)).outcome).toMatchObject({
+      display: { ejson: '{"$numberInt":"2"}' },
+    });
   });
 
   it('ignores a second input while one runs, and requests that do not fit', async () => {
@@ -149,10 +162,56 @@ describe('shell host', () => {
     expect(done).toEqual({
       type: 'result',
       evaluationId: slow,
-      outcome: { kind: 'value', text: '3000000' },
+      outcome: {
+        kind: 'value',
+        display: { type: 'data', shape: 'value', ejson: '{"$numberInt":"3000000"}' },
+      },
     });
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(host.received.filter((message) => message.type === 'result')).toHaveLength(1);
+  });
+
+  it('sends printed output in batches, keeping the newest lines within budget', async () => {
+    const host = startHost();
+    await host.next('ready');
+    const evaluationId = evaluate(host, 'for (let i = 0; i < 25000; i++) print("line " + i)');
+    await result(host);
+    const batches = host.received.filter(
+      (message): message is Extract<ShellHostMessage, { type: 'print' }> =>
+        message.type === 'print',
+    );
+    expect(batches.every((batch) => batch.evaluationId === evaluationId)).toBe(true);
+    const lines = batches.flatMap((batch) => batch.lines);
+    const dropped = batches.reduce((total, batch) => total + batch.dropped, 0);
+    expect(lines.length + dropped).toBe(25_000);
+    expect(lines.at(-1)).toBe('line 24999');
+    // Every batch arrives before the result.
+    expect(host.received.at(-1)?.type).toBe('result');
+  });
+
+  it('keeps BSON values exact through the worker', async () => {
+    const host = startHost();
+    await host.next('ready');
+    evaluate(
+      host,
+      '({ _id: ObjectId("64b7f0f0f0f0f0f0f0f0f0f0"), n: NumberLong("9223372036854775807"), ' +
+        'd: NumberDecimal("0.1"), x: Double(2), at: ISODate("2026-11-03T00:00:00Z"), u: UUID("0f8f6a4e7b1c4c4e9a434c2e6f1d2b3a") })',
+    );
+    expect((await result(host)).outcome).toEqual({
+      kind: 'value',
+      display: {
+        type: 'data',
+        shape: 'document',
+        ejson: JSON.stringify({
+          _id: { $oid: '64b7f0f0f0f0f0f0f0f0f0f0' },
+          n: { $numberLong: '9223372036854775807' },
+          d: { $numberDecimal: '0.1' },
+          x: { $numberDouble: '2.0' },
+          at: { $date: { $numberLong: String(Date.UTC(2026, 10, 3)) } },
+          u: { $binary: { base64: 'D49qTnscTE6aQ0wubx0rOg==', subType: '04' } },
+        }),
+      },
+    });
   });
 
   it('gives up when its worker exits', async () => {

@@ -8,8 +8,15 @@ import {
   type QuickJSAsyncRuntime,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core';
+import { randomBytes } from 'node:crypto';
 import prelude from 'virtual:burrowly-shell-prelude';
-import type { ShellError, ShellNotice, ShellOutcome, ShellStopReason } from '@burrowly/shared';
+import {
+  ShellDisplaySchema,
+  type ShellError,
+  type ShellNotice,
+  type ShellOutcome,
+  type ShellStopReason,
+} from '@burrowly/shared/shell';
 
 /*
  * The shell's JavaScript engine: QuickJS compiled to WebAssembly, so user
@@ -40,6 +47,8 @@ const INITIAL_MEMORY_BYTES = 16 * 1024 * 1024;
 /** Above about 512 KB the host thread's stack overflows before QuickJS notices. */
 const MAX_STACK_BYTES = 256 * 1024;
 const FILENAME = 'input.js';
+/** The most random bytes the prelude may ask for at once (ids need 5, UUIDs 16). */
+const MAX_RANDOM_BYTES = 64;
 const POSITION = new RegExp(`${FILENAME.replace('.', '\\.')}:(\\d+)(?::(\\d+))?`);
 
 export interface ShellEngineOptions {
@@ -142,8 +151,20 @@ export class ShellEngine {
     const print = context.newFunction('print', (text) => {
       this.onPrint(text ? context.getString(text) : '');
     });
-    context.setProp(bridge, 'print', print);
-    print.dispose();
+    const random = context.newFunction('random', (count) => {
+      const bytes = count ? context.getNumber(count) : 0;
+      if (!Number.isInteger(bytes) || bytes < 1 || bytes > MAX_RANDOM_BYTES) {
+        throw new RangeError('random() takes 1 to 64 bytes.');
+      }
+      return context.newString(randomBytes(bytes).toString('hex'));
+    });
+    for (const [name, fn] of [
+      ['print', print],
+      ['random', random],
+    ] as const) {
+      context.setProp(bridge, name, fn);
+      fn.dispose();
+    }
     context.setProp(context.global, '__burrowlyHost', bridge);
     const result = context.evalCode(prelude, 'prelude.js', { type: 'global' });
     if (result.error) {
@@ -211,7 +232,9 @@ export class ShellEngine {
         value.dispose();
         value = state.value;
       }
-      if (state.type === 'pending') return { kind: 'value', text: 'Promise { <pending> }' };
+      if (state.type === 'pending') {
+        return { kind: 'value', display: { type: 'text', text: 'Promise { <pending> }' } };
+      }
       return this.display(value);
     } finally {
       value.dispose();
@@ -219,23 +242,52 @@ export class ShellEngine {
   }
 
   private display(value: QuickJSHandle): ShellOutcome {
-    const shown = this.displayText(value);
-    if (shown.error) return this.failure(shown.error, 0);
-    return shown.text === undefined ? { kind: 'none' } : { kind: 'value', text: shown.text };
+    const result = this.callBridge('display', value);
+    if (result.error) return this.failure(result.error, 0);
+    const shown = result.value.consume((handle) => this.readDisplay(handle));
+    if (shown === 'none') return { kind: 'none' };
+    const display = ShellDisplaySchema.safeParse(shown);
+    if (!display.success) {
+      return {
+        kind: 'error',
+        error: { name: 'InternalError', message: 'The value could not be shown.' },
+      };
+    }
+    return { kind: 'value', display: display.data };
   }
 
-  /** The prelude's text for a value (undefined for none), or what its display threw. */
-  private displayText(value: QuickJSHandle): { text?: string; error?: QuickJSHandle } {
+  /**
+   * The prelude's display object, read field by field (rather than dumped as
+   * JSON, which would copy a large result once more inside the engine).
+   */
+  private readDisplay(handle: QuickJSHandle): unknown {
+    const { context } = this.session;
+    if (context.typeof(handle) !== 'object') return 'none';
+    const field = (key: string): string | number | undefined =>
+      context.getProp(handle, key).consume((item) => {
+        const type = context.typeof(item);
+        if (type === 'string') return context.getString(item);
+        return type === 'number' ? context.getNumber(item) : undefined;
+      });
+    const type = field('type');
+    if (type === 'text') return { type, text: field('text') };
+    const [shown, total] = [field('shown'), field('total')];
+    return {
+      type,
+      shape: field('shape'),
+      ejson: field('ejson'),
+      ...(shown === undefined ? {} : { cutShort: { shown, total } }),
+    };
+  }
+
+  /** Calls one of the prelude's functions on the bridge with a value. */
+  private callBridge(name: 'display' | 'text', value: QuickJSHandle) {
     const { context, bridge } = this.session;
-    const display = context.getProp(bridge, 'display');
+    const fn = context.getProp(bridge, name);
     try {
-      const result = context.callFunction(display, context.undefined, value);
-      if (result.error) return { error: result.error };
-      return result.value.consume((text) =>
-        context.typeof(text) === 'string' ? { text: context.getString(text) } : {},
-      );
+      return context.callFunction(fn, context.undefined, value);
     } finally {
-      display.dispose();
+      fn.dispose();
     }
   }
 
@@ -283,10 +335,15 @@ export class ShellEngine {
     return error;
   }
 
-  /** A thrown value that is not an error, as the prelude would display it. */
+  /** A thrown value that is not an error, as the prelude shows it. */
   private textOf(thrown: QuickJSHandle): string {
-    const shown = this.displayText(thrown);
-    shown.error?.dispose();
-    return shown.text ?? (shown.error ? '[value that cannot be shown]' : 'undefined');
+    const result = this.callBridge('text', thrown);
+    if (result.error) {
+      result.error.dispose();
+      return '[value that cannot be shown]';
+    }
+    return result.value.consume((text) =>
+      this.session.context.typeof(text) === 'string' ? this.session.context.getString(text) : '',
+    );
   }
 }

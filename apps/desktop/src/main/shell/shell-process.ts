@@ -46,7 +46,8 @@ export interface ShellRun {
 
 export interface EvaluateOptions {
   timeLimitMs: number;
-  onPrint: (text: string) => void;
+  /** A batch of printed lines; `dropped` counts lines the host left out of it. */
+  onPrint: (lines: string[], dropped: number) => void;
 }
 
 export interface ShellProcessOptions {
@@ -59,7 +60,7 @@ export interface ShellProcessOptions {
 
 interface Running {
   evaluationId: string;
-  onPrint: (text: string) => void;
+  onPrint: (lines: string[], dropped: number) => void;
   resolve(run: ShellRun): void;
   timers: Array<ReturnType<typeof setTimeout>>;
 }
@@ -171,7 +172,7 @@ export class ShellProcess {
       return;
     }
     if (message.type === 'print') {
-      running.onPrint(message.text);
+      running.onPrint(message.lines, message.dropped);
       return;
     }
     this.finish(

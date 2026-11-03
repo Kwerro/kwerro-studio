@@ -9,6 +9,8 @@
  * shows as a marker instead of failing the whole value.
  */
 
+import { SHOW, isBsonClassValue } from './bson';
+
 /** Objects nested deeper than this show as `[Object]` or `[Array]`. */
 const MAX_DEPTH = 6;
 /** Entries shown per object or array; the rest are counted. */
@@ -17,6 +19,8 @@ const MAX_ENTRIES = 100;
 const LINE_WIDTH = 72;
 export const CUT_SHORT = '… (cut short)';
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+/** The length limit for a value nested in a BSON value (a DBRef's id, a Code's scope). */
+const NESTED_LIMIT = 10_000;
 const GETTER_FAILED = Symbol('getter failed');
 
 class BudgetExceeded extends Error {}
@@ -42,6 +46,10 @@ class Writer {
   }
 }
 
+function showNested(value: unknown): string {
+  return typeof value === 'string' ? JSON.stringify(value) : inspect(value, NESTED_LIMIT);
+}
+
 function functionText(value: (...args: never[]) => unknown): string {
   const source = Function.prototype.toString.call(value);
   if (source.startsWith('class')) return `[class ${value.name || '(anonymous)'}]`;
@@ -65,8 +73,9 @@ function scalarText(value: unknown, quoteStrings: boolean): string | undefined {
       return functionText(value as (...args: never[]) => unknown);
     default:
       if (value === null) return 'null';
+      if (isBsonClassValue(value)) return value[SHOW](showNested);
       if (value instanceof Date) {
-        return Number.isNaN(value.getTime()) ? 'Invalid Date' : value.toISOString();
+        return Number.isNaN(value.getTime()) ? 'Invalid Date' : `ISODate("${value.toISOString()}")`;
       }
       if (value instanceof RegExp) return String(value);
       if (value instanceof Error) return `${value.name}: ${value.message}`;

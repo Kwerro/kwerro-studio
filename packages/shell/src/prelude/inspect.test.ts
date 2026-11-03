@@ -17,7 +17,7 @@ describe('inspect', () => {
     expect(show(null)).toBe('null');
     expect(show(undefined)).toBe('undefined');
     expect(show(Symbol('s'))).toBe('Symbol(s)');
-    expect(show(new Date(Date.UTC(2026, 10, 3)))).toBe('2026-11-03T00:00:00.000Z');
+    expect(show(new Date(Date.UTC(2026, 10, 3)))).toBe('ISODate("2026-11-03T00:00:00.000Z")');
     expect(show(new Date(Number.NaN))).toBe('Invalid Date');
     expect(show(/a+b/gi)).toBe('/a+b/gi');
     expect(show(new TypeError('bad'))).toBe('TypeError: bad');

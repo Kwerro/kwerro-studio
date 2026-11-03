@@ -11,8 +11,11 @@ import { z } from 'zod';
 
 /** The longest printed line a host may send; the prelude cuts longer ones. */
 export const SHELL_PRINT_MAX_LENGTH = 1024 * 1024;
-/** The longest displayed value a host may send. */
+/** The longest result a host may send: Extended JSON or text. */
 export const SHELL_VALUE_MAX_LENGTH = 16 * 1024 * 1024;
+/** Printed output kept per evaluation; past either limit the oldest lines are dropped and counted. */
+export const SHELL_PRINT_MAX_LINES = 10_000;
+export const SHELL_PRINT_MAX_BYTES = 8 * 1024 * 1024;
 /** The longest input main sends for evaluation. */
 export const SHELL_CODE_MAX_LENGTH = 1024 * 1024;
 
@@ -32,8 +35,34 @@ export type ShellError = z.infer<typeof ShellErrorSchema>;
 export const shellStopReasons = ['stop', 'timeLimit', 'memory'] as const;
 export type ShellStopReason = (typeof shellStopReasons)[number];
 
+/**
+ * How a value is shown. Data (documents, arrays, scalars, BSON values) comes as
+ * canonical Extended JSON, so every BSON type is kept; anything else
+ * (functions, maps, cycles, or data too large to send) comes as text.
+ */
+export const shellDataShapes = ['document', 'documents', 'value'] as const;
+export type ShellDataShape = (typeof shellDataShapes)[number];
+
+export const ShellDisplaySchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('data'),
+    /** `document`: one plain object; `documents`: an array of them; `value`: any other data. */
+    shape: z.enum(shellDataShapes),
+    ejson: z.string().max(SHELL_VALUE_MAX_LENGTH),
+    /** For `documents` over the size limit: how many are shown, of how many. */
+    cutShort: z
+      .strictObject({
+        shown: z.number().int().nonnegative(),
+        total: z.number().int().positive(),
+      })
+      .optional(),
+  }),
+  z.strictObject({ type: z.literal('text'), text: z.string().max(SHELL_VALUE_MAX_LENGTH) }),
+]);
+export type ShellDisplay = z.infer<typeof ShellDisplaySchema>;
+
 export const ShellOutcomeSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('value'), text: z.string().max(SHELL_VALUE_MAX_LENGTH) }),
+  z.strictObject({ kind: z.literal('value'), display: ShellDisplaySchema }),
   /** The input finished with no value to show (`undefined`, a declaration). */
   z.strictObject({ kind: z.literal('none') }),
   z.strictObject({ kind: z.literal('error'), error: ShellErrorSchema }),
@@ -57,10 +86,17 @@ export type ShellNotice = (typeof shellNotices)[number];
 export const ShellHostMessageSchema = z.discriminatedUnion('type', [
   /** The engine is loaded and the shell can evaluate. */
   z.strictObject({ type: z.literal('ready') }),
+  /** Printed lines, in batches; `dropped` counts lines left out of this batch to stay in budget. */
   z.strictObject({
     type: z.literal('print'),
     evaluationId: EvaluationIdSchema,
-    text: z.string().max(SHELL_PRINT_MAX_LENGTH),
+    lines: z
+      .array(z.string().max(SHELL_PRINT_MAX_LENGTH))
+      .max(SHELL_PRINT_MAX_LINES)
+      .refine(
+        (lines) => lines.reduce((total, line) => total + line.length, 0) <= SHELL_PRINT_MAX_BYTES,
+      ),
+    dropped: z.number().int().nonnegative(),
   }),
   z.strictObject({
     type: z.literal('result'),

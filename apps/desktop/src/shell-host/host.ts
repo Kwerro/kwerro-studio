@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Worker, type WorkerOptions } from 'node:worker_threads';
-import { ShellHostRequestSchema, type ShellHostMessage } from '@burrowly/shared';
+import { ShellHostRequestSchema, type ShellHostMessage } from '@burrowly/shared/shell';
 import type { ShellWorkerData } from './worker';
 
 /*

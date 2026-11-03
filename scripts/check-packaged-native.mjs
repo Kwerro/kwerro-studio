@@ -64,7 +64,7 @@ worker.on('message', (message) => {
     worker.postMessage({ type: 'evaluate', evaluationId: '00000000-0000-4000-8000-000000000000', code: '1 + 1', timeLimitMs: 10000 });
   } else if (message.type === 'result') {
     clearTimeout(timer);
-    const ok = message.outcome.kind === 'value' && message.outcome.text === '2';
+    const ok = message.outcome.kind === 'value' && message.outcome.display.ejson === '{"$numberInt":"2"}';
     console.log('shell engine ' + (ok ? 'evaluated 1 + 1 = 2' : 'returned ' + JSON.stringify(message.outcome)) + ' (' + process.platform + '-' + process.arch + ')');
     process.exit(ok ? 0 : 1);
   }
