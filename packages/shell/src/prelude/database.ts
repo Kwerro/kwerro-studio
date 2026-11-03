@@ -38,6 +38,70 @@ function checkCollectionName(name: unknown): string {
 
 const call = (operation: Record<string, unknown>): unknown => drive(requestFlow(operation));
 
+/** Collection methods that write; main runs each through its write checks. */
+const COLLECTION_WRITES = [
+  'insertOne',
+  'insertMany',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'bulkWrite',
+  'insert',
+  'update',
+  'remove',
+  'save',
+  'findAndModify',
+  'createIndex',
+  'createIndexes',
+  'dropIndex',
+  'dropIndexes',
+  'hideIndex',
+  'unhideIndex',
+  'createSearchIndex',
+  'updateSearchIndex',
+  'dropSearchIndex',
+  'renameCollection',
+  'validate',
+  'drop',
+] as const;
+const DATABASE_WRITES = [
+  'createCollection',
+  'createView',
+  'setProfilingLevel',
+  'killOp',
+  'dropDatabase',
+] as const;
+
+/** A write's arguments for main: trailing ones left out are not sent. */
+function writeArguments(method: string, args: unknown[]): string[] {
+  const given = [...args];
+  while (given.length > 0 && given.at(-1) === undefined) given.pop();
+  if (given.length > 4) throw new TypeError(`${method}() takes at most 4 arguments.`);
+  return given.map((value, index) => argument(`argument ${index + 1} of ${method}()`, value));
+}
+
+/** Adds a write method to a class: it sends its arguments to main, which checks and runs them. */
+function defineWrites(
+  type: { prototype: object },
+  methods: readonly string[],
+  target: (self: never) => { database: string; collection: string | null },
+): void {
+  for (const method of methods) {
+    Object.defineProperty(type.prototype, method, {
+      value(this: never, ...args: unknown[]): unknown {
+        return call({ op: 'write', ...target(this), method, args: writeArguments(method, args) });
+      },
+      writable: true,
+      configurable: true,
+    });
+  }
+}
+
 /** Follows a call's result, now or once its promise settles. */
 function andThen<T>(result: unknown, next: (value: unknown) => T): T | Promise<T> {
   return result instanceof Promise ? result.then(next) : next(result);
@@ -445,6 +509,16 @@ export class Database {
     return this.#name;
   }
 }
+
+// Writes are defined after the classes, from the lists above.
+defineWrites(Collection, COLLECTION_WRITES, (collection: Collection) => ({
+  database: collection.getDB().getName(),
+  collection: collection.getName(),
+}));
+defineWrites(Database, DATABASE_WRITES, (database: Database) => ({
+  database: database.getName(),
+  collection: null,
+}));
 
 const databases = new Map<string, Database>();
 

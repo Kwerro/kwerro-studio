@@ -25,6 +25,9 @@ import type {
 import type { StoredConnection } from '../connections/profile';
 import type {
   ShellCloseResponse,
+  ShellConfirmAnswer,
+  ShellConfirmRequest,
+  ShellConfirmResponse,
   ShellEvaluateRequest,
   ShellEvaluateResponse,
   ShellHistoryDeleteRequest,
@@ -297,8 +300,11 @@ export interface BurrowlyApi {
     historyList(request: ShellRef): Promise<ShellHistoryListResponse>;
     /** Deletes one history entry, or the database's whole shell history. */
     historyDelete(request: ShellHistoryDeleteRequest): Promise<{ deleted: number }>;
+    /** Answers a destructive write waiting for the user: run it, or cancel it (the input stops). */
+    confirm(request: ShellConfirmAnswer): Promise<ShellConfirmResponse>;
     onOutput(listener: (output: ShellOutput) => void): () => void;
     onStatus(listener: (status: ShellStatusEvent) => void): () => void;
+    onConfirmRequest(listener: (request: ShellConfirmRequest) => void): () => void;
   };
 }
 

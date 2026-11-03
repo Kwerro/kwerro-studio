@@ -35,6 +35,8 @@ export type ShellEntry =
       dropped: number;
       /** Undefined while the input runs. */
       result?: EntryResult;
+      /** The user cancelled a destructive write, which stopped the input. */
+      cancelled?: boolean;
     }
   | { kind: 'restarted'; id: string };
 

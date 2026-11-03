@@ -172,11 +172,11 @@ export function PipelineWriteDialog({
   );
 }
 
-function WriteSummary({
+export function WriteSummary({
   preview,
   target,
 }: {
-  preview: PipelineWritePreviewResponse;
+  preview: Omit<PipelineWritePreviewResponse, 'previewId'>;
   target: string;
 }) {
   const { operator, targetExists, targetCount, output, replaces } = preview;

@@ -6,10 +6,12 @@ import type { ShellTab } from '../browse/store';
 import { useConnectionList } from '../connections/queries';
 import { t } from '../i18n';
 import { walkHistory } from './history-walk';
+import { ShellConfirmDialog } from './shell-confirm-dialog';
 import { ShellHistoryPicker } from './shell-history-picker';
 import { ShellInput } from './shell-input';
 import { ShellOutput } from './shell-output';
 import {
+  answerConfirm,
   clearOutput,
   forgetHistory,
   restartShell,
@@ -126,6 +128,13 @@ export function ShellTabView({ tab }: { tab: ShellTab }) {
           placeholder={t('shell.placeholder')}
         />
       </div>
+      {session.confirm && (
+        <ShellConfirmDialog
+          key={session.confirm.confirmId}
+          write={session.confirm.write}
+          onAnswer={(confirmed, confirmation) => answerConfirm(tab.id, confirmed, confirmation)}
+        />
+      )}
     </section>
   );
 }

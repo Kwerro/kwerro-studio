@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { useState } from 'react';
+import type { ShellConfirmRequest } from '@burrowly/shared';
+import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import { WriteSummary } from '../aggregate/write-dialog';
+import { t } from '../i18n';
+import { PreviewSummary } from '../query/script-write-dialog';
+
+/**
+ * A destructive write from the shell, waiting for the user (policy A). It
+ * shows what Script mode's preview shows, and asks for the name typed when
+ * the write drops something or reaches every document. Cancel stops the
+ * input there; what ran before it stays done.
+ */
+export function ShellConfirmDialog({
+  write,
+  onAnswer,
+}: {
+  write: ShellConfirmRequest['write'];
+  onAnswer: (confirmed: boolean, confirmation?: string) => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const name =
+    write.kind === 'pipeline'
+      ? write.preview.replaces
+        ? {
+            name: write.preview.target.collection,
+            label: t('aggregate.write.confirmLabel', {
+              collection: write.preview.target.collection,
+            }),
+          }
+        : undefined
+      : write.preview.confirm.by === 'name'
+        ? {
+            name: write.preview.confirm.name,
+            label: t('script.write.confirmName', {
+              of: t(`script.write.of.${write.preview.confirm.of}`),
+              name: write.preview.confirm.name,
+            }),
+          }
+        : undefined;
+  const confirmed = !name || typed === name.name;
+  const run = () => {
+    if (confirmed) onAnswer(true, name ? typed : undefined);
+  };
+  const operation = write.kind === 'script' ? write.preview.operation : write.preview.operator;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onAnswer(false)}
+      size="lg"
+      title={t('shell.confirm.title')}
+      footer={
+        <div className="ml-auto flex gap-2">
+          <Button variant="secondary" onClick={() => onAnswer(false)}>
+            {t('shell.confirm.cancel')}
+          </Button>
+          <Button variant="danger" onClick={run} disabled={!confirmed}>
+            {t('script.write.run', { operation })}
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm" data-testid="shell-confirm">
+        <p className="text-muted">{t('shell.confirm.paused')}</p>
+        {write.kind === 'script' ? (
+          <PreviewSummary preview={write.preview} />
+        ) : (
+          <WriteSummary
+            preview={write.preview}
+            target={`${write.preview.target.database}.${write.preview.target.collection}`}
+          />
+        )}
+        {name && (
+          <Field label={name.label}>
+            {(control) => (
+              <Input
+                {...control}
+                value={typed}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+                onChange={(event) => setTyped(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') run();
+                }}
+              />
+            )}
+          </Field>
+        )}
+      </div>
+    </Dialog>
+  );
+}

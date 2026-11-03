@@ -126,7 +126,9 @@ const api: BurrowlyApi = {
     close: (request) => invoke('shell:close', request),
     historyList: (request) => invoke('shell:history-list', request),
     historyDelete: (request) => invoke('shell:history-delete', request),
+    confirm: (request) => invoke('shell:confirm', request),
     onOutput: (listener) => subscribe('shell:output', listener),
+    onConfirmRequest: (listener) => subscribe('shell:confirm-request', listener),
     onStatus: (listener) => subscribe('shell:status', listener),
   },
 };

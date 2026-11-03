@@ -101,6 +101,9 @@ import {
 } from '../aggregate/export-code';
 import {
   ShellCloseResponseSchema,
+  ShellConfirmAnswerSchema,
+  ShellConfirmRequestSchema,
+  ShellConfirmResponseSchema,
   ShellEvaluateRequestSchema,
   ShellEvaluateResponseSchema,
   ShellHistoryDeleteRequestSchema,
@@ -440,6 +443,10 @@ export const ipcContract = {
     request: ShellHistoryDeleteRequestSchema,
     response: DeletedCountSchema,
   },
+  'shell:confirm': {
+    request: ShellConfirmAnswerSchema,
+    response: ShellConfirmResponseSchema,
+  },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
 export type IpcContract = typeof ipcContract;
@@ -465,6 +472,7 @@ export const ipcEvents = {
   'script:watch-events': WatchEventsSchema,
   'shell:output': ShellOutputSchema,
   'shell:status': ShellStatusEventSchema,
+  'shell:confirm-request': ShellConfirmRequestSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type IpcEvents = typeof ipcEvents;

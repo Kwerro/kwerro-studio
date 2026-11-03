@@ -88,7 +88,14 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       deleteSaved: vi.fn(),
       deleteConnection: vi.fn(() => Promise.resolve()),
     },
-    shells: { open: vi.fn(), evaluate: vi.fn(), stop: vi.fn(), restart: vi.fn(), close: vi.fn() },
+    shells: {
+      open: vi.fn(),
+      evaluate: vi.fn(),
+      stop: vi.fn(),
+      restart: vi.fn(),
+      close: vi.fn(),
+      answerConfirm: vi.fn(),
+    },
     shellHistory: {
       list: vi.fn(),
       delete: vi.fn(),

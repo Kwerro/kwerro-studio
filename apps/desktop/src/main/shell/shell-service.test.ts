@@ -81,6 +81,8 @@ function setUp(
         return options.record?.() ?? Promise.resolve();
       },
     },
+    writes: {} as never,
+    sendConfirm: () => undefined,
     sendOutput: (output) => outputs.push(output),
     sendStatus: (status) => statuses.push(status),
     logger,

@@ -33,6 +33,48 @@ const CollectionSchema = z.string().min(1).max(255);
 const EjsonSchema = z.string().max(SHELL_VALUE_MAX_LENGTH);
 const BatchSizeSchema = z.number().int().min(1).max(SHELL_BATCH_MAX_SIZE);
 
+/** Collection methods that write, as the shell sends them; main runs each through WriteService. */
+export const shellCollectionWrites = [
+  'insertOne',
+  'insertMany',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'bulkWrite',
+  'insert',
+  'update',
+  'remove',
+  'save',
+  'findAndModify',
+  'createIndex',
+  'createIndexes',
+  'dropIndex',
+  'dropIndexes',
+  'hideIndex',
+  'unhideIndex',
+  'createSearchIndex',
+  'updateSearchIndex',
+  'dropSearchIndex',
+  'renameCollection',
+  'validate',
+  'drop',
+] as const;
+/** Database methods that write. */
+export const shellDatabaseWrites = [
+  'createCollection',
+  'createView',
+  'setProfilingLevel',
+  'killOp',
+  'dropDatabase',
+] as const;
+export type ShellWriteMethod =
+  (typeof shellCollectionWrites)[number] | (typeof shellDatabaseWrites)[number];
+
 /**
  * What the prelude asks main to do: the shell's only way to reach a server.
  * A fixed list; main runs each kind with code written for it, and never
@@ -100,6 +142,19 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
     op: z.literal('listIndexes'),
     database: DatabaseSchema,
     collection: CollectionSchema,
+  }),
+  /**
+   * A write method, with its arguments as the user gave them. Main checks
+   * them as Script mode checks a statement, and runs the write through
+   * WriteService; destructive ones wait for the user to confirm.
+   */
+  z.strictObject({
+    op: z.literal('write'),
+    database: DatabaseSchema,
+    /** Null for a database method. */
+    collection: CollectionSchema.nullable(),
+    method: z.enum([...shellCollectionWrites, ...shellDatabaseWrites]),
+    args: z.array(EjsonSchema).max(4),
   }),
   /** `db.runCommand`, `db.adminCommand` and the helpers built on them; main checks each command. */
   z.strictObject({ op: z.literal('runCommand'), database: DatabaseSchema, command: EjsonSchema }),

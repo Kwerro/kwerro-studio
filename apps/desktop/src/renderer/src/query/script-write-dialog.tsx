@@ -226,7 +226,11 @@ const FACTS: Record<ScriptWriteFact, { one: MessageKey; many: MessageKey; unknow
     },
   };
 
-function PreviewSummary({ preview }: { preview: ScriptWritePreviewResponse }) {
+export function PreviewSummary({
+  preview,
+}: {
+  preview: Omit<ScriptWritePreviewResponse, 'previewId'>;
+}) {
   const { target, facts, samples, notes } = preview;
   const where = target.collection ?? target.database;
   return (

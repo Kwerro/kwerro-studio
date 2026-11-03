@@ -189,8 +189,10 @@ if (!app.requestSingleInstanceLock()) {
       startProcess: ({ onEnded }) =>
         ShellProcess.start({ fork: forkShellHost, logger, ...(onEnded && { onEnded }) }),
       history: shellHistory,
+      writes,
       sendOutput: (output) => sendEvent('shell:output', output),
       sendStatus: (status) => sendEvent('shell:status', status),
+      sendConfirm: (request) => sendEvent('shell:confirm-request', request),
       logger,
     });
     // Shells belong to the window that opened them: a reload or close ends them all.

@@ -8,6 +8,8 @@ import {
   type ShellEvaluateRequest,
   type ShellCallReply,
   type ShellEvaluateResponse,
+  type ShellConfirmAnswer,
+  type ShellConfirmRequest,
   type ShellOperation,
   type ShellOutput,
   type ShellRef,
@@ -19,6 +21,7 @@ import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
 import type { ShellHistory } from './shell-history';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
+import type { ConfirmAnswer, ShellWriteContext } from './shell-writes';
 import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from './shell-process';
 
 /*
@@ -44,8 +47,12 @@ export interface ShellServiceOptions {
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
   history: Pick<ShellHistory, 'record'>;
+  /** Runs the shell's writes, as it runs Script mode's. */
+  writes: ShellWriteContext['writes'];
   sendOutput: (output: ShellOutput) => void;
   sendStatus: (status: ShellStatusEvent) => void;
+  /** Asks the renderer to confirm a destructive write; answered through `answerConfirm`. */
+  sendConfirm: (request: ShellConfirmRequest) => void;
   logger: Logger;
   timeLimitMs?: number;
   newId?: () => string;
@@ -67,6 +74,11 @@ const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.')
 
 export class ShellService {
   private readonly shells = new Map<string, Shell>();
+  /** Destructive writes waiting for the user, by confirmation id. */
+  private readonly confirmations = new Map<
+    string,
+    { shellId: string; answer: (answer: ConfirmAnswer) => void }
+  >();
 
   constructor(private readonly options: ShellServiceOptions) {}
 
@@ -169,6 +181,13 @@ export class ShellService {
         evaluationId,
         signal,
         cursors: shell.cursors,
+        writes: {
+          connectionId: shell.connectionId,
+          writes: this.options.writes,
+          confirm: (write) => this.confirm(shell, evaluationId, write, signal),
+          stopInput: () => this.stop(shell.id),
+          signal,
+        },
       });
     } catch (error: unknown) {
       const failure = shellCallError(error, signal);
@@ -178,6 +197,43 @@ export class ShellService {
       });
       return { ok: false, error: failure };
     }
+  }
+
+  /** Asks the user about a destructive write; unconfirmed if the input ends first. */
+  private confirm(
+    shell: Shell,
+    evaluationId: string,
+    write: ShellConfirmRequest['write'],
+    signal: AbortSignal,
+  ): Promise<ConfirmAnswer> {
+    const confirmId = randomUUID();
+    return new Promise((resolve) => {
+      const done = (answer: ConfirmAnswer): void => {
+        this.confirmations.delete(confirmId);
+        signal.removeEventListener('abort', ended);
+        resolve(answer);
+      };
+      const ended = (): void => done({ confirmed: false });
+      if (signal.aborted) return ended();
+      signal.addEventListener('abort', ended, { once: true });
+      this.confirmations.set(confirmId, { shellId: shell.id, answer: done });
+      this.options.sendConfirm({ shellId: shell.id, evaluationId, confirmId, write });
+    });
+  }
+
+  /** The user's answer to a destructive write; false when it no longer waits. */
+  answerConfirm({ shellId, confirmId, confirmed, confirmation }: ShellConfirmAnswer): {
+    accepted: boolean;
+  } {
+    const waiting = this.confirmations.get(confirmId);
+    if (!waiting || waiting.shellId !== shellId) return { accepted: false };
+    waiting.answer(
+      confirmed
+        ? { confirmed: true, ...(confirmation !== undefined && { confirmation }) }
+        : { confirmed: false },
+    );
+    this.options.logger.info('shell.write_confirmed', { confirmed });
+    return { accepted: true };
   }
 
   stop(shellId: string): { stopped: boolean } {

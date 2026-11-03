@@ -1332,6 +1332,12 @@ export const en = {
     'This input used await, so its let, const, function and class declarations are not kept for later inputs.',
   'shell.errorAt': 'At line {line}, column {column}',
   'shell.stopped.stop': 'Stopped.',
+  'shell.stopped.cancelled':
+    'You cancelled the write, so the input stopped there. What ran before it stays done.',
+  'shell.confirm.title': 'Run this write?',
+  'shell.confirm.paused':
+    'The shell input is paused here. Cancel stops it; what ran before stays done.',
+  'shell.confirm.cancel': 'Cancel',
   'shell.stopped.timeLimit': 'Stopped: an input may run for at most 10 minutes.',
   'shell.stopped.memory': 'Stopped: the shell ran out of memory.',
   'shell.variablesLost': 'The shell restarted, so its variables are gone.',

@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import {
   SHELL_HISTORY_PER_DATABASE,
+  type ShellConfirmRequest,
   type ShellOutput,
   type ShellRef,
   type ShellStatus,
@@ -36,6 +37,8 @@ export interface ShellSession {
   /** Inputs, newest first: those kept by main, and those run here. */
   history: string[];
   walk: HistoryWalk;
+  /** A destructive write waiting for the user. */
+  confirm?: Pick<ShellConfirmRequest, 'confirmId' | 'evaluationId' | 'write'>;
 }
 
 interface ShellsState {
@@ -82,6 +85,28 @@ function receiveOutput({ shellId, evaluationId, lines, dropped }: ShellOutput): 
   if (tabId) updateEntry(tabId, evaluationId, (entry) => appendLines(entry, lines, dropped));
 }
 
+function receiveConfirm({ shellId, confirmId, evaluationId, write }: ShellConfirmRequest): void {
+  const tabId = tabOfShell(shellId);
+  if (tabId) update(tabId, () => ({ confirm: { confirmId, evaluationId, write } }));
+}
+
+/** Runs the waiting write, or cancels it: the input then stops, and its entry says why. */
+export function answerConfirm(tabId: string, confirmed: boolean, confirmation?: string): void {
+  const session = useShells.getState().sessions[tabId];
+  const waiting = session?.confirm;
+  if (!session?.shellId || !waiting) return;
+  update(tabId, () => ({ confirm: undefined }));
+  if (!confirmed) updateEntry(tabId, waiting.evaluationId, () => ({ cancelled: true }));
+  void window.burrowly.shell
+    .confirm({
+      shellId: session.shellId,
+      confirmId: waiting.confirmId,
+      confirmed,
+      ...(confirmation !== undefined && { confirmation }),
+    })
+    .catch(() => undefined);
+}
+
 function receiveStatus({ shellId, status, database }: ShellStatusEvent): void {
   const tabId = tabOfShell(shellId);
   if (!tabId) return;
@@ -115,6 +140,7 @@ function start(): void {
   started = true;
   window.burrowly.shell.onOutput(receiveOutput);
   window.burrowly.shell.onStatus(receiveStatus);
+  window.burrowly.shell.onConfirmRequest(receiveConfirm);
   useBrowseUi.subscribe((ui, previous) => {
     if (ui.tabs !== previous.tabs) sync(ui.tabs);
   });
@@ -200,6 +226,10 @@ export async function runInput(tabId: string, code: string): Promise<void> {
   try {
     const response = await window.burrowly.shell.evaluate({ shellId, evaluationId, code });
     updateEntry(tabId, evaluationId, () => ({ result: { kind: 'response', response } }));
+    // A write still waiting when its input ended no longer waits.
+    update(tabId, (current) =>
+      current.confirm?.evaluationId === evaluationId ? { confirm: undefined } : {},
+    );
     const { outcome } = response;
     update(tabId, (current) => ({
       status:
@@ -215,6 +245,9 @@ export async function runInput(tabId: string, code: string): Promise<void> {
     updateEntry(tabId, evaluationId, () => ({
       result: { kind: 'failed', message: errorMessage(error) },
     }));
+    update(tabId, (current) =>
+      current.confirm?.evaluationId === evaluationId ? { confirm: undefined } : {},
+    );
     update(tabId, (current) => ({
       status: current.status === 'running' ? 'idle' : current.status,
     }));

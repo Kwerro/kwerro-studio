@@ -312,12 +312,18 @@ describe('shell reads', () => {
       kind: 'error',
       error: {
         name: 'BurrowlyError',
-        message: expect.stringContaining('writes ($out or $merge)') as string,
+        message: expect.stringContaining(
+          'writes ($out or $merge), which this shell cannot do',
+        ) as string,
       },
     });
     expect((await run('db.runCommand({ drop: "people" })')).outcome).toMatchObject({
       kind: 'error',
-      error: { message: expect.stringContaining('does not run writes yet') as string },
+      error: {
+        message: expect.stringContaining(
+          'This command writes, which this shell cannot do',
+        ) as string,
+      },
     });
     expect(sent).toEqual([]);
     expect(json((await run('db.runCommand({ ping: 1 }).ok')).outcome)).toEqual({
@@ -431,7 +437,7 @@ describe('shell commands', () => {
     const writable = await openShell(client);
     expect((await writable.run('db.runCommand({ drop: "people" })')).outcome).toMatchObject({
       kind: 'error',
-      error: { message: 'The shell does not run writes yet.' },
+      error: { message: 'This command writes, which this shell cannot do.' },
     });
     expect(await setup.db('shell').collection('people').countDocuments()).toBe(250);
   });

@@ -78,13 +78,19 @@ function Entry({ entry }: { entry: InputEntry }) {
           {entry.result.message}
         </p>
       ) : (
-        <Response response={entry.result.response} />
+        <Response response={entry.result.response} cancelled={entry.cancelled === true} />
       )}
     </article>
   );
 }
 
-function Response({ response }: { response: ShellEvaluateResponse }) {
+function Response({
+  response,
+  cancelled,
+}: {
+  response: ShellEvaluateResponse;
+  cancelled: boolean;
+}) {
   const { outcome, notice } = response;
   return (
     <>
@@ -106,7 +112,7 @@ function Response({ response }: { response: ShellEvaluateResponse }) {
         </pre>
       ) : outcome.kind === 'stopped' ? (
         <p role="status" className="text-xs text-warning">
-          {t(`shell.stopped.${outcome.reason}`)}
+          {cancelled ? t('shell.stopped.cancelled') : t(`shell.stopped.${outcome.reason}`)}
           {outcome.restarted && ` ${t('shell.variablesLost')}`}
         </p>
       ) : outcome.kind === 'hostEnded' ? (

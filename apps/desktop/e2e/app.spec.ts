@@ -2575,6 +2575,39 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
   await enterInput(input, 'use shop');
   await expect(shellTab).toBeVisible();
 
+  // Writes run at once; a destructive one waits for the name typed, and Cancel stops the input.
+  const check = new MongoClient(mongod.getUri());
+  try {
+    const written = check.db('shop').collection('shell_e2e');
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.insertOne({ _id: 1, n: 1 })');
+    await expect(entries.last()).toContainText('acknowledged');
+    expect(await written.countDocuments()).toBe(1);
+
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.drop()');
+    const confirm = page.getByRole('dialog', { name: 'Run this write?' });
+    await expect(confirm).toContainText('shell_e2e');
+    const run = confirm.getByRole('button', { name: 'Run drop' });
+    await expect(run).toBeDisabled();
+    await confirm.getByRole('textbox').fill('shell_e2e');
+    await run.click();
+    await expect(confirm).toBeHidden();
+    await expect(entries.last().getByTestId('shell-value')).toHaveText('true');
+    expect(await check.db('shop').listCollections({ name: 'shell_e2e' }).toArray()).toEqual([]);
+
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.insertOne({ _id: 2 }); db.shell_e2e.deleteMany({})');
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(entries.last()).toContainText('You cancelled the write');
+    await expect(status).toHaveText('Ready');
+    expect(await written.countDocuments()).toBe(1);
+    await written.drop();
+  } finally {
+    await check.close();
+  }
+
   // A second shell on the same database, from the tab strip.
   await page.getByRole('button', { name: 'Open a shell on shop' }).click();
   await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(2);

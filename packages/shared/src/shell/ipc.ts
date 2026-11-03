@@ -2,6 +2,8 @@
 
 import { z } from 'zod';
 import { DatabaseNameSchema } from '../browse/namespaces';
+import { PipelineWritePreviewResponseSchema } from '../edit/pipeline';
+import { ScriptWritePreviewResponseSchema } from '../edit/script';
 import {
   SHELL_CODE_MAX_LENGTH,
   SHELL_PRINT_MAX_LENGTH,
@@ -129,3 +131,41 @@ export const ShellStatusEventSchema = z.object({
   database: DatabaseNameSchema,
 });
 export type ShellStatusEvent = z.infer<typeof ShellStatusEventSchema>;
+
+/**
+ * A destructive write waits for the user (policy A): main shows what it
+ * would do, as Script mode's preview does, and the input pauses until
+ * `shell:confirm` answers. A drop, or a write reaching every document,
+ * needs the name typed.
+ */
+export const ShellConfirmRequestSchema = z.object({
+  shellId: ShellIdSchema,
+  evaluationId: z.uuid(),
+  confirmId: z.uuid(),
+  write: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('script'),
+      preview: ScriptWritePreviewResponseSchema.omit({ previewId: true }),
+    }),
+    z.object({
+      kind: z.literal('pipeline'),
+      preview: PipelineWritePreviewResponseSchema.omit({ previewId: true }),
+    }),
+  ]),
+});
+export type ShellConfirmRequest = z.infer<typeof ShellConfirmRequestSchema>;
+
+export const ShellConfirmAnswerSchema = z.strictObject({
+  shellId: ShellIdSchema,
+  confirmId: z.uuid(),
+  confirmed: z.boolean(),
+  /** The name the preview asked for, as typed. */
+  confirmation: z.string().max(255).optional(),
+});
+export type ShellConfirmAnswer = z.infer<typeof ShellConfirmAnswerSchema>;
+
+export const ShellConfirmResponseSchema = z.object({
+  /** False when the write no longer waits (its input stopped or ended). */
+  accepted: z.boolean(),
+});
+export type ShellConfirmResponse = z.infer<typeof ShellConfirmResponseSchema>;

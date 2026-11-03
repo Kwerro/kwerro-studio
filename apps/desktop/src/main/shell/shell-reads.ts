@@ -23,9 +23,17 @@ import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
 import { runReadCommand } from '../script/run-command';
 import { checkShellCommand } from './shell-commands';
+import {
+  commandAsStatement,
+  runPipelineWrite,
+  runShellWrite,
+  runStatement,
+  type ShellWriteContext,
+} from './shell-writes';
 
 /*
- * The shell's reads, as main runs them. Every operation is one of the fixed
+ * The shell's database calls, as main runs them: reads here, writes through
+ * shell-writes.ts. Every operation is one of the fixed
  * kinds in the protocol, each with code written for it here: arguments are
  * Extended JSON parsed in main, options are checked against a list per
  * operation, every operation has a server time limit no longer than 30 s
@@ -125,6 +133,8 @@ export interface ShellReadContext {
   evaluationId: string;
   signal: AbortSignal;
   cursors: ShellCursors;
+  /** How writes run; without it, a pipeline or command that writes is refused. */
+  writes?: ShellWriteContext;
 }
 
 // Arguments
@@ -369,7 +379,15 @@ async function read(
         return fail('aggregate() takes an array of stage documents.');
       }
       if (mentionsWriteStage(pipeline)) {
-        return fail('This pipeline writes ($out or $merge). The shell does not run writes yet.');
+        if (!context.writes)
+          return fail('This pipeline writes ($out or $merge), which this shell cannot do.');
+        return runPipelineWrite(
+          context.writes,
+          operation.database,
+          operation.collection,
+          operation.pipeline,
+          operation.options,
+        );
       }
       const stages = pipeline.items.map((stage, index) =>
         driverDocument(stage as BsonDocument, `stage ${index + 1}`),
@@ -450,6 +468,9 @@ async function read(
       const values: unknown = reply['values'];
       return ok(canonical(Array.isArray(values) ? values : []));
     }
+    case 'write':
+      if (!context.writes) return fail('This shell cannot write.');
+      return runShellWrite(operation, context.writes);
     case 'runCommand': {
       // The shell's command table, checked by name and every field; nothing else is sent.
       const checked = checkShellCommand(parsed(operation.command, 'command'), {
@@ -457,7 +478,28 @@ async function read(
         evaluationId,
         maxTimeMS: SHELL_MAX_TIME_MS,
       });
-      if (checked.category === 'write') return fail('The shell does not run writes yet.');
+      if (checked.category === 'write') {
+        if (!context.writes) return fail('This command writes, which this shell cannot do.');
+        if (checked.name === 'aggregate') {
+          const command = JSON.parse(operation.command) as Record<string, unknown>;
+          const target = command['aggregate'];
+          return runPipelineWrite(
+            context.writes,
+            operation.database,
+            typeof target === 'string' ? target : null,
+            JSON.stringify(command['pipeline'] ?? []),
+            '{}',
+          );
+        }
+        const write = commandAsStatement(checked.name, operation.command, operation.database);
+        return runStatement(
+          context.writes,
+          write.database,
+          write.collection,
+          write.statement,
+          write.alwaysAsk,
+        );
+      }
       return ok(
         await runReadCommand(client.db(operation.database), checked.command, signal, checked.clean),
       );
