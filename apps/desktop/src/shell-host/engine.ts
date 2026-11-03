@@ -11,7 +11,9 @@ import {
 import { randomBytes } from 'node:crypto';
 import prelude from 'virtual:burrowly-shell-prelude';
 import {
+  SHELL_CALLS_MAX_PENDING,
   ShellDisplaySchema,
+  type ShellCallReply,
   type ShellError,
   type ShellNotice,
   type ShellOutcome,
@@ -35,6 +37,13 @@ import {
  *   The stop flag is shared memory, so the host thread sets it while this
  *   thread runs JavaScript.
  *
+ * Database calls: the prelude's `callSync` is asyncified, so QuickJS waits for
+ * main's answer as if the call were synchronous. That works only while the
+ * engine runs code through an async evaluation (the input, and showing its
+ * value); code run from the job queue (after an `await`) cannot suspend, so
+ * there the prelude uses `callAsync`, which returns a promise, and the engine
+ * waits for such calls before it reports the outcome.
+ *
  * A session is never freed piece by piece: QuickJS aborts when a runtime is
  * freed after an interrupted job, or while host functions are still
  * reachable. Ending one drops its WebAssembly instance and memory instead.
@@ -50,6 +59,8 @@ const FILENAME = 'input.js';
 /** The most random bytes the prelude may ask for at once (ids need 5, UUIDs 16). */
 const MAX_RANDOM_BYTES = 64;
 const POSITION = new RegExp(`${FILENAME.replace('.', '\\.')}:(\\d+)(?::(\\d+))?`);
+/** `use <db>` and `show <what>`: shell words, not JavaScript, turned into calls. */
+const SHELL_WORDS = /^\s*(use|show)\s+([^\s;]+)\s*;?\s*$/;
 
 export interface ShellEngineOptions {
   /** The engine's WebAssembly file. */
@@ -62,7 +73,11 @@ export interface ShellEngineOptions {
 
 export interface EvaluateOptions {
   timeLimitMs: number;
+  /** The shell's database, which `db` starts at until `use` changes it. */
+  database: string;
   onPrint: (text: string) => void;
+  /** Sends a database call to main; the operation is the prelude's, unchecked here. */
+  onCall: (operation: unknown) => Promise<ShellCallReply>;
 }
 
 export interface EvaluationReport {
@@ -85,12 +100,26 @@ interface Session {
   bridge: QuickJSHandle;
 }
 
+const noCalls = (): Promise<ShellCallReply> =>
+  Promise.resolve(failedCall('There is no input running.'));
+
+function failedCall(message: string): ShellCallReply {
+  return { ok: false, error: { name: 'BurrowlyError', message } };
+}
+
 export class ShellEngine {
   /** Set by `create`, and again after running out of memory. */
   private session!: Session;
   private interrupted: ShellStopReason | undefined;
   private deadline = Number.POSITIVE_INFINITY;
   private onPrint: (text: string) => void = () => undefined;
+  private onCall: (operation: unknown) => Promise<ShellCallReply> = noCalls;
+  /** Whether running code may suspend for a call: only inside an async evaluation. */
+  private suspendable = false;
+  /** Calls made with `callAsync` that main has not answered yet. */
+  private readonly pending = new Set<Promise<void>>();
+  /** Counts evaluations, so a late answer to an earlier one is dropped. */
+  private generation = 0;
   private readonly now: () => number;
 
   private constructor(
@@ -109,12 +138,17 @@ export class ShellEngine {
 
   async evaluate(
     code: string,
-    { timeLimitMs, onPrint }: EvaluateOptions,
+    { timeLimitMs, database, onPrint, onCall }: EvaluateOptions,
   ): Promise<EvaluationReport> {
     Atomics.store(this.options.stopFlag, 0, 0);
     this.interrupted = undefined;
     this.deadline = this.now() + timeLimitMs;
     this.onPrint = onPrint;
+    this.onCall = onCall;
+    this.generation += 1;
+    this.session.context
+      .newString(database)
+      .consume((name) => this.session.context.setProp(this.session.bridge, 'database', name));
     try {
       const plan = this.plan(code);
       if ('error' in plan) return { outcome: { kind: 'error', error: plan.error } };
@@ -126,6 +160,8 @@ export class ShellEngine {
       return plan.notice ? { outcome, notice: plan.notice } : { outcome };
     } finally {
       this.onPrint = () => undefined;
+      this.onCall = noCalls;
+      this.pending.clear();
       this.deadline = Number.POSITIVE_INFINITY;
     }
   }
@@ -158,9 +194,22 @@ export class ShellEngine {
       }
       return context.newString(randomBytes(bytes).toString('hex'));
     });
+    const callSync = context.newAsyncifiedFunction('callSync', async (request) => {
+      const reply = await this.call(context.getString(request));
+      return context.newString(reply);
+    });
+    const callAsync = context.newFunction('callAsync', (request) =>
+      this.callLater(context, context.getString(request)),
+    );
+    const canSuspend = context.newFunction('canSuspend', () =>
+      this.suspendable ? context.true : context.false,
+    );
     for (const [name, fn] of [
       ['print', print],
       ['random', random],
+      ['callSync', callSync],
+      ['callAsync', callAsync],
+      ['canSuspend', canSuspend],
     ] as const) {
       context.setProp(bridge, name, fn);
       fn.dispose();
@@ -185,6 +234,10 @@ export class ShellEngine {
   private plan(code: string): Plan | { error: ShellError } {
     const asScript = this.compileError(code);
     if (!asScript) return { source: code, lineOffset: 0 };
+    const words = SHELL_WORDS.exec(code);
+    if (words?.[1] && words[2]) {
+      return { source: `${words[1]}(${JSON.stringify(words[2])})`, lineOffset: 0 };
+    }
     if (/\bawait\b/.test(code)) {
       const expression = code.replace(/[\s;]+$/, '');
       const asExpression = `(async () => (\n${expression}\n))()`;
@@ -213,17 +266,21 @@ export class ShellEngine {
 
   private async run(plan: Plan): Promise<ShellOutcome> {
     const { context, runtime } = this.session;
-    const result = await context.evalCodeAsync(plan.source, FILENAME, { type: 'global' });
+    const result = await this.evalSuspendable(plan.source, FILENAME);
     if (result.error) return this.failure(result.error, plan.lineOffset);
 
     let value = result.value;
     try {
       let state = context.getPromiseState(value);
-      // A promise settles only through jobs: run them until it does or none are left.
+      // A promise settles only through jobs: run them until it does, or until
+      // none are left and no call is waiting for main.
       while (state.type === 'pending') {
         const jobs = runtime.executePendingJobs();
         if (jobs.error) return this.failure(jobs.error, plan.lineOffset);
-        if (jobs.value === 0) break;
+        if (jobs.value === 0) {
+          if (this.pending.size === 0) break;
+          await Promise.race(this.pending);
+        }
         state = context.getPromiseState(value);
       }
       if (this.interrupted) return this.stopped(this.interrupted);
@@ -235,14 +292,31 @@ export class ShellEngine {
       if (state.type === 'pending') {
         return { kind: 'value', display: { type: 'text', text: 'Promise { <pending> }' } };
       }
-      return this.display(value);
+      return await this.display(value);
     } finally {
       value.dispose();
     }
   }
 
-  private display(value: QuickJSHandle): ShellOutcome {
-    const result = this.callBridge('display', value);
+  /** Runs code so that database calls in it can wait for main. */
+  private async evalSuspendable(source: string, filename: string) {
+    this.suspendable = true;
+    try {
+      return await this.session.context.evalCodeAsync(source, filename, { type: 'global' });
+    } finally {
+      this.suspendable = false;
+    }
+  }
+
+  /**
+   * Shows a value through the prelude, which may read from main (a cursor's
+   * first documents), so it runs as an async evaluation too.
+   */
+  private async display(value: QuickJSHandle): Promise<ShellOutcome> {
+    const { context, bridge } = this.session;
+    context.setProp(bridge, 'value', value);
+    const result = await this.evalSuspendable('__burrowlyShow()', 'display.js');
+    context.setProp(bridge, 'value', context.undefined);
     if (result.error) return this.failure(result.error, 0);
     const shown = result.value.consume((handle) => this.readDisplay(handle));
     if (shown === 'none') return { kind: 'none' };
@@ -263,21 +337,61 @@ export class ShellEngine {
   private readDisplay(handle: QuickJSHandle): unknown {
     const { context } = this.session;
     if (context.typeof(handle) !== 'object') return 'none';
-    const field = (key: string): string | number | undefined =>
+    const field = (key: string): string | number | boolean | undefined =>
       context.getProp(handle, key).consume((item) => {
         const type = context.typeof(item);
         if (type === 'string') return context.getString(item);
+        if (type === 'boolean') return context.dump(item) === true;
         return type === 'number' ? context.getNumber(item) : undefined;
       });
     const type = field('type');
     if (type === 'text') return { type, text: field('text') };
-    const [shown, total] = [field('shown'), field('total')];
+    const [shown, total, more] = [field('shown'), field('total'), field('more')];
     return {
       type,
       shape: field('shape'),
       ejson: field('ejson'),
       ...(shown === undefined ? {} : { cutShort: { shown, total } }),
+      ...(more === true ? { more } : {}),
     };
+  }
+
+  /** Sends a call to main; the answer is JSON for the prelude, an error reply if anything fails. */
+  private async call(request: string): Promise<string> {
+    // A stopped input sends nothing more; its JavaScript stops at the next interrupt check.
+    if (Atomics.load(this.options.stopFlag, 0) !== 0 || this.now() > this.deadline) {
+      return JSON.stringify(failedCall('The input was stopped.'));
+    }
+    let operation: unknown;
+    try {
+      operation = JSON.parse(request);
+    } catch {
+      return JSON.stringify(failedCall('The call could not be read.'));
+    }
+    try {
+      return JSON.stringify(await this.onCall(operation));
+    } catch {
+      return JSON.stringify(failedCall('The call did not reach the database.'));
+    }
+  }
+
+  /** `callAsync`: a QuickJS promise that settles when main answers (dropped if the input ended). */
+  private callLater(context: QuickJSAsyncContext, request: string): QuickJSHandle {
+    const deferred = context.newPromise();
+    if (this.pending.size >= SHELL_CALLS_MAX_PENDING) {
+      context
+        .newError({ name: 'Error', message: 'Too many database calls are waiting at once.' })
+        .consume((error) => deferred.reject(error));
+      return deferred.handle;
+    }
+    const generation = this.generation;
+    const settled: Promise<void> = this.call(request).then((reply) => {
+      this.pending.delete(settled);
+      if (generation !== this.generation || this.session.context !== context) return;
+      context.newString(reply).consume((text) => deferred.resolve(text));
+    });
+    this.pending.add(settled);
+    return deferred.handle;
   }
 
   /** Calls one of the prelude's functions on the bridge with a value. */
@@ -294,6 +408,10 @@ export class ShellEngine {
   /** The outcome for a thrown value; disposes it. */
   private failure(thrown: QuickJSHandle, lineOffset: number): ShellOutcome {
     try {
+      // Stop also fails a call waiting for main, which may throw before the interrupt check runs.
+      if (!this.interrupted && Atomics.load(this.options.stopFlag, 0) !== 0) {
+        this.interrupted = 'stop';
+      }
       if (this.interrupted) return this.stopped(this.interrupted);
       const error = this.errorFrom(thrown, lineOffset);
       if (error.name === 'InternalError' && error.message === 'out of memory') {

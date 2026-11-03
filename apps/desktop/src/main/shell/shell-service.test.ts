@@ -7,6 +7,7 @@ import {
   type ShellOutput,
   type ShellStatusEvent,
 } from '@burrowly/shared';
+import type { MongoClient } from 'mongodb';
 import type { Logger } from '../logger';
 import { ShellProcess, type ShellChild } from './shell-process';
 import { ShellService } from './shell-service';
@@ -51,7 +52,9 @@ function makeLogger(): Logger & { events: string[] } {
   return { events, debug: log, info: log, warn: log, error: log };
 }
 
-function setUp(options: { connected?: () => boolean; record?: () => Promise<void> } = {}) {
+function setUp(
+  options: { connected?: () => boolean; record?: () => Promise<void>; client?: MongoClient } = {},
+) {
   const children: FakeChild[] = [];
   const outputs: ShellOutput[] = [];
   const statuses: ShellStatusEvent[] = [];
@@ -59,7 +62,8 @@ function setUp(options: { connected?: () => boolean; record?: () => Promise<void
   const logger = makeLogger();
   let id = 0;
   const service = new ShellService({
-    isConnected: options.connected ?? (() => true),
+    client: () =>
+      (options.connected ?? (() => true))() ? (options.client ?? ({} as MongoClient)) : undefined,
     startProcess: ({ onEnded }) =>
       ShellProcess.start({
         fork: () => {
@@ -115,7 +119,7 @@ describe('ShellService', () => {
     const { shellId } = await service.open(ref);
     const running = service.evaluate({ shellId, evaluationId, code: 'print(1); 2' });
     expect(child().sent).toEqual([
-      { type: 'evaluate', evaluationId, code: 'print(1); 2', timeLimitMs: 60_000 },
+      { type: 'evaluate', evaluationId, code: 'print(1); 2', timeLimitMs: 60_000, database: 'app' },
     ]);
     child().send({ type: 'print', evaluationId, lines: ['1'], dropped: 0 });
     child().send({ type: 'print', evaluationId, lines: ['one more'], dropped: 0 });
@@ -125,8 +129,8 @@ describe('ShellService', () => {
     expect(await running).toEqual({ outcome: { kind: 'value', display } });
     expect(outputs).toEqual([{ shellId, evaluationId, lines: ['1', 'one more'], dropped: 0 }]);
     expect(statuses).toEqual([
-      { shellId, status: 'running' },
-      { shellId, status: 'idle' },
+      { shellId, status: 'running', database: 'app' },
+      { shellId, status: 'idle', database: 'app' },
     ]);
     expect(recorded).toEqual([[ref, 'print(1); 2']]);
   });
@@ -184,13 +188,13 @@ describe('ShellService', () => {
     const { service, child, children, answer, statuses } = setUp();
     const { shellId } = await service.open(ref);
     child().exit(1);
-    expect(statuses.at(-1)).toEqual({ shellId, status: 'crashed' });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'crashed', database: 'app' });
     await expect(service.evaluate({ shellId, evaluationId, code: '1' })).rejects.toMatchObject({
       code: 'UNAVAILABLE',
     });
     expect(await service.restart(shellId)).toEqual({ shellId });
     expect(children).toHaveLength(2);
-    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle' });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle', database: 'app' });
     const running = service.evaluate({ shellId, evaluationId, code: '1' });
     answer({ kind: 'none' });
     expect(await running).toEqual({ outcome: { kind: 'none' } });
@@ -203,7 +207,7 @@ describe('ShellService', () => {
     await service.restart(shellId);
     expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'closed' } });
     expect(children[0]?.killed).toBe(true);
-    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle' });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle', database: 'app' });
   });
 
   it('ends the shells of a connection that closed; Restart needs it connected again', async () => {
@@ -213,11 +217,11 @@ describe('ShellService', () => {
     connected = false;
     service.connectionClosed(connectionId);
     expect(child().killed).toBe(true);
-    expect(statuses.at(-1)).toEqual({ shellId, status: 'closed' });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'closed', database: 'app' });
     await expect(service.restart(shellId)).rejects.toMatchObject({ code: 'NOT_CONNECTED' });
     connected = true;
     await service.restart(shellId);
-    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle' });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'idle', database: 'app' });
   });
 
   it('closes one shell, or all of them', async () => {
@@ -241,5 +245,65 @@ describe('ShellService', () => {
     await running;
     service.closeAll();
     expect(logger.events.join('\n')).not.toMatch(/secret/);
+  });
+
+  it('answers the input’s database calls: `use` changes the shell’s database', async () => {
+    const { service, child, answer, statuses } = setUp();
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'use other' });
+    child().send({
+      type: 'call',
+      evaluationId,
+      callId: 0,
+      operation: { op: 'use', database: 'other' },
+    });
+    await vi.waitFor(() => expect(child().sent.at(-1)).toMatchObject({ type: 'reply', callId: 0 }));
+    expect(child().sent.at(-1)).toEqual({
+      type: 'reply',
+      evaluationId,
+      callId: 0,
+      reply: { ok: true, ejson: 'null' },
+    });
+    expect(statuses.at(-1)).toEqual({ shellId, status: 'running', database: 'other' });
+    answer({ kind: 'none' });
+    await running;
+    // The next input starts in it, and is kept in its history.
+    const next = service.evaluate({ shellId, evaluationId, code: 'db' });
+    expect(child().sent.at(-1)).toMatchObject({ type: 'evaluate', database: 'other' });
+    answer({ kind: 'none' });
+    await next;
+  });
+
+  it('refuses a call it does not know, without ending the shell', async () => {
+    const { service, child, answer } = setUp();
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'x' });
+    child().send({ type: 'call', evaluationId, callId: 0, operation: { op: 'dropDatabase' } });
+    expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } });
+    expect(child().killed).toBe(false);
+    answer({ kind: 'none' });
+    await running;
+  });
+
+  it('fails the input’s waiting calls at once on Stop', async () => {
+    const hanging = {
+      db: () => ({
+        admin: () => ({ listDatabases: () => new Promise(() => undefined) }),
+      }),
+    } as unknown as MongoClient;
+    const { service, child, answer } = setUp({ client: hanging });
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'show dbs' });
+    child().send({ type: 'call', evaluationId, callId: 0, operation: { op: 'listDatabases' } });
+    service.stop(shellId);
+    await vi.waitFor(() => expect(child().sent.at(-1)).toMatchObject({ type: 'reply' }));
+    expect(child().sent.at(-1)).toEqual({
+      type: 'reply',
+      evaluationId,
+      callId: 0,
+      reply: { ok: false, error: { name: 'BurrowlyError', message: 'The input was stopped.' } },
+    });
+    answer({ kind: 'stopped', reason: 'stop', restarted: false });
+    await running;
   });
 });

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
+import type { MongoClient } from 'mongodb';
 import {
   SHELL_MAX_OPEN,
   SHELL_TIME_LIMIT_MS,
   type ShellEvaluateRequest,
+  type ShellCallReply,
   type ShellEvaluateResponse,
+  type ShellOperation,
   type ShellOutput,
   type ShellRef,
   type ShellStatus,
@@ -15,6 +18,7 @@ import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
 import type { ShellHistory } from './shell-history';
+import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
 import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from './shell-process';
 
 /*
@@ -23,13 +27,18 @@ import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from '
  * shell is closed or restarted, when its connection closes, and when the
  * window reloads or closes; a crash leaves the shell `crashed` until Restart.
  *
+ * Database calls run on the connection's client in main (D2), through the
+ * reads in shell-reads.ts. Stop aborts the running input's calls; its
+ * cursors close when it ends, apart from the one `it` goes on with.
+ *
  * Inputs are kept in history as they start (when the connection remembers
- * history). Nothing the user types or the shell prints is logged.
+ * history). Nothing the user types or the shell prints is logged: only
+ * operation names, error codes and counts.
  */
 
 export interface ShellServiceOptions {
-  /** Whether a connection is connected now. */
-  isConnected: (connectionId: string) => boolean;
+  /** The live client of a connected connection. */
+  client: (connectionId: string) => MongoClient | undefined;
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
   history: Pick<ShellHistory, 'record'>;
@@ -47,6 +56,9 @@ interface Shell extends ShellRef {
   status: ShellStatus;
   /** Counts starts, so a process that ends after Restart does not mark the new one. */
   generation: number;
+  cursors: ShellCursors;
+  /** Aborts the running input's database calls. */
+  calls: AbortController | undefined;
 }
 
 const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.');
@@ -71,6 +83,8 @@ export class ShellService {
       process: undefined,
       status: 'idle',
       generation: 0,
+      cursors: new ShellCursors(),
+      calls: undefined,
     };
     this.shells.set(shell.id, shell);
     try {
@@ -109,20 +123,64 @@ export class ShellService {
       send: (lines, dropped) => this.options.sendOutput({ shellId, evaluationId, lines, dropped }),
     });
     this.setStatus(shell, 'running');
+    const calls = new AbortController();
+    shell.calls = calls;
     const run = await host.evaluate(code, {
       evaluationId,
       timeLimitMs: this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS,
+      database: shell.database,
       onPrint: (lines, dropped) => output.add(lines, dropped),
+      onCall: (operation) => this.call(shell, evaluationId, calls.signal, operation),
     });
+    calls.abort();
+    if (shell.calls === calls) shell.calls = undefined;
+    shell.cursors.endEvaluation(evaluationId);
     output.flush();
     // A shell closed while it ran has already said so.
     if (shell.process === host && !host.hasEnded) this.setStatus(shell, 'idle');
     return run;
   }
 
+  /** Runs one database call of a running input. */
+  private async call(
+    shell: Shell,
+    evaluationId: string,
+    signal: AbortSignal,
+    operation: ShellOperation,
+  ): Promise<ShellCallReply> {
+    if (signal.aborted) return { ok: false, error: shellCallError(undefined, signal) };
+    if (operation.op === 'use') {
+      shell.database = operation.database;
+      this.sendStatus(shell);
+      return { ok: true, ejson: 'null' };
+    }
+    const client = this.options.client(shell.connectionId);
+    if (!client) {
+      return { ok: false, error: { name: 'BurrowlyError', message: 'The connection is closed.' } };
+    }
+    try {
+      return await runShellRead(operation, {
+        client,
+        evaluationId,
+        signal,
+        cursors: shell.cursors,
+      });
+    } catch (error: unknown) {
+      const failure = shellCallError(error, signal);
+      this.options.logger.info('shell.call_failed', {
+        operation: operation.op,
+        code: failure.code ?? failure.name,
+      });
+      return { ok: false, error: failure };
+    }
+  }
+
   stop(shellId: string): { stopped: boolean } {
-    const host = this.shells.get(shellId)?.process;
-    if (!host?.isRunning) return { stopped: false };
+    const shell = this.shells.get(shellId);
+    const host = shell?.process;
+    if (!shell || !host?.isRunning) return { stopped: false };
+    // The input's waiting calls fail at once, so its JavaScript reaches the stop check.
+    shell.calls?.abort();
     host.stop();
     return { stopped: true };
   }
@@ -135,6 +193,7 @@ export class ShellService {
     const old = shell.process;
     shell.process = undefined;
     old?.close();
+    shell.cursors.closeAll();
     await this.start(shell);
     this.options.logger.info('shell.restarted');
     return { shellId };
@@ -145,6 +204,7 @@ export class ShellService {
     if (!shell) return { closed: false };
     this.shells.delete(shellId);
     shell.process?.close();
+    shell.cursors.closeAll();
     this.options.logger.info('shell.closed', { open: this.shells.size });
     return { closed: true };
   }
@@ -156,6 +216,7 @@ export class ShellService {
       const host = shell.process;
       shell.process = undefined;
       host?.close();
+      shell.cursors.closeAll();
       this.setStatus(shell, 'closed');
     }
   }
@@ -164,13 +225,16 @@ export class ShellService {
   closeAll(): void {
     if (this.shells.size === 0) return;
     const count = this.shells.size;
-    for (const shell of this.shells.values()) shell.process?.close();
+    for (const shell of this.shells.values()) {
+      shell.process?.close();
+      shell.cursors.closeAll();
+    }
     this.shells.clear();
     this.options.logger.info('shell.closed_all', { count });
   }
 
   private requireConnected(connectionId: string): void {
-    if (!this.options.isConnected(connectionId)) {
+    if (!this.options.client(connectionId)) {
       throw new UserFacingError('NOT_CONNECTED', 'Connect to this connection first.');
     }
   }
@@ -198,7 +262,7 @@ export class ShellService {
       host.close();
       return;
     }
-    if (!this.options.isConnected(shell.connectionId)) {
+    if (!this.options.client(shell.connectionId)) {
       host.close();
       this.setStatus(shell, 'closed');
       throw new UserFacingError('NOT_CONNECTED', 'Connect to this connection first.');
@@ -210,6 +274,10 @@ export class ShellService {
   private setStatus(shell: Shell, status: ShellStatus): void {
     if (shell.status === status) return;
     shell.status = status;
-    this.options.sendStatus({ shellId: shell.id, status });
+    this.sendStatus(shell);
+  }
+
+  private sendStatus(shell: Shell): void {
+    this.options.sendStatus({ shellId: shell.id, status: shell.status, database: shell.database });
   }
 }

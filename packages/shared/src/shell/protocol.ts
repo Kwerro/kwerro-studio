@@ -18,8 +18,111 @@ export const SHELL_PRINT_MAX_LINES = 10_000;
 export const SHELL_PRINT_MAX_BYTES = 8 * 1024 * 1024;
 /** The longest input main sends for evaluation. */
 export const SHELL_CODE_MAX_LENGTH = 1024 * 1024;
+/** The most documents one cursor call reads. */
+export const SHELL_BATCH_MAX_SIZE = 1_000;
+/** Database calls of one evaluation waiting for main at once (after `await`, several can). */
+export const SHELL_CALLS_MAX_PENDING = 16;
+const SHELL_CALL_ERROR_MAX_LENGTH = 64 * 1024;
 
 const EvaluationIdSchema = z.uuid();
+
+/** Kept here rather than imported, so the shell host's bundle stays small. */
+const DatabaseSchema = z.string().min(1).max(64);
+const CollectionSchema = z.string().min(1).max(255);
+/** A value or document the prelude wrote as canonical Extended JSON. */
+const EjsonSchema = z.string().max(SHELL_VALUE_MAX_LENGTH);
+const BatchSizeSchema = z.number().int().min(1).max(SHELL_BATCH_MAX_SIZE);
+
+/**
+ * What the prelude asks main to do: the shell's only way to reach a server.
+ * A fixed list; main runs each kind with code written for it, and never
+ * looks anything up by a name the shell sends.
+ *
+ * Cursors live in main, by id. `keep` marks the cursor whose documents are
+ * shown, which `it` goes on with: it stays open after its evaluation ends.
+ */
+export const ShellOperationSchema = z.discriminatedUnion('op', [
+  /** `use`: the shell's database from now on. */
+  z.strictObject({ op: z.literal('use'), database: DatabaseSchema }),
+  z.strictObject({ op: z.literal('listDatabases') }),
+  z.strictObject({
+    op: z.literal('listCollections'),
+    database: DatabaseSchema,
+    filter: EjsonSchema,
+    nameOnly: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal('find'),
+    database: DatabaseSchema,
+    collection: CollectionSchema,
+    filter: EjsonSchema,
+    /** Cursor options: projection, sort, skip, limit, hint, collation, … */
+    options: EjsonSchema,
+    batchSize: BatchSizeSchema,
+    keep: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal('aggregate'),
+    database: DatabaseSchema,
+    /** Null for `db.aggregate`, on the database itself. */
+    collection: CollectionSchema.nullable(),
+    pipeline: EjsonSchema,
+    options: EjsonSchema,
+    batchSize: BatchSizeSchema,
+    keep: z.boolean(),
+  }),
+  z.strictObject({
+    op: z.literal('cursorMore'),
+    cursorId: z.uuid(),
+    batchSize: BatchSizeSchema,
+    keep: z.boolean(),
+  }),
+  /** Marks a cursor as the one `it` goes on with, when no read was needed to show it. */
+  z.strictObject({ op: z.literal('cursorKeep'), cursorId: z.uuid() }),
+  z.strictObject({ op: z.literal('cursorClose'), cursorId: z.uuid() }),
+  z.strictObject({
+    op: z.literal('count'),
+    database: DatabaseSchema,
+    collection: CollectionSchema,
+    method: z.enum(['countDocuments', 'estimatedDocumentCount', 'count']),
+    filter: EjsonSchema,
+    options: EjsonSchema,
+  }),
+  z.strictObject({
+    op: z.literal('distinct'),
+    database: DatabaseSchema,
+    collection: CollectionSchema,
+    field: z.string().min(1).max(1024),
+    filter: EjsonSchema,
+    options: EjsonSchema,
+  }),
+  z.strictObject({
+    op: z.literal('listIndexes'),
+    database: DatabaseSchema,
+    collection: CollectionSchema,
+  }),
+  /** `db.runCommand`, `db.adminCommand` and the helpers built on them; main checks each command. */
+  z.strictObject({ op: z.literal('runCommand'), database: DatabaseSchema, command: EjsonSchema }),
+]);
+export type ShellOperation = z.infer<typeof ShellOperationSchema>;
+export type ShellOperationName = ShellOperation['op'];
+
+export const ShellCallErrorSchema = z.strictObject({
+  /** `MongoServerError` for a server's refusal, `BurrowlyError` for Burrowly's own. */
+  name: z.string().max(200),
+  message: z.string().max(SHELL_CALL_ERROR_MAX_LENGTH),
+  /** The server's error code and its name, when the server refused. */
+  code: z.number().int().optional(),
+  codeName: z.string().max(200).optional(),
+});
+export type ShellCallError = z.infer<typeof ShellCallErrorSchema>;
+
+/** Main's answer to a call: canonical Extended JSON of one document, or why it failed. */
+export const ShellCallReplySchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), ejson: EjsonSchema }),
+  z.strictObject({ ok: z.literal(false), error: ShellCallErrorSchema }),
+]);
+export type ShellCallReply = z.infer<typeof ShellCallReplySchema>;
 
 export const ShellErrorSchema = z.strictObject({
   /** The error's name, such as `TypeError`, or `Uncaught` for a thrown non-error value. */
@@ -56,6 +159,8 @@ export const ShellDisplaySchema = z.discriminatedUnion('type', [
         total: z.number().int().positive(),
       })
       .optional(),
+    /** For a cursor's documents: it has more, which `it` shows. */
+    more: z.boolean().optional(),
   }),
   z.strictObject({ type: z.literal('text'), text: z.string().max(SHELL_VALUE_MAX_LENGTH) }),
 ]);
@@ -104,6 +209,17 @@ export const ShellHostMessageSchema = z.discriminatedUnion('type', [
     outcome: ShellOutcomeSchema,
     notice: z.enum(shellNotices).optional(),
   }),
+  /**
+   * A database call. The envelope must fit; the operation is checked on its
+   * own, and one that does not fit is answered with an error (it holds what
+   * the user typed), not treated as a broken host.
+   */
+  z.strictObject({
+    type: z.literal('call'),
+    evaluationId: EvaluationIdSchema,
+    callId: z.number().int().nonnegative(),
+    operation: z.unknown(),
+  }),
 ]);
 export type ShellHostMessage = z.infer<typeof ShellHostMessageSchema>;
 
@@ -113,7 +229,15 @@ export const ShellHostRequestSchema = z.discriminatedUnion('type', [
     evaluationId: EvaluationIdSchema,
     code: z.string().max(SHELL_CODE_MAX_LENGTH),
     timeLimitMs: z.number().int().positive(),
+    /** The shell's database, which `db` starts at. */
+    database: DatabaseSchema,
   }),
   z.strictObject({ type: z.literal('stop'), evaluationId: EvaluationIdSchema }),
+  z.strictObject({
+    type: z.literal('reply'),
+    evaluationId: EvaluationIdSchema,
+    callId: z.number().int().nonnegative(),
+    reply: ShellCallReplySchema,
+  }),
 ]);
 export type ShellHostRequest = z.infer<typeof ShellHostRequestSchema>;

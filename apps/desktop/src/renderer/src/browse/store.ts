@@ -190,6 +190,8 @@ interface BrowseUiState {
   ) => void;
   /** Opens a new shell tab and shows it; returns its id. */
   openShellTab: (target: { connectionId: string; database: string }) => string;
+  /** A shell's database changed (`use`). */
+  setShellDatabase: (id: string, database: string) => void;
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
@@ -252,6 +254,14 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     useConnectionsUi.getState().select(null);
     return id;
   },
+  setShellDatabase: (id, database) =>
+    set((ui) => ({
+      tabs: ui.tabs.map((tab) =>
+        tab.id === id && tab.kind === 'shell' && tab.database !== database
+          ? { ...tab, database }
+          : tab,
+      ),
+    })),
   activateTab: (id) => {
     set({ activeTabId: id });
     useConnectionsUi.getState().select(null);

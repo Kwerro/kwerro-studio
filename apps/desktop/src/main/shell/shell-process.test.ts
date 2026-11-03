@@ -104,11 +104,18 @@ describe('ShellProcess', () => {
       const printed: Array<[string[], number]> = [];
       const running = shell.evaluate('print(1); 2', {
         timeLimitMs: 1_000,
+        database: 'test',
         onPrint: (lines, dropped) => printed.push([lines, dropped]),
       });
       const evaluationId = child.lastEvaluationId();
       expect(child.sent).toEqual([
-        { type: 'evaluate', evaluationId, code: 'print(1); 2', timeLimitMs: 1_000 },
+        {
+          type: 'evaluate',
+          evaluationId,
+          code: 'print(1); 2',
+          timeLimitMs: 1_000,
+          database: 'test',
+        },
       ]);
       child.send({ type: 'print', evaluationId, lines: ['1', 'one'], dropped: 3 });
       child.send({
@@ -127,9 +134,9 @@ describe('ShellProcess', () => {
 
     it('runs one evaluation at a time', async () => {
       const shell = await started();
-      void shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      void shell.evaluate('1', { timeLimitMs: 1_000, database: 'test', onPrint: () => undefined });
       await expect(
-        shell.evaluate('2', { timeLimitMs: 1_000, onPrint: () => undefined }),
+        shell.evaluate('2', { timeLimitMs: 1_000, database: 'test', onPrint: () => undefined }),
       ).rejects.toEqual(new ShellProcessError('BUSY'));
       expect(child.sent).toHaveLength(1);
     });
@@ -138,6 +145,7 @@ describe('ShellProcess', () => {
       const shell = await started();
       const running = shell.evaluate('secretInput()', {
         timeLimitMs: 1_000,
+        database: 'test',
         onPrint: () => undefined,
       });
       const evaluationId = child.lastEvaluationId();
@@ -162,7 +170,11 @@ describe('ShellProcess', () => {
       ['a second ready', { type: 'ready' }],
     ])('is killed for %s', async (_, message) => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.send(message);
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
       expect(child.killed).toBe(true);
@@ -172,7 +184,11 @@ describe('ShellProcess', () => {
 
     it('is killed for a message about another evaluation', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.send({ type: 'result', evaluationId: crypto.randomUUID(), outcome: { kind: 'none' } });
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
     });
@@ -182,7 +198,7 @@ describe('ShellProcess', () => {
       child.send({ type: 'print', evaluationId: crypto.randomUUID(), lines: ['x'], dropped: 0 });
       expect(child.killed).toBe(true);
       await expect(
-        shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined }),
+        shell.evaluate('1', { timeLimitMs: 1_000, database: 'test', onPrint: () => undefined }),
       ).rejects.toEqual(new ShellProcessError('ENDED'));
     });
 
@@ -195,14 +211,22 @@ describe('ShellProcess', () => {
       ['a negative drop count', { lines: [], dropped: -1 }],
     ])('is killed for %s', async (_, batch) => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.send({ type: 'print', evaluationId: child.lastEvaluationId(), ...batch });
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'protocolError' } });
     });
 
     it('is killed for a result that is not well formed', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.send({
         type: 'result',
         evaluationId: child.lastEvaluationId(),
@@ -219,7 +243,11 @@ describe('ShellProcess', () => {
       ]) {
         child = new FakeChild();
         const shell = await started();
-        const running = shell.evaluate('x', { timeLimitMs: 1_000, onPrint: () => undefined });
+        const running = shell.evaluate('x', {
+          timeLimitMs: 1_000,
+          database: 'test',
+          onPrint: () => undefined,
+        });
         child.send({
           type: 'result',
           evaluationId: child.lastEvaluationId(),
@@ -236,6 +264,7 @@ describe('ShellProcess', () => {
       const running = shell.evaluate('x', {
         evaluationId,
         timeLimitMs: 1_000,
+        database: 'test',
         onPrint: () => undefined,
       });
       expect(child.lastEvaluationId()).toBe(evaluationId);
@@ -246,7 +275,11 @@ describe('ShellProcess', () => {
 
     it('is killed for an oversized printed line', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.send({
         type: 'print',
         evaluationId: child.lastEvaluationId(),
@@ -262,6 +295,7 @@ describe('ShellProcess', () => {
       const shell = await started();
       const running = shell.evaluate('while (true) {}', {
         timeLimitMs: 60_000,
+        database: 'test',
         onPrint: () => undefined,
       });
       const evaluationId = child.lastEvaluationId();
@@ -283,6 +317,7 @@ describe('ShellProcess', () => {
       const shell = await started();
       const running = shell.evaluate('while (true) {}', {
         timeLimitMs: 60_000,
+        database: 'test',
         onPrint: () => undefined,
       });
       shell.stop();
@@ -294,7 +329,11 @@ describe('ShellProcess', () => {
 
     it('kills the host when an evaluation runs well past its time limit', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       await vi.advanceTimersByTimeAsync(5_999);
       expect(child.killed).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
@@ -303,7 +342,11 @@ describe('ShellProcess', () => {
 
     it('ends a running evaluation when the host crashes', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       child.exit(1);
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'crashed' } });
       expect(logger.events).toContain('shell.host_exited {"code":1}');
@@ -322,7 +365,11 @@ describe('ShellProcess', () => {
 
     it('ends a running evaluation when closed', async () => {
       const shell = await started();
-      const running = shell.evaluate('1', { timeLimitMs: 1_000, onPrint: () => undefined });
+      const running = shell.evaluate('1', {
+        timeLimitMs: 1_000,
+        database: 'test',
+        onPrint: () => undefined,
+      });
       shell.close();
       expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'closed' } });
       expect(child.killed).toBe(true);

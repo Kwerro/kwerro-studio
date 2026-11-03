@@ -129,21 +129,43 @@ function Display({ display }: { display: ShellDisplay }) {
       </pre>
     );
   }
-  return <Data ejson={display.ejson} shape={display.shape} cutShort={display.cutShort} />;
+  return (
+    <Data
+      ejson={display.ejson}
+      shape={display.shape}
+      cutShort={display.cutShort}
+      more={display.more === true}
+    />
+  );
 }
 
 function Data({
   ejson,
   shape,
   cutShort,
+  more,
 }: {
   ejson: string;
   shape: 'document' | 'documents' | 'value';
   cutShort: { shown: number; total: number } | undefined;
+  /** A cursor's documents, with more that `it` shows. */
+  more: boolean;
 }) {
   // Main checked that it reads, and that it is the shape it says.
   const value = useMemo(() => parseCanonical(ejson), [ejson]);
-  if (shape === 'value') return <Value value={value} />;
+  const moreNote = more && (
+    <p className="text-xs text-muted" data-testid="shell-more">
+      {t('shell.more')}
+    </p>
+  );
+  if (shape === 'value') {
+    return (
+      <>
+        <Value value={value} />
+        {moreNote}
+      </>
+    );
+  }
   const documents = value.type === 'array' ? value.items : [value];
   return (
     <>
@@ -160,6 +182,7 @@ function Data({
       ) : (
         <Documents documents={documents} />
       )}
+      {moreNote}
     </>
   );
 }

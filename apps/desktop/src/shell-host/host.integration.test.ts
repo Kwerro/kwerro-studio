@@ -67,7 +67,13 @@ function startHost(createWorker?: (path: string) => Worker): Harness {
 
 function evaluate(host: Harness, code: string, timeLimitMs = 10_000): string {
   const evaluationId = randomUUID();
-  const request: ShellHostRequest = { type: 'evaluate', evaluationId, code, timeLimitMs };
+  const request: ShellHostRequest = {
+    type: 'evaluate',
+    evaluationId,
+    code,
+    timeLimitMs,
+    database: 'test',
+  };
   host.send(request);
   return evaluationId;
 }
@@ -217,5 +223,51 @@ describe('shell host', () => {
   it('gives up when its worker exits', async () => {
     const host = startHost(() => new Worker('process.exit(3)', { eval: true }));
     await expect(host.fatal).resolves.toBeUndefined();
+  });
+
+  it('sends database calls to main and gives the answers back to the running input', async () => {
+    const host = startHost();
+    await host.next('ready');
+    const evaluationId = evaluate(host, 'print("before"); db.orders.countDocuments({}) + 1');
+    const call = (await host.next('call')) as Extract<ShellHostMessage, { type: 'call' }>;
+    expect(call).toMatchObject({ evaluationId, operation: { op: 'count', collection: 'orders' } });
+    // What was printed before the call is sent first.
+    expect(host.received.map((message) => message.type)).toEqual(['ready', 'print', 'call']);
+    // A reply for another evaluation is not passed on.
+    host.send({
+      type: 'reply',
+      evaluationId: randomUUID(),
+      callId: call.callId,
+      reply: { ok: true, ejson: '{"$numberInt":"1"}' },
+    });
+    host.send({
+      type: 'reply',
+      evaluationId,
+      callId: call.callId,
+      reply: { ok: true, ejson: '{"$numberInt":"41"}' },
+    });
+    expect((await result(host)).outcome).toEqual({
+      kind: 'value',
+      display: { type: 'data', shape: 'value', ejson: '{"$numberInt":"42"}' },
+    });
+  });
+
+  it('stops an input whose call main answers with an error after Stop', async () => {
+    const host = startHost();
+    await host.next('ready');
+    const evaluationId = evaluate(host, 'while (true) { try { db.x.findOne() } catch {} }');
+    const call = (await host.next('call')) as Extract<ShellHostMessage, { type: 'call' }>;
+    host.send({ type: 'stop', evaluationId });
+    host.send({
+      type: 'reply',
+      evaluationId,
+      callId: call.callId,
+      reply: { ok: false, error: { name: 'BurrowlyError', message: 'Stopped.' } },
+    });
+    expect((await result(host)).outcome).toEqual({
+      kind: 'stopped',
+      reason: 'stop',
+      restarted: false,
+    });
   });
 });

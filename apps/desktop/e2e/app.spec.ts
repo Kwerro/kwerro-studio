@@ -2556,6 +2556,25 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
   await enterInput(input, 'typeof a');
   await expect(entries.last().getByTestId('shell-value')).toHaveText('undefined');
 
+  // Reads go through main: a cursor shows 20 documents, and `it` goes on with it.
+  await enterInput(input, 'db.paged.find({}, { _id: 0, n: 1 }).sort({ n: 1 })');
+  await expect(entries.last()).toContainText('20 documents');
+  await expect(entries.last().getByTestId('shell-more')).toHaveText('Type it for more.');
+  await expect(entries.last().getByRole('treeitem', { name: /^n 0\b/ })).toBeVisible();
+  await enterInput(input, 'it');
+  await expect(entries.last().getByRole('treeitem', { name: /^n 20\b/ })).toBeVisible();
+  await enterInput(
+    input,
+    'db.paged.find({ n: { $lt: 3 } }).sort({ n: 1 }).forEach((d) => print(d.label))',
+  );
+  await expect(entries.last().getByTestId('shell-print')).toHaveText('item 0\nitem 1\nitem 2');
+
+  // `use` switches the shell's database, and its tab follows.
+  await enterInput(input, 'use edits');
+  await expect(tabs.getByRole('tab', { name: 'Shell: edits' })).toBeVisible();
+  await enterInput(input, 'use shop');
+  await expect(shellTab).toBeVisible();
+
   // A second shell on the same database, from the tab strip.
   await page.getByRole('button', { name: 'Open a shell on shop' }).click();
   await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(2);

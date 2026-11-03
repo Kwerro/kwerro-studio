@@ -8,7 +8,8 @@ import type { ShellWorkerData } from './worker';
  * A shell host relays between main and its worker thread. It keeps the stop
  * flag the worker's engine checks while user code runs, and sets it when main
  * asks to stop the evaluation that is running. It holds no database access
- * and no credentials: in later slices, database calls go to main.
+ * and no credentials: the worker's database calls go to main, and main's
+ * replies to the running evaluation come back to the worker.
  */
 
 export interface HostPort {
@@ -48,6 +49,10 @@ export function runShellHost(options: ShellHostOptions): void {
     const request = parsed.data;
     if (request.type === 'stop') {
       if (request.evaluationId === running) Atomics.store(flag, 0, 1);
+      return;
+    }
+    if (request.type === 'reply') {
+      if (request.evaluationId === running) worker.postMessage(request);
       return;
     }
     // Main sends one evaluation at a time; a second while one runs is ignored.

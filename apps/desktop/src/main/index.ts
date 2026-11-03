@@ -184,7 +184,7 @@ if (!app.requestSingleInstanceLock()) {
       remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
     });
     const shells = new ShellService({
-      isConnected: (id) => sessions.client(id) !== undefined,
+      client: (id) => sessions.client(id),
       startProcess: ({ onEnded }) =>
         ShellProcess.start({ fork: forkShellHost, logger, ...(onEnded && { onEnded }) }),
       history: shellHistory,

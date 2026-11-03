@@ -61,7 +61,7 @@ const timer = setTimeout(() => { console.error('The shell worker did not answer.
 worker.on('error', (error) => { console.error('The shell worker failed: ' + error.message); process.exit(1); });
 worker.on('message', (message) => {
   if (message.type === 'ready') {
-    worker.postMessage({ type: 'evaluate', evaluationId: '00000000-0000-4000-8000-000000000000', code: '1 + 1', timeLimitMs: 10000 });
+    worker.postMessage({ type: 'evaluate', evaluationId: '00000000-0000-4000-8000-000000000000', code: '1 + 1', timeLimitMs: 10000, database: 'test' });
   } else if (message.type === 'result') {
     clearTimeout(timer);
     const ok = message.outcome.kind === 'value' && message.outcome.display.ejson === '{"$numberInt":"2"}';

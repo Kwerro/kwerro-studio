@@ -18,6 +18,8 @@ export type Display =
       ejson: string;
       shown?: number;
       total?: number;
+      /** A cursor's documents, with more for `it`. */
+      more?: boolean;
     }
   | { type: 'text'; text: string };
 

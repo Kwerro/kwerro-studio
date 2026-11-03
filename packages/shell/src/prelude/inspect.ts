@@ -10,6 +10,7 @@
  */
 
 import { SHOW, isBsonClassValue } from './bson';
+import { SHELL_TEXT, isShellObject } from './shell-text';
 
 /** Objects nested deeper than this show as `[Object]` or `[Array]`. */
 const MAX_DEPTH = 6;
@@ -74,6 +75,7 @@ function scalarText(value: unknown, quoteStrings: boolean): string | undefined {
     default:
       if (value === null) return 'null';
       if (isBsonClassValue(value)) return value[SHOW](showNested);
+      if (isShellObject(value)) return value[SHELL_TEXT]();
       if (value instanceof Date) {
         return Number.isNaN(value.getTime()) ? 'Invalid Date' : `ISODate("${value.toISOString()}")`;
       }

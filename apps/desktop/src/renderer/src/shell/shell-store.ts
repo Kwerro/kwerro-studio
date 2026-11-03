@@ -82,9 +82,15 @@ function receiveOutput({ shellId, evaluationId, lines, dropped }: ShellOutput): 
   if (tabId) updateEntry(tabId, evaluationId, (entry) => appendLines(entry, lines, dropped));
 }
 
-function receiveStatus({ shellId, status }: ShellStatusEvent): void {
+function receiveStatus({ shellId, status, database }: ShellStatusEvent): void {
   const tabId = tabOfShell(shellId);
-  if (tabId) update(tabId, () => ({ status }));
+  if (!tabId) return;
+  // `use` changed the database: the tab's title and its history follow.
+  update(tabId, (session) => ({
+    status,
+    ...(session.ref.database !== database && { ref: { ...session.ref, database } }),
+  }));
+  useBrowseUi.getState().setShellDatabase(tabId, database);
 }
 
 /** Closes in main the shells whose tabs are gone. */

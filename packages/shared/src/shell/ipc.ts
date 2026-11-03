@@ -125,5 +125,7 @@ export type ShellStatus = (typeof shellStatuses)[number];
 export const ShellStatusEventSchema = z.object({
   shellId: ShellIdSchema,
   status: z.enum(shellStatuses),
+  /** The shell's database, which `use` changes. */
+  database: DatabaseNameSchema,
 });
 export type ShellStatusEvent = z.infer<typeof ShellStatusEventSchema>;

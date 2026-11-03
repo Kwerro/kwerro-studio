@@ -3,11 +3,15 @@
 import { randomUUID } from 'node:crypto';
 import { parseCanonical } from '@burrowly/core';
 import {
+  SHELL_CALLS_MAX_PENDING,
   ShellHostMessageSchema,
+  ShellOperationSchema,
+  type ShellCallReply,
   type ShellDisplay,
   type ShellEndReason,
   type ShellHostRequest,
   type ShellNotice,
+  type ShellOperation,
   type ShellOutcome,
 } from '@burrowly/shared';
 import type { Logger } from '../logger';
@@ -18,6 +22,10 @@ import type { Logger } from '../logger';
  * checked against the protocol schemas, and one that does not fit, or does
  * not belong to the running evaluation, ends the host. So does a result whose
  * Extended JSON does not read as the data it claims to be.
+ *
+ * The host's database calls are checked against the operation list; one that
+ * does not fit is answered with an error (it holds what the user typed), and
+ * the rest go to `onCall`. Replies go only to the evaluation still running.
  *
  * One evaluation runs at a time. Stop asks the host to interrupt it; if no
  * result arrives within the grace period, the host is killed. A watchdog
@@ -49,8 +57,12 @@ export interface EvaluateOptions {
   /** Ties printed output to this evaluation; a new id when not given. */
   evaluationId?: string;
   timeLimitMs: number;
+  /** The shell's database, which `db` starts at. */
+  database: string;
   /** A batch of printed lines; `dropped` counts lines the host left out of it. */
   onPrint: (lines: string[], dropped: number) => void;
+  /** Runs a database call; without it, every call is refused. */
+  onCall?: (operation: ShellOperation) => Promise<ShellCallReply>;
 }
 
 export interface ShellProcessOptions {
@@ -66,6 +78,9 @@ export interface ShellProcessOptions {
 interface Running {
   evaluationId: string;
   onPrint: (lines: string[], dropped: number) => void;
+  onCall: ((operation: ShellOperation) => Promise<ShellCallReply>) | undefined;
+  /** Calls waiting for an answer, by id. */
+  calls: Set<number>;
   resolve(run: ShellRun): void;
   timers: Array<ReturnType<typeof setTimeout>>;
 }
@@ -133,7 +148,7 @@ export class ShellProcess {
 
   evaluate(
     code: string,
-    { evaluationId = randomUUID(), timeLimitMs, onPrint }: EvaluateOptions,
+    { evaluationId = randomUUID(), timeLimitMs, database, onPrint, onCall }: EvaluateOptions,
   ): Promise<ShellRun> {
     if (this.ended) return Promise.reject(new ShellProcessError('ENDED'));
     if (this.running) return Promise.reject(new ShellProcessError('BUSY'));
@@ -145,8 +160,15 @@ export class ShellProcess {
         },
         timeLimitMs + (this.options.watchdogGraceMs ?? DEFAULT_WATCHDOG_GRACE_MS),
       );
-      this.running = { evaluationId, onPrint, resolve, timers: [watchdog] };
-      this.child.postMessage({ type: 'evaluate', evaluationId, code, timeLimitMs });
+      this.running = {
+        evaluationId,
+        onPrint,
+        onCall,
+        calls: new Set(),
+        resolve,
+        timers: [watchdog],
+      };
+      this.child.postMessage({ type: 'evaluate', evaluationId, code, timeLimitMs, database });
     });
   }
 
@@ -182,6 +204,15 @@ export class ShellProcess {
       running.onPrint(message.lines, message.dropped);
       return;
     }
+    if (message.type === 'call') {
+      if (running.calls.has(message.callId)) {
+        this.options.logger.warn('shell.protocol_error');
+        this.end('protocolError');
+        return;
+      }
+      this.call(running, message.callId, message.operation);
+      return;
+    }
     if (message.outcome.kind === 'value' && !isWellFormed(message.outcome.display)) {
       this.options.logger.warn('shell.protocol_error');
       this.end('protocolError');
@@ -192,6 +223,32 @@ export class ShellProcess {
         ? { outcome: message.outcome, notice: message.notice }
         : { outcome: message.outcome },
     );
+  }
+
+  /** Runs a call, and answers it if its evaluation is still running. */
+  private call(running: Running, callId: number, raw: unknown): void {
+    const operation = ShellOperationSchema.safeParse(raw);
+    const answer = (reply: ShellCallReply): void => {
+      running.calls.delete(callId);
+      if (this.running !== running || this.ended) return;
+      this.child.postMessage({ type: 'reply', evaluationId: running.evaluationId, callId, reply });
+    };
+    running.calls.add(callId);
+    if (!operation.success) {
+      answer(refusal('The shell asked for something Burrowly does not do.'));
+      return;
+    }
+    if (running.calls.size > SHELL_CALLS_MAX_PENDING) {
+      answer(refusal('Too many database calls are waiting at once.'));
+      return;
+    }
+    if (!running.onCall) {
+      answer(refusal('This shell cannot reach a database.'));
+      return;
+    }
+    running
+      .onCall(operation.data)
+      .then(answer, () => answer(refusal('The call could not be completed.')));
   }
 
   private finish(run: ShellRun): void {
@@ -216,6 +273,10 @@ export class ShellProcess {
     this.finish({ outcome: { kind: 'hostEnded', reason: this.ended } });
     this.options.onEnded?.(this.ended);
   }
+}
+
+function refusal(message: string): ShellCallReply {
+  return { ok: false, error: { name: 'BurrowlyError', message } };
 }
 
 /** Data reads as Extended JSON of the shape it claims: one document, or an array of them. */

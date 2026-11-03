@@ -22,9 +22,14 @@ import {
   makeUuid,
   setRandomSource,
 } from './bson';
+import { drive, requestFlow, setCallHost, type CallHost } from './call';
+import { show } from './show';
+import { Cursor, SHOWN_BATCH, TAKE, type ShownBatch } from './cursor';
+import { checkDatabaseName, databaseNamed, Database } from './database';
 import { displayOf, type Display } from './display';
 import { CUT_SHORT, inspect } from './inspect';
 import { PRINT_MAX_LENGTH, VALUE_MAX_LENGTH } from './limits';
+import { SHELL_TEXT } from './shell-text';
 
 /*
  * The shell prelude: Burrowly's own code that runs inside QuickJS once, before
@@ -40,11 +45,15 @@ import { PRINT_MAX_LENGTH, VALUE_MAX_LENGTH } from './limits';
  * a copy.
  */
 
-interface HostBridge {
+interface HostBridge extends CallHost {
   /** Sends one printed line to the output. */
   print(text: string): void;
   /** `count` random bytes, as hex. */
   random(count: number): string;
+  /** Set by the engine before each input: the shell's database, which `db` starts at. */
+  database?: string;
+  /** Set by the engine while it shows an input's value. */
+  value?: unknown;
   /** Set by the prelude: how an input's value is shown, or undefined for none. */
   display?: (value: unknown) => Display | undefined;
   /** Set by the prelude: a value as text (for thrown values that are not errors). */
@@ -70,6 +79,23 @@ function callable<T extends Constructor>(name: string, type: T): T {
     apply: (target, _this, args: unknown[]) =>
       Reflect.construct(target as unknown as new (...rest: unknown[]) => unknown, args),
   });
+}
+
+/** Documents shown at once for a cursor, by `it`: data in the document views, with `more`. */
+class CursorBatch implements ShownBatch {
+  constructor(
+    readonly documents: unknown[],
+    readonly more: boolean,
+  ) {}
+
+  [SHELL_TEXT](): string {
+    return inspect(this.documents, VALUE_MAX_LENGTH - CUT_SHORT.length);
+  }
+}
+
+function shownBatch(batch: ShownBatch): Display {
+  const display = displayOf(batch.documents, VALUE_MAX_LENGTH);
+  return display.type === 'data' && batch.more ? { ...display, more: true } : display;
 }
 
 function install(host: HostBridge): void {
@@ -111,8 +137,69 @@ function install(host: HostBridge): void {
   };
   for (const [name, value] of Object.entries(globals)) define(name, value);
 
-  host.display = (value: unknown): Display | undefined =>
-    value === undefined ? undefined : displayOf(value, VALUE_MAX_LENGTH);
+  setCallHost(host);
+
+  // The shell's database: set by `use` or by assigning `db`, else main's for the shell.
+  let current: string | undefined;
+  const database = (): Database => {
+    current ??= checkDatabaseName(host.database ?? 'test');
+    return databaseNamed(current);
+  };
+  Object.defineProperty(globalThis, 'db', {
+    get: database,
+    set: (value: unknown) => {
+      if (!(value instanceof Database)) throw new TypeError('db can only be set to a database.');
+      current = value.getName();
+    },
+    configurable: true,
+  });
+
+  define('use', (name: unknown): unknown => {
+    const checked = checkDatabaseName(name);
+    const switched = (): string => {
+      current = checked;
+      return `switched to db ${checked}`;
+    };
+    const reply = drive(requestFlow({ op: 'use', database: checked }));
+    return reply instanceof Promise ? reply.then(switched) : switched();
+  });
+
+  /** The cursor `it` goes on with: the last one shown. */
+  let shown: Cursor | undefined;
+  Object.defineProperty(globalThis, 'it', {
+    get: (): unknown => {
+      if (!shown)
+        throw new Error('There is no cursor to go on with: run a find or an aggregate first.');
+      const batch = drive(shown[TAKE](SHOWN_BATCH));
+      const wrap = ({ documents, more }: ShownBatch) => new CursorBatch(documents, more);
+      return batch instanceof Promise ? batch.then(wrap) : wrap(batch);
+    },
+    configurable: true,
+  });
+
+  define('show', (what: unknown): unknown =>
+    show(String(what), database(), (text) => host.print(text)),
+  );
+
+  host.display = (value: unknown): Display | undefined => {
+    if (value === undefined) return undefined;
+    if (value instanceof CursorBatch) return shownBatch(value);
+    if (value instanceof Cursor) {
+      const batch = drive(value[TAKE](SHOWN_BATCH));
+      // Shown while the engine can wait for main, so the batch is here.
+      if (batch instanceof Promise) return displayOf(value, VALUE_MAX_LENGTH);
+      shown = value;
+      return shownBatch(batch);
+    }
+    return displayOf(value, VALUE_MAX_LENGTH);
+  };
+  // The engine shows an input's value by running this, so that showing may read from main.
+  Object.defineProperty(globalThis, '__burrowlyShow', {
+    value: (): Display | undefined => host.display?.(host.value),
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
   host.text = (value: unknown): string => inspect(value, VALUE_MAX_LENGTH - CUT_SHORT.length);
 }
 

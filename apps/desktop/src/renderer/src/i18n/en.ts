@@ -1345,6 +1345,7 @@ export const en = {
     'Showing the first {shown} of {total} documents: all of them are too large to show.',
   'shell.document': '1 document',
   'shell.documents': '{count} documents',
+  'shell.more': 'Type it for more.',
 } as const;
 
 export type MessageKey = keyof typeof en;
