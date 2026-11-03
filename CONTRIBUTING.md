@@ -75,6 +75,11 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   parser, autocomplete and hover help. A new method is added there, then to the switch in
   `apps/desktop/src/main/script/script-runner.ts` that maps each operation to one fixed
   function. Never look a method up by name from the user's text.
+- A write method goes in the same table, marked `write: true`, and gets a case in both
+  switches of `apps/desktop/src/main/edit/script-writes.ts`: what its preview says (reading
+  only) and how it runs. Commands it sends are written out in the code and carry the run's
+  `comment`, so Stop can find them; add an integration test showing the preview sends no
+  write command and read-only connections send nothing.
 - `db.runCommand`/`adminCommand` run only through the allowlist in
   `apps/desktop/src/main/script/run-command.ts`; a new command needs a rule for each of its
   fields and an integration test showing it only reads. Change streams open only in

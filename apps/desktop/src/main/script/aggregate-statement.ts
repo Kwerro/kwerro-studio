@@ -80,5 +80,10 @@ export function pipelineMaxTime(statement: ScriptStatement, cap: number): number
  * the server allows only there (`$currentOp`).
  */
 export function databaseFor(client: MongoClient, database: string, firstOperator: string): Db {
-  return client.db(ADMIN_STAGES.has(firstOperator) ? 'admin' : database);
+  return client.db(databaseNameFor(database, firstOperator));
+}
+
+/** The name of the database `db.aggregate` runs on; see `databaseFor`. */
+export function databaseNameFor(database: string, firstOperator: string): string {
+  return ADMIN_STAGES.has(firstOperator) ? 'admin' : database;
 }

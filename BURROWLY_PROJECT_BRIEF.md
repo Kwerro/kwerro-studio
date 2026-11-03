@@ -452,7 +452,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - A tab's pipeline is not kept across restarts until sessions are built; save it to keep it.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-### Milestone 6.5: Script methods (reads done 2026-11-02; writes in progress)
+### Milestone 6.5: Script methods (reads done 2026-11-02; writes built 2026-11-03, ticked once they merge)
 Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.
 
 - [x] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
@@ -462,17 +462,17 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 - [x] **Collection information:** `getIndexes`, `getIndexKeys`, `stats` (and `dataSize`, `storageSize`, `totalIndexSize`, `totalSize`), `isCapped`, `latencyStats`, `getShardDistribution`, `getSearchIndexes`.
 - [x] **Database information:** `db.getCollectionNames`, `db.getCollectionInfos`, `db.stats`, `db.version`, `db.serverStatus`, `db.hostInfo`, `db.getProfilingStatus`, `db.currentOp`, `db.aggregate` (database-level stages such as `$documents`, `$currentOp`, `$listSessions`), `db.getUsers`, `db.getRoles`, `db.getUser`, `db.getRole`.
 - [x] **Commands:** `db.runCommand({…})` and `db.adminCommand({…})` for an allowlist of read-only commands (e.g. `ping`, `buildInfo`, `listCollections`, `collStats`, `dbStats`, `serverStatus`, `hostInfo`, `connectionStatus`, `getParameter`, `explain`). Other commands are refused and pointed to the Shell.
-- [ ] **Writes**, refused on read-only connections. Before running they show how many documents would be affected, and ask for confirmation as in Milestone 5:
+- [x] **Writes**, refused on read-only connections. Before running they show how many documents would be affected, and ask for confirmation as in Milestone 5:
   - `insertOne`, `insertMany`
   - `updateOne`, `updateMany`, `replaceOne` (update documents and aggregation-pipeline updates)
   - `deleteOne`, `deleteMany`
   - `findOneAndUpdate`, `findOneAndReplace`, `findOneAndDelete`
   - `bulkWrite`
   - The deprecated `insert`, `update`, `remove`, `save` and `findAndModify` run as their modern equivalents, with a hint.
-- [ ] **Indexes** (writes, same rules): `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`, `hideIndex`, `unhideIndex`; Atlas Search: `createSearchIndex`, `updateSearchIndex`, `dropSearchIndex`.
-- [ ] **Collections and databases** (writes, same rules): `db.createCollection` (with validators, capped, time-series and clustered options), `db.createView`, `db.coll.renameCollection`, `db.coll.validate`, `db.setProfilingLevel`, `db.killOp`. The destructive `db.coll.drop()` and `db.dropDatabase()` ask you to type the name to confirm.
+- [x] **Indexes** (writes, same rules): `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`, `hideIndex`, `unhideIndex`; Atlas Search: `createSearchIndex`, `updateSearchIndex`, `dropSearchIndex`.
+- [x] **Collections and databases** (writes, same rules): `db.createCollection` (with validators, capped, time-series and clustered options), `db.createView`, `db.coll.renameCollection`, `db.coll.validate`, `db.setProfilingLevel`, `db.killOp`. The destructive `db.coll.drop()` and `db.dropDatabase()` ask you to type the name to confirm.
 - [x] Autocomplete, syntax checks, argument hints and hover help for every read method and option above, including where each one can appear in a chain.
-- [ ] The same for the write methods, indexes, collections and databases.
+- [x] The same for the write methods, indexes, collections and databases, and inside their arguments (update operators, index keys, a bulkWrite's operations).
 
 > Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`; the writes follow on `feat/milestone-6.5-script-writes`, and the milestone is done when both have merged):
 > - **One method table.** `packages/core/src/query/script-methods.ts` lists every method Script mode accepts. For each one it records:
@@ -507,7 +507,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - Script pipelines read only through `aggregateRead`, which now also takes a `Db` for `db.aggregate`.
 >   - A pipeline ending in `$out` or `$merge` must be run on its own, and goes to Milestone 6's write dialog through `edit:pipeline-preview`'s new `script` field. That write path is unchanged: read-only refusal, preview, confirmation, time limit and Stop.
 >   - A write run never sends the statement's own `comment`, because the run keeps its `burrowly-pipeline:` comment so that Stop can find it.
->   - `db.aggregate` writes are refused until the writes land.
+>   - `db.aggregate` writes were refused here; the writes below run them through the same dialog.
 >   - **Different from mongosh:** a `db.aggregate` whose first stage is `$currentOp` runs on `admin`, where the server requires it.
 >   - Stages written as separate arguments (`aggregate({…}, {…})`) are not accepted; the stages go in one array.
 > - **Explain.**
@@ -572,6 +572,85 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - Plans from the slot-based engine have no per-stage counts or times; the viewer shows the totals.
 >   - `tailable`, `batchSize` and `noCursorTimeout` have no effect on page reads; use `watch` for live changes.
 >   - A change stream's events are not kept across reloads or restarts.
+>   - Not verified by hand on Windows and Linux; those rely on CI.
+
+> Milestone 6.5 notes (writes, built 2026-11-03 on `feat/milestone-6.5-script-writes`):
+> - **One write path.** Script writes run through `WriteService`. Each operation maps to one fixed function in `main/edit/script-writes.ts`, through a switch that covers every write. Nothing is looked up by name from the user's text. New IPC, which Stop shares through `edit:cancel`:
+>   - `edit:script-preview` takes the statement and returns what it would do and how it must be confirmed.
+>   - `edit:script-run` takes only the preview's id.
+> - **Preview first.** In this order:
+>   1. A read-only connection is refused with `READ_ONLY` before anything is sent.
+>   2. Main parses the statement again.
+>   3. The preview reads only, and says what the write would do:
+>      - documents inserted
+>      - how many the filter matches (with the statement's `collation` and `hint`; unknown after 5 s or with `$where`) and the first matching documents, in the statement's sort
+>      - for one-document writes, only whether any document matches
+>      - whether `upsert` may insert
+>      - a `bulkWrite`'s operations by kind
+>      - each index built, dropped, hidden or shown, and whether its name exists
+>      - what a collection, view or database write creates or loses
+>      - the profiler's level before and after
+>      - the operation `killOp` stops (shown, never logged)
+>   4. What main read is kept under a single-use preview id for five minutes. The run takes only that id and checks read-only again.
+> - **Confirmation.** One click, except where the name must be typed:
+>   - `drop` (the collection) and `dropDatabase` (the database)
+>   - a rename with `dropTarget` onto an existing collection (that collection)
+>   - any change that reaches every document: no filter, a match as large as the collection, an unknown count, or a `bulkWrite` with more than 20 writes to many documents to count
+>
+>   Main checks the name again; a missing or wrong name sends nothing.
+> - **Time limits and Stop.**
+>   - Limits: one-document writes 30 s; writes to many documents, `insertMany` and `bulkWrite` 5 minutes; index builds an hour. A `findOneAnd…`'s own `maxTimeMS` may lower its limit, never raise it.
+>   - Each run is tagged `burrowly-script:<id>`. Stop finds it with `$currentOp` and ends it with `killOp`.
+>   - The statement's own `comment` is never sent.
+>   - Index builds are sent as a `createIndexes` command written out in the code, because the driver's helper sends no comment. `killOp` aborts the build and leaves no index; this was checked with a failpoint that holds a build.
+>   - A stopped or timed-out write says that what it did before then stays done.
+> - **Partial results.** An `insertMany` or `bulkWrite` that fails part way says what went in or was done before the error. In order, it stopped at that error; not in order, it carried on and says how many operations failed.
+> - **Deprecated forms.** `insert`, `update`, `remove`, `save` and `findAndModify` are read in `packages/core` as the modern operation they run as, with their arguments and options moved across. For example, `save` with an `_id` becomes `replaceOne` with `upsert`, and `findAndModify`'s `new` becomes `returnDocument: "after"`. They are marked deprecated in the editor, with what they run as.
+> - **Exactly what was previewed.** `dropIndexes()` and drops by key pattern remove the indexes the preview found, by name, never one made since. Dropping, hiding or showing an index that does not exist is refused before anything is sent.
+> - **Results.** What a write did opens as a result tab that keeps main's summary and is never fetched again, so showing it never repeats the write. It holds:
+>   - counts, and inserted or upserted ids (at most 100)
+>   - the document a `findOneAnd…` returned, before or after the change
+>   - each index, collection, view, database or operation changed
+>   - `validate`'s report
+>   - the profiler's level before and after
+>
+>   Open pages of the connection refresh. Script writes cannot be undone, and the dialog and summary say so.
+> - **`db.aggregate` writes** go through Milestone 6's pipeline write dialog and run on the database itself. One starting with `$currentOp` runs on `admin`, where an unqualified `$out` then writes too, and the preview names that database.
+> - **One at a time.** A write runs alone: Run All, or a selection that holds a write and anything else, is refused with a notice.
+> - **History.** A write is recorded in `queries.json` only once it has run; failures are not recorded.
+> - **Lint guard** (extended, none loosened): the write guard now also covers `rename`, `createSearchIndex(es)`, `updateSearchIndex`, `dropSearchIndex`, `setProfilingLevel`, `validateCollection` and `removeUser`, and the `validate`, `convertToCapped`, `compact` and `reIndex` commands.
+> - **Logging.** Operation names, error codes and counts. Never statement text, values, filters, documents, index or collection names, or the operations `killOp` describes.
+> - **Editor help.** Every write method has its signature, help, argument hints and a snippet. Inside the arguments:
+>   - update documents complete update operators, then field names inside them
+>   - an update written as a pipeline completes as a pipeline
+>   - index keys complete fields and directions
+>   - `partialFilterExpression`, `validator` and `findAndModify`'s `query` complete as filters
+>   - a `bulkWrite` offers its six operations, then each one's fields
+>
+>   New syntax error codes: `expectedUpdate`, `expectedReplacement` and `invalidBulkOperation`.
+> - **New IPC:** `edit:script-preview` and `edit:script-run`. No new push events and no new dependencies; no change to the CSP or credential handling.
+> - **Built differently from the plan:**
+>   - Creating a collection that already exists with the same options succeeds on current servers, so the preview says the server refuses only a different one.
+>   - `validate` goes through `WriteService` (refused on read-only connections), because it can block the collection.
+>   - A one-document write's preview says only whether any document matches, without counting them all.
+> - **Tests.**
+>   - Unit tests for every write's grammar, the deprecated forms, the write routing and summary, and completion inside write arguments.
+>   - Integration tests against a real `mongod` (started with test commands for a failpoint) cover:
+>     - every write method, with previews that send no write command
+>     - read-only refusals, and single use and expiry
+>     - name confirmations, with nothing sent without them
+>     - every option sent with its type kept
+>     - partial results, Stop and time limits, and `killOp` on a real query
+>     - an index build aborted by Stop
+>     - `db.aggregate` writes, and no values logged
+>   - Playwright E2E tests: insert, update with the name typed, delete, `findOneAndUpdate`, `bulkWrite`, an index created and dropped, a collection dropped by name, Cancel writing nothing, the run-alone refusal, a refusal on a read-only connection, and update completion.
+>   - Checklist for what CI cannot cover: [docs/manual-testing/script-methods.md](docs/manual-testing/script-methods.md).
+> - **Known limitations:**
+>   - Script writes cannot be undone; single-document undo stays with the document editor.
+>   - Index builds show no progress; Milestone 9's index management may add it.
+>   - Atlas Search index writes, writes on sharded clusters and servers before 6.0 are not covered by CI; see the manual checklist.
+>   - A `comment` on writes, which Stop relies on, needs MongoDB 4.4 or later.
+>   - `killOp` of another user's operation needs the right to see and kill it; otherwise the preview cannot describe it and the server refuses.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
 > Left to the Shell (Milestone 7), not Script mode: user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.

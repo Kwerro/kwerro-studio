@@ -69,6 +69,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       bulkRun: vi.fn(),
       pipelinePreview: vi.fn(),
       pipelineRun: vi.fn(),
+      scriptPreview: vi.fn(),
+      scriptRun: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),
@@ -340,6 +342,45 @@ describe('script handlers', () => {
     ).rejects.toThrow('refused');
     vi.mocked(deps.scripts.run).mockResolvedValue(result);
     await createHandlers(deps)['script:run'](request);
+    expect(deps.queries.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('script write handlers', () => {
+  const request = {
+    previewId: '22222222-2222-4222-8222-222222222222',
+    requestId: '33333333-3333-4333-8333-333333333333',
+  };
+  const response = {
+    operation: 'insertOne',
+    target: { database: 'app', collection: 'users' },
+    counts: { inserted: 1 },
+    ids: ['{"$numberInt":"1"}'],
+    moreIds: false,
+  };
+  const history = {
+    ref: {
+      connectionId: '11111111-1111-4111-8111-111111111111',
+      database: 'app',
+      collection: 'users',
+    },
+    statement: 'db.users.insertOne({ _id: 1 })',
+  };
+
+  it('records the statement once the write has run, and returns only its summary', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.writes.scriptRun).mockResolvedValue({ response, history });
+    await expect(createHandlers(deps)['edit:script-run'](request)).resolves.toEqual(response);
+    expect(deps.queries.record).toHaveBeenCalledWith(history.ref, {
+      mode: 'script',
+      script: history.statement,
+    });
+  });
+
+  it('records nothing when the write fails', async () => {
+    const deps = makeDeps();
+    vi.mocked(deps.writes.scriptRun).mockRejectedValue(new Error('refused'));
+    await expect(createHandlers(deps)['edit:script-run'](request)).rejects.toThrow('refused');
     expect(deps.queries.record).not.toHaveBeenCalled();
   });
 });

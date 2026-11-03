@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
-import { BSON, ObjectId, type Collection, type Document, type MongoClient } from 'mongodb';
+import { BSON, ObjectId, type Collection, type Db, type Document, type MongoClient } from 'mongodb';
 import {
   diffDocuments,
   documentId,
   inlineLiteralText,
   parseDocumentText,
+  isWriteOperation,
   sameValue,
   type BsonDocument,
   type BsonValue,
@@ -17,6 +18,7 @@ import {
   type BulkPreviewResponse,
   type BulkRunResponse,
   type CancelResponse,
+  type CollectionRef,
   type CollectionType,
   type DeleteDocumentResponse,
   type InsertDocumentResponse,
@@ -25,6 +27,8 @@ import {
   type IpcParsedRequest,
   type PipelineWritePreviewResponse,
   type PipelineWriteRunResponse,
+  type ScriptWritePreviewResponse,
+  type ScriptWriteRunResponse,
   type UndoListResponse,
   type UndoOutcome,
   type UpdateDocumentResponse,
@@ -39,14 +43,22 @@ import type { Logger } from '../logger';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import {
   aggregateStatement,
+  databaseNameFor,
   pipelineMaxTime,
   pipelineText,
   pipelineWriteOptions,
 } from '../script/aggregate-statement';
 import { position, queryDocument } from '../query/query-documents';
+import { parsedStatement } from '../script/script-values';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
+import {
+  previewScriptWrite,
+  runScriptWrite,
+  scriptWritePartial,
+  type ScriptWritePlan,
+} from './script-writes';
 import { toWriteError } from './write-errors';
 import { writePipeline, type WritePipeline } from './write-pipeline';
 
@@ -79,6 +91,8 @@ const PIPELINE_WRITE_ERRORS: OperationErrors = {
 
 /** Server-side limit of a bulk change. */
 const BULK_MAX_TIME_MS = 5 * 60_000;
+/** An index build from a script reads every document: it may take this long. */
+const INDEX_MAX_TIME_MS = 60 * 60_000;
 /** Counting what a bulk change matches; after this the count is unknown. */
 const PREVIEW_COUNT_MAX_TIME_MS = 5_000;
 /** How long a preview may be run after it was shown. */
@@ -104,12 +118,30 @@ interface PipelinePreview {
   database: string;
   collection: string;
   pipeline: WritePipeline;
+  /** A `db.aggregate`, which runs on the database (`database`), not a collection. */
+  onDatabase: boolean;
   /** A Script statement's options (collation, let, …); empty for the builder's pipelines. */
   options: Document;
   /** The run's server-side limit. */
   maxTimeMS: number;
   replaces: boolean;
   expiresAt: number;
+}
+
+/** A Script-mode write as previewed, with where it came from for history. */
+interface ScriptPreview extends ScriptWritePlan {
+  connectionId: string;
+  /** The tab's collection, where a statement on the database is kept in history. */
+  tabCollection: string;
+  /** The statement as written, recorded once it has run. */
+  text: string;
+  expiresAt: number;
+}
+
+/** A Script-mode write that ran, with what history keeps of it. */
+export interface ScriptWriteDone {
+  response: ScriptWriteRunResponse;
+  history: { ref: CollectionRef; statement: string };
 }
 
 export interface WriteServiceOptions {
@@ -124,6 +156,8 @@ export interface WriteServiceOptions {
   maxTimeMs?: number;
   /** Server-side time limit for a bulk change (5 minutes). */
   bulkMaxTimeMs?: number;
+  /** Server-side time limit for an index build from a script (an hour). */
+  indexMaxTimeMs?: number;
   /** The session's undoable changes; one is made when not given. */
   journal?: UndoJournal;
 }
@@ -237,6 +271,7 @@ function collectionType(type: unknown): CollectionType {
 export class WriteService {
   private readonly previews = new Map<string, BulkPreview>();
   private readonly pipelinePreviews = new Map<string, PipelinePreview>();
+  private readonly scriptPreviews = new Map<string, ScriptPreview>();
   /** Running bulk changes and pipelines by request id: where they run and the comment that finds them. */
   private readonly runs = new Map<string, { connectionId: string; comment: string }>();
 
@@ -639,16 +674,14 @@ export class WriteService {
     const runMax = this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS;
     // A Script-mode aggregate brings its options and may name another collection.
     const statement = request.script ? aggregateStatement(request.script) : undefined;
-    if (statement?.operation === 'db.aggregate') {
-      throw new UserFacingError(
-        'INVALID_QUERY',
-        'db.aggregate cannot write from a script yet. Run the pipeline on a collection.',
-      );
-    }
-    const pipeline = writePipeline(
-      statement ? pipelineText(statement) : request.pipeline,
-      request.database,
-    );
+    const text = statement ? pipelineText(statement) : request.pipeline;
+    const onDatabase = statement?.operation === 'db.aggregate';
+    // A db.aggregate starting with $currentOp runs on admin, where an unqualified $out writes too.
+    const firstOperator = Object.keys(writePipeline(text, request.database).stages[0] ?? {})[0];
+    const database = onDatabase
+      ? databaseNameFor(request.database, firstOperator ?? '')
+      : request.database;
+    const pipeline = writePipeline(text, database);
     const collection = statement?.collection?.name ?? request.collection;
     const options = statement ? pipelineWriteOptions(statement) : {};
     const maxTimeMS = statement ? pipelineMaxTime(statement, runMax) : runMax;
@@ -679,7 +712,11 @@ export class WriteService {
                 .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
                 .catch(() => null)
             : null,
-          this.countOutput(client, request.database, collection, pipeline, options),
+          this.countOutput(
+            onDatabase ? client.db(database) : client.db(database).collection(collection),
+            pipeline,
+            options,
+          ),
         ]);
         return { targetExists, targetCount, output };
       },
@@ -693,9 +730,10 @@ export class WriteService {
     const previewId = randomUUID();
     this.pipelinePreviews.set(previewId, {
       connectionId: request.connectionId,
-      database: request.database,
+      database,
       collection,
       pipeline,
+      onDatabase,
       options,
       maxTimeMS,
       replaces,
@@ -706,17 +744,15 @@ export class WriteService {
 
   /** How many documents the stages before the write output; null once that takes too long. */
   private async countOutput(
-    client: MongoClient,
-    database: string,
-    collection: string,
+    source: Collection | Db,
     pipeline: WritePipeline,
     options: Document,
   ): Promise<number | null> {
-    const cursor = aggregateRead(
-      client.db(database).collection(collection),
-      [...pipeline.before, { $count: 'count' }],
-      { allowDiskUse: true, ...options, maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS },
-    );
+    const cursor = aggregateRead(source, [...pipeline.before, { $count: 'count' }], {
+      allowDiskUse: true,
+      ...options,
+      maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS,
+    });
     try {
       const [result] = (await cursor.toArray()) as { count?: unknown }[];
       return Number(result?.count ?? 0);
@@ -763,9 +799,8 @@ export class WriteService {
         operator === '$out' ? 'pipeline_out' : 'pipeline_merge',
         connectionId,
         async (client) => {
-          await client
-            .db(preview.database)
-            .collection(preview.collection)
+          const db = client.db(preview.database);
+          await (preview.onDatabase ? db : db.collection(preview.collection))
             .aggregate([...pipeline.stages], {
               allowDiskUse: true,
               ...preview.options,
@@ -790,6 +825,109 @@ export class WriteService {
       return { target, targetCount };
     } catch (error: unknown) {
       throw pipelinePartial(error, pipeline);
+    } finally {
+      this.runs.delete(requestId);
+    }
+  }
+
+  /**
+   * What a Script-mode write would do, and how it must be confirmed.
+   * Read-only connections are refused before anything is sent. Main
+   * parses the statement again; what it read is kept under the returned
+   * id, so exactly this write runs, once, when confirmed.
+   */
+  async scriptPreview(
+    request: IpcParsedRequest<'edit:script-preview'>,
+  ): Promise<ScriptWritePreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const statement = parsedStatement(request.statement);
+    const { operation } = statement;
+    if (!isWriteOperation(operation)) {
+      throw new UserFacingError('INVALID_QUERY', 'This statement does not change data.');
+    }
+    const previewed = await this.options.operations.run(
+      'script_write_preview',
+      request.connectionId,
+      (client) =>
+        previewScriptWrite({
+          client,
+          statement,
+          operation,
+          database: request.database,
+          collection: statement.collection?.name ?? request.collection,
+          limits: {
+            single: this.maxTimeMs,
+            many: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
+            index: this.options.indexMaxTimeMs ?? INDEX_MAX_TIME_MS,
+          },
+        }),
+      undefined,
+      PREVIEW_ERRORS,
+    );
+    const now = this.now();
+    for (const [id, preview] of this.scriptPreviews)
+      if (preview.expiresAt <= now) this.scriptPreviews.delete(id);
+    const previewId = randomUUID();
+    this.scriptPreviews.set(previewId, {
+      ...previewed.plan,
+      connectionId: request.connectionId,
+      tabCollection: request.collection,
+      text: request.statement,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, ...previewed.response };
+  }
+
+  /**
+   * Runs a previewed Script-mode write, once. One that drops or reaches
+   * every document needs the name the preview asked for. It can be
+   * stopped with `cancel`; what it did before then stays done.
+   */
+  async scriptRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IpcParsedRequest<'edit:script-run'>): Promise<ScriptWriteDone> {
+    const preview = this.scriptPreviews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.scriptPreviews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Run the statement again to see what it does.',
+      );
+    }
+    const { confirm } = preview;
+    if (confirm.by === 'name' && confirmation !== confirm.name) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the ${confirm.of} name, ${confirm.name}, to confirm.`,
+      );
+    }
+    this.scriptPreviews.delete(previewId);
+    const { connectionId, operation } = preview;
+    const comment = `burrowly-script:${requestId}`;
+    this.runs.set(requestId, { connectionId, comment });
+    try {
+      const response = await this.write(
+        `script_${operation}`,
+        connectionId,
+        (client) => runScriptWrite(preview, client, comment),
+        requestId,
+      );
+      this.options.logger.info('edit.script_done', { operation, ...response.counts });
+      return {
+        response,
+        history: {
+          ref: {
+            connectionId,
+            database: preview.database,
+            collection: preview.statement.collection?.name ?? preview.tabCollection,
+          },
+          statement: preview.text,
+        },
+      };
+    } catch (error: unknown) {
+      throw scriptWritePartial(error, preview);
     } finally {
       this.runs.delete(requestId);
     }

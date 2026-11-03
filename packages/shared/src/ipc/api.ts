@@ -63,6 +63,12 @@ import type {
   PipelineWriteRunResponse,
 } from '../edit/pipeline';
 import type {
+  ScriptWritePreviewRequest,
+  ScriptWritePreviewResponse,
+  ScriptWriteRunRequest,
+  ScriptWriteRunResponse,
+} from '../edit/script';
+import type {
   PipelineCountRequest,
   PipelineCountResponse,
   PipelineRunRequest,
@@ -217,6 +223,13 @@ export interface BurrowlyApi {
      * Runs a previewed pipeline that writes, once. Stop it with `cancel`.
      */
     pipelineRun(request: PipelineWriteRunRequest): Promise<PipelineWriteRunResponse>;
+    /**
+     * What a Script-mode write (`insertOne(…)`, `drop()`, …) would do, and
+     * how it must be confirmed. Changes nothing; refused on read-only connections.
+     */
+    scriptPreview(request: ScriptWritePreviewRequest): Promise<ScriptWritePreviewResponse>;
+    /** Runs a previewed Script-mode write, once. Stop it with `cancel`. */
+    scriptRun(request: ScriptWriteRunRequest): Promise<ScriptWriteRunResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */

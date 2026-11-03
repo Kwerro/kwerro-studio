@@ -12,6 +12,8 @@ import {
   type QueryParseOptions,
 } from './parse';
 import {
+  BULK_OPERATIONS,
+  BULK_REQUIRED,
   CHAIN_METHODS,
   LEFT_TO_SHELL,
   READ_CONCERNS,
@@ -23,9 +25,10 @@ import {
   type ArgumentName,
   type ArgumentSpec,
   type ChainMethod,
+  type DeprecatedWrite,
   type OperationSpec,
   type ScriptHintCode,
-  type ScriptOperation,
+  type StatementOperation,
   type ValueKind,
   type Verbosity,
 } from './script-methods';
@@ -57,6 +60,8 @@ export interface ScriptHint {
   code: ScriptHintCode;
   offset: number;
   length: number;
+  /** For a deprecated write: the method it runs as. */
+  runsAs?: string;
 }
 
 /** The collection a statement names, and where. */
@@ -83,7 +88,8 @@ export type ScriptEnding = 'count' | 'size' | 'itcount';
 
 /** One statement of a script, read into the operation it names. */
 export interface ScriptStatement {
-  operation: ScriptOperation;
+  /** What runs: a deprecated write is read as the modern operation it runs as. */
+  operation: StatementOperation;
   /** Where the statement starts, and where its last call ends (before any semicolon). */
   start: number;
   end: number;
@@ -167,9 +173,80 @@ export function fitsKind(kind: ValueKind, value: BsonValue): boolean {
       return value.type === 'boolean' || oneOf(value, VERBOSITIES);
     case 'timestamp':
       return value.type === 'timestamp';
+    case 'update':
+      return isUpdate(value);
+    case 'replacement':
+      return isReplacement(value);
+    case 'updateOrReplacement':
+      return isUpdate(value) || isReplacement(value);
+    case 'documents':
+      return value.type === 'array' && value.items.every((item) => item.type === 'document');
+    case 'documentOrDocuments':
+      return value.type === 'document' || fitsKind('documents', value);
+    case 'bulkOperations':
+      return value.type === 'array' && value.items.length > 0 && value.items.every(isBulkOperation);
+    case 'indexNames':
+      return (
+        value.type === 'string' ||
+        (value.type === 'array' &&
+          value.items.length > 0 &&
+          value.items.every((item) => item.type === 'string'))
+      );
+    case 'nameOrDocument':
+      return value.type === 'string' || value.type === 'document';
+    case 'profilingLevel':
+      return isCount(value) && 'value' in value && Number(value.value) <= 2;
+    case 'opid':
+      return isCount(value) || (value.type === 'string' && /^[^:]+:\d+$/.test(value.value));
+    case 'writeConcern':
+      return (
+        value.type === 'document' &&
+        value.fields.every(([key, field]) =>
+          key === 'w'
+            ? isCount(field) || field.type === 'string'
+            : key === 'j'
+              ? field.type === 'boolean'
+              : key === 'wtimeout'
+                ? isCount(field)
+                : false,
+        )
+      );
     case 'any':
       return true;
   }
+}
+
+/** An update: a document of `$` operators, or a pipeline. */
+function isUpdate(value: BsonValue): boolean {
+  if (value.type === 'array') {
+    return value.items.length > 0 && value.items.every((item) => item.type === 'document');
+  }
+  return (
+    value.type === 'document' &&
+    value.fields.length > 0 &&
+    value.fields.every(([key]) => key.startsWith('$'))
+  );
+}
+
+/** A whole document to store: no `$` operators at its top. */
+function isReplacement(value: BsonValue): boolean {
+  return value.type === 'document' && value.fields.every(([key]) => !key.startsWith('$'));
+}
+
+/** One operation of a bulkWrite: `{ updateOne: { filter: …, update: … } }` and the like. */
+function isBulkOperation(value: BsonValue): boolean {
+  if (value.type !== 'document' || value.fields.length !== 1) return false;
+  const [[name, body] = ['', value]] = value.fields;
+  if (!Object.hasOwn(BULK_OPERATIONS, name) || body.type !== 'document') return false;
+  const operation = name as keyof typeof BULK_OPERATIONS;
+  const fields: Readonly<Record<string, ValueKind>> = BULK_OPERATIONS[operation];
+  const present = new Set(body.fields.map(([key]) => key));
+  return (
+    BULK_REQUIRED[operation].every((key) => present.has(key)) &&
+    body.fields.every(
+      ([key, field]) => Object.hasOwn(fields, key) && fitsKind(fields[key] ?? 'any', field),
+    )
+  );
 }
 
 /** The syntax error for an argument that is not of its kind. */
@@ -178,6 +255,10 @@ function kindError(kind: ValueKind): QueryErrorCode {
   if (kind === 'pipeline' || kind === 'array') return 'expectedArray';
   if (kind === 'string') return 'expectedString';
   if (kind === 'count') return 'invalidCount';
+  if (kind === 'update' || kind === 'updateOrReplacement') return 'expectedUpdate';
+  if (kind === 'replacement') return 'expectedReplacement';
+  if (kind === 'bulkOperations') return 'invalidBulkOperation';
+  if (kind === 'documents') return 'expectedArray';
   return 'invalidArguments';
 }
 
@@ -281,11 +362,12 @@ class ScriptParser extends Parser {
       }
     }
 
-    const operation = operationNamed(scope, method);
-    if (!operation) return this.unknownMethod(scope, method, methodStart);
-    const spec: OperationSpec = SCRIPT_OPERATIONS[operation];
+    const named = operationNamed(scope, method);
+    if (!named) return this.unknownMethod(scope, method, methodStart);
+    const spec: OperationSpec = SCRIPT_OPERATIONS[named];
     const statement: ScriptStatement = {
-      operation,
+      // A deprecated write is set to what it runs as once its arguments are read.
+      operation: named as StatementOperation,
       start,
       end: this.pos,
       method: { start: methodStart, end: methodStart + method.length },
@@ -296,13 +378,127 @@ class ScriptParser extends Parser {
       ...(explain && { explain }),
     };
     this.methodArguments(statement, spec.args, methodStart);
-    if (spec.hint) this.hint(statement, spec.hint, statement.method.start, statement.method.end);
+    if (spec.runsAs) {
+      statement.operation = this.modernWrite(statement, named as DeprecatedWrite);
+      this.hint(statement, 'writeIsDeprecated', statement.method.start, statement.method.end);
+      const hint = statement.hints.at(-1);
+      if (hint) hint.runsAs = SCRIPT_OPERATIONS[statement.operation].method;
+    } else if (spec.hint) {
+      this.hint(statement, spec.hint, statement.method.start, statement.method.end);
+    }
     statement.end = this.pos;
 
     const sortCall = this.chain(statement, spec);
-    if (operation === 'find') statement.query = findQuery(statement, sortCall);
+    if (statement.operation === 'find') statement.query = findQuery(statement, sortCall);
     if (this.peek() === ';') this.pos += 1;
     return statement;
+  }
+
+  /**
+   * A deprecated write read as the modern operation it runs as, with its
+   * arguments and options moved to where that operation keeps them, as
+   * the shell runs them. Returns the operation.
+   */
+  private modernWrite(statement: ScriptStatement, deprecated: DeprecatedWrite): StatementOperation {
+    const { args, options } = statement;
+    const flag = (name: string): boolean => {
+      const value = options[name]?.value;
+      delete options[name];
+      return value?.type === 'boolean' && value.value;
+    };
+    const wrong = (name: string) => {
+      const value = options[name];
+      if (value) this.fail('invalidOption', value.start, value.end);
+    };
+    const option = (name: string, value: BsonValue, at: ScriptValue) => {
+      options[name] = { value, text: '', start: at.start, end: at.end };
+    };
+    switch (deprecated) {
+      case 'insert': {
+        const documents = args.documents;
+        if (documents?.value.type !== 'document') return 'insertMany';
+        delete args.documents;
+        args.document = documents;
+        delete options['ordered'];
+        return 'insertOne';
+      }
+      case 'update': {
+        const update = args.update;
+        const many = flag('multi');
+        if (!update || isUpdate(update.value)) return many ? 'updateMany' : 'updateOne';
+        // A whole document: the shell replaces the one document it matches.
+        if (many) this.fail('expectedUpdate', update.start, update.end);
+        wrong('arrayFilters');
+        delete args.update;
+        args.replacement = update;
+        return 'replaceOne';
+      }
+      case 'remove':
+        return flag('justOne') ? 'deleteOne' : 'deleteMany';
+      case 'save': {
+        const document = args.document;
+        const id =
+          document?.value.type === 'document'
+            ? document.value.fields.find(([key]) => key === '_id')?.[1]
+            : undefined;
+        if (!document || !id) return 'insertOne';
+        // With an _id, the shell replaces that document, or inserts it when there is none.
+        delete args.document;
+        args.replacement = document;
+        args.filter = {
+          value: { type: 'document', fields: [['_id', id]] },
+          text: '',
+          start: document.start,
+          end: document.end,
+        };
+        option('upsert', TRUE, document);
+        return 'replaceOne';
+      }
+      case 'findAndModify': {
+        const query = options['query'];
+        delete options['query'];
+        args.filter = query ?? {
+          value: { type: 'document', fields: [] },
+          text: '{}',
+          start: statement.method.start,
+          end: statement.method.end,
+        };
+        const fields = options['fields'];
+        delete options['fields'];
+        if (fields) options['projection'] = fields;
+        const returnsNew = options['new'];
+        if (flag('new') && returnsNew) {
+          option('returnDocument', { type: 'string', value: 'after' }, returnsNew);
+        }
+        const update = options['update'];
+        delete options['update'];
+        const removeValue = options['remove'];
+        if (flag('remove')) {
+          if (update) this.fail('invalidOption', update.start, update.end);
+          for (const name of [
+            'upsert',
+            'arrayFilters',
+            'returnDocument',
+            'bypassDocumentValidation',
+          ]) {
+            wrong(name);
+          }
+          return 'findOneAndDelete';
+        }
+        if (!update) {
+          const at = removeValue ?? { start: statement.method.start, end: this.pos };
+          return this.fail('invalidArguments', at.start, at.end);
+        }
+        if (isUpdate(update.value)) {
+          args.update = update;
+          return 'findOneAndUpdate';
+        }
+        if (!isReplacement(update.value)) this.fail('expectedUpdate', update.start, update.end);
+        wrong('arrayFilters');
+        args.replacement = update;
+        return 'findOneAndReplace';
+      }
+    }
   }
 
   private unknownMethod(scope: OperationSpec['scope'], method: string, at: number): never {

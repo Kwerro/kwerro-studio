@@ -33,6 +33,14 @@ const DRIVER_WRITES = [
   'dropIndex',
   'dropIndexes',
   'renameCollection',
+  'rename',
+  'createSearchIndex',
+  'createSearchIndexes',
+  'updateSearchIndex',
+  'dropSearchIndex',
+  'setProfilingLevel',
+  'validateCollection',
+  'removeUser',
 ].join('|');
 
 /** Server commands that change data or schema, as the first key of `db.command({...})`. */
@@ -71,6 +79,10 @@ const COMMAND_WRITES = [
   'createSearchIndexes',
   'updateSearchIndex',
   'dropSearchIndex',
+  'validate',
+  'convertToCapped',
+  'compact',
+  'reIndex',
 ].join('|');
 
 /** The write guard's rules for main, shared by the files with exceptions below. */

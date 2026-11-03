@@ -219,9 +219,9 @@ describe('parseScriptStatement: errors', () => {
     ['db.createUser({ user: "a" })', 'leftToShell', 'createUser'],
     ['db.users.mapReduce("a", "b")', 'leftToShell', 'mapReduce'],
     ['db.users.find().map(f)', 'leftToShell', 'map'],
-    ['db.users.insertOne({})', 'unsupportedMethod', 'insertOne'],
-    ['db.users.drop()', 'unsupportedMethod', 'drop'],
-    ['db.dropDatabase()', 'unsupportedMethod', 'dropDatabase'],
+    ['db.users.reIndex()', 'unsupportedMethod', 'reIndex'],
+    ['db.users.compact()', 'unsupportedMethod', 'compact'],
+    ['db.repairDatabase()', 'unsupportedMethod', 'repairDatabase'],
     ['db.nothing()', 'unsupportedMethod', 'nothing'],
     // Arguments.
     ['db.users.distinct({ a: 1 })', 'expectedString', '{ a: 1 }'],

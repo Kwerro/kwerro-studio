@@ -2,10 +2,12 @@
 
 import {
   isPlainFind,
+  isWriteOperation,
   mentionsWriteStage,
   parseQueryDocument,
   parseQueryScripts,
   parseQuerySort,
+  parseScriptStatement,
   queryScriptText,
   sortText,
   statementsAt,
@@ -22,6 +24,7 @@ import {
   type FindQuery,
   type Query,
   type QueryText,
+  type ScriptWriteRunResponse,
   type Sort,
 } from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
@@ -79,9 +82,12 @@ export function scriptProblems(script: string): EditorProblem[] {
   const warnings = statements.flatMap((statement) =>
     statement.hints.map((hint): EditorProblem => ({
       error: { offset: hint.offset, length: hint.length },
-      message: t(`script.hint.${hint.code}`),
+      message: t(
+        `script.hint.${hint.code}`,
+        hint.runsAs === undefined ? undefined : { runsAs: hint.runsAs },
+      ),
       severity: 'warning',
-      tag: hint.code === 'countIsDeprecated' ? 'deprecated' : 'unnecessary',
+      tag: hint.code === 'noEffect' ? 'unnecessary' : 'deprecated',
     })),
   );
   return [
@@ -95,6 +101,11 @@ export type RunTarget = { start: number; end: number } | 'all';
 
 /** A pipeline that writes, to run only through the write dialog, after confirming. */
 export interface ScriptWrite {
+  /**
+   * A pipeline ending in `$out` or `$merge` (the pipeline write dialog), or
+   * a write method such as `insertMany(…)` (the script write dialog).
+   */
+  kind: 'pipeline' | 'statement';
   /** The statement as written. */
   script: string;
   /** The collection it runs on. */
@@ -292,14 +303,25 @@ export function runQuery(
   if (chosen.length > MAX_RESULTS) {
     return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
   }
+  // A write runs alone, through the dialog that previews it and asks first.
+  const write = chosen.find((statement) => isWriteOperation(statement.operation));
+  if (write) {
+    if (chosen.length > 1) return { ok: false, notice: t('script.writeAlone') };
+    return {
+      ok: true,
+      update: {},
+      write: {
+        kind: 'statement',
+        script: tab.script.slice(write.start, write.end),
+        collection: collectionOf(write, collection),
+      },
+    };
+  }
   if (!chosen.every(isRunnable)) return { ok: false, notice: t('query.notRunnableYet') };
   // A pipeline that writes runs alone, through the write dialog that asks first.
   // An explain never writes: main refuses to explain a pipeline that would.
   const writing = chosen.find((statement) => writesPipeline(statement) && !statement.explain);
   if (writing) {
-    if (writing.operation === 'db.aggregate') {
-      return { ok: false, notice: t('script.dbAggregateWrites') };
-    }
     if (chosen.length > 1 || writing.ending) {
       return { ok: false, notice: t('script.writeAlone') };
     }
@@ -307,6 +329,7 @@ export function runQuery(
       ok: true,
       update: {},
       write: {
+        kind: 'pipeline',
         script: tab.script.slice(writing.start, writing.end),
         collection: collectionOf(writing, collection),
       },
@@ -337,6 +360,28 @@ export function runQuery(
       runId: tab.runId + 1,
     },
   };
+}
+
+/**
+ * After a write ran: its summary in a result tab of its own, in place of
+ * the results shown. The summary is kept, never fetched: showing it again
+ * must not run the write again.
+ */
+export function writeResult(
+  tab: TabQuery,
+  write: ScriptWrite,
+  written: ScriptWriteRunResponse,
+  tabCollection: string,
+  typeOf: CollectionTypeOf,
+): Partial<TabQuery> {
+  const parsed = parseScriptStatement(write.script);
+  if (!parsed.ok) return {};
+  const view: ResultView = {
+    ...resultView(parsed.value, write.script, tabCollection, typeOf),
+    run: 'write',
+    written,
+  };
+  return { ...showing(view), results: [view], activeResult: 0, runId: tab.runId + 1 };
 }
 
 /** The shown result's state, saved back into its tab before another is shown. */

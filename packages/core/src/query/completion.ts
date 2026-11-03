@@ -8,6 +8,7 @@
  */
 
 import {
+  BULK_OPERATIONS,
   CHAIN_METHODS,
   isChainMethod,
   methodsOf,
@@ -23,7 +24,7 @@ import {
   type ValueKind,
 } from './script-methods';
 
-export type QueryPart = 'filter' | 'projection' | 'sort';
+export type QueryPart = 'filter' | 'projection' | 'sort' | 'update';
 
 /** Where a method is offered: on a collection, after `explain(…)`, or later in a chain. */
 export type MethodScope = 'collection' | 'explain' | 'chain';
@@ -125,6 +126,8 @@ interface Frame {
   keys?: string[] | undefined;
   /** For a pipeline argument: where its `[` is. */
   pipeline?: number | undefined;
+  /** A bulkWrite's list of operations, or one operation (`{ updateOne: … }`) in it. */
+  bulk?: 'list' | 'operation' | undefined;
 }
 
 const LOGICAL = new Set(['$and', '$or', '$nor']);
@@ -133,10 +136,24 @@ const TOKEN = /[\w$]/;
 
 /** Which part of a query an option's document is: a projection, or a sort-like key pattern. */
 function optionPart(name: string | undefined, kind: ValueKind | undefined): QueryPart | undefined {
-  if (name === 'projection') return 'projection';
+  if (name === 'projection' || name === 'fields') return 'projection';
   if (kind === 'sort' || kind === 'hint') return 'sort';
+  if (kind === 'update' || kind === 'updateOrReplacement') return 'update';
+  if (
+    name === 'filter' ||
+    name === 'query' ||
+    name === 'partialFilterExpression' ||
+    name === 'validator'
+  ) {
+    return 'filter';
+  }
   return undefined;
 }
+
+/** The operations a bulkWrite's list may hold, as an options document's keys. */
+const BULK_OPERATION_NAMES: OptionsSpec = Object.fromEntries(
+  Object.keys(BULK_OPERATIONS).map((name) => [name, 'document']),
+);
 
 /** Fixed values a value of this kind may take. */
 function choicesOf(kind: ValueKind | undefined): Choice[] {
@@ -472,16 +489,41 @@ function scan(
         }
       } else if (spec && 'option' in spec) {
         frame.part = optionPart(spec.option, spec.kind);
-      } else if (spec?.kind === 'pipeline') {
+      } else if (
+        spec?.kind === 'pipeline' ||
+        // An update written as a pipeline completes as one.
+        (spec?.kind === 'update' && bracket === '[')
+      ) {
         if (bracket === '[') frame.pipeline = position;
+      } else if (spec?.kind === 'bulkOperations') {
+        if (bracket === '[') frame.bulk = 'list';
       } else if (spec?.name === 'filter') {
         frame.part = 'filter';
+      } else if (spec?.name === 'keys') {
+        // Index keys: fields with a direction, as a sort has.
+        frame.part = 'sort';
+      } else if (spec?.kind === 'update' || spec?.kind === 'updateOrReplacement') {
+        frame.part = 'update';
+      }
+    } else if (parent.bulk === 'list' && bracket === '{') {
+      frame.options = BULK_OPERATION_NAMES;
+      frame.keys = [];
+      frame.bulk = 'operation';
+    } else if (parent.bulk === 'operation' && parent.key !== undefined && bracket === '{') {
+      const operation = BULK_OPERATIONS[parent.key as keyof typeof BULK_OPERATIONS] as
+        OptionsSpec | undefined;
+      if (operation) {
+        frame.options = operation;
+        frame.keys = [];
       }
     } else if (parent.options) {
-      frame.part = optionPart(
-        parent.key,
-        parent.key === undefined ? undefined : parent.options[parent.key],
-      );
+      const kind = parent.key === undefined ? undefined : parent.options[parent.key];
+      // An update written as a pipeline, inside a bulk operation or findAndModify.
+      if (bracket === '[' && (kind === 'update' || kind === 'updateOrReplacement')) {
+        frame.pipeline = position;
+      } else {
+        frame.part = optionPart(parent.key, kind);
+      }
     } else if (parent.bracket === '{') {
       frame.part = parent.part;
       frame.owner = parent.key;

@@ -29,6 +29,7 @@ import {
   openQuery,
   queryToSave,
   resetQuery,
+  writeResult,
   runQuery,
   selectResult,
   switchEditorMode,
@@ -81,6 +82,8 @@ import {
 import { TableView, type TableEditing } from './table-view';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
 import { PipelineWriteDialog } from '../aggregate/write-dialog';
+import { ScriptWriteDialog } from '../query/script-write-dialog';
+import { WriteSummaryPanel } from '../query/write-summary-panel';
 import { ScriptPipelineResults } from '../query/script-pipeline-results';
 import { WatchPanel } from '../query/watch-panel';
 import { startWatchStreams, streamKey, useWatchStreams } from '../query/watch-streams';
@@ -192,7 +195,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
     page.isFetching ||
     aggregatePage.isFetching ||
     scriptResults.some((result) => result.isFetching);
-  /** A pipeline that writes, waiting in the write dialog. */
+  /** A write (a pipeline ending in $out or $merge, or a write method), waiting in its dialog. */
   const [scriptWrite, setScriptWrite] = useState<ScriptWrite | null>(null);
   const editable = useEditability(tab);
   const updateTab = useBrowseUi((ui) => ui.updateTab);
@@ -357,7 +360,24 @@ function Documents({ tab }: { tab: CollectionTab }) {
           onClose={(index) => update((query) => closeResult(query, index))}
         />
       )}
-      {scriptWrite && (
+      {scriptWrite?.kind === 'statement' && (
+        <ScriptWriteDialog
+          tab={tab}
+          write={scriptWrite}
+          onDone={(written) => {
+            setScriptWrite(null);
+            update((query) => writeResult(query, scriptWrite, written, tab.collection, typeOf));
+            // A write may change any collection of the connection, or add or drop one.
+            void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+          }}
+          onClose={(changed) => {
+            setScriptWrite(null);
+            if (changed)
+              void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
+          }}
+        />
+      )}
+      {scriptWrite?.kind === 'pipeline' && (
         <PipelineWriteDialog
           tab={tab}
           pipeline="[]"
@@ -389,6 +409,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
         />
       ) : shownView?.run === 'watch' ? (
         <WatchPanel tab={tab} streamKey={streamKey(tab, shownView, tab.activeResult)} />
+      ) : shownView?.run === 'write' && shownView.written ? (
+        <WriteSummaryPanel written={shownView.written} />
       ) : (
         <>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 py-2">
@@ -781,7 +803,7 @@ function ResultTabs({
       {tab.results.map((view, index) => {
         const stream = view.run === 'watch' ? streams[streamKey(tab, view, index)] : undefined;
         const result =
-          view.run === 'watch'
+          view.run === 'watch' || view.run === 'write'
             ? undefined
             : { find: pages, aggregate: aggregates, script: scripts }[view.run][index];
         const paged = view.run === 'find' ? pages[index] : aggregates[index];
@@ -797,9 +819,11 @@ function ResultTabs({
         const status =
           result?.isError || stream?.status === 'failed'
             ? '!'
-            : size
-              ? formatCount(size.count) + (size.more ? '+' : '')
-              : '…';
+            : view.run === 'write'
+              ? '✓'
+              : size
+                ? formatCount(size.count) + (size.more ? '+' : '')
+                : '…';
         const selected = index === tab.activeResult;
         return (
           <div

@@ -4,13 +4,16 @@ CI runs a standalone `mongod` 8.2 and a single-node replica set. It covers every
 and option of Script mode, chain endings, explain at each verbosity, information methods
 (users and roles without credentials), the `runCommand` allowlist, cancelling and time
 limits, change streams (events, options, Stop, limits, endings, the standalone refusal), and,
-with command monitoring, that only reads reach the server. What CI cannot reach is below:
-sharded clusters, Atlas Search, older servers, servers with users that have narrow roles,
-long-running streams, and each platform's editor. Run these before a release that changes
-`packages/core/src/query/script*.ts`, `packages/core/src/query/completion.ts`,
-`packages/core/src/query/explain.ts`, `apps/desktop/src/main/script`, or the Script-mode UI,
-and record the result (date, platform, build, server version and topology) in the release
-notes.
+with command monitoring, that only reads reach the server. For writes it covers every write
+method with its preview (no write sent), read-only refusals, single-use previews, name
+confirmations, options, partial results, Stop and time limits (an index build held by a
+failpoint, a query stopped by `killOp`), and `db.aggregate` writes. What CI cannot reach is
+below: sharded clusters, Atlas Search, older servers, servers with users that have narrow
+roles, long-running streams and writes, and each platform's editor. Run these before a release
+that changes `packages/core/src/query/script*.ts`, `packages/core/src/query/completion.ts`,
+`packages/core/src/query/explain.ts`, `apps/desktop/src/main/script`,
+`apps/desktop/src/main/edit/script-writes.ts`, or the Script-mode UI, and record the result
+(date, platform, build, server version and topology) in the release notes.
 
 Use a packaged build (`pnpm package:dir`) where possible, since that is what users run.
 
@@ -77,3 +80,24 @@ On a replica set.
 | E8  | `db.users.aggregate([{ $out: "copy" }])` on a read-only connection.                           | The write dialog refuses with READ_ONLY; nothing is written.                                  |
 | E9  | A slow `db.users.find({ $where: "sleep(100) \|\| true" }).itcount()`, then Stop.              | The result stops; `db.currentOp()` shows the operation gone.                                  |
 | E10 | Check the log file after these steps.                                                         | Only operation names, codes and counts; no statement text, values, events or server messages. |
+
+## Writes
+
+Use a scratch database. On a sharded cluster, run W5 and W6 there too.
+
+| #   | Step                                                                                                    | Expected                                                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| X1  | `db.scratch.insertMany([{ _id: 1 }, { _id: 2 }])`, Cancel; run again, confirm.                          | Cancel inserts nothing; the run shows "Inserted 2" with both ids.                                                            |
+| X2  | `db.scratch.insertMany([{ _id: 3 }, { _id: 1 }, { _id: 4 }])`, then again with `{ ordered: false }`.    | "Inserted 1 of 3 … stopped at an error"; then "Inserted 1 of 3; 2 could not be inserted" (3 and 1 exist by then; 4 goes in). |
+| X3  | `db.scratch.updateMany({}, { $set: { all: true } })`.                                                   | Run is off until `scratch` is typed; then matched and changed are counted.                                                   |
+| X4  | `db.scratch.findOneAndUpdate({ _id: 1 }, { $inc: { n: 1 } }, { returnDocument: "after" })`.             | The summary shows the document after the change, with its types.                                                             |
+| X5  | On a large collection, `db.big.updateMany({}, { $set: { x: 1 } })`, type the name, then Stop.           | "Stopped. What it did before then stays done"; `db.currentOp()` shows nothing left.                                          |
+| X6  | On a large collection, `db.big.createIndex({ x: 1 })`, then Stop while it builds.                       | Stopped; `getIndexes()` has no `x_1`.                                                                                        |
+| X7  | `db.scratch.dropIndex("nope")`; `db.scratch.dropIndexes()` on a collection with indexes.                | The first is refused at once; the second lists every index but `_id` before running.                                         |
+| X8  | `db.scratch.renameCollection("existing", true)` where `existing` holds documents.                       | The preview says `existing` is dropped first and asks for its name.                                                          |
+| X9  | `db.setProfilingLevel(1, 50)`, then `db.setProfilingLevel(0)`.                                          | The preview shows the level now and the new one; the summary says what it was.                                               |
+| X10 | Start a slow query in mongosh; `db.killOp(<its opid>)`.                                                 | The preview names the operation (`query on …`); mongosh's query fails as interrupted.                                        |
+| X11 | `db.scratch.drop()` and `db.dropDatabase()`.                                                            | Each needs its name typed; a wrong name keeps Run off.                                                                       |
+| X12 | Turn on Read-only, run `db.scratch.deleteMany({})`.                                                     | The dialog says the connection is read-only; nothing is deleted.                                                             |
+| X13 | On Atlas: `db.movies.createSearchIndex("s1", { mappings: { dynamic: true } })`, then `dropSearchIndex`. | Created and dropped; the dialog notes Atlas builds them in the background.                                                   |
+| X14 | Check the log file after these steps.                                                                   | Operation names, codes and counts only; no statements, values, names or operations described by killOp.                      |

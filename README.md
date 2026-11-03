@@ -8,8 +8,8 @@ restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) fo
 forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
-> (enterprise authentication), 4 (query), 5 (edit) and 6 (aggregation) are complete, and the
-> reads of 6.5 (script methods) are built. You can save, test and open
+> (enterprise authentication), 4 (query), 5 (edit) and 6 (aggregation) are complete, and 6.5
+> (script methods) is built. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -19,8 +19,9 @@ forever.
 > after a preview, and undo single-document changes; read-only connections stay read-only. You
 > can build aggregation pipelines stage by stage with live previews or as raw text, run them
 > (pipelines that write only after a confirmation), save them, and export them to Node.js,
-> Python, Java or C# code. Scripts also count, explain, watch changes live, and read indexes,
-> statistics, server status and read-only commands. See the roadmap in
+> Python, Java or C# code. Scripts also count, explain, watch changes live, read indexes,
+> statistics, server status and read-only commands, and write (inserts, updates, deletes,
+> indexes, collections) after a preview and a confirmation. See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -125,6 +126,7 @@ docs/manual-testing/   checklists for what CI cannot test
   parses them again and writes only what changed, checking that nobody changed it meanwhile.
 - Script methods are text, read by Burrowly's parser and again in main, which maps each one to
   a fixed operation. `runCommand` takes only an allowlist of read-only commands, checked in main.
+  Script writes run through the same `WriteService`, after a preview and a confirmation.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 

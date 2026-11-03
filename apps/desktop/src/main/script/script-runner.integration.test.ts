@@ -428,6 +428,24 @@ describe('aggregate and db.aggregate', () => {
     expect(count).toEqual({ count: PEOPLE / 2 });
   });
 
+  it('never runs a write method, sending nothing: writes go through a preview', async () => {
+    for (const statement of [
+      'db.people.insertOne({ a: 1 })',
+      'db.people.deleteMany({})',
+      'db.people.insert({ a: 1 })',
+      'db.people.drop()',
+      'db.people.createIndex({ a: 1 })',
+      'db.dropDatabase()',
+      'db.killOp(1)',
+    ]) {
+      await expect(run(statement)).rejects.toMatchObject({
+        code: 'INVALID_QUERY',
+        message: expect.stringContaining('preview') as string,
+      });
+    }
+    expect(sent).toEqual([]);
+  });
+
   it('refuses a pipeline that writes, sending nothing', async () => {
     await expect(
       aggregatePage('db.people.aggregate([{ $match: {} }, { $out: "copy" }])'),

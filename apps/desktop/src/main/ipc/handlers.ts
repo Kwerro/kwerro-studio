@@ -83,6 +83,8 @@ export function createHandlers(deps: {
     | 'bulkRun'
     | 'pipelinePreview'
     | 'pipelineRun'
+    | 'scriptPreview'
+    | 'scriptRun'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -219,6 +221,19 @@ export function createHandlers(deps: {
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
     'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
     'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
+    'edit:script-preview': (request) => deps.writes.scriptPreview(request),
+    'edit:script-run': async (request) => {
+      const { response, history } = await deps.writes.scriptRun(request);
+      // Recorded only once the write has run; a history that cannot be written must not hide it.
+      await deps.queries
+        .record(history.ref, { mode: 'script', script: history.statement })
+        .catch((error: unknown) => {
+          deps.logger.warn('queries.history_not_recorded', {
+            code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+          });
+        });
+      return response;
+    },
     'edit:cancel': ({ requestId }) => deps.writes.cancel(requestId),
     'edit:undo-list': ({ connectionId }) => deps.writes.undoList(connectionId),
     'edit:undo': ({ undoId }) => deps.writes.undo(undoId),

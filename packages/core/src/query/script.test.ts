@@ -220,7 +220,7 @@ describe('parseQueryScripts', () => {
 
   it('keeps reading after a broken query, from the next line that starts one', () => {
     const broken =
-      'db.users.find({ a: 1 })\ndb.users.find({ b: })\n  .limit(2)\ndb.users.drop()\nfind({ c: 3 })';
+      'db.users.find({ a: 1 })\ndb.users.find({ b: })\n  .limit(2)\ndb.users.reIndex()\nfind({ c: 3 })';
     const { statements, errors } = parseQueryScripts(broken);
     expect(statements.map((statement) => statement.query?.filter)).toEqual([
       '{ a: 1 }',

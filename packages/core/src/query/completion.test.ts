@@ -206,6 +206,66 @@ describe('completionSpot in a script', () => {
   });
 });
 
+describe('completionSpot in the arguments of writes', () => {
+  it.each<[string, object]>([
+    ['db.users.updateMany({ a|', { at: 'key', part: 'filter', prefix: 'a' }],
+    ['db.users.updateOne({}, { $s|', { at: 'key', part: 'update', scope: 'top', prefix: '$s' }],
+    [
+      'db.users.updateOne({}, { $set: { na|',
+      { at: 'key', part: 'update', scope: 'operators', prefix: 'na' },
+    ],
+    ['db.users.updateOne({}, { $set: { name: |', { at: 'value', part: 'update', key: 'name' }],
+    ['db.users.updateOne({}, [{ $s|', { at: 'pipeline', start: 23 }],
+    ['db.users.findOneAndUpdate({}, { $i|', { at: 'key', part: 'update', scope: 'top' }],
+    ['db.users.update({}, { $s|', { at: 'key', part: 'update', scope: 'top' }],
+    ['db.users.createIndex({ na|', { at: 'key', part: 'sort', prefix: 'na' }],
+    ['db.users.createIndex({ name: |', { at: 'value', part: 'sort' }],
+    ['db.users.createIndexes([{ a: 1 }, { b|', { at: 'key', part: 'sort', prefix: 'b' }],
+    [
+      'db.users.createIndex({ a: 1 }, { partialFilterExpression: { x|',
+      { at: 'key', part: 'filter', prefix: 'x' },
+    ],
+    ['db.createCollection("x", { validator: { $j|', { at: 'key', part: 'filter' }],
+    ['db.users.findAndModify({ query: { a|', { at: 'key', part: 'filter' }],
+    ['db.users.findAndModify({ update: { $|', { at: 'key', part: 'update', scope: 'top' }],
+    ['db.users.findAndModify({ fields: { a|', { at: 'key', part: 'projection' }],
+    ['db.users.deleteMany({}, { hint: { a|', { at: 'key', part: 'sort' }],
+    ['db.users.bulkWrite([{ updateOne: { filter: { a|', { at: 'key', part: 'filter' }],
+    [
+      'db.users.bulkWrite([{ updateOne: { filter: {}, update: { $|',
+      { at: 'key', part: 'update', scope: 'top' },
+    ],
+    ['db.users.bulkWrite([{ updateMany: { filter: {}, update: [{ |', { at: 'pipeline' }],
+  ])('%j', (text, expected) => {
+    expect(spot(text, 'script')).toMatchObject(expected);
+  });
+
+  it('offers a bulkWrite’s operations, then each one’s fields', () => {
+    const names = (text: string) => {
+      const result = spot(text, 'script');
+      return result.at === 'option' ? result.options.map((option) => option.name) : [];
+    };
+    expect(names('db.users.bulkWrite([{ |')).toEqual([
+      'insertOne',
+      'updateOne',
+      'updateMany',
+      'replaceOne',
+      'deleteOne',
+      'deleteMany',
+    ]);
+    expect(names('db.users.bulkWrite([{ insertOne: { document: {} } }, { |')).toContain(
+      'deleteOne',
+    );
+    expect(names('db.users.bulkWrite([{ updateOne: { |')).toEqual(
+      expect.arrayContaining(['filter', 'update', 'upsert', 'arrayFilters', 'sort']),
+    );
+    expect(names('db.users.bulkWrite([{ deleteMany: { filter: {}, |')).toEqual([
+      'collation',
+      'hint',
+    ]);
+  });
+});
+
 describe('scriptCallAt', () => {
   const call = (textWithCursor: string) => {
     const offset = textWithCursor.indexOf('|');
@@ -302,6 +362,10 @@ describe('hoverTarget', () => {
       name: '$gt',
     });
     expect(target('{ a: { $i|n: [1] } }', 'filter')).toMatchObject({ at: 'operator', name: '$in' });
+    expect(target('db.users.updateOne({}, { $in|c: { n: 1 } })')).toMatchObject({
+      at: 'operator',
+      name: '$inc',
+    });
   });
 
   it('names nothing for collections, fields, values and unknown names', () => {
