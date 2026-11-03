@@ -100,6 +100,11 @@ impact, should be reported to those projects.
 - Users and roles are never read with their credentials: `showCredentials` is not an option,
   and credentials a server returns anyway are removed in main. Server status, host info and
   current operations are shown, never logged.
+- Script-mode writes go through the write service like every other change: refused on
+  read-only connections before anything is sent, previewed without writing, run once from a
+  single-use preview, confirmed by name for drops and changes to every document, limited in
+  time on the server and stoppable with `killOp`. A write never sends the statement's own
+  comment, so Stop always finds it. Drops of indexes remove only those the preview found.
 - Change streams are bounded (streams per connection, events kept, event size, running time)
   and close on Stop, on closing their tab, on reload and on disconnect. Events are never
   logged.

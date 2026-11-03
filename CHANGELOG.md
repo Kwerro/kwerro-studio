@@ -8,6 +8,28 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 6.5: Script methods (writes).** Script mode changes data too, always after a
+  preview and a confirmation, and never on a read-only connection.
+  - **Document writes:** `insertOne`, `insertMany`, `updateOne`, `updateMany`, `replaceOne`,
+    `deleteOne`, `deleteMany`, `findOneAndUpdate`, `findOneAndReplace`, `findOneAndDelete` and
+    `bulkWrite`. The deprecated `insert`, `update`, `remove`, `save` and `findAndModify` run as
+    their modern equivalents, marked as deprecated in the editor.
+  - **Index writes:** `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`, `hideIndex`,
+    `unhideIndex`, and the Atlas Search `createSearchIndex`, `updateSearchIndex` and
+    `dropSearchIndex`.
+  - **Collections and databases:** `db.createCollection` (capped, time-series, clustered,
+    validation), `db.createView`, `renameCollection`, `validate`, `drop`, `db.setProfilingLevel`,
+    `db.killOp` and `db.dropDatabase`; and `db.aggregate` pipelines ending in `$out` or `$merge`.
+  - **A preview before anything runs:** how many documents match (with a few of them), what is
+    inserted, which index or collection changes, what a drop loses, the operation `killOp`
+    stops. Dropping, and changes to every document, need the name typed.
+  - Every write has a server-side time limit (an hour for index builds) and can be stopped; a
+    write stopped part way, or that failed part way, says what it did.
+  - What a write did opens as a result tab: counts, ids, the document a `findOneAnd…` returned,
+    the indexes and collections changed, `validate`'s report.
+  - **Editor help** inside write arguments: update operators, then fields; index keys; a
+    `bulkWrite`'s operations and their fields.
+
 - **Milestone 6.5: Script methods (reads).** Script mode runs much more than `find`, still
   without evaluating any JavaScript: every argument is a literal, and main reads each statement
   again.
