@@ -253,6 +253,38 @@ describe('ShellEngine', () => {
     });
   });
 
+  describe('inspect', () => {
+    it('lists global names, those declared at the top level too, and none of its own', async () => {
+      await run('let counter = 1; const LIMIT = 2; var shared = 3; function helper() {}');
+      await run('{ let hidden = 1 }');
+      const { names } = engine.inspect();
+      expect(names).toEqual(
+        expect.arrayContaining(['counter', 'LIMIT', 'shared', 'helper', 'db', 'print']),
+      );
+      expect(names).not.toContain('hidden');
+      expect(names.some((name) => name.startsWith('__burrowly'))).toBe(false);
+    });
+
+    it('runs nothing: no getter is called and checked code does not run', async () => {
+      await run('Object.defineProperty(globalThis, "trap", { get() { print("called") } })');
+      printed.length = 0;
+      expect(engine.inspect('print("ran")').syntaxError).toBeUndefined();
+      expect(engine.inspect().names).toContain('trap');
+      expect(printed).toEqual([]);
+    });
+
+    it('reports where code does not compile, as running it would', () => {
+      expect(engine.inspect('let a = 1;\nlet b = ;').syntaxError).toMatchObject({
+        name: 'SyntaxError',
+        line: 2,
+      });
+      // Inputs the shell turns into calls, or runs with await, compile.
+      for (const code of ['use other', 'show dbs', 'help', 'await db.x.findOne()']) {
+        expect(engine.inspect(code).syntaxError, code).toBeUndefined();
+      }
+    });
+  });
+
   describe('limits', () => {
     it('stops busy code when the stop flag is set, keeping variables', async () => {
       // In one thread busy code blocks the test, so the engine's clock sets the flag

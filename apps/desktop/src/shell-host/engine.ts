@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import prelude from 'virtual:burrowly-shell-prelude';
 import {
   SHELL_CALLS_MAX_PENDING,
+  SHELL_GLOBALS_MAX,
   ShellDisplaySchema,
   type ShellCallReply,
   type ShellError,
@@ -19,6 +20,7 @@ import {
   type ShellOutcome,
   type ShellStopReason,
 } from '@burrowly/shared/shell';
+import { topLevelDeclarations } from './declarations';
 
 /*
  * The shell's JavaScript engine: QuickJS compiled to WebAssembly, so user
@@ -61,6 +63,8 @@ const MAX_RANDOM_BYTES = 64;
 const POSITION = new RegExp(`${FILENAME.replace('.', '\\.')}:(\\d+)(?::(\\d+))?`);
 /** `use <db>` and `show <what>`: shell words, not JavaScript, turned into calls. */
 const SHELL_WORDS = /^\s*(use|show)\s+([^\s;]+)\s*;?\s*$/;
+/** A global name the editor may offer: an identifier, not too long. */
+const GLOBAL_NAME = /^[A-Za-z_$][\w$]{0,199}$/;
 /** `help` alone shows the shell's help, as `help()` does. */
 const HELP_WORD = /^\s*help\s*;?\s*$/;
 
@@ -113,6 +117,8 @@ export class ShellEngine {
   /** Set by `create`, and again after running out of memory. */
   private session!: Session;
   private interrupted: ShellStopReason | undefined;
+  /** Names inputs declared at their top level, which the global object does not list. */
+  private readonly declared = new Set<string>();
   private deadline = Number.POSITIVE_INFINITY;
   private onPrint: (text: string) => void = () => undefined;
   private onCall: (operation: unknown) => Promise<ShellCallReply> = noCalls;
@@ -154,9 +160,14 @@ export class ShellEngine {
     try {
       const plan = this.plan(code);
       if ('error' in plan) return { outcome: { kind: 'error', error: plan.error } };
+      // Run as a script, its top-level declarations stay: the editor completes them.
+      if (plan.source === code) {
+        for (const name of topLevelDeclarations(code)) this.declared.add(name);
+      }
       let outcome = await this.run(plan);
       if (outcome.kind === 'stopped' && outcome.reason === 'memory') {
         this.session = await this.newSession();
+        this.declared.clear();
         outcome = { ...outcome, restarted: true };
       }
       return plan.notice ? { outcome, notice: plan.notice } : { outcome };
@@ -166,6 +177,30 @@ export class ShellEngine {
       this.pending.clear();
       this.deadline = Number.POSITIVE_INFINITY;
     }
+  }
+
+  /**
+   * For the editor, between evaluations: the shell's global names, and
+   * whether `code` compiles the way an evaluation would try it. Nothing is
+   * run: names are read without calling getters, and code is only compiled.
+   */
+  inspect(code?: string): { names: string[]; syntaxError?: ShellError } {
+    const { context } = this.session;
+    const names = new Set(this.declared);
+    const own = context.getOwnPropertyNames(context.global, { strings: true });
+    if (!own.error) {
+      for (const handle of own.value) names.add(context.getString(handle));
+      own.value.dispose();
+    } else {
+      own.error.dispose();
+    }
+    const listed = [...names]
+      .filter((name) => GLOBAL_NAME.test(name) && !name.startsWith('__burrowly'))
+      .sort()
+      .slice(0, SHELL_GLOBALS_MAX);
+    if (code === undefined || code.trim() === '') return { names: listed };
+    const plan = this.plan(code);
+    return 'error' in plan ? { names: listed, syntaxError: plan.error } : { names: listed };
   }
 
   private async newSession(): Promise<Session> {

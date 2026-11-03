@@ -147,6 +147,27 @@ describe('shell host', () => {
     });
   });
 
+  it('inspects between inputs, and answers with nothing while one runs', async () => {
+    const host = startHost();
+    await host.next('ready');
+    evaluate(host, 'let total = 0');
+    await result(host);
+    host.send({ type: 'inspect', requestId: 1, code: 'total +' });
+    const inspected = await host.next('inspected');
+    expect(inspected).toMatchObject({
+      type: 'inspected',
+      requestId: 1,
+      names: expect.arrayContaining(['total', 'db']) as string[],
+      syntaxError: { name: 'SyntaxError', line: 1 },
+    });
+    const busy = evaluate(host, 'while (true) {}', 60_000);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    host.send({ type: 'inspect', requestId: 2 });
+    expect(await host.next('inspected')).toEqual({ type: 'inspected', requestId: 2, names: [] });
+    host.send({ type: 'stop', evaluationId: busy });
+    await result(host);
+  });
+
   it('ignores a stop for an evaluation that is not running', async () => {
     const host = startHost();
     await host.next('ready');

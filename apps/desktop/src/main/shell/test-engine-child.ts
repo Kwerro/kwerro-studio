@@ -36,6 +36,13 @@ class EngineChild implements ShellChild {
       this.waiting.delete(message.callId);
       return;
     }
+    if (message.type === 'inspect') {
+      const answer = this.engine.inspect(message.code);
+      queueMicrotask(() =>
+        this.listener({ type: 'inspected', requestId: message.requestId, ...answer }),
+      );
+      return;
+    }
     const { evaluationId, code, timeLimitMs, database } = message;
     Atomics.store(this.stopFlag, 0, 0);
     void this.engine

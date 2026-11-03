@@ -6,8 +6,10 @@ import { PipelineWritePreviewResponseSchema } from '../edit/pipeline';
 import { ScriptWritePreviewResponseSchema } from '../edit/script';
 import {
   SHELL_CODE_MAX_LENGTH,
+  SHELL_GLOBALS_MAX,
   SHELL_PRINT_MAX_LENGTH,
   SHELL_PRINT_MAX_LINES,
+  ShellErrorSchema,
   ShellOutcomeSchema,
   shellNotices,
 } from './protocol';
@@ -169,3 +171,35 @@ export const ShellConfirmResponseSchema = z.object({
   accepted: z.boolean(),
 });
 export type ShellConfirmResponse = z.infer<typeof ShellConfirmResponseSchema>;
+
+/** Collection names one `shell:complete` answer lists. */
+export const SHELL_COMPLETE_MAX_COLLECTIONS = 1_000;
+
+/** For completion: the collections of a database on the shell's connection. */
+export const ShellCompleteRequestSchema = z.strictObject({
+  shellId: ShellIdSchema,
+  database: DatabaseNameSchema,
+});
+export type ShellCompleteRequest = z.infer<typeof ShellCompleteRequestSchema>;
+
+export const ShellCompleteResponseSchema = z.object({
+  collections: z.array(z.string().max(255)).max(SHELL_COMPLETE_MAX_COLLECTIONS),
+});
+export type ShellCompleteResponse = z.infer<typeof ShellCompleteResponseSchema>;
+
+/**
+ * For the editor: the shell's global names and, with `code`, whether it
+ * compiles. The host compiles only and runs nothing; while an input runs,
+ * the answer is empty.
+ */
+export const ShellGlobalsRequestSchema = z.strictObject({
+  shellId: ShellIdSchema,
+  code: z.string().max(SHELL_CODE_MAX_LENGTH).optional(),
+});
+export type ShellGlobalsRequest = z.infer<typeof ShellGlobalsRequestSchema>;
+
+export const ShellGlobalsResponseSchema = z.object({
+  names: z.array(z.string().min(1).max(200)).max(SHELL_GLOBALS_MAX),
+  syntaxError: ShellErrorSchema.optional(),
+});
+export type ShellGlobalsResponse = z.infer<typeof ShellGlobalsResponseSchema>;

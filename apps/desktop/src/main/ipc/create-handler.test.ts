@@ -95,6 +95,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       restart: vi.fn(),
       close: vi.fn(),
       answerConfirm: vi.fn(),
+      complete: vi.fn(),
+      globals: vi.fn(),
     },
     shellHistory: {
       list: vi.fn(),

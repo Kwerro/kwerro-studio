@@ -101,9 +101,13 @@ import {
 } from '../aggregate/export-code';
 import {
   ShellCloseResponseSchema,
+  ShellCompleteRequestSchema,
+  ShellCompleteResponseSchema,
   ShellConfirmAnswerSchema,
   ShellConfirmRequestSchema,
   ShellConfirmResponseSchema,
+  ShellGlobalsRequestSchema,
+  ShellGlobalsResponseSchema,
   ShellEvaluateRequestSchema,
   ShellEvaluateResponseSchema,
   ShellHistoryDeleteRequestSchema,
@@ -446,6 +450,14 @@ export const ipcContract = {
   'shell:confirm': {
     request: ShellConfirmAnswerSchema,
     response: ShellConfirmResponseSchema,
+  },
+  'shell:complete': {
+    request: ShellCompleteRequestSchema,
+    response: ShellCompleteResponseSchema,
+  },
+  'shell:globals': {
+    request: ShellGlobalsRequestSchema,
+    response: ShellGlobalsResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

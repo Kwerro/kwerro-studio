@@ -3,10 +3,15 @@
 import { randomUUID } from 'node:crypto';
 import type { MongoClient } from 'mongodb';
 import {
+  SHELL_COMPLETE_MAX_COLLECTIONS,
   SHELL_MAX_OPEN,
   SHELL_TIME_LIMIT_MS,
   type ShellEvaluateRequest,
   type ShellCallReply,
+  type ShellCompleteRequest,
+  type ShellCompleteResponse,
+  type ShellGlobalsRequest,
+  type ShellGlobalsResponse,
   type ShellEvaluateResponse,
   type ShellConfirmAnswer,
   type ShellConfirmRequest,
@@ -291,6 +296,41 @@ export class ShellService {
       .catch((error: unknown) => {
         this.options.logger.warn('shell.kill_failed', { code: numericCode(error) ?? 'unknown' });
       });
+  }
+
+  /**
+   * For completion: a database's collection names, on the shell's connection.
+   * Nothing to offer is an empty list, never an error the editor would show.
+   */
+  async complete({ shellId, database }: ShellCompleteRequest): Promise<ShellCompleteResponse> {
+    const shell = this.shells.get(shellId);
+    if (!shell) throw notFound();
+    const client = this.options.client(shell.connectionId);
+    if (!client) return { collections: [] };
+    try {
+      const infos = await client
+        .db(database)
+        .listCollections({}, { nameOnly: true, authorizedCollections: true, maxTimeMS: 5_000 })
+        .toArray();
+      const collections = infos
+        .map(({ name }) => name)
+        .filter((name) => typeof name === 'string' && name.length <= 255)
+        .sort()
+        .slice(0, SHELL_COMPLETE_MAX_COLLECTIONS);
+      return { collections };
+    } catch (error: unknown) {
+      this.options.logger.info('shell.complete_failed', { code: numericCode(error) ?? 'unknown' });
+      return { collections: [] };
+    }
+  }
+
+  /** For the editor: the shell's global names, and whether `code` compiles. Nothing runs. */
+  async globals({ shellId, code }: ShellGlobalsRequest): Promise<ShellGlobalsResponse> {
+    const shell = this.shells.get(shellId);
+    if (!shell) throw notFound();
+    const host = shell.process;
+    if (!host || host.hasEnded) return { names: [] };
+    return host.inspect(code);
   }
 
   /** Ends the shell's process and starts a new one; its variables are lost. */

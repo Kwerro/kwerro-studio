@@ -30,6 +30,7 @@ import {
   registerQueryHover,
   registerScriptSignatures,
 } from './completion-provider';
+import { registerShellEditorHelp } from '../shell/shell-editor-providers';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -282,6 +283,7 @@ function applyTheme(): void {
 registerQueryCompletions(monaco, QUERY_LANGUAGE);
 registerQueryHover(monaco, QUERY_LANGUAGE);
 registerScriptSignatures(monaco, QUERY_LANGUAGE);
+registerShellEditorHelp(monaco, SHELL_LANGUAGE);
 
 applyTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

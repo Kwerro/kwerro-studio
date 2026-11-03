@@ -25,9 +25,13 @@ import type {
 import type { StoredConnection } from '../connections/profile';
 import type {
   ShellCloseResponse,
+  ShellCompleteRequest,
+  ShellCompleteResponse,
   ShellConfirmAnswer,
   ShellConfirmRequest,
   ShellConfirmResponse,
+  ShellGlobalsRequest,
+  ShellGlobalsResponse,
   ShellEvaluateRequest,
   ShellEvaluateResponse,
   ShellHistoryDeleteRequest,
@@ -302,6 +306,10 @@ export interface BurrowlyApi {
     historyDelete(request: ShellHistoryDeleteRequest): Promise<{ deleted: number }>;
     /** Answers a destructive write waiting for the user: run it, or cancel it (the input stops). */
     confirm(request: ShellConfirmAnswer): Promise<ShellConfirmResponse>;
+    /** For completion: the collection names of a database on the shell's connection. */
+    complete(request: ShellCompleteRequest): Promise<ShellCompleteResponse>;
+    /** For the editor: the shell's global names, and whether `code` compiles. Runs nothing. */
+    globals(request: ShellGlobalsRequest): Promise<ShellGlobalsResponse>;
     onOutput(listener: (output: ShellOutput) => void): () => void;
     onStatus(listener: (status: ShellStatusEvent) => void): () => void;
     onConfirmRequest(listener: (request: ShellConfirmRequest) => void): () => void;

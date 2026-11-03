@@ -126,6 +126,8 @@ export function ShellTabView({ tab }: { tab: ShellTab }) {
           }}
           label={t('shell.input')}
           placeholder={t('shell.placeholder')}
+          shellId={session.shellId}
+          database={tab.database}
         />
       </div>
       {session.confirm && (

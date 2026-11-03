@@ -2527,6 +2527,29 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
   await expect(history).toBeHidden();
   await expect.poll(() => editorText(input)).toBe('let a = 40');
 
+  // Completion offers the database's collections after `db.`, then the collection's methods.
+  await input.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('db.pag');
+  await page.keyboard.press('Control+Space');
+  await expect(page.getByRole('option', { name: /paged/ })).toBeVisible();
+  // Enter takes the suggestion; it does not run the input.
+  await page.keyboard.press('Enter');
+  await expect.poll(() => editorText(input)).toBe('db.paged');
+  await page.keyboard.type('.countD');
+  await expect(page.getByRole('option', { name: /countDocuments/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(entries).toHaveCount(6);
+  // A syntax error is marked as typing pauses; nothing runs.
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('let broken = ;');
+  await expect(input.locator('.squiggly-error')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await expect(input.locator('.squiggly-error')).toHaveCount(0);
+
   // Clear empties the output; `cls` does too.
   await panel.getByRole('button', { name: 'Clear output' }).click();
   await expect(entries).toHaveCount(0);

@@ -69,6 +69,13 @@ port.on('message', (request: Exclude<ShellHostRequest, { type: 'stop' }>) => {
     evaluate(request);
     return;
   }
+  if (request.type === 'inspect') {
+    // The host sends it only between evaluations; it compiles, and runs nothing.
+    void engine.then((shell) =>
+      post({ type: 'inspected', requestId: request.requestId, ...shell.inspect(request.code) }),
+    );
+    return;
+  }
   const resolve = waiting.get(request.callId);
   waiting.delete(request.callId);
   resolve?.(request.reply);

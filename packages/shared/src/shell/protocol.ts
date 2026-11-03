@@ -18,6 +18,9 @@ export const SHELL_PRINT_MAX_LINES = 10_000;
 export const SHELL_PRINT_MAX_BYTES = 8 * 1024 * 1024;
 /** The longest input main sends for evaluation. */
 export const SHELL_CODE_MAX_LENGTH = 1024 * 1024;
+/** The most global names an `inspect` answer lists. */
+export const SHELL_GLOBALS_MAX = 2_000;
+const ShellGlobalNameSchema = z.string().min(1).max(200);
 /** The most documents one cursor call reads. */
 export const SHELL_BATCH_MAX_SIZE = 1_000;
 /** Database calls of one evaluation waiting for main at once (after `await`, several can). */
@@ -322,6 +325,13 @@ export const ShellHostMessageSchema = z.discriminatedUnion('type', [
     callId: z.number().int().nonnegative(),
     operation: z.unknown(),
   }),
+  /** The answer to `inspect`. */
+  z.strictObject({
+    type: z.literal('inspected'),
+    requestId: z.number().int().nonnegative(),
+    names: z.array(ShellGlobalNameSchema).max(SHELL_GLOBALS_MAX),
+    syntaxError: ShellErrorSchema.optional(),
+  }),
 ]);
 export type ShellHostMessage = z.infer<typeof ShellHostMessageSchema>;
 
@@ -335,6 +345,16 @@ export const ShellHostRequestSchema = z.discriminatedUnion('type', [
     database: DatabaseSchema,
   }),
   z.strictObject({ type: z.literal('stop'), evaluationId: EvaluationIdSchema }),
+  /**
+   * For the editor, between evaluations: the shell's global names and, with
+   * `code`, whether it compiles. Nothing is run; a host that is evaluating
+   * answers with no names.
+   */
+  z.strictObject({
+    type: z.literal('inspect'),
+    requestId: z.number().int().nonnegative(),
+    code: z.string().max(SHELL_CODE_MAX_LENGTH).optional(),
+  }),
   z.strictObject({
     type: z.literal('reply'),
     evaluationId: EvaluationIdSchema,

@@ -108,7 +108,10 @@ export function createHandlers(deps: {
   exportCode: (
     request: IpcParsedRequest<'aggregate:export-code'>,
   ) => Promise<PipelineExportCodeResponse>;
-  shells: Pick<ShellService, 'open' | 'evaluate' | 'stop' | 'restart' | 'close' | 'answerConfirm'>;
+  shells: Pick<
+    ShellService,
+    'open' | 'evaluate' | 'stop' | 'restart' | 'close' | 'answerConfirm' | 'complete' | 'globals'
+  >;
   shellHistory: Pick<ShellHistory, 'list' | 'delete' | 'forgetConnection'>;
   logger: Logger;
 }): {
@@ -276,5 +279,7 @@ export function createHandlers(deps: {
     'shell:history-list': (request) => deps.shellHistory.list(request),
     'shell:history-delete': (request) => deps.shellHistory.delete(request),
     'shell:confirm': (request) => deps.shells.answerConfirm(request),
+    'shell:complete': (request) => deps.shells.complete(request),
+    'shell:globals': (request) => deps.shells.globals(request),
   };
 }

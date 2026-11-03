@@ -326,6 +326,42 @@ describe('ShellService', () => {
     await expect(service.restart(shellId)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('lists a database’s collections for completion, and nothing when it cannot', async () => {
+    const listing = {
+      db: (name: string) => ({
+        listCollections: () => ({
+          toArray: () =>
+            name === 'broken'
+              ? Promise.reject(Object.assign(new Error('secret'), { code: 13 }))
+              : Promise.resolve([{ name: 'b' }, { name: 'a' }]),
+        }),
+      }),
+    } as unknown as MongoClient;
+    const { service, logger } = setUp({ client: listing });
+    const { shellId } = await service.open(ref);
+    expect(await service.complete({ shellId, database: 'app' })).toEqual({
+      collections: ['a', 'b'],
+    });
+    expect(await service.complete({ shellId, database: 'broken' })).toEqual({ collections: [] });
+    expect(logger.events).toContain('shell.complete_failed {"code":13}');
+    await expect(
+      service.complete({ shellId: evaluationId, database: 'app' }),
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('asks the shell for its globals, and has none for an ended shell', async () => {
+    const { service, child } = setUp();
+    const { shellId } = await service.open(ref);
+    const asked = service.globals({ shellId, code: 'x' });
+    expect(child().sent.at(-1)).toEqual({ type: 'inspect', requestId: 0, code: 'x' });
+    child().send({ type: 'inspected', requestId: 0, names: ['x'] });
+    expect(await asked).toEqual({ names: ['x'] });
+    child().exit(1);
+    expect(await service.globals({ shellId })).toEqual({ names: [] });
+  });
+
   it('never logs input or output', async () => {
     const { service, child, answer, logger } = setUp();
     const { shellId } = await service.open(ref);

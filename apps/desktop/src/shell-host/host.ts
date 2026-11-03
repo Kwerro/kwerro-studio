@@ -55,6 +55,12 @@ export function runShellHost(options: ShellHostOptions): void {
       if (request.evaluationId === running) worker.postMessage(request);
       return;
     }
+    if (request.type === 'inspect') {
+      // The engine is busy, or suspended in a call: answered here, with nothing.
+      if (running) port.postMessage({ type: 'inspected', requestId: request.requestId, names: [] });
+      else worker.postMessage(request);
+      return;
+    }
     // Main sends one evaluation at a time; a second while one runs is ignored.
     if (running) return;
     running = request.evaluationId;

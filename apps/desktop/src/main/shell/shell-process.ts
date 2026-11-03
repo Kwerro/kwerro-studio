@@ -9,6 +9,7 @@ import {
   type ShellCallReply,
   type ShellDisplay,
   type ShellEndReason,
+  type ShellError,
   type ShellHostRequest,
   type ShellNotice,
   type ShellOperation,
@@ -37,6 +38,18 @@ const DEFAULT_READY_TIMEOUT_MS = 15_000;
 const DEFAULT_STOP_GRACE_MS = 2_000;
 /** How long past its time limit an evaluation may run before the host is killed. */
 const DEFAULT_WATCHDOG_GRACE_MS = 5_000;
+/** How long the editor waits for the host's names and syntax check. */
+const DEFAULT_INSPECT_TIMEOUT_MS = 2_000;
+/** Inspections waiting for the host at once; past it, the editor gets no names. */
+const MAX_PENDING_INSPECTIONS = 4;
+
+/** The host's answer to `inspect`: global names, and why the code does not compile. */
+export interface ShellInspection {
+  names: string[];
+  syntaxError?: ShellError;
+}
+
+const NOTHING: ShellInspection = { names: [] };
 
 /** The utility process, behind the few operations main uses. */
 export interface ShellChild {
@@ -73,6 +86,7 @@ export interface ShellProcessOptions {
   readyTimeoutMs?: number;
   stopGraceMs?: number;
   watchdogGraceMs?: number;
+  inspectTimeoutMs?: number;
 }
 
 interface Running {
@@ -96,6 +110,10 @@ export class ShellProcess {
   private running: Running | undefined;
   private ended: ShellEndReason | undefined;
   private endReason: ShellEndReason = 'crashed';
+  private readonly inspections = new Map<number, (answer: ShellInspection) => void>();
+  /** Inspections that timed out: an answer that comes after all is ignored, not a protocol error. */
+  private readonly expired = new Set<number>();
+  private nextInspection = 0;
 
   private constructor(
     private readonly child: ShellChild,
@@ -186,6 +204,35 @@ export class ShellProcess {
     );
   }
 
+  /**
+   * The shell's global names and, with `code`, whether it compiles: nothing
+   * runs. Between evaluations only; otherwise, or if the host is slow, no
+   * names and no error.
+   */
+  inspect(code?: string): Promise<ShellInspection> {
+    if (this.ended || this.running || this.inspections.size >= MAX_PENDING_INSPECTIONS) {
+      return Promise.resolve(NOTHING);
+    }
+    const requestId = this.nextInspection++;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.inspections.delete(requestId);
+        this.expired.add(requestId);
+        resolve(NOTHING);
+      }, this.options.inspectTimeoutMs ?? DEFAULT_INSPECT_TIMEOUT_MS);
+      this.inspections.set(requestId, (answer) => {
+        clearTimeout(timer);
+        this.inspections.delete(requestId);
+        resolve(answer);
+      });
+      this.child.postMessage({
+        type: 'inspect',
+        requestId,
+        ...(code !== undefined && { code }),
+      });
+    });
+  }
+
   /** Ends the host; a running evaluation ends with `closed`. */
   close(): void {
     this.end('closed');
@@ -195,6 +242,20 @@ export class ShellProcess {
     const parsed = ShellHostMessageSchema.safeParse(raw);
     const running = this.running;
     const message = parsed.success ? parsed.data : undefined;
+    if (message?.type === 'inspected') {
+      const answer = this.inspections.get(message.requestId);
+      if (answer) {
+        answer(
+          message.syntaxError
+            ? { names: message.names, syntaxError: message.syntaxError }
+            : { names: message.names },
+        );
+      } else if (!this.expired.delete(message.requestId)) {
+        this.options.logger.warn('shell.protocol_error');
+        this.end('protocolError');
+      }
+      return;
+    }
     if (!message || message.type === 'ready' || message.evaluationId !== running?.evaluationId) {
       this.options.logger.warn('shell.protocol_error');
       this.end('protocolError');
@@ -271,6 +332,7 @@ export class ShellProcess {
     this.ended = this.endReason;
     if (code !== undefined) this.options.logger.warn('shell.host_exited', { code });
     this.finish({ outcome: { kind: 'hostEnded', reason: this.ended } });
+    for (const answer of [...this.inspections.values()]) answer(NOTHING);
     this.options.onEnded?.(this.ended);
   }
 }

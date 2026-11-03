@@ -6,7 +6,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
-    "./prelude": "./src/prelude/index.ts"
+    "./prelude": "./src/prelude/index.ts",
+    "./help": "./src/prelude/help.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tooling/tsconfig.json"

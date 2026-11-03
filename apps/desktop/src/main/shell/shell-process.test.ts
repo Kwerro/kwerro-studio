@@ -290,6 +290,45 @@ describe('ShellProcess', () => {
     });
   });
 
+  describe('inspect', () => {
+    it('asks the host between evaluations, and passes its answer on', async () => {
+      const shell = await started();
+      const asked = shell.inspect('let a =');
+      expect(child.sent.at(-1)).toEqual({ type: 'inspect', requestId: 0, code: 'let a =' });
+      const syntaxError = { name: 'SyntaxError', message: 'unexpected end', line: 1, column: 8 };
+      child.send({ type: 'inspected', requestId: 0, names: ['a', 'db'], syntaxError });
+      expect(await asked).toEqual({ names: ['a', 'db'], syntaxError });
+    });
+
+    it('answers with nothing while an input runs, without asking the host', async () => {
+      const shell = await started();
+      void shell.evaluate('while (true) {}', {
+        timeLimitMs: 60_000,
+        database: 'app',
+        onPrint: () => undefined,
+      });
+      const sent = child.sent.length;
+      expect(await shell.inspect('x')).toEqual({ names: [] });
+      expect(child.sent).toHaveLength(sent);
+    });
+
+    it('gives up on a slow host, and ignores its late answer', async () => {
+      const shell = await started();
+      const asked = shell.inspect();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(await asked).toEqual({ names: [] });
+      child.send({ type: 'inspected', requestId: 0, names: ['late'] });
+      expect(child.killed).toBe(false);
+    });
+
+    it('ends a host that answers what it was not asked', async () => {
+      await started();
+      child.send({ type: 'inspected', requestId: 7, names: [] });
+      expect(child.killed).toBe(true);
+      expect(logger.events).toContain('shell.protocol_error');
+    });
+  });
+
   describe('stop and limits', () => {
     it('asks the host to stop the running evaluation', async () => {
       const shell = await started();
