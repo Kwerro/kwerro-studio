@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { argument, drive, request, requestFlow, type Flow } from './call';
+import { EXPLAINS, explainCommand, explainVerbosity, type Verbosity } from './explain';
 import { SHELL_TEXT } from './shell-text';
 
 /*
@@ -20,6 +21,8 @@ export type CursorSource =
       op: 'find';
       database: string;
       collection: string;
+      /** The session it reads in, if any. */
+      session?: string;
       filter: unknown;
       options: Record<string, unknown>;
     }
@@ -27,6 +30,7 @@ export type CursorSource =
       op: 'aggregate';
       database: string;
       collection: string | null;
+      session?: string;
       pipeline: unknown[];
       options: Record<string, unknown>;
     };
@@ -68,6 +72,8 @@ export class Cursor {
   #buffer: unknown[] = [];
   #closed = false;
   readonly #mappers: Array<(document: unknown) => unknown> = [];
+  /** Set by `db.coll.explain(…).find(…)`: the verbosity its plan is shown with. */
+  [EXPLAINS]: Verbosity | undefined;
 
   constructor(source: CursorSource) {
     this.#source = source;
@@ -129,6 +135,29 @@ export class Cursor {
   readConcern(level: unknown): this {
     return this.#option('readConcern', { level });
   }
+  /**
+   * What the server does to run this find or aggregate (with `executionStats`
+   * or `allPlansExecution`, what it did), as an `explain` command main checks.
+   */
+  explain(verbosity?: unknown): unknown {
+    if (this.#id !== undefined || this.#closed) {
+      throw new Error('Explain a cursor before reading from it.');
+    }
+    const source = this.#source;
+    // The time limit and read concern go on the explain; main sets the comment.
+    const options = { ...source.options };
+    const { maxTimeMS, readConcern } = options;
+    for (const name of ['maxTimeMS', 'readConcern', 'comment']) delete options[name];
+    const explained =
+      source.op === 'find'
+        ? { find: source.collection, filter: source.filter, ...options }
+        : { aggregate: source.collection ?? 1, pipeline: source.pipeline, cursor: {}, ...options };
+    return explainCommand(source.database, explained, explainVerbosity(verbosity), {
+      ...(maxTimeMS !== undefined && { maxTimeMS }),
+      ...(readConcern !== undefined && { readConcern }),
+    });
+  }
+
   /** Every document shown is pretty already. */
   pretty(): this {
     return this;
@@ -165,6 +194,7 @@ export class Cursor {
                 op: 'find',
                 database: source.database,
                 collection: source.collection,
+                ...(source.session !== undefined && { session: source.session }),
                 filter: argument('filter', source.filter),
                 options,
                 batchSize,
@@ -174,6 +204,7 @@ export class Cursor {
                 op: 'aggregate',
                 database: source.database,
                 collection: source.collection,
+                ...(source.session !== undefined && { session: source.session }),
                 pipeline: argument('pipeline', source.pipeline),
                 options,
                 batchSize,
@@ -275,6 +306,7 @@ export class Cursor {
         op: 'count',
         database: source.database,
         collection: source.collection,
+        ...(source.session !== undefined && { session: source.session }),
         method: 'count',
         filter: argument('filter', source.filter),
         options: argument('options', options),

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { drive, requestFlow } from './call';
+import { andThen, drive, requestFlow } from './call';
 import type { Database } from './database';
 
 /*
@@ -28,11 +28,6 @@ type Print = (line: string) => void;
 function printLines(print: Print, rows: Array<[string, string]>): void {
   const width = Math.max(0, ...rows.map(([name]) => name.length));
   for (const [name, detail] of rows) print(detail ? `${name.padEnd(width)}  ${detail}` : name);
-}
-
-/** Follows a call's result, now or once its promise settles. */
-function andThen(result: unknown, next: (value: unknown) => unknown): unknown {
-  return result instanceof Promise ? result.then(next) : next(result);
 }
 
 /** Prints once a call's result is here, now or after its promise. */

@@ -90,6 +90,7 @@ function setUp(
       },
     },
     writes: { killOperations } as never,
+    watches: {} as never,
     sendConfirm: () => undefined,
     sendOutput: (output) => outputs.push(output),
     sendStatus: (status) => statuses.push(status),

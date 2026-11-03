@@ -190,6 +190,7 @@ if (!app.requestSingleInstanceLock()) {
         ShellProcess.start({ fork: forkShellHost, logger, ...(onEnded && { onEnded }) }),
       history: shellHistory,
       writes,
+      watches,
       sendOutput: (output) => sendEvent('shell:output', output),
       sendStatus: (status) => sendEvent('shell:status', status),
       sendConfirm: (request) => sendEvent('shell:confirm-request', request),

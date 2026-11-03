@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { TooLarge, isPlainObject, toCanonical } from './ejson';
+import { planVerbosity, type Verbosity } from './explain';
 import { CUT_SHORT, inspect } from './inspect';
 
 /*
@@ -20,6 +21,8 @@ export type Display =
       total?: number;
       /** A cursor's documents, with more for `it`. */
       more?: boolean;
+      /** A plan from `explain`, shown in the plan view. */
+      explain?: Verbosity;
     }
   | { type: 'text'; text: string };
 
@@ -54,7 +57,9 @@ export function displayOf(value: unknown, limit: number): Display {
       return documentsOf(value, limit) ?? asText(value, limit);
     }
     const ejson = toCanonical(value, limit);
-    return { type: 'data', shape: isPlainObject(value) ? 'document' : 'value', ejson };
+    if (!isPlainObject(value)) return { type: 'data', shape: 'value', ejson };
+    const explain = planVerbosity(value);
+    return { type: 'data', shape: 'document', ejson, ...(explain && { explain }) };
   } catch (error: unknown) {
     // QuickJS's own errors (out of memory, interrupted, stack overflow) end the evaluation.
     if (error instanceof Error && error.name === 'InternalError') throw error;

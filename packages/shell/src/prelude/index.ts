@@ -23,10 +23,16 @@ import {
   setRandomSource,
 } from './bson';
 import { drive, requestFlow, setCallHost, type CallHost } from './call';
+import { Bulk, BulkFind } from './bulk';
+import { attachHelp, topicHelp } from './help';
+import { ReplicaSet, Sharding } from './replica';
+import { Mongo, Session } from './session';
 import { show } from './show';
+import { ChangeStream } from './watch';
 import { Cursor, SHOWN_BATCH, TAKE, type ShownBatch } from './cursor';
-import { checkDatabaseName, databaseNamed, Database } from './database';
+import { Collection, checkDatabaseName, databaseNamed, Database, setMongo } from './database';
 import { displayOf, type Display } from './display';
+import { EXPLAINS, Explainable } from './explain';
 import { CUT_SHORT, inspect } from './inspect';
 import { PRINT_MAX_LENGTH, VALUE_MAX_LENGTH } from './limits';
 import { SHELL_TEXT } from './shell-text';
@@ -181,9 +187,31 @@ function install(host: HostBridge): void {
     show(String(what), database(), (text) => host.print(text)),
   );
 
+  attachHelp(Database, 'database');
+  attachHelp(Collection, 'collection');
+  attachHelp(Cursor, 'cursor');
+  attachHelp(Bulk, 'bulk');
+  attachHelp(BulkFind, 'bulkFind');
+  attachHelp(Explainable, 'explainable');
+  attachHelp(ChangeStream, 'changeStream');
+  attachHelp(Mongo, 'mongo');
+  attachHelp(Session, 'session');
+  const connection = new Mongo();
+  setMongo(() => connection);
+  attachHelp(ReplicaSet, 'rs');
+  attachHelp(Sharding, 'sh');
+  // `help` alone is turned into `help()` by the engine.
+  define('help', () => topicHelp('shell'));
+  define('rs', new ReplicaSet((text) => host.print(text)));
+  define('sh', new Sharding());
+
   host.display = (value: unknown): Display | undefined => {
     if (value === undefined) return undefined;
     if (value instanceof CursorBatch) return shownBatch(value);
+    if (value instanceof Cursor && value[EXPLAINS]) {
+      const plan = value.explain(value[EXPLAINS]);
+      return displayOf(plan instanceof Promise ? value : plan, VALUE_MAX_LENGTH);
+    }
     if (value instanceof Cursor) {
       const batch = drive(value[TAKE](SHOWN_BATCH));
       // Shown while the engine can wait for main, so the batch is here.

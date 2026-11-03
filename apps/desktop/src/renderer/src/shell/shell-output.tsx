@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { leafText, parseCanonical, type BsonValue } from '@burrowly/core';
-import type { ShellDisplay, ShellEvaluateResponse } from '@burrowly/shared';
+import type { ExplainVerbosity, ShellDisplay, ShellEvaluateResponse } from '@burrowly/shared';
 import { cn } from '@burrowly/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { JsonView } from '../browse/json-view';
@@ -11,6 +11,7 @@ import { TableView } from '../browse/table-view';
 import { ViewSwitch } from '../browse/view-switches';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { ExplainView } from '../query/explain-view';
 import { ValuesView } from '../query/script-result-panel';
 import type { InputEntry, ShellEntry } from './output';
 
@@ -135,6 +136,7 @@ function Display({ display }: { display: ShellDisplay }) {
       </pre>
     );
   }
+  if (display.explain) return <Plan ejson={display.ejson} verbosity={display.explain} />;
   return (
     <Data
       ejson={display.ejson}
@@ -142,6 +144,17 @@ function Display({ display }: { display: ShellDisplay }) {
       cutShort={display.cutShort}
       more={display.more === true}
     />
+  );
+}
+
+/** A plan from `explain`, in Script mode's plan view. */
+function Plan({ ejson, verbosity }: { ejson: string; verbosity: ExplainVerbosity }) {
+  // Main checked that it reads as one document.
+  const plan = useMemo(() => parseCanonical(ejson), [ejson]);
+  return (
+    <div className="h-96 overflow-hidden rounded-md border border-border">
+      <ExplainView plan={plan} verbosity={verbosity} />
+    </div>
   );
 }
 

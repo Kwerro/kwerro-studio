@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { Double, Long, MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  ShellCallReply,
-  ShellConfirmRequest,
-  ShellEvaluateResponse,
-  ShellHostRequest,
-} from '@burrowly/shared';
-import { quickjsWasmPath } from '../../../../../packages/shell/tooling/vite-plugin';
-import { ShellEngine } from '../../shell-host/engine';
+import type { ShellConfirmRequest, ShellEvaluateResponse } from '@burrowly/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { startMongod } from '../test-mongod';
-import { ShellProcess, type ShellChild } from './shell-process';
 import { ShellService } from './shell-service';
+import { startEngineHost } from './test-engine-child';
 
 /*
  * The shell's writes end to end: user code in the real engine, through the
@@ -47,55 +39,6 @@ const WRITE_COMMANDS = new Set([
   'killOp',
   'validate',
 ]);
-
-const wasm = readFileSync(quickjsWasmPath());
-
-/** A shell host in this process: the real engine behind the host protocol. */
-class EngineChild implements ShellChild {
-  private listener: (message: unknown) => void = () => undefined;
-  private readonly waiting = new Map<number, (reply: ShellCallReply) => void>();
-  private nextCall = 0;
-
-  constructor(
-    private readonly engine: ShellEngine,
-    private readonly stopFlag: Int32Array,
-  ) {}
-
-  postMessage(message: ShellHostRequest): void {
-    if (message.type === 'stop') {
-      Atomics.store(this.stopFlag, 0, 1);
-      return;
-    }
-    if (message.type === 'reply') {
-      this.waiting.get(message.callId)?.(message.reply);
-      this.waiting.delete(message.callId);
-      return;
-    }
-    const { evaluationId, code, timeLimitMs, database } = message;
-    void this.engine
-      .evaluate(code, {
-        timeLimitMs,
-        database,
-        onPrint: (text) =>
-          this.listener({ type: 'print', evaluationId, lines: [text], dropped: 0 }),
-        onCall: (operation) =>
-          new Promise((resolve) => {
-            const callId = this.nextCall++;
-            this.waiting.set(callId, resolve);
-            this.listener({ type: 'call', evaluationId, callId, operation });
-          }),
-      })
-      .then(({ outcome, notice }) =>
-        this.listener({ type: 'result', evaluationId, outcome, ...(notice && { notice }) }),
-      );
-  }
-  onMessage(listener: (message: unknown) => void): void {
-    this.listener = listener;
-    queueMicrotask(() => listener({ type: 'ready' }));
-  }
-  onExit(): void {}
-  kill(): void {}
-}
 
 let server: MongoMemoryServer;
 let setup: MongoClient;
@@ -151,17 +94,11 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
   const service: ShellService = new ShellService({
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
-    startProcess: async ({ onEnded }) => {
-      const stopFlag = new Int32Array(new SharedArrayBuffer(4));
-      const engine = await ShellEngine.create({ wasm, stopFlag });
-      return ShellProcess.start({
-        fork: () => new EngineChild(engine, stopFlag),
-        logger,
-        ...(onEnded && { onEnded }),
-      });
-    },
+    startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
     history: { record: () => Promise.resolve() },
     writes,
+    // No change streams here: shell-watch.integration.test.ts has them.
+    watches: {} as never,
     sendOutput: () => undefined,
     sendStatus: () => undefined,
     sendConfirm: (request) => {

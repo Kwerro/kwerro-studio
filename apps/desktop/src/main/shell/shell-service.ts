@@ -24,6 +24,8 @@ import { OutputBatcher } from './output-batcher';
 import type { ShellHistory } from './shell-history';
 import { shellComment } from './shell-commands';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
+import { ShellSessions } from './shell-sessions';
+import { ShellStreams, type ShellWatchService } from './shell-watch';
 import type { ConfirmAnswer, ShellWriteContext } from './shell-writes';
 import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from './shell-process';
 
@@ -55,6 +57,8 @@ export interface ShellServiceOptions {
   history: Pick<ShellHistory, 'record'>;
   /** Runs the shell's writes, as it runs Script mode's, and kills a stopped input's operations. */
   writes: ShellWriteContext['writes'] & Pick<WriteService, 'killOperations'>;
+  /** Opens and reads the shell's change streams. */
+  watches: ShellWatchService;
   sendOutput: (output: ShellOutput) => void;
   sendStatus: (status: ShellStatusEvent) => void;
   /** Asks the renderer to confirm a destructive write; answered through `answerConfirm`. */
@@ -72,6 +76,9 @@ interface Shell extends ShellRef {
   /** Counts starts, so a process that ends after Restart does not mark the new one. */
   generation: number;
   cursors: ShellCursors;
+  streams: ShellStreams;
+  /** Unlike cursors and streams, sessions outlive the input that started them. */
+  sessions: ShellSessions;
   /** The running input, and what aborts its database calls. */
   running: { evaluationId: string; calls: AbortController } | undefined;
 }
@@ -104,6 +111,8 @@ export class ShellService {
       status: 'idle',
       generation: 0,
       cursors: new ShellCursors(),
+      streams: new ShellStreams(this.options.watches, ref.connectionId),
+      sessions: new ShellSessions(),
       running: undefined,
     };
     this.shells.set(shell.id, shell);
@@ -163,6 +172,7 @@ export class ShellService {
     clearTimeout(limit);
     calls.abort();
     if (shell.running === running) shell.running = undefined;
+    shell.streams.endEvaluation(evaluationId);
     if (run.outcome.kind === 'stopped' || run.outcome.kind === 'hostEnded') {
       shell.cursors.closeEvaluation(evaluationId);
       this.endServerOperations(shell, evaluationId);
@@ -201,6 +211,8 @@ export class ShellService {
         evaluationId,
         signal,
         cursors: shell.cursors,
+        streams: shell.streams,
+        sessions: shell.sessions,
         writes: {
           connectionId: shell.connectionId,
           writes: this.options.writes,
@@ -290,6 +302,8 @@ export class ShellService {
     shell.process = undefined;
     old?.close();
     shell.cursors.closeAll();
+    shell.streams.closeAll();
+    shell.sessions.closeAll();
     await this.start(shell);
     this.options.logger.info('shell.restarted');
     return { shellId };
@@ -301,6 +315,8 @@ export class ShellService {
     this.shells.delete(shellId);
     shell.process?.close();
     shell.cursors.closeAll();
+    shell.streams.closeAll();
+    shell.sessions.closeAll();
     this.options.logger.info('shell.closed', { open: this.shells.size });
     return { closed: true };
   }
@@ -313,6 +329,8 @@ export class ShellService {
       shell.process = undefined;
       host?.close();
       shell.cursors.closeAll();
+      shell.streams.closeAll();
+      shell.sessions.closeAll();
       this.setStatus(shell, 'closed');
     }
   }
@@ -324,6 +342,8 @@ export class ShellService {
     for (const shell of this.shells.values()) {
       shell.process?.close();
       shell.cursors.closeAll();
+      shell.streams.closeAll();
+      shell.sessions.closeAll();
     }
     this.shells.clear();
     this.options.logger.info('shell.closed_all', { count });

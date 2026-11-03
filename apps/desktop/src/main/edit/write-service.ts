@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
-import { BSON, ObjectId, type Collection, type Db, type Document, type MongoClient } from 'mongodb';
+import {
+  BSON,
+  ObjectId,
+  type ClientSession,
+  type Collection,
+  type Db,
+  type Document,
+  type MongoClient,
+} from 'mongodb';
 import {
   diffDocuments,
   documentId,
@@ -883,11 +891,14 @@ export class WriteService {
    * every document needs the name the preview asked for. It can be
    * stopped with `cancel`; what it did before then stays done.
    */
-  async scriptRun({
-    previewId,
-    requestId,
-    confirmation,
-  }: IpcParsedRequest<'edit:script-run'>): Promise<ScriptWriteDone> {
+  /**
+   * Runs a previewed statement. The shell may pass its session, so the write
+   * runs in it (and in its transaction); Script mode never does.
+   */
+  async scriptRun(
+    { previewId, requestId, confirmation }: IpcParsedRequest<'edit:script-run'>,
+    session?: ClientSession,
+  ): Promise<ScriptWriteDone> {
     const preview = this.scriptPreviews.get(previewId);
     if (!preview || preview.expiresAt <= this.now()) {
       this.scriptPreviews.delete(previewId);
@@ -911,7 +922,7 @@ export class WriteService {
       const response = await this.write(
         `script_${operation}`,
         connectionId,
-        (client) => runScriptWrite(preview, client, comment),
+        (client) => runScriptWrite(preview, client, comment, session),
         requestId,
       );
       this.options.logger.info('edit.script_done', { operation, ...response.counts });

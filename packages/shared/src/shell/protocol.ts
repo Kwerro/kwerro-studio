@@ -32,6 +32,8 @@ const CollectionSchema = z.string().min(1).max(255);
 /** A value or document the prelude wrote as canonical Extended JSON. */
 const EjsonSchema = z.string().max(SHELL_VALUE_MAX_LENGTH);
 const BatchSizeSchema = z.number().int().min(1).max(SHELL_BATCH_MAX_SIZE);
+/** A session main keeps for the shell, by id: the operation runs in it (and its transaction). */
+const SessionIdSchema = z.uuid();
 
 /** Collection methods that write, as the shell sends them; main runs each through WriteService. */
 export const shellCollectionWrites = [
@@ -89,12 +91,14 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('listDatabases') }),
   z.strictObject({
     op: z.literal('listCollections'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     filter: EjsonSchema,
     nameOnly: z.boolean(),
   }),
   z.strictObject({
     op: z.literal('find'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     collection: CollectionSchema,
     filter: EjsonSchema,
@@ -105,6 +109,7 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('aggregate'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     /** Null for `db.aggregate`, on the database itself. */
     collection: CollectionSchema.nullable(),
@@ -124,6 +129,7 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('cursorClose'), cursorId: z.uuid() }),
   z.strictObject({
     op: z.literal('count'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     collection: CollectionSchema,
     method: z.enum(['countDocuments', 'estimatedDocumentCount', 'count']),
@@ -132,6 +138,7 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('distinct'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     collection: CollectionSchema,
     field: z.string().min(1).max(1024),
@@ -140,6 +147,7 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
   }),
   z.strictObject({
     op: z.literal('listIndexes'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     collection: CollectionSchema,
   }),
@@ -150,14 +158,44 @@ export const ShellOperationSchema = z.discriminatedUnion('op', [
    */
   z.strictObject({
     op: z.literal('write'),
+    session: SessionIdSchema.optional(),
     database: DatabaseSchema,
     /** Null for a database method. */
     collection: CollectionSchema.nullable(),
     method: z.enum([...shellCollectionWrites, ...shellDatabaseWrites]),
     args: z.array(EjsonSchema).max(4),
   }),
+  /**
+   * `watch()` on a collection, or on the database when `collection` is null:
+   * a change stream main keeps by id, checked as Script mode checks `watch`.
+   */
+  z.strictObject({
+    op: z.literal('watchOpen'),
+    database: DatabaseSchema,
+    collection: CollectionSchema.nullable(),
+    pipeline: EjsonSchema,
+    options: EjsonSchema,
+  }),
+  /** The stream's next event; `wait` waits for one (`next`), else none is null (`tryNext`). */
+  z.strictObject({ op: z.literal('watchNext'), streamId: z.uuid(), wait: z.boolean() }),
+  z.strictObject({ op: z.literal('watchClose'), streamId: z.uuid() }),
+  /** `db.getMongo().startSession(options)`: a session main keeps until `endSession`. */
+  z.strictObject({ op: z.literal('sessionStart'), options: EjsonSchema }),
+  z.strictObject({ op: z.literal('sessionEnd'), session: SessionIdSchema }),
+  z.strictObject({
+    op: z.literal('transaction'),
+    session: SessionIdSchema,
+    action: z.enum(['start', 'commit', 'abort']),
+    /** For `start`: the transaction's read and write concerns. */
+    options: EjsonSchema,
+  }),
   /** `db.runCommand`, `db.adminCommand` and the helpers built on them; main checks each command. */
-  z.strictObject({ op: z.literal('runCommand'), database: DatabaseSchema, command: EjsonSchema }),
+  z.strictObject({
+    op: z.literal('runCommand'),
+    session: SessionIdSchema.optional(),
+    database: DatabaseSchema,
+    command: EjsonSchema,
+  }),
 ]);
 export type ShellOperation = z.infer<typeof ShellOperationSchema>;
 export type ShellOperationName = ShellOperation['op'];
@@ -201,6 +239,13 @@ export type ShellStopReason = (typeof shellStopReasons)[number];
 export const shellDataShapes = ['document', 'documents', 'value'] as const;
 export type ShellDataShape = (typeof shellDataShapes)[number];
 
+/** Kept here rather than imported from core, so the shell host's bundle stays small. */
+export const shellExplainVerbosities = [
+  'queryPlanner',
+  'executionStats',
+  'allPlansExecution',
+] as const;
+
 export const ShellDisplaySchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('data'),
@@ -216,6 +261,8 @@ export const ShellDisplaySchema = z.discriminatedUnion('type', [
       .optional(),
     /** For a cursor's documents: it has more, which `it` shows. */
     more: z.boolean().optional(),
+    /** For a `document` that is a plan from `explain`: shown in the plan view. */
+    explain: z.enum(shellExplainVerbosities).optional(),
   }),
   z.strictObject({ type: z.literal('text'), text: z.string().max(SHELL_VALUE_MAX_LENGTH) }),
 ]);

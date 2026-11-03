@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
+import type { ClientSession } from 'mongodb';
 import {
   shellDatabaseWrites,
   type PipelineWritePreviewResponse,
@@ -78,7 +79,7 @@ function argumentText(ejson: string): string {
 /** A write as a Script-mode statement, which main parses again like any other. */
 export function statementText(
   collection: string | null,
-  method: ShellWriteMethod,
+  method: ShellWriteMethod | 'watch',
   args: readonly string[],
 ): string {
   const call = `${method}(${args.map(argumentText).join(', ')})`;
@@ -171,6 +172,7 @@ async function confirmed(
 export async function runShellWrite(
   operation: WriteOperation,
   context: ShellWriteContext,
+  session?: ClientSession,
 ): Promise<ShellCallReply> {
   const { database, collection, method, args } = operation;
   const onDatabase = (shellDatabaseWrites as readonly string[]).includes(method);
@@ -185,6 +187,7 @@ export async function runShellWrite(
     collection,
     statementText(collection, method, args),
     dropsEveryIndex(method, args),
+    session,
   );
 }
 
@@ -195,6 +198,8 @@ export async function runStatement(
   collection: string | null,
   statement: string,
   alwaysAsk = false,
+  /** The session it runs in, and its transaction if one is open. */
+  session?: ClientSession,
 ): Promise<ShellCallReply> {
   const { previewId, ...preview }: ScriptWritePreviewResponse = await context.writes.scriptPreview({
     connectionId: context.connectionId,
@@ -210,11 +215,14 @@ export async function runStatement(
     if (answer.confirmed) confirmation = answer.confirmation;
   }
   const { response } = await whileRunning(context, (requestId) =>
-    context.writes.scriptRun({
-      previewId,
-      requestId,
-      ...(confirmation !== undefined && { confirmation }),
-    }),
+    context.writes.scriptRun(
+      {
+        previewId,
+        requestId,
+        ...(confirmation !== undefined && { confirmation }),
+      },
+      session,
+    ),
   );
   return ok(shellWriteResult(response));
 }

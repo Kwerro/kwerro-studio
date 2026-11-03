@@ -23,6 +23,8 @@ import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
 import { runReadCommand } from '../script/run-command';
 import { checkShellCommand, shellComment } from './shell-commands';
+import type { ShellSessions } from './shell-sessions';
+import type { ShellStreams } from './shell-watch';
 import {
   commandAsStatement,
   runPipelineWrite,
@@ -143,6 +145,10 @@ export interface ShellReadContext {
   cursors: ShellCursors;
   /** How writes run; without it, a pipeline or command that writes is refused. */
   writes?: ShellWriteContext;
+  /** The shell's change streams; without them, watch() is refused. */
+  streams?: ShellStreams;
+  /** The shell's sessions; without them, startSession() is refused. */
+  sessions?: ShellSessions;
 }
 
 // Arguments
@@ -340,6 +346,13 @@ async function read(
 ): Promise<ShellCallReply> {
   const { client, evaluationId, signal, cursors } = context;
   const comment = shellComment(evaluationId);
+  // The session an operation names, for the driver: `{ session }`, or nothing.
+  const sessionId = 'session' in operation ? operation.session : undefined;
+  const session =
+    sessionId === undefined
+      ? undefined
+      : (context.sessions ?? fail('This shell has no sessions.')).get(sessionId);
+  const inSession = session ? { session } : {};
   switch (operation.op) {
     case 'listDatabases': {
       const reply = await client
@@ -354,6 +367,7 @@ async function read(
         .db(operation.database)
         .listCollections(filter, {
           ...PRESERVE_TYPES,
+          ...inSession,
           nameOnly: operation.nameOnly,
           authorizedCollections: true,
           maxTimeMS: SHELL_MAX_TIME_MS,
@@ -366,7 +380,7 @@ async function read(
       const indexes = await client
         .db(operation.database)
         .collection(operation.collection)
-        .listIndexes({ ...PRESERVE_TYPES, maxTimeMS: SHELL_MAX_TIME_MS, comment })
+        .listIndexes({ ...PRESERVE_TYPES, ...inSession, maxTimeMS: SHELL_MAX_TIME_MS, comment })
         .toArray();
       return ok(canonical(indexes));
     }
@@ -376,7 +390,7 @@ async function read(
       const cursor = client
         .db(operation.database)
         .collection(operation.collection)
-        .find(filter, { ...PRESERVE_TYPES, ...options });
+        .find(filter, { ...PRESERVE_TYPES, ...inSession, ...options });
       const id = cursors.add(cursor, evaluationId);
       if (operation.keep) cursors.keep(id);
       return batchOf(id, cursors.get(id), operation.batchSize, context);
@@ -387,6 +401,7 @@ async function read(
         return fail('aggregate() takes an array of stage documents.');
       }
       if (mentionsWriteStage(pipeline)) {
+        if (session) fail('A pipeline that writes ($out or $merge) cannot run in a session.');
         if (!context.writes)
           return fail('This pipeline writes ($out or $merge), which this shell cannot do.');
         return runPipelineWrite(
@@ -409,7 +424,7 @@ async function read(
       const database = client.db(operation.database);
       const target =
         operation.collection === null ? database : database.collection(operation.collection);
-      const cursor = aggregateRead(target, stages, { ...PRESERVE_TYPES, ...options });
+      const cursor = aggregateRead(target, stages, { ...PRESERVE_TYPES, ...inSession, ...options });
       const id = cursors.add(cursor, evaluationId);
       if (operation.keep) cursors.keep(id);
       return batchOf(id, cursors.get(id), operation.batchSize, context);
@@ -454,11 +469,11 @@ async function read(
                   maxTimeMS: options['maxTimeMS'] as number,
                   comment,
                 },
-                { signal },
+                { signal, ...inSession },
               )
             )['n'] ?? 0,
           )
-        : await collection.countDocuments(filter, { ...options, signal });
+        : await collection.countDocuments(filter, { ...options, ...inSession, signal });
       return ok(countValue(count));
     }
     case 'distinct': {
@@ -471,14 +486,35 @@ async function read(
           query: filter,
           ...options,
         },
-        { ...PRESERVE_TYPES, signal },
+        { ...PRESERVE_TYPES, ...inSession, signal },
       );
       const values: unknown = reply['values'];
       return ok(canonical(Array.isArray(values) ? values : []));
     }
+    case 'sessionStart': {
+      if (!context.sessions) return fail('This shell has no sessions.');
+      return ok(JSON.stringify({ sessionId: context.sessions.start(client, operation.options) }));
+    }
+    case 'sessionEnd':
+      context.sessions?.end(operation.session);
+      return ok('null');
+    case 'transaction': {
+      if (!context.sessions) return fail('This shell has no sessions.');
+      await context.sessions.transaction(operation.session, operation.action, operation.options);
+      return ok('null');
+    }
+    case 'watchOpen':
+      if (!context.streams) return fail('This shell cannot watch for changes.');
+      return context.streams.start(operation, evaluationId);
+    case 'watchNext':
+      if (!context.streams) return fail('This shell cannot watch for changes.');
+      return context.streams.next(operation.streamId, operation.wait, signal);
+    case 'watchClose':
+      context.streams?.close(operation.streamId);
+      return ok('null');
     case 'write':
       if (!context.writes) return fail('This shell cannot write.');
-      return runShellWrite(operation, context.writes);
+      return runShellWrite(operation, context.writes, session);
     case 'runCommand': {
       // The shell's command table, checked by name and every field; nothing else is sent.
       const checked = checkShellCommand(parsed(operation.command, 'command'), {
@@ -489,6 +525,7 @@ async function read(
       if (checked.category === 'write') {
         if (!context.writes) return fail('This command writes, which this shell cannot do.');
         if (checked.name === 'aggregate') {
+          if (session) fail('A pipeline that writes ($out or $merge) cannot run in a session.');
           const command = JSON.parse(operation.command) as Record<string, unknown>;
           const target = command['aggregate'];
           return runPipelineWrite(
@@ -506,10 +543,17 @@ async function read(
           write.collection,
           write.statement,
           write.alwaysAsk,
+          session,
         );
       }
       return ok(
-        await runReadCommand(client.db(operation.database), checked.command, signal, checked.clean),
+        await runReadCommand(
+          client.db(operation.database),
+          checked.command,
+          signal,
+          checked.clean,
+          session,
+        ),
       );
     }
   }

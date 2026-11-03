@@ -61,6 +61,8 @@ const MAX_RANDOM_BYTES = 64;
 const POSITION = new RegExp(`${FILENAME.replace('.', '\\.')}:(\\d+)(?::(\\d+))?`);
 /** `use <db>` and `show <what>`: shell words, not JavaScript, turned into calls. */
 const SHELL_WORDS = /^\s*(use|show)\s+([^\s;]+)\s*;?\s*$/;
+/** `help` alone shows the shell's help, as `help()` does. */
+const HELP_WORD = /^\s*help\s*;?\s*$/;
 
 export interface ShellEngineOptions {
   /** The engine's WebAssembly file. */
@@ -232,6 +234,8 @@ export class ShellEngine {
    * declarations stay in that input.
    */
   private plan(code: string): Plan | { error: ShellError } {
+    // `help` alone compiles (to the function), so it is turned into a call first.
+    if (HELP_WORD.test(code)) return { source: 'help()', lineOffset: 0 };
     const asScript = this.compileError(code);
     if (!asScript) return { source: code, lineOffset: 0 };
     const words = SHELL_WORDS.exec(code);
@@ -347,12 +351,14 @@ export class ShellEngine {
     const type = field('type');
     if (type === 'text') return { type, text: field('text') };
     const [shown, total, more] = [field('shown'), field('total'), field('more')];
+    const explain = field('explain');
     return {
       type,
       shape: field('shape'),
       ejson: field('ejson'),
       ...(shown === undefined ? {} : { cutShort: { shown, total } }),
       ...(more === true ? { more } : {}),
+      ...(explain === undefined ? {} : { explain }),
     };
   }
 

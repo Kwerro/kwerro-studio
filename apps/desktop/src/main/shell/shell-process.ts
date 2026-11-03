@@ -288,6 +288,7 @@ function isWellFormed(display: ShellDisplay): boolean {
   } catch {
     return false;
   }
+  if (display.explain !== undefined && display.shape !== 'document') return false;
   switch (display.shape) {
     case 'document':
       return value.type === 'document';

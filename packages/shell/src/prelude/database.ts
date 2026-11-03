@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { argument, drive, requestFlow } from './call';
+import { andThen, argument, drive, requestFlow } from './call';
+import { Bulk, type BulkTarget } from './bulk';
 import { Cursor } from './cursor';
+import { Explainable } from './explain';
+import { ChangeStream } from './watch';
 import { SHELL_TEXT } from './shell-text';
 
 /*
@@ -37,6 +40,18 @@ function checkCollectionName(name: unknown): string {
 }
 
 const call = (operation: Record<string, unknown>): unknown => drive(requestFlow(operation));
+
+/** A database's session, for each call it makes: `{ session }`, or nothing outside one. */
+export const IN_SESSION = Symbol('inSession');
+
+/** `db.getMongo()`: set by the prelude, which defines the connection object. */
+let mongo: () => unknown = () => {
+  throw new Error('This shell has no connection object.');
+};
+
+export function setMongo(get: () => unknown): void {
+  mongo = get;
+}
 
 /** Collection methods that write; main runs each through its write checks. */
 const COLLECTION_WRITES = [
@@ -102,13 +117,25 @@ function defineWrites(
   }
 }
 
-/** Follows a call's result, now or once its promise settles. */
-function andThen<T>(result: unknown, next: (value: unknown) => T): T | Promise<T> {
-  return result instanceof Promise ? result.then(next) : next(result);
-}
-
 const asObject = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+
+/** `watch(pipeline?, options?)`: a change stream main checks and opens on the first read. */
+function changeStream(
+  database: string,
+  collection: string | null,
+  pipeline: unknown,
+  options: unknown,
+): ChangeStream {
+  const stages = pipeline === undefined || pipeline === null ? [] : pipeline;
+  if (!Array.isArray(stages)) throw new TypeError('watch() takes an array of stages.');
+  return new ChangeStream({
+    database,
+    collection,
+    pipeline: stages,
+    options: optionsArgument(options),
+  });
+}
 
 /** Options given as a plain object, or none. */
 function optionsArgument(value: unknown): Record<string, unknown> {
@@ -129,7 +156,12 @@ function namesCollections<T extends object>(target: T, collection: (name: string
     get: (object, key) => {
       if (typeof key === 'string' && !(key in object)) return collection(key);
       const value = Reflect.get(object, key, object) as unknown;
-      return typeof value === 'function' ? (value as () => unknown).bind(object) : value;
+      if (typeof value !== 'function') return value;
+      const bound = (value as () => unknown).bind(object);
+      // Binding drops `.help()`, which `db.orders.find.help()` reads.
+      const help = (value as { help?: unknown }).help;
+      if (help !== undefined) Object.defineProperty(bound, 'help', { value: help });
+      return bound;
     },
   });
 }
@@ -144,7 +176,11 @@ export class Collection {
   }
 
   get #target() {
-    return { database: this.#database.getName(), collection: this.#name };
+    return {
+      database: this.#database.getName(),
+      collection: this.#name,
+      ...this.#database[IN_SESSION],
+    };
   }
 
   getName(): string {
@@ -310,6 +346,31 @@ export class Collection {
     });
   }
 
+  /** Writes collected, then sent as one `bulkWrite` that stops at the first error. */
+  initializeOrderedBulkOp(): Bulk {
+    return new Bulk(this.#bulkTarget, true);
+  }
+
+  /** Writes collected, then sent as one `bulkWrite` that goes on past errors. */
+  initializeUnorderedBulkOp(): Bulk {
+    return new Bulk(this.#bulkTarget, false);
+  }
+
+  /** `bulkWrite` is one of the write methods defined below the class. */
+  get #bulkTarget(): BulkTarget {
+    return this as unknown as BulkTarget;
+  }
+
+  /** A change stream of this collection's changes (replica sets and sharded clusters). */
+  watch(pipeline?: unknown, options?: unknown): ChangeStream {
+    return changeStream(this.#database.getName(), this.#name, pipeline, options);
+  }
+
+  /** This collection's reads, explained rather than run. */
+  explain(verbosity?: unknown): Explainable {
+    return new Explainable(this, verbosity);
+  }
+
   /** The collection's `listCollections` entry, or null when it does not exist. */
   exists(): unknown {
     return andThen(
@@ -329,10 +390,22 @@ export class Collection {
 
 export class Database {
   readonly #name: string;
+  /** The session its calls run in, from `session.getDatabase(name)`. */
+  readonly #session: string | undefined;
   readonly #collections = new Map<string, Collection>();
 
-  constructor(name: string) {
+  constructor(name: string, session?: string) {
     this.#name = checkDatabaseName(name);
+    this.#session = session;
+  }
+
+  get [IN_SESSION](): { session?: string } {
+    return this.#session === undefined ? {} : { session: this.#session };
+  }
+
+  /** The connection: `db.getMongo().startSession()`. */
+  getMongo(): unknown {
+    return mongo();
   }
 
   getName(): string {
@@ -347,15 +420,16 @@ export class Database {
     const checked = checkCollectionName(name);
     let collection = this.#collections.get(checked);
     if (!collection) {
-      const plain = new Collection(databaseNamed(this.#name), checked);
+      const plain = new Collection(databaseFor(this.#name, this.#session), checked);
       collection = namesCollections(plain, (sub) => plain.getCollection(sub));
       this.#collections.set(checked, collection);
     }
     return collection;
   }
 
+  /** Another database, in the same session if this one is in one. */
   getSiblingDB(name: unknown): Database {
-    return databaseNamed(checkDatabaseName(name));
+    return databaseFor(checkDatabaseName(name), this.#session);
   }
 
   /** The collection and view names, sorted. */
@@ -364,6 +438,7 @@ export class Database {
       call({
         op: 'listCollections',
         database: this.#name,
+        ...this[IN_SESSION],
         filter: argument('filter', {}),
         nameOnly: true,
       }),
@@ -380,6 +455,7 @@ export class Database {
     return call({
       op: 'listCollections',
       database: this.#name,
+      ...this[IN_SESSION],
       filter: argument('filter', filter),
       nameOnly,
     });
@@ -391,11 +467,16 @@ export class Database {
     if (typeof document !== 'object' || document === null || Array.isArray(document)) {
       throw new TypeError('runCommand() takes a command document or a command name.');
     }
-    return call({ op: 'runCommand', database: this.#name, command: argument('command', document) });
+    return call({
+      op: 'runCommand',
+      database: this.#name,
+      ...this[IN_SESSION],
+      command: argument('command', document),
+    });
   }
 
   adminCommand(command: unknown): unknown {
-    return databaseNamed('admin').runCommand(command);
+    return databaseFor('admin', this.#session).runCommand(command);
   }
 
   stats(options?: unknown): unknown {
@@ -493,12 +574,18 @@ export class Database {
     );
   }
 
+  /** A change stream of every collection in the database. */
+  watch(pipeline?: unknown, options?: unknown): ChangeStream {
+    return changeStream(this.#name, null, pipeline, options);
+  }
+
   /** `db.aggregate`: a pipeline on the database itself, such as `$currentOp`. */
   aggregate(pipeline: unknown = [], options?: unknown): Cursor {
     if (!Array.isArray(pipeline)) throw new TypeError('aggregate() takes an array of stages.');
     return new Cursor({
       op: 'aggregate',
       database: this.#name,
+      ...this[IN_SESSION],
       collection: null,
       pipeline,
       options: optionsArgument(options),
@@ -514,21 +601,31 @@ export class Database {
 defineWrites(Collection, COLLECTION_WRITES, (collection: Collection) => ({
   database: collection.getDB().getName(),
   collection: collection.getName(),
+  ...collection.getDB()[IN_SESSION],
 }));
 defineWrites(Database, DATABASE_WRITES, (database: Database) => ({
   database: database.getName(),
   collection: null,
+  ...database[IN_SESSION],
 }));
 
 const databases = new Map<string, Database>();
 
-/** The one `db` object for a database name, as user code sees it: `db.orders` names a collection. */
-export function databaseNamed(name: string): Database {
-  let database = databases.get(name);
+/**
+ * The one `db` object for a database name (in a session, or not), as user
+ * code sees it: `db.orders` names a collection.
+ */
+export function databaseFor(name: string, session: string | undefined): Database {
+  const key = `${session ?? ''}/${name}`;
+  let database = databases.get(key);
   if (!database) {
-    const plain = new Database(name);
+    const plain = new Database(name, session);
     database = namesCollections(plain, (collection) => plain.getCollection(collection));
-    databases.set(name, database);
+    databases.set(key, database);
   }
   return database;
+}
+
+export function databaseNamed(name: string): Database {
+  return databaseFor(name, undefined);
 }

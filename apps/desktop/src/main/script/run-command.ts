@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BSON, type Db, type Document } from 'mongodb';
+import { BSON, type ClientSession, type Db, type Document } from 'mongodb';
 import {
   VERBOSITIES,
   fitsKind,
@@ -205,8 +205,14 @@ export async function runReadCommand(
   command: Document,
   signal: AbortSignal,
   clean: (reply: Document) => Document = (reply) => reply,
+  /** The shell's session, when the command runs in one. */
+  session?: ClientSession,
 ): Promise<string> {
-  const reply = await db.command(command, { ...PRESERVE_TYPES, signal });
+  const reply = await db.command(command, {
+    ...PRESERVE_TYPES,
+    signal,
+    ...(session && { session }),
+  });
   for (const key of REPLY_NOISE) delete reply[key];
   return BSON.EJSON.stringify(clean(reply), { relaxed: false });
 }

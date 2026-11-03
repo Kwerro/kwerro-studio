@@ -72,6 +72,11 @@ export function argument(name: string, value: unknown): string {
   }
 }
 
+/** Follows a call's result, now or once its promise settles. */
+export function andThen<T>(result: unknown, next: (value: unknown) => T): T | Promise<T> {
+  return result instanceof Promise ? result.then(next) : next(result);
+}
+
 /** A method's steps: each `yield` hands over a call's result (or a promise of it). */
 export type Flow<T> = Generator<unknown, T, unknown>;
 

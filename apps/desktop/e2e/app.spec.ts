@@ -2793,7 +2793,7 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
   try {
     await seed.db('live').collection('feed').insertOne({ n: 0 });
     connectionId = await saveTestConnection('Live E2E', false, undefined, replSet.getUri());
-    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    // The sidebar reads saved connections on load. Near the end of the file, so no later test loses its tabs.
     await page.reload();
     const tree = page.getByRole('tree', { name: 'Connections' });
     await tree.getByRole('treeitem', { name: /Live E2E/ }).dblclick();
@@ -2829,6 +2829,79 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
     // Closing the result stops it: Reset closes every result.
     await bar.getByRole('button', { name: 'Reset' }).click();
     await expect(panel.getByRole('tablist', { name: 'Results' })).toHaveCount(0);
+  } finally {
+    if (connectionId) {
+      await page.evaluate(
+        (id) =>
+          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        connectionId,
+      );
+    }
+    await seed.close();
+    await replSet.stop();
+  }
+});
+
+test('runs a transaction, explains a find and shows help in a shell on a replica set', async () => {
+  const page = await app.firstWindow();
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ launchTimeout: 60_000 }],
+  });
+  const seed = new MongoClient(replSet.getUri());
+  const accounts = seed.db('bank').collection<{ _id: string; balance: number }>('accounts');
+  let connectionId = '';
+  try {
+    await accounts.insertMany([
+      { _id: 'a', balance: 100 },
+      { _id: 'b', balance: 0 },
+    ]);
+    connectionId = await saveTestConnection('Bank E2E', false, undefined, replSet.getUri());
+    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    await page.reload();
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const connection = tree.getByRole('treeitem', { name: /Bank E2E/ });
+    await connection.dblclick();
+    await expect(connection).toHaveAttribute('aria-expanded', 'true');
+    const bank = tree.getByRole('treeitem', { name: /^bank/ });
+    await bank.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Open shell' }).click();
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByTestId('shell-status')).toHaveText('Ready');
+    const input = await shellInput(panel);
+    const entries = panel.getByRole('log', { name: 'Shell output' }).getByTestId('shell-entry');
+
+    // Help is the shell's own text: for the shell, and for one method.
+    await enterInput(input, 'help');
+    await expect(entries.last().getByTestId('shell-text')).toContainText('use <database>');
+    await enterInput(input, 'db.accounts.find.help()');
+    await expect(entries.last().getByTestId('shell-text')).toContainText(
+      'find(filter?, projection?, options?)',
+    );
+
+    // A transaction's writes land together.
+    await enterInput(
+      input,
+      'const s = db.getMongo().startSession(); s.withTransaction((t) => { const c = t.getDatabase("bank").accounts; c.updateOne({ _id: "a" }, { $inc: { balance: -40 } }); c.updateOne({ _id: "b" }, { $inc: { balance: 40 } }); return "moved"; })',
+    );
+    // The value, not the echoed input, which says "moved" too.
+    await expect(entries.last().getByTestId('shell-value')).toContainText('moved');
+    expect(await accounts.find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 'a', balance: 60 },
+      { _id: 'b', balance: 40 },
+    ]);
+    // One that throws leaves nothing behind.
+    await enterInput(
+      input,
+      's.withTransaction((t) => { t.getDatabase("bank").accounts.deleteOne({ _id: "a" }); throw new Error("changed my mind"); })',
+    );
+    await expect(entries.last().getByRole('alert')).toContainText('changed my mind');
+    expect(await accounts.countDocuments()).toBe(2);
+
+    // A plan shows in the plan view.
+    await enterInput(input, 'db.accounts.find({ balance: { $gt: 10 } }).explain("executionStats")');
+    await expect(entries.last().getByTestId('explain-view')).toBeVisible();
   } finally {
     if (connectionId) {
       await page.evaluate(
