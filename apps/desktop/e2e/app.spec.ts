@@ -2537,12 +2537,15 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
   await page.keyboard.press('Backspace');
   await page.keyboard.type('db.pag');
   await page.keyboard.press('Control+Space');
-  await expect(page.getByRole('option', { name: /paged/ })).toBeVisible();
+  // By class, not role: Monaco's suggestion rows are `listitem` on Windows and `option` elsewhere.
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  await expect(suggestion('paged')).toBeVisible();
   // Enter takes the suggestion; it does not run the input.
   await page.keyboard.press('Enter');
   await expect.poll(() => editorText(input)).toBe('db.paged');
   await page.keyboard.type('.countD');
-  await expect(page.getByRole('option', { name: /countDocuments/ })).toBeVisible();
+  await expect(suggestion('countDocuments')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(entries).toHaveCount(6);
   // A syntax error is marked as typing pauses; nothing runs.
