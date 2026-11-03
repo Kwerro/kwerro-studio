@@ -13,10 +13,15 @@
  * It leaves out versions, which attribution does not need, so routine
  * version bumps (e.g. from Dependabot) do not change it. Exact versions are
  * in pnpm-lock.yaml.
+ *
+ * MIT, Apache-2.0 and the like ask for their license text (and Apache's
+ * NOTICE) to go with the software, so the notices end with each package's
+ * own license and notice files, read from the installed package. Packages
+ * whose texts are the same share one copy.
  */
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,6 +97,42 @@ function check() {
   console.log(`Licenses: OK (${packages.length} packages checked)`);
 }
 
+/** A package's license or notice files, by name: LICENSE, LICENCE.md, COPYING, NOTICE… */
+const LICENSE_FILE = /^(licen[cs]e|copying)([-._].*)?$/i;
+const NOTICE_FILE = /^notice([-._].*)?$/i;
+
+function filesIn(dir, pattern) {
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => pattern.test(name))
+    .sort()
+    .map((name) => readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n').trim())
+    .filter(Boolean);
+}
+
+/** The license texts of the packages, each text once, with the packages it covers. */
+function licenseTexts(packages) {
+  /** @type {Map<string, string[]>} */
+  const byText = new Map();
+  const missing = [];
+  for (const pkg of packages) {
+    const dir = pkg.paths?.[0];
+    const texts = dir ? [...filesIn(dir, LICENSE_FILE), ...filesIn(dir, NOTICE_FILE)] : [];
+    if (texts.length === 0) {
+      missing.push(pkg);
+      continue;
+    }
+    const text = texts.join('\n\n');
+    byText.set(text, [...(byText.get(text) ?? []), pkg.name]);
+  }
+  return { byText, missing };
+}
+
 function notices() {
   const packages = loadLicenses(true)
     .filter((pkg) => !isOwnPackage(pkg.name))
@@ -118,6 +159,36 @@ function notices() {
       lines.push(`| ${pkg.name} | ${pkg.license} | ${pkg.homepage ?? ''} |`);
     }
     lines.push('');
+    const { byText, missing } = licenseTexts(packages);
+    lines.push(
+      '## License texts',
+      '',
+      'Each package’s own license and notice files, as it ships them. Packages with the same',
+      'text share one copy.',
+      '',
+    );
+    const sections = [...byText].sort(([, a], [, b]) => a[0].localeCompare(b[0]));
+    for (const [text, names] of sections) {
+      lines.push(`### ${names.join(', ')}`, '', '```text', text.replace(/```/g, "'''"), '```', '');
+    }
+    if (missing.length > 0) {
+      // A package of the same license whose text is above, for the reader to find it.
+      const license = new Map(packages.map((pkg) => [pkg.name, pkg.license]));
+      const sameLicense = (spdx) =>
+        sections.find(([, names]) => names.some((name) => license.get(name) === spdx))?.[1][0];
+      lines.push(
+        '### Packages without a license file',
+        '',
+        'These packages declare their license in their metadata but ship no license file.',
+        'Their license’s terms are as in the text shown above for the package named.',
+        '',
+        ...missing.map((pkg) => {
+          const like = sameLicense(pkg.license);
+          return `- ${pkg.name}: ${pkg.license}${like ? ` (text as under ${like})` : ''}`;
+        }),
+        '',
+      );
+    }
   }
   writeFileSync(join(ROOT, 'THIRD_PARTY_NOTICES.md'), lines.join('\n'));
   console.log(`Wrote THIRD_PARTY_NOTICES.md (${packages.length} packages)`);

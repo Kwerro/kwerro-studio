@@ -11,6 +11,8 @@ export const en = {
   'about.electron': 'Electron',
   'about.chrome': 'Chromium',
   'about.node': 'Node.js',
+  'about.notices': 'Third-party notices',
+  'about.noticesDetail': 'The open-source packages Burrowly includes, and their licenses.',
   'ping.heading': 'IPC round trip',
   'ping.description':
     'Sends a message to the main process, which validates it and replies. Use this to check the bridge works.',

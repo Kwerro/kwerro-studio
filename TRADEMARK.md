@@ -24,6 +24,9 @@ The source code of Burrowly is licensed under GPL-3.0-or-later. That license cov
 
 MongoDB is a trademark of MongoDB, Inc. Burrowly is an independent project, not affiliated
 with or endorsed by MongoDB, Inc., and uses "MongoDB" only to describe compatibility (for
-example "a GUI for MongoDB"). Other names mentioned belong to their respective owners.
+example "a GUI for MongoDB"). Burrowly's Shell is its own code, not MongoDB's shell: it
+mentions "mongosh" (MongoDB's shell) only to describe what it is compatible with or differs
+from, and uses none of mongosh's code. Other names mentioned belong to their respective
+owners.
 
 Questions: open an issue on GitHub.

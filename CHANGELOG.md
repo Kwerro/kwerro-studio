@@ -8,6 +8,35 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 7: Shell.** A Shell tab that runs JavaScript against the connection, as mongosh
+  does, with Burrowly's own evaluator: QuickJS in a sandboxed process of its own, one per tab.
+  - **JavaScript:** variables that last from one input to the next, functions, loops, top-level
+    `await`, `print` and `printjson`, and the BSON helpers (`ObjectId`, `ISODate`, `NumberLong`,
+    `NumberDecimal`, `UUID` and the rest), every type kept exactly.
+  - **Reads:** `db.<collection>`, `getSiblingDB`, `use`, `show dbs`/`collections`/`users`/
+    `roles`/`profile`, every read method, and cursors with `next`, `toArray`, `forEach`, `map`
+    and `it` for 20 more.
+  - **Writes:** every write method, the deprecated forms, write commands and pipelines that
+    write. Destructive ones (drops, changes to every document, dropping every index) ask first,
+    by name where needed; Cancel stops the input. Read-only connections run reads only.
+  - **Commands:** `db.runCommand` and `db.adminCommand` for a table of commands checked field by
+    field; anything else is refused.
+  - **More:** change streams (`watch()`), sessions and transactions (`withTransaction`), bulk
+    builders, `explain()` in the plan view, `rs` and `sh` read helpers, and `help` on every
+    object and method.
+  - **Stop and limits:** Stop ends busy code and what the input runs on the server, keeping the
+    shell's variables. Each input may run 10 minutes and use 256 MB.
+  - **The tab:** an editor that runs a complete input on Enter, with completion of collections,
+    methods and variables, hover help, argument hints and syntax errors marked as you type;
+    history per connection and database, with a picker; Clear, `cls`, Restart and Stop.
+  - **Security:** the shell's process has no Node.js, network or credentials; every database
+    call goes to main as one of a fixed list of operations and is checked there. Nothing typed
+    or printed is logged.
+  - Third-party notices now include every package's license text, and the About panel links
+    to them.
+  - A manual test checklist for sharded clusters, Atlas, large outputs and each platform:
+    [docs/manual-testing/shell.md](docs/manual-testing/shell.md).
+
 - **Milestone 6.5: Script methods (writes).** Script mode changes data too, always after a
   preview and a confirmation, and never on a read-only connection.
   - **Document writes:** `insertOne`, `insertMany`, `updateOne`, `updateMany`, `replaceOne`,

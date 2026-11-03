@@ -1,6 +1,7 @@
 # Shell strategy (Milestone 7): research
 
-Status: **for decision**. Nothing here is built, and no dependency has been added.
+Status: **decided 2026-11-03: option B** (QuickJS in a utility process, proxying to main), built
+in Milestone 7; see the brief. The text below is the research as it was written.
 Date: 2026-11-03. Electron 45.1.0 (Node 24.22.1, V8 15.6, ABI 150), `mongodb` 7.7, pnpm 9.15.
 
 This document answers brief §12 open decision #3 ("embed mongosh packages or write a custom

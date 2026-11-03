@@ -97,6 +97,10 @@ test('boots and shows build info over IPC', async () => {
   const page = await app.firstWindow();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
   await expect(page.getByTestId('app-info')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
+    'href',
+    /\/THIRD_PARTY_NOTICES\.md$/,
+  );
 });
 
 test('completes a validated IPC round trip', async () => {

@@ -33,7 +33,10 @@ Examples of issues we especially want to hear about:
 - ways for renderer content to reach Node.js, Electron internals or arbitrary IPC channels,
 - bypasses of the Content-Security-Policy, navigation or `window.open` restrictions,
 - credentials, connection strings or document contents written to logs or disk in plain text,
-- remote code execution through crafted documents, imports or plugin manifests.
+- remote code execution through crafted documents, imports or plugin manifests,
+- ways for code run in the Shell to leave its sandbox: to reach Node.js, Electron, the file
+  system, the network or credentials, to send a database operation main does not list, to
+  write on a read-only connection, or to skip a confirmation.
 
 Vulnerabilities in MongoDB itself, or in third-party dependencies with no Burrowly-specific
 impact, should be reported to those projects.
@@ -60,9 +63,10 @@ impact, should be reported to those projects.
 - Database reads run only in the main process. Their errors are reported by code: server
   messages, which can quote document values, are never shown or logged, and document contents
   are never written to logs.
-- Queries are parsed by Burrowly's own parser; nothing typed is ever evaluated as JavaScript,
-  in the renderer or in main. The renderer sends query text, and main parses it again. Queries
-  and exports only read.
+- Queries are parsed by Burrowly's own parser; nothing typed in a query, a pipeline or a script
+  is evaluated as JavaScript, in the renderer or in main. The renderer sends query text, and
+  main parses it again. Queries and exports only read. The Shell (below) is the one place that
+  runs JavaScript, and it runs it in a sandbox outside main and the renderer.
 - The one exception to never showing server messages: when the server refuses a query
   (unknown operator, invalid regex), its message is shown to the user, shortened. It is never
   logged.
@@ -116,4 +120,27 @@ impact, should be reported to those projects.
 - Exports are written only to a file the user picks in a dialog shown by main; the renderer
   never names a path. Exported files are readable by the user only, and a cancelled or failed
   export leaves no file behind.
+- **The Shell's boundary.** JavaScript typed in a Shell tab runs in QuickJS compiled to
+  WebAssembly, in a worker thread of a separate Electron utility process, one per tab:
+  - It has no Node.js, `require`, file system, network or timers, only the shell's own
+    functions. Its memory is capped at 256 MB by a bounded WebAssembly memory, and each input
+    stops after 10 minutes; Stop interrupts busy code from another thread.
+  - The process holds no connection and no credential. Every database call goes to main as one
+    of a fixed list of operations; main treats the process as untrusted, checks every message
+    with Zod, and ends the process for one that does not fit. Nothing is looked up by a name
+    the shell sends.
+  - Main runs the calls with the same rules as Script mode. Commands go through the shell's
+    command table, which checks each command's name and every field. Read-only connections get
+    only reads, refused before anything is sent, and commands not in the table are refused on
+    every connection. User and role management is not offered yet. Writes go through the write
+    service; destructive ones (drops, changes to every document, dropping every index) wait for
+    the user to confirm, by name where Script mode asks for it.
+  - Every operation has a server-side limit of at most 30 s and carries the comment
+    `burrowly-shell:<input id>`. Stop, the time limit, running out of memory and a crash end
+    the input's server operations with `killOp` and close its cursors and change streams.
+  - Editor help asks the process for its global names and whether the input compiles; the
+    process only compiles, runs nothing, and answers only between inputs.
+  - Inputs, printed output, values and server messages are never logged; only operation names,
+    error codes and counts. Inputs are kept in `shell-history.json`, readable by the user only,
+    under the same history setting as queries.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.
