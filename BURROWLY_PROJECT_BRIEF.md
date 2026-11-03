@@ -452,7 +452,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - A tab's pipeline is not kept across restarts until sessions are built; save it to keep it.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-### Milestone 6.5: Script methods (reads done 2026-11-02; writes built 2026-11-03, ticked once they merge)
+### Milestone 6.5: Script methods ✅ (completed 2026-11-03)
 Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.
 
 - [x] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
@@ -474,7 +474,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 - [x] Autocomplete, syntax checks, argument hints and hover help for every read method and option above, including where each one can appear in a chain.
 - [x] The same for the write methods, indexes, collections and databases, and inside their arguments (update operators, index keys, a bulkWrite's operations).
 
-> Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`; the writes follow on `feat/milestone-6.5-script-writes`, and the milestone is done when both have merged):
+> Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`, PR #16):
 > - **One method table.** `packages/core/src/query/script-methods.ts` lists every method Script mode accepts. For each one it records:
 >   - where it may be called (on a collection, on `db`, or later in a chain)
 >   - what each argument must be
@@ -574,7 +574,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - A change stream's events are not kept across reloads or restarts.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-> Milestone 6.5 notes (writes, built 2026-11-03 on `feat/milestone-6.5-script-writes`):
+> Milestone 6.5 notes (writes, built 2026-11-03 on `feat/milestone-6.5-script-writes`, PR #17):
 > - **One write path.** Script writes run through `WriteService`. Each operation maps to one fixed function in `main/edit/script-writes.ts`, through a switch that covers every write. Nothing is looked up by name from the user's text. New IPC, which Stop shares through `edit:cancel`:
 >   - `edit:script-preview` takes the statement and returns what it would do and how it must be confirmed.
 >   - `edit:script-run` takes only the preview's id.
