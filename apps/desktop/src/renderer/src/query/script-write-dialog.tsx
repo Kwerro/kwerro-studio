@@ -179,6 +179,34 @@ const FACTS: Record<ScriptWriteFact, { one: MessageKey; many: MessageKey; unknow
     total: { one: 'script.write.fact.totalOne', many: 'script.write.fact.total' },
     mayInsert: { one: 'script.write.fact.mayInsert', many: 'script.write.fact.mayInsert' },
     operations: { one: 'script.write.fact.operationsOne', many: 'script.write.fact.operations' },
+    createsCollection: {
+      one: 'script.write.fact.createsCollection',
+      many: 'script.write.fact.createsCollection',
+    },
+    createsView: { one: 'script.write.fact.createsView', many: 'script.write.fact.createsView' },
+    viewOn: { one: 'script.write.fact.viewOn', many: 'script.write.fact.viewOn' },
+    collectionExists: {
+      one: 'script.write.fact.collectionExists',
+      many: 'script.write.fact.collectionExists',
+    },
+    renamesTo: { one: 'script.write.fact.renamesTo', many: 'script.write.fact.renamesTo' },
+    dropsTarget: { one: 'script.write.fact.dropsTarget', many: 'script.write.fact.dropsTarget' },
+    validates: { one: 'script.write.fact.validates', many: 'script.write.fact.validates' },
+    dropsCollection: {
+      one: 'script.write.fact.dropsCollection',
+      many: 'script.write.fact.dropsCollection',
+    },
+    dropsDatabase: {
+      one: 'script.write.fact.dropsDatabase',
+      many: 'script.write.fact.dropsDatabase',
+    },
+    collections: { one: 'script.write.fact.collections', many: 'script.write.fact.collections' },
+    profilingFrom: {
+      one: 'script.write.fact.profilingFrom',
+      many: 'script.write.fact.profilingFrom',
+    },
+    profilingTo: { one: 'script.write.fact.profilingTo', many: 'script.write.fact.profilingTo' },
+    killsOp: { one: 'script.write.fact.killsOp', many: 'script.write.fact.killsOp' },
     createsIndex: { one: 'script.write.fact.createsIndex', many: 'script.write.fact.createsIndex' },
     indexExists: { one: 'script.write.fact.indexExists', many: 'script.write.fact.indexExists' },
     dropsIndex: { one: 'script.write.fact.dropsIndex', many: 'script.write.fact.dropsIndex' },
@@ -238,7 +266,7 @@ function PreviewSummary({ preview }: { preview: ScriptWritePreviewResponse }) {
         <p
           key={note}
           className={
-            note === 'noUndo' || note === 'everyDocument'
+            note === 'noUndo' || note === 'everyDocument' || note === 'locks'
               ? 'text-xs text-warning'
               : 'text-xs text-muted'
           }

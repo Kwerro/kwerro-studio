@@ -721,6 +721,214 @@ describe('script writes: indexes', () => {
   });
 });
 
+describe('script writes: collections and databases', () => {
+  const go = async (service: WriteService, statement: string, confirmation?: string) =>
+    (await run(service, (await preview(service, statement)).previewId, confirmation)).response;
+  const listed = async (name: string) =>
+    (await db().listCollections({ name }).toArray())[0] as Document | undefined;
+
+  it('creates a collection with its options, and says when the name is taken', async () => {
+    const { service } = writes();
+    const shown = await preview(
+      service,
+      'db.createCollection("logs", { capped: true, size: 1048576, validator: { $jsonSchema: { required: ["at"] } }, validationLevel: "moderate" })',
+    );
+    expect(shown).toMatchObject({
+      target: { database: 'sw', collection: 'logs' },
+      facts: [{ fact: 'createsCollection', name: 'logs' }],
+      confirm: { by: 'click' },
+    });
+    expect(writesSent()).toEqual([]);
+    expect(
+      await go(
+        service,
+        'db.createCollection("logs", { capped: true, size: 1048576, validator: { $jsonSchema: { required: ["at"] } }, validationLevel: "moderate" })',
+      ),
+    ).toMatchObject({
+      objects: [{ kind: 'collection', name: 'logs', change: 'created' }],
+    });
+    expect((await listed('logs'))?.['options']).toMatchObject({
+      capped: true,
+      validationLevel: 'moderate',
+      validator: { $jsonSchema: { required: ['at'] } },
+    });
+    // The same collection again is accepted; different options are refused by the server.
+    const same = await preview(service, 'db.createCollection("people")');
+    expect(same.facts).toContainEqual({ fact: 'collectionExists', name: 'people' });
+    await run(service, same.previewId);
+    const taken = await preview(
+      service,
+      'db.createCollection("people", { capped: true, size: 4096 })',
+    );
+    await expect(run(service, taken.previewId)).rejects.toBeInstanceOf(Error);
+  });
+
+  it('creates a time-series collection and a view', async () => {
+    const { service } = writes();
+    await go(
+      service,
+      'db.createCollection("weather", { timeseries: { timeField: "at", metaField: "sensor" }, expireAfterSeconds: 86400 })',
+    );
+    expect((await listed('weather'))?.['type']).toBe('timeseries');
+    const view = await preview(
+      service,
+      'db.createView("low", "people", [{ $match: { n: { $lt: 3 } } }])',
+    );
+    expect(view.facts).toEqual([
+      { fact: 'createsView', name: 'low' },
+      { fact: 'viewOn', name: 'people' },
+    ]);
+    expect((await run(service, view.previewId)).response.objects).toEqual([
+      { kind: 'view', name: 'low', change: 'created' },
+    ]);
+    expect(await coll('low').countDocuments()).toBe(3);
+  });
+
+  it('renames a collection, asking for the target’s name before dropping it', async () => {
+    const { service } = writes();
+    await coll('other').insertOne({ _id: 1 });
+    expect(await go(service, 'db.other.renameCollection("renamed")')).toMatchObject({
+      objects: [{ kind: 'collection', name: 'other', change: 'renamed', to: 'renamed' }],
+    });
+    expect(await listed('renamed')).toBeDefined();
+
+    await coll('third').insertOne({ _id: 1 });
+    const refused = await preview(service, 'db.third.renameCollection("people")');
+    expect(refused.facts).toContainEqual({ fact: 'collectionExists', name: 'people' });
+    await expect(run(service, refused.previewId)).rejects.toBeInstanceOf(Error);
+
+    const dropping = await preview(service, 'db.third.renameCollection("people", true)');
+    expect(dropping.facts).toContainEqual({ fact: 'dropsTarget', name: 'people', count: 10 });
+    expect(dropping.confirm).toEqual({ by: 'name', name: 'people', of: 'collection' });
+    sent.length = 0;
+    await expect(run(service, dropping.previewId)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+    expect(writesSent()).toEqual([]);
+    await go(service, 'db.third.renameCollection("people", true)', 'people');
+    expect(await coll('people').countDocuments()).toBe(1);
+  });
+
+  it('validates a collection and shows the server’s report', async () => {
+    const { service } = writes();
+    const shown = await preview(service, 'db.people.validate({ full: true })');
+    expect(shown).toMatchObject({
+      facts: [{ fact: 'validates', name: 'people' }],
+      notes: ['locks'],
+    });
+    const done = (await run(service, shown.previewId)).response;
+    expect(done.report?.valid).toBe(true);
+    expect(done.report?.document).toContain('"nrecords"');
+    expect(sent.find((command) => command.name === 'validate')?.command).toMatchObject({
+      validate: 'people',
+      full: true,
+    });
+  });
+
+  it('drops a collection and a database only with their names typed', async () => {
+    const { service } = writes();
+    const drop = await preview(service, 'db.people.drop()');
+    expect(drop).toMatchObject({
+      facts: [
+        { fact: 'dropsCollection', name: 'people' },
+        { fact: 'total', count: 10 },
+      ],
+      confirm: { by: 'name', name: 'people', of: 'collection' },
+    });
+    await expect(run(service, drop.previewId, 'peoples')).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+    expect(writesSent()).toEqual([]);
+    expect(await go(service, 'db.people.drop()', 'people')).toMatchObject({
+      objects: [{ kind: 'collection', name: 'people', change: 'dropped' }],
+    });
+    expect(await listed('people')).toBeUndefined();
+
+    await coll('a').insertOne({ _id: 1 });
+    await coll('b').insertOne({ _id: 1 });
+    const dropDatabase = await preview(service, 'db.dropDatabase()');
+    expect(dropDatabase).toMatchObject({
+      target: { database: 'sw' },
+      facts: [
+        { fact: 'dropsDatabase', name: 'sw' },
+        { fact: 'collections', count: 2 },
+      ],
+      confirm: { by: 'name', name: 'sw', of: 'database' },
+    });
+    await expect(run(service, dropDatabase.previewId)).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    });
+    await go(service, 'db.dropDatabase()', 'sw');
+    expect(await db().listCollections().toArray()).toEqual([]);
+  });
+
+  it('sets the profiler’s level, saying what it was', async () => {
+    const { service } = writes();
+    try {
+      const shown = await preview(service, 'db.setProfilingLevel(1, 50)');
+      expect(shown.facts).toEqual([
+        { fact: 'profilingFrom', count: 0 },
+        { fact: 'profilingTo', count: 1 },
+      ]);
+      expect((await run(service, shown.previewId)).response.profiling).toEqual({ was: 0, now: 1 });
+      const profile = sent.find(
+        (command) => command.name === 'profile' && command.command['profile'] === 1,
+      )?.command;
+      // Sent with its type kept: an Int32.
+      expect(String(profile?.['slowms'])).toBe('50');
+    } finally {
+      await db().command({ profile: 0 });
+    }
+  });
+
+  it('stops a running operation with killOp, describing it first', async () => {
+    await coll('slow').insertMany(Array.from({ length: 60 }, (_, i) => ({ _id: i })));
+    const other = new MongoClient(server.getUri());
+    await other.connect();
+    try {
+      const slow = other
+        .db('sw')
+        .collection('slow')
+        .find({ $where: 'sleep(100) || true' })
+        .toArray();
+      let opid: unknown;
+      for (let i = 0; i < 50 && opid === undefined; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const [found] = await client
+          .db('admin')
+          .aggregate([{ $currentOp: { allUsers: true } }, { $match: { ns: 'sw.slow' } }])
+          .toArray();
+        opid = found?.['opid'];
+      }
+      expect(typeof opid).toBe('number');
+      const { service } = writes();
+      const shown = await preview(service, `db.killOp(${String(opid)})`);
+      expect(shown.facts).toEqual([
+        { fact: 'killsOp', name: `query on sw.slow (${String(opid)})` },
+      ]);
+      expect((await run(service, shown.previewId)).response.objects).toEqual([
+        { kind: 'operation', name: String(opid), change: 'killed' },
+      ]);
+      await expect(slow).rejects.toMatchObject({ code: 11601 });
+    } finally {
+      await other.close();
+    }
+  });
+
+  it('refuses dropping on a read-only connection before anything is sent', async () => {
+    const { service } = writes({ readOnly: () => true });
+    for (const statement of [
+      'db.people.drop()',
+      'db.dropDatabase()',
+      'db.createCollection("x")',
+      'db.killOp(1)',
+    ]) {
+      await expect(preview(service, statement)).rejects.toMatchObject({ code: 'READ_ONLY' });
+    }
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('script writes: read-only connections', () => {
   it('refuses the preview before anything is sent', async () => {
     const { service } = writes({ readOnly: () => true });

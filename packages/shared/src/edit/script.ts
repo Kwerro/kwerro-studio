@@ -47,6 +47,27 @@ export const scriptWriteFacts = [
   /** An index it hides from the query planner, or shows again (`name`). */
   'hidesIndex',
   'unhidesIndex',
+  /** A collection or view it creates (`name`), and the collection a view reads (`viewOn`, `name`). */
+  'createsCollection',
+  'createsView',
+  'viewOn',
+  /** A collection of that name already exists (`name`): the server refuses unless it is the same. */
+  'collectionExists',
+  /** The collection's new name (`name`). */
+  'renamesTo',
+  /** With dropTarget: the existing collection that is dropped first (`name`, with its documents in `count`). */
+  'dropsTarget',
+  /** The collection it checks (`name`). */
+  'validates',
+  /** The collection it drops (`name`), and the database (`name`) with its collections (`count`). */
+  'dropsCollection',
+  'dropsDatabase',
+  'collections',
+  /** The profiler's level now (`count`, null when unknown), and the level it sets (`count`). */
+  'profilingFrom',
+  'profilingTo',
+  /** The operation it stops: what it is and where (`name`), never logged; unknown without the right to see it. */
+  'killsOp',
   /** An Atlas Search index it creates, changes or drops (`name`). */
   'createsSearchIndex',
   'updatesSearchIndex',
@@ -66,6 +87,8 @@ export const scriptWriteNotes = [
   'indexBuild',
   /** Atlas builds and drops search indexes in the background, after the command returns. */
   'searchAsync',
+  /** It can block the collection while it runs. */
+  'locks',
   /** Script writes cannot be undone. */
   'noUndo',
 ] as const;
@@ -149,5 +172,21 @@ export const ScriptWriteRunResponseSchema = z.object({
       }),
     )
     .optional(),
+  /** For collection, view, database and operation writes: what happened to each. */
+  objects: z
+    .array(
+      z.object({
+        kind: z.enum(['collection', 'view', 'database', 'operation']),
+        name: z.string().max(1024),
+        change: z.enum(['created', 'dropped', 'renamed', 'killed']),
+        /** A renamed collection's new name. */
+        to: z.string().max(1024).optional(),
+      }),
+    )
+    .optional(),
+  /** For validate: whether the collection is valid, and the server's report as canonical Extended JSON. */
+  report: z.object({ valid: z.boolean(), document: z.string() }).optional(),
+  /** For setProfilingLevel: the level before and after. */
+  profiling: z.object({ was: z.number().int().nullable(), now: z.number().int() }).optional(),
 });
 export type ScriptWriteRunResponse = z.infer<typeof ScriptWriteRunResponseSchema>;

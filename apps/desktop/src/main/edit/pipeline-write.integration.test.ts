@@ -111,7 +111,7 @@ describe('Script-mode aggregates that write', () => {
     expect(String(written?.['comment'])).toMatch(/^burrowly-pipeline:/);
   });
 
-  it('refuses read-only connections, and db.aggregate, before anything is sent', async () => {
+  it('refuses read-only connections before anything is sent', async () => {
     await expect(
       previewScript(
         writes({ readOnly: () => true }).service,
@@ -119,9 +119,32 @@ describe('Script-mode aggregates that write', () => {
       ),
     ).rejects.toMatchObject({ code: 'READ_ONLY' });
     await expect(
-      previewScript(writes().service, 'db.aggregate([{ $documents: [{ a: 1 }] }, { $out: "x" }])'),
-    ).rejects.toMatchObject({ code: 'INVALID_QUERY' });
+      previewScript(
+        writes({ readOnly: () => true }).service,
+        'db.aggregate([{ $documents: [{ a: 1 }] }, { $out: "x" }])',
+      ),
+    ).rejects.toMatchObject({ code: 'READ_ONLY' });
     expect(sent).toEqual([]);
+  });
+
+  it('runs a db.aggregate that writes on the database itself', async () => {
+    const { service } = writes();
+    const shown = await previewScript(
+      service,
+      'db.aggregate([{ $documents: [{ a: 1 }, { a: 2 }, { a: 3 }] }, { $out: "made" }])',
+    );
+    expect(shown).toMatchObject({
+      operator: '$out',
+      target: { database: 'pw', collection: 'made' },
+      targetExists: false,
+      output: 3,
+    });
+    await run(service, shown.previewId);
+    expect(await coll('made').countDocuments()).toBe(3);
+    const written = sent.find(
+      (command) => command.name === 'aggregate' && JSON.stringify(command.command).includes('$out'),
+    )?.command;
+    expect(written?.['aggregate']).toBe(1);
   });
 });
 

@@ -11,7 +11,8 @@ import { t } from '../i18n';
  * returned it; showing it never runs the write again.
  */
 export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse }) {
-  const { operation, target, counts, ids, moreIds, returned, indexes } = written;
+  const { operation, target, counts, ids, moreIds, returned, indexes, objects, report, profiling } =
+    written;
   const returnedLabel =
     operation === 'findOneAndDelete'
       ? t('script.written.deletedDocument')
@@ -46,6 +47,38 @@ export function WriteSummaryPanel({ written }: { written: ScriptWriteRunResponse
             <li key={`${change}-${name}`}>{t(`script.written.index.${change}`, { name })}</li>
           ))}
         </ul>
+      )}
+      {objects && objects.length > 0 && (
+        <ul className="flex flex-col gap-0.5" data-testid="written-objects">
+          {objects.map(({ kind, name, change, to }) => (
+            <li key={`${change}-${kind}-${name}`}>
+              {t(`script.written.object.${change}`, {
+                kind: t(`script.written.kind.${kind}`),
+                name,
+                to: to ?? '',
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {profiling && (
+        <p data-testid="written-profiling">
+          {t('script.written.profiling', {
+            was: profiling.was === null ? '?' : String(profiling.was),
+            now: String(profiling.now),
+          })}
+        </p>
+      )}
+      {report && (
+        <div className="flex flex-col gap-1" data-testid="written-report">
+          <p className={report.valid ? 'text-success' : 'text-danger'}>
+            {t(report.valid ? 'script.written.valid' : 'script.written.invalid')}
+          </p>
+          <span className="text-xs text-muted">{t('script.written.report')}</span>
+          <pre className="max-h-96 overflow-auto rounded border border-border bg-sidebar p-2 font-mono text-xs whitespace-pre-wrap">
+            {inlineLiteralText(parseCanonical(report.document))}
+          </pre>
+        </div>
       )}
       {returned && (
         <div className="flex flex-col gap-1" data-testid="written-document">

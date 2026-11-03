@@ -322,9 +322,6 @@ export function runQuery(
   // An explain never writes: main refuses to explain a pipeline that would.
   const writing = chosen.find((statement) => writesPipeline(statement) && !statement.explain);
   if (writing) {
-    if (writing.operation === 'db.aggregate') {
-      return { ok: false, notice: t('script.dbAggregateWrites') };
-    }
     if (chosen.length > 1 || writing.ending) {
       return { ok: false, notice: t('script.writeAlone') };
     }

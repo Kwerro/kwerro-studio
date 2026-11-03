@@ -244,11 +244,11 @@ describe('Script mode', () => {
       update: {},
       write: { kind: 'pipeline', script: text, collection: 'orders' },
     });
-    // With another statement, or on the database, it is refused before anything runs.
+    // With another statement it is refused before anything runs; on the database it writes too.
     expect(runQuery(script(`${text}\nfind({})`), 'all')).toMatchObject({ ok: false });
     expect(
       runQuery(script('db.aggregate([{ $documents: [] }, { $merge: { into: "x" } }])')),
-    ).toMatchObject({ ok: false, notice: expect.stringContaining('db.aggregate') as string });
+    ).toMatchObject({ ok: true, write: { kind: 'pipeline' } });
   });
 
   it('sends a write method to the script write dialog, alone', () => {

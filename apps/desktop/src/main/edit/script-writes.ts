@@ -120,10 +120,6 @@ const BULK_KINDS = [
 
 const canonical = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: false });
 
-const notYet = (): never => {
-  throw new UserFacingError('INVALID_QUERY', 'This method cannot be run from a script yet.');
-};
-
 /** An update: a document of operators, or a pipeline. */
 function updateArg(statement: ScriptStatement): Document | Document[] {
   const value = statement.args.update;
@@ -235,6 +231,83 @@ function searchIndex(statement: ScriptStatement): {
     definition: (description['definition'] ?? {}) as Document,
     ...(typeof type === 'string' && { type }),
   };
+}
+
+/** Options of `db.createCollection`, sent as the `create` command's fields. */
+const CREATE_COLLECTION_OPTIONS = [
+  'capped',
+  'size',
+  'max',
+  'validator',
+  'validationLevel',
+  'validationAction',
+  'timeseries',
+  'expireAfterSeconds',
+  'clusteredIndex',
+  'changeStreamPreAndPostImages',
+  'collation',
+  'storageEngine',
+  'indexOptionDefaults',
+];
+
+/** A text argument. */
+function stringArg(statement: ScriptStatement, name: 'name' | 'newName' | 'source'): string {
+  const value = statement.args[name]?.value;
+  if (value?.type !== 'string')
+    throw new UserFacingError('INVALID_QUERY', `The ${name} is missing.`);
+  return value.value;
+}
+
+/** A whole-number argument, as a JavaScript number. */
+function countOf(value: ScriptValue | undefined): number {
+  const bson = value?.value;
+  return bson && 'value' in bson ? Number(bson.value) : 0;
+}
+
+/** An operation id: a number, or `"shard:number"` on a sharded cluster. */
+function opidArg(statement: ScriptStatement): number | string {
+  const value = statement.args.opid?.value;
+  if (value?.type === 'string') return value.value;
+  return countOf(statement.args.opid);
+}
+
+/** The collections of this name in the database (none or one). */
+function listCollectionsNamed(
+  client: MongoClient,
+  database: string,
+  name: string,
+  maxTimeMS: number,
+): Promise<Document[]> {
+  return client.db(database).listCollections({ name }, { nameOnly: true, maxTimeMS }).toArray();
+}
+
+/**
+ * What a running operation is, for killOp's preview: its kind and where it
+ * runs, as `query on shop.orders`. Unknown when it cannot be seen (no right
+ * to see others' operations) or has already ended. Shown, never logged.
+ */
+async function describeOperation(
+  client: MongoClient,
+  opid: number | string,
+  maxTimeMS: number,
+): Promise<string> {
+  try {
+    const [found] = await client
+      .db('admin')
+      .aggregate(
+        [{ $currentOp: { allUsers: true, idleConnections: false } }, { $match: { opid } }],
+        {
+          maxTimeMS,
+        },
+      )
+      .toArray();
+    if (!found) return `operation ${String(opid)} (not running now)`;
+    const kind = typeof found['op'] === 'string' ? found['op'] : 'operation';
+    const where = typeof found['ns'] === 'string' && found['ns'] ? ` on ${found['ns']}` : '';
+    return `${kind}${where} (${String(opid)})`;
+  } catch {
+    return `operation ${String(opid)}`;
+  }
 }
 
 /** A document argument, as the driver takes it. */
@@ -649,15 +722,142 @@ export async function previewScriptWrite({
         },
       };
     }
-    case 'renameCollection':
+    case 'renameCollection': {
+      const newName = stringArg(statement, 'newName');
+      const dropTarget = statement.args.dropTarget?.value;
+      const drops = dropTarget?.type === 'boolean' && dropTarget.value;
+      const [existing] = await listCollectionsNamed(client, database, newName, limits.single);
+      const targetCount = existing ? await totalOf(client, database, newName, limits.single) : null;
+      return {
+        plan: plan(limits.single, existing && drops ? byCollectionName(newName) : click),
+        response: {
+          operation,
+          target,
+          facts: [
+            { fact: 'renamesTo', name: newName },
+            ...(existing
+              ? [
+                  drops
+                    ? { fact: 'dropsTarget' as const, name: newName, count: targetCount }
+                    : { fact: 'collectionExists' as const, name: newName },
+                ]
+              : []),
+          ],
+          samples: [],
+          notes: existing && drops ? ['noUndo'] : [],
+          confirm: existing && drops ? byCollectionName(newName) : click,
+        },
+      };
+    }
     case 'validate':
-    case 'drop':
+      return {
+        plan: plan(limits.many),
+        response: {
+          operation,
+          target,
+          facts: [{ fact: 'validates', name: collection }],
+          samples: [],
+          notes: ['locks'],
+          confirm: click,
+        },
+      };
+    case 'drop': {
+      const total = await totalOf(client, database, collection, limits.single);
+      return {
+        plan: plan(limits.single, byCollectionName(collection)),
+        response: {
+          operation,
+          target,
+          facts: [
+            { fact: 'dropsCollection', name: collection },
+            { fact: 'total', count: total },
+          ],
+          samples: [],
+          notes: ['noUndo'],
+          confirm: byCollectionName(collection),
+        },
+      };
+    }
     case 'db.createCollection':
-    case 'db.createView':
-    case 'db.setProfilingLevel':
-    case 'db.killOp':
-    case 'db.dropDatabase':
-      return notYet();
+    case 'db.createView': {
+      const name = stringArg(statement, 'name');
+      const [existing] = await listCollectionsNamed(client, database, name, limits.single);
+      const view = operation === 'db.createView';
+      return {
+        plan: plan(limits.single),
+        response: {
+          operation,
+          target: { database, collection: name },
+          facts: [
+            { fact: view ? 'createsView' : 'createsCollection', name },
+            ...(view ? [{ fact: 'viewOn' as const, name: stringArg(statement, 'source') }] : []),
+            ...(existing ? [{ fact: 'collectionExists' as const, name }] : []),
+          ],
+          samples: [],
+          notes: [],
+          confirm: click,
+        },
+      };
+    }
+    case 'db.setProfilingLevel': {
+      // `profile: -1` only reads the level.
+      const current = await client
+        .db(database)
+        .command({ profile: -1, maxTimeMS: limits.single })
+        .then((reply) => Number(reply['was']))
+        .catch(() => null);
+      return {
+        plan: plan(limits.single),
+        response: {
+          operation,
+          target: { database },
+          facts: [
+            { fact: 'profilingFrom', count: current },
+            { fact: 'profilingTo', count: countOf(statement.args.level) },
+          ],
+          samples: [],
+          notes: [],
+          confirm: click,
+        },
+      };
+    }
+    case 'db.killOp': {
+      const opid = opidArg(statement);
+      return {
+        plan: plan(limits.single),
+        response: {
+          operation,
+          target: { database },
+          facts: [{ fact: 'killsOp', name: await describeOperation(client, opid, limits.single) }],
+          samples: [],
+          notes: ['noUndo'],
+          confirm: click,
+        },
+      };
+    }
+    case 'db.dropDatabase': {
+      const collections = await client
+        .db(database)
+        .listCollections({}, { nameOnly: true, maxTimeMS: limits.single })
+        .toArray()
+        .then((listed) => listed.length)
+        .catch(() => null);
+      const confirm = { by: 'name', name: database, of: 'database' } as const;
+      return {
+        plan: plan(limits.single, confirm),
+        response: {
+          operation,
+          target: { database },
+          facts: [
+            { fact: 'dropsDatabase', name: database },
+            { fact: 'collections', count: collections },
+          ],
+          samples: [],
+          notes: ['noUndo'],
+          confirm,
+        },
+      };
+    }
   }
 }
 
@@ -856,15 +1056,109 @@ export async function runScriptWrite(
       await collection().dropSearchIndex(name);
       return { ...nothingCounted(operation, target), indexes: [{ name, change: 'dropped' }] };
     }
-    case 'renameCollection':
-    case 'validate':
-    case 'drop':
-    case 'db.createCollection':
-    case 'db.createView':
-    case 'db.setProfilingLevel':
-    case 'db.killOp':
-    case 'db.dropDatabase':
-      return notYet();
+    case 'renameCollection': {
+      const newName = stringArg(statement, 'newName');
+      const dropTarget = statement.args.dropTarget?.value;
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      await client.db('admin').command({
+        renameCollection: `${database}.${plan.collection ?? ''}`,
+        to: `${database}.${newName}`,
+        dropTarget: dropTarget?.type === 'boolean' && dropTarget.value,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, target),
+        objects: [
+          { kind: 'collection', name: plan.collection ?? '', change: 'renamed', to: newName },
+        ],
+      };
+    }
+    case 'validate': {
+      const flags = optionsOf(statement, ['full', 'metadata', 'checkBSONConformance']);
+      const reply = await client
+        .db(database)
+        .command({ validate: plan.collection, ...flags, comment }, PRESERVE_TYPES);
+      const { ok: _ok, $clusterTime: _time, operationTime: _operation, ...report } = reply;
+      return {
+        ...nothingCounted(operation, target),
+        report: { valid: reply['valid'] === true, document: canonical(report) },
+      };
+    }
+    case 'drop': {
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      await client.db(database).command({
+        drop: plan.collection,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, target),
+        objects: [{ kind: 'collection', name: plan.collection ?? '', change: 'dropped' }],
+      };
+    }
+    case 'db.createCollection': {
+      const name = stringArg(statement, 'name');
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      const settings = optionsOf(statement, CREATE_COLLECTION_OPTIONS);
+      await client.db(database).command({
+        create: name,
+        ...settings,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, { database, collection: name }),
+        objects: [{ kind: 'collection', name, change: 'created' }],
+      };
+    }
+    case 'db.createView': {
+      const name = stringArg(statement, 'name');
+      const pipeline = statement.args.pipeline;
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      await client.db(database).command({
+        create: name,
+        viewOn: stringArg(statement, 'source'),
+        pipeline: pipeline ? (driverValue('pipeline', pipeline) as Document[]) : [],
+        ...optionsOf(statement, ['collation']),
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, { database, collection: name }),
+        objects: [{ kind: 'view', name, change: 'created' }],
+      };
+    }
+    case 'db.setProfilingLevel': {
+      const now = countOf(statement.args.level);
+      const settings = optionsOf(statement, ['slowms', 'sampleRate', 'filter']);
+      const reply = await client.db(database).command({ profile: now, ...settings, comment });
+      const was = Number(reply['was']);
+      return {
+        ...nothingCounted(operation, { database }),
+        profiling: { was: Number.isInteger(was) ? was : null, now },
+      };
+    }
+    case 'db.killOp': {
+      const opid = opidArg(statement);
+      await client.db('admin').command({ killOp: 1, op: opid, comment });
+      return {
+        ...nothingCounted(operation, { database }),
+        objects: [{ kind: 'operation', name: String(opid), change: 'killed' }],
+      };
+    }
+    case 'db.dropDatabase': {
+      const concern = writeConcernOf(statement.options['writeConcern']);
+      await client.db(database).command({
+        dropDatabase: 1,
+        comment,
+        ...(concern && { writeConcern: concern }),
+      });
+      return {
+        ...nothingCounted(operation, { database }),
+        objects: [{ kind: 'database', name: database, change: 'dropped' }],
+      };
+    }
   }
 }
 

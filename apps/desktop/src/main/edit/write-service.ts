@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
-import { BSON, ObjectId, type Collection, type Document, type MongoClient } from 'mongodb';
+import { BSON, ObjectId, type Collection, type Db, type Document, type MongoClient } from 'mongodb';
 import {
   diffDocuments,
   documentId,
@@ -43,6 +43,7 @@ import type { Logger } from '../logger';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import {
   aggregateStatement,
+  databaseNameFor,
   pipelineMaxTime,
   pipelineText,
   pipelineWriteOptions,
@@ -117,6 +118,8 @@ interface PipelinePreview {
   database: string;
   collection: string;
   pipeline: WritePipeline;
+  /** A `db.aggregate`, which runs on the database (`database`), not a collection. */
+  onDatabase: boolean;
   /** A Script statement's options (collation, let, …); empty for the builder's pipelines. */
   options: Document;
   /** The run's server-side limit. */
@@ -671,16 +674,14 @@ export class WriteService {
     const runMax = this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS;
     // A Script-mode aggregate brings its options and may name another collection.
     const statement = request.script ? aggregateStatement(request.script) : undefined;
-    if (statement?.operation === 'db.aggregate') {
-      throw new UserFacingError(
-        'INVALID_QUERY',
-        'db.aggregate cannot write from a script yet. Run the pipeline on a collection.',
-      );
-    }
-    const pipeline = writePipeline(
-      statement ? pipelineText(statement) : request.pipeline,
-      request.database,
-    );
+    const text = statement ? pipelineText(statement) : request.pipeline;
+    const onDatabase = statement?.operation === 'db.aggregate';
+    // A db.aggregate starting with $currentOp runs on admin, where an unqualified $out writes too.
+    const firstOperator = Object.keys(writePipeline(text, request.database).stages[0] ?? {})[0];
+    const database = onDatabase
+      ? databaseNameFor(request.database, firstOperator ?? '')
+      : request.database;
+    const pipeline = writePipeline(text, database);
     const collection = statement?.collection?.name ?? request.collection;
     const options = statement ? pipelineWriteOptions(statement) : {};
     const maxTimeMS = statement ? pipelineMaxTime(statement, runMax) : runMax;
@@ -711,7 +712,11 @@ export class WriteService {
                 .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
                 .catch(() => null)
             : null,
-          this.countOutput(client, request.database, collection, pipeline, options),
+          this.countOutput(
+            onDatabase ? client.db(database) : client.db(database).collection(collection),
+            pipeline,
+            options,
+          ),
         ]);
         return { targetExists, targetCount, output };
       },
@@ -725,9 +730,10 @@ export class WriteService {
     const previewId = randomUUID();
     this.pipelinePreviews.set(previewId, {
       connectionId: request.connectionId,
-      database: request.database,
+      database,
       collection,
       pipeline,
+      onDatabase,
       options,
       maxTimeMS,
       replaces,
@@ -738,17 +744,15 @@ export class WriteService {
 
   /** How many documents the stages before the write output; null once that takes too long. */
   private async countOutput(
-    client: MongoClient,
-    database: string,
-    collection: string,
+    source: Collection | Db,
     pipeline: WritePipeline,
     options: Document,
   ): Promise<number | null> {
-    const cursor = aggregateRead(
-      client.db(database).collection(collection),
-      [...pipeline.before, { $count: 'count' }],
-      { allowDiskUse: true, ...options, maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS },
-    );
+    const cursor = aggregateRead(source, [...pipeline.before, { $count: 'count' }], {
+      allowDiskUse: true,
+      ...options,
+      maxTimeMS: PREVIEW_COUNT_MAX_TIME_MS,
+    });
     try {
       const [result] = (await cursor.toArray()) as { count?: unknown }[];
       return Number(result?.count ?? 0);
@@ -795,9 +799,8 @@ export class WriteService {
         operator === '$out' ? 'pipeline_out' : 'pipeline_merge',
         connectionId,
         async (client) => {
-          await client
-            .db(preview.database)
-            .collection(preview.collection)
+          const db = client.db(preview.database);
+          await (preview.onDatabase ? db : db.collection(preview.collection))
             .aggregate([...pipeline.stages], {
               allowDiskUse: true,
               ...preview.options,

@@ -1187,6 +1187,19 @@ test('writes from a script only after a preview, and shows what the write did', 
     await dialog.getByRole('button', { name: 'Run dropIndex' }).click();
     await expect(summary.getByTestId('written-indexes')).toHaveText('Index a_1: dropped.');
 
+    // Dropping a collection needs its name typed.
+    await typeQuery(script, 'db.scribbles.drop()');
+    await bar.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(dialog).toContainText('Drops the collection scribbles');
+    const confirmDrop = dialog.getByRole('button', { name: 'Run drop' });
+    await expect(confirmDrop).toBeDisabled();
+    await dialog.getByLabel('Type the collection name, scribbles, to confirm').fill('scribbles');
+    await confirmDrop.click();
+    await expect(summary.getByTestId('written-objects')).toHaveText(
+      'The collection scribbles was dropped.',
+    );
+    expect(await seed.db('shop').listCollections({ name: 'scribbles' }).toArray()).toEqual([]);
+
     // A write runs on its own.
     await typeQuery(script, 'db.scribbles.find({})\ndb.scribbles.insertOne({ _id: 3 })');
     await bar.getByRole('button', { name: 'Run All' }).click();

@@ -172,8 +172,6 @@ export const en = {
   'watch.ended.failed': 'Ended: {message}',
   'script.writeAlone':
     'A write runs on its own, after a preview: put the cursor on it, or select only it, and run it.',
-  'script.dbAggregateWrites':
-    'db.aggregate cannot write ($out or $merge) from a script yet. Run the pipeline on a collection: db.collection.aggregate([…]).',
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
   'query.tooManyQueries': 'Run at most {max} queries at once.',
@@ -233,6 +231,22 @@ export const en = {
   'script.write.fact.createsSearchIndex': 'Creates the Atlas Search index {name}.',
   'script.write.fact.updatesSearchIndex': 'Changes the Atlas Search index {name}.',
   'script.write.fact.dropsSearchIndex': 'Drops the Atlas Search index {name}.',
+  'script.write.fact.createsCollection': 'Creates the collection {name}.',
+  'script.write.fact.createsView': 'Creates the view {name}.',
+  'script.write.fact.viewOn': 'It reads the collection {name}.',
+  'script.write.fact.collectionExists':
+    'A collection or view named {name} already exists: the server refuses unless it is the same, with the same options.',
+  'script.write.fact.renamesTo': 'Renames {target} to {name}.',
+  'script.write.fact.dropsTarget':
+    'The existing collection {name} is dropped first, with its {count} documents.',
+  'script.write.fact.validates': 'Checks the data and indexes of {name}.',
+  'script.write.fact.dropsCollection':
+    'Drops the collection {name}, with its documents and indexes.',
+  'script.write.fact.dropsDatabase': 'Drops the database {name}, with every collection in it.',
+  'script.write.fact.collections': 'It holds {count} collections.',
+  'script.write.fact.profilingFrom': 'The profiler is at level {count} now.',
+  'script.write.fact.profilingTo': 'Sets the profiler to level {count}.',
+  'script.write.fact.killsOp': 'Stops the running operation: {name}.',
   'script.write.fact.mayInsert': 'With upsert, a new document is inserted when none matches.',
   'script.write.samples': 'Documents it writes (the first few):',
   'script.write.note.ordered':
@@ -245,6 +259,8 @@ export const en = {
     'Building an index reads every document of the collection. It may take a while; it can be stopped, and stops by itself after an hour.',
   'script.write.note.searchAsync':
     'Atlas builds and drops search indexes in the background; it may take a while after this finishes.',
+  'script.write.note.locks':
+    'Checking can block the collection while it runs, especially with full: true. Run it when the collection is quiet.',
   'script.write.note.noUndo': 'This cannot be undone.',
   'script.write.confirmName': 'Type the {of} name, {name}, to confirm',
   'script.write.of.collection': 'collection',
@@ -268,6 +284,18 @@ export const en = {
   'script.written.index.hidden': 'Index {name}: hidden from the query planner.',
   'script.written.index.unhidden': 'Index {name}: used by the query planner again.',
   'script.written.index.updated': 'Index {name}: changed.',
+  'script.written.object.created': 'The {kind} {name} was created.',
+  'script.written.object.dropped': 'The {kind} {name} was dropped.',
+  'script.written.object.renamed': 'The {kind} {name} is now {to}.',
+  'script.written.object.killed': 'Operation {name} was asked to stop.',
+  'script.written.kind.collection': 'collection',
+  'script.written.kind.view': 'view',
+  'script.written.kind.database': 'database',
+  'script.written.kind.operation': 'operation',
+  'script.written.valid': 'The collection is valid.',
+  'script.written.invalid': 'The collection has problems: see the report.',
+  'script.written.report': 'The server’s report:',
+  'script.written.profiling': 'The profiler was at level {was} and is now at level {now}.',
   'script.written.noUndo': 'Script writes cannot be undone.',
   'script.summary.value': 'One value',
   'script.summary.document': 'One document',
