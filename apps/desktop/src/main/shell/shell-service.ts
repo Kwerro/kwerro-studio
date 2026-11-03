@@ -16,10 +16,13 @@ import {
   type ShellStatus,
   type ShellStatusEvent,
 } from '@burrowly/shared';
+import { numericCode } from '../browse/browse-errors';
+import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
 import type { ShellHistory } from './shell-history';
+import { shellComment } from './shell-commands';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
 import type { ConfirmAnswer, ShellWriteContext } from './shell-writes';
 import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from './shell-process';
@@ -31,8 +34,11 @@ import { type ShellProcess, ShellProcessError, type ShellProcessOptions } from '
  * window reloads or closes; a crash leaves the shell `crashed` until Restart.
  *
  * Database calls run on the connection's client in main (D2), through the
- * reads in shell-reads.ts. Stop aborts the running input's calls; its
- * cursors close when it ends, apart from the one `it` goes on with.
+ * reads in shell-reads.ts. Its cursors close when it ends, apart from the one
+ * `it` goes on with. Stop aborts the running input's calls at once, and kills
+ * its operations on the server, found by the comment every one of them
+ * carries; so does any other early end (the time limit, memory, a host that
+ * ended or crashed), and then all its cursors close.
  *
  * Inputs are kept in history as they start (when the connection remembers
  * history). Nothing the user types or the shell prints is logged: only
@@ -47,8 +53,8 @@ export interface ShellServiceOptions {
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
   history: Pick<ShellHistory, 'record'>;
-  /** Runs the shell's writes, as it runs Script mode's. */
-  writes: ShellWriteContext['writes'];
+  /** Runs the shell's writes, as it runs Script mode's, and kills a stopped input's operations. */
+  writes: ShellWriteContext['writes'] & Pick<WriteService, 'killOperations'>;
   sendOutput: (output: ShellOutput) => void;
   sendStatus: (status: ShellStatusEvent) => void;
   /** Asks the renderer to confirm a destructive write; answered through `answerConfirm`. */
@@ -66,8 +72,8 @@ interface Shell extends ShellRef {
   /** Counts starts, so a process that ends after Restart does not mark the new one. */
   generation: number;
   cursors: ShellCursors;
-  /** Aborts the running input's database calls. */
-  calls: AbortController | undefined;
+  /** The running input, and what aborts its database calls. */
+  running: { evaluationId: string; calls: AbortController } | undefined;
 }
 
 const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.');
@@ -98,7 +104,7 @@ export class ShellService {
       status: 'idle',
       generation: 0,
       cursors: new ShellCursors(),
-      calls: undefined,
+      running: undefined,
     };
     this.shells.set(shell.id, shell);
     try {
@@ -138,17 +144,31 @@ export class ShellService {
     });
     this.setStatus(shell, 'running');
     const calls = new AbortController();
-    shell.calls = calls;
+    const running = { evaluationId, calls };
+    shell.running = running;
+    const timeLimitMs = this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS;
+    // The host stops busy code at the limit; this ends what it waits for in main
+    // (a slow call, an unanswered confirmation), so it reaches that check.
+    const limit = setTimeout(() => {
+      calls.abort();
+      this.endServerOperations(shell, evaluationId);
+    }, timeLimitMs);
     const run = await host.evaluate(code, {
       evaluationId,
-      timeLimitMs: this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS,
+      timeLimitMs,
       database: shell.database,
       onPrint: (lines, dropped) => output.add(lines, dropped),
       onCall: (operation) => this.call(shell, evaluationId, calls.signal, operation),
     });
+    clearTimeout(limit);
     calls.abort();
-    if (shell.calls === calls) shell.calls = undefined;
-    shell.cursors.endEvaluation(evaluationId);
+    if (shell.running === running) shell.running = undefined;
+    if (run.outcome.kind === 'stopped' || run.outcome.kind === 'hostEnded') {
+      shell.cursors.closeEvaluation(evaluationId);
+      this.endServerOperations(shell, evaluationId);
+    } else {
+      shell.cursors.endEvaluation(evaluationId);
+    }
     output.flush();
     // A shell closed while it ran has already said so.
     if (shell.process === host && !host.hasEnded) this.setStatus(shell, 'idle');
@@ -241,9 +261,24 @@ export class ShellService {
     const host = shell?.process;
     if (!shell || !host?.isRunning) return { stopped: false };
     // The input's waiting calls fail at once, so its JavaScript reaches the stop check.
-    shell.calls?.abort();
+    shell.running?.calls.abort();
     host.stop();
+    // Killed now rather than when the input ends, which may take the grace period.
+    if (shell.running) this.endServerOperations(shell, shell.running.evaluationId);
     return { stopped: true };
+  }
+
+  /**
+   * Kills what an input still runs on the server. The connection's own user may
+   * kill its own operations; a failure leaves them to their 30 s limit.
+   */
+  private endServerOperations(shell: Shell, evaluationId: string): void {
+    if (!this.options.client(shell.connectionId)) return;
+    this.options.writes
+      .killOperations(shell.connectionId, shellComment(evaluationId))
+      .catch((error: unknown) => {
+        this.options.logger.warn('shell.kill_failed', { code: numericCode(error) ?? 'unknown' });
+      });
   }
 
   /** Ends the shell's process and starts a new one; its variables are lost. */

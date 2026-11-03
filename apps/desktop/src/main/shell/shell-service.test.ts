@@ -53,13 +53,21 @@ function makeLogger(): Logger & { events: string[] } {
 }
 
 function setUp(
-  options: { connected?: () => boolean; record?: () => Promise<void>; client?: MongoClient } = {},
+  options: {
+    connected?: () => boolean;
+    record?: () => Promise<void>;
+    client?: MongoClient;
+    kill?: () => Promise<void>;
+  } = {},
 ) {
   const children: FakeChild[] = [];
   const outputs: ShellOutput[] = [];
   const statuses: ShellStatusEvent[] = [];
   const recorded: Array<[unknown, string]> = [];
   const logger = makeLogger();
+  const killOperations = vi.fn(
+    (_connectionId: string, _comment: string) => options.kill?.() ?? Promise.resolve(),
+  );
   let id = 0;
   const service = new ShellService({
     readOnly: () => Promise.resolve(false),
@@ -81,7 +89,7 @@ function setUp(
         return options.record?.() ?? Promise.resolve();
       },
     },
-    writes: {} as never,
+    writes: { killOperations } as never,
     sendConfirm: () => undefined,
     sendOutput: (output) => outputs.push(output),
     sendStatus: (status) => statuses.push(status),
@@ -96,7 +104,17 @@ function setUp(
   };
   const answer = (outcome: unknown, index?: number) =>
     child(index).send({ type: 'result', evaluationId, outcome });
-  return { service, children, child, answer, outputs, statuses, recorded, logger };
+  return {
+    service,
+    children,
+    child,
+    answer,
+    outputs,
+    statuses,
+    recorded,
+    logger,
+    killOperations,
+  };
 }
 
 describe('ShellService', () => {
@@ -174,17 +192,85 @@ describe('ShellService', () => {
     expect(logger.events).toContain('shell.history_not_recorded {"code":"ENOSPC"}');
   });
 
-  it('forwards Stop to the running input only', async () => {
-    const { service, child, answer } = setUp();
+  it('forwards Stop to the running input only, and kills its server operations', async () => {
+    const { service, child, answer, killOperations } = setUp();
     const { shellId } = await service.open(ref);
     expect(service.stop(shellId)).toEqual({ stopped: false });
+    expect(killOperations).not.toHaveBeenCalled();
     const running = service.evaluate({ shellId, evaluationId, code: 'while (true) {}' });
     expect(service.stop(shellId)).toEqual({ stopped: true });
     expect(child().sent.at(-1)).toEqual({ type: 'stop', evaluationId });
+    // At once, and again as the input ends, for an operation that reached the server late.
+    expect(killOperations).toHaveBeenCalledWith(connectionId, `burrowly-shell:${evaluationId}`);
     answer({ kind: 'stopped', reason: 'stop', restarted: false });
     expect(await running).toEqual({
       outcome: { kind: 'stopped', reason: 'stop', restarted: false },
     });
+    expect(killOperations).toHaveBeenCalledTimes(2);
+  });
+
+  it('kills the server operations of an input that ended early, and of no other', async () => {
+    const { service, child, answer, killOperations } = setUp();
+    const { shellId } = await service.open(ref);
+    const finished = service.evaluate({ shellId, evaluationId, code: '1' });
+    answer({ kind: 'error', error: { name: 'Error', message: 'x' } });
+    await finished;
+    expect(killOperations).not.toHaveBeenCalled();
+    for (const reason of ['timeLimit', 'memory'] as const) {
+      const running = service.evaluate({ shellId, evaluationId, code: 'x' });
+      answer({ kind: 'stopped', reason, restarted: false });
+      await running;
+    }
+    expect(killOperations).toHaveBeenCalledTimes(2);
+    const crashed = service.evaluate({ shellId, evaluationId, code: 'x' });
+    child().exit(1);
+    expect(await crashed).toEqual({ outcome: { kind: 'hostEnded', reason: 'crashed' } });
+    expect(killOperations).toHaveBeenCalledTimes(3);
+  });
+
+  it('kills a stopped input’s operations when its host ignores Stop, after the grace period', async () => {
+    const { service, child, killOperations } = setUp();
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'while (true) {}' });
+    service.stop(shellId);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await running).toEqual({ outcome: { kind: 'hostEnded', reason: 'killedAfterStop' } });
+    expect(child().killed).toBe(true);
+    expect(killOperations).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends what an input waits for in main at the time limit', async () => {
+    const hanging = {
+      db: () => ({
+        admin: () => ({ listDatabases: () => new Promise(() => undefined) }),
+      }),
+    } as unknown as MongoClient;
+    const { service, child, answer, killOperations } = setUp({ client: hanging });
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'show dbs' });
+    child().send({ type: 'call', evaluationId, callId: 0, operation: { op: 'listDatabases' } });
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(child().sent.at(-1)).toMatchObject({ type: 'evaluate' });
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() =>
+      expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } }),
+    );
+    expect(killOperations).toHaveBeenCalledWith(connectionId, `burrowly-shell:${evaluationId}`);
+    answer({ kind: 'stopped', reason: 'timeLimit', restarted: false });
+    await running;
+  });
+
+  it('logs only a code when its server operations cannot be killed', async () => {
+    const { service, answer, logger } = setUp({
+      kill: () => Promise.reject(Object.assign(new Error('secretReason'), { code: 13 })),
+    });
+    const { shellId } = await service.open(ref);
+    const running = service.evaluate({ shellId, evaluationId, code: 'secretInput()' });
+    service.stop(shellId);
+    answer({ kind: 'stopped', reason: 'stop', restarted: false });
+    await running;
+    await vi.waitFor(() => expect(logger.events).toContain('shell.kill_failed {"code":13}'));
+    expect(logger.events.join('\n')).not.toMatch(/secret/);
   });
 
   it('marks a shell whose process crashed, and restarts it', async () => {

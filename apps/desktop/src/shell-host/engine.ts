@@ -408,9 +408,12 @@ export class ShellEngine {
   /** The outcome for a thrown value; disposes it. */
   private failure(thrown: QuickJSHandle, lineOffset: number): ShellOutcome {
     try {
-      // Stop also fails a call waiting for main, which may throw before the interrupt check runs.
+      // Stop and the time limit also fail a call waiting for main, which may throw
+      // before the interrupt check runs.
       if (!this.interrupted && Atomics.load(this.options.stopFlag, 0) !== 0) {
         this.interrupted = 'stop';
+      } else if (!this.interrupted && this.now() > this.deadline) {
+        this.interrupted = 'timeLimit';
       }
       if (this.interrupted) return this.stopped(this.interrupted);
       const error = this.errorFrom(thrown, lineOffset);

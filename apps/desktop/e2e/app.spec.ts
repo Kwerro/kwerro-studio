@@ -2548,6 +2548,20 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
   await enterInput(input, 'a');
   await expect(entries.nth(1).getByTestId('shell-value')).toHaveText('40');
 
+  // Stop also ends what the input runs on the server, rather than leaving it to its limit.
+  await enterInput(input, 'db.paged.find({ $where: "sleep(500) || true" }).toArray()');
+  await expect(status).toHaveText('Running…');
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await expect(entries.nth(2)).toContainText('Stopped.');
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  // The kill is asynchronous: ask the server until the read is gone, for at most 3 s.
+  await enterInput(
+    input,
+    'let n = 1; const until = Date.now() + 3000; while (n && Date.now() < until) n = db.currentOp().inprog.filter((op) => op.command?.find === "paged").length; n',
+  );
+  await expect(entries.nth(3).getByTestId('shell-value')).toHaveText('0');
+
   // Restart starts a new shell: the variables are gone.
   await panel.getByRole('button', { name: 'Restart shell' }).first().click();
   await expect(panel.getByText('The shell restarted. Its variables are gone.')).toBeVisible();

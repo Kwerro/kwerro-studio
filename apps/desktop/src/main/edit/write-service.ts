@@ -948,13 +948,25 @@ export class WriteService {
     return response;
   }
 
-  private killOperations(connectionId: string, comment: string): Promise<void> {
+  /**
+   * Kills the user's own server operations that carry `comment`: commands, and the
+   * getMores of cursors they opened. The shell's Stop uses it too, since killOp is a
+   * write command only main/edit sends.
+   */
+  killOperations(connectionId: string, comment: string): Promise<void> {
     return this.options.operations.run('bulk_kill', connectionId, async (client) => {
       const admin = client.db('admin');
       const operations = await admin
         .aggregate([
           { $currentOp: { allUsers: false, idleConnections: false } },
-          { $match: { 'command.comment': comment } },
+          {
+            $match: {
+              $or: [
+                { 'command.comment': comment },
+                { 'cursor.originatingCommand.comment': comment },
+              ],
+            },
+          },
         ])
         .toArray();
       for (const operation of operations) {

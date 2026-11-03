@@ -1339,7 +1339,7 @@ export const en = {
     'The shell input is paused here. Cancel stops it; what ran before stays done.',
   'shell.confirm.cancel': 'Cancel',
   'shell.stopped.timeLimit': 'Stopped: an input may run for at most 10 minutes.',
-  'shell.stopped.memory': 'Stopped: the shell ran out of memory.',
+  'shell.stopped.memory': 'Stopped: the shell ran out of memory. A shell may use at most 256 MB.',
   'shell.variablesLost': 'The shell restarted, so its variables are gone.',
   'shell.ended.crashed': 'The shell stopped working while this ran. Restart it to go on.',
   'shell.ended.protocolError':

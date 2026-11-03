@@ -485,5 +485,24 @@ describe('ShellEngine', () => {
       });
       expect(await value('kept')).toBe('1');
     });
+
+    it('ends at the time limit when main fails a call it waited on past it', async () => {
+      main = () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                ok: false,
+                error: { name: 'BurrowlyError', message: 'The input was stopped.' },
+              }),
+            300,
+          ),
+        );
+      expect((await run('db.orders.findOne()', 100)).outcome).toEqual({
+        kind: 'stopped',
+        reason: 'timeLimit',
+        restarted: false,
+      });
+    });
   });
 });

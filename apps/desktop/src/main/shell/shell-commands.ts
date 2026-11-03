@@ -184,7 +184,7 @@ const READS: Readonly<Record<string, ShellCommandRule>> = {
   },
 };
 
-/** Commands that change data or the deployment; slice 6 runs them through WriteService. */
+/** Commands that change data or the deployment, run through WriteService (shell-writes.ts). */
 const WRITES: Readonly<Record<string, ShellCommandRule>> = {
   aggregate: {
     value: (value) => isName(value) || isOne(value),
@@ -255,6 +255,9 @@ const TABLE: Readonly<Record<string, ShellCommandRule>> = { ...READS, ...WRITES 
 /** The command names the shell knows, for tests and messages. */
 export const SHELL_COMMAND_NAMES = Object.keys(TABLE);
 
+/** The comment on every operation of an input, by which Stop finds them on the server. */
+export const shellComment = (evaluationId: string): string => `burrowly-shell:${evaluationId}`;
+
 export interface CheckedShellCommand {
   /** One of the table's names. */
   name: string;
@@ -303,7 +306,7 @@ export function checkShellCommand(
     );
   };
   const command = checkedFields(document, rule, options.maxTimeMS, invalid, {
-    comment: `burrowly-shell:${options.evaluationId}`,
+    comment: shellComment(options.evaluationId),
   });
   return { name, category, command, ...(rule.clean && { clean: rule.clean }) };
 }

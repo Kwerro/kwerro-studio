@@ -22,7 +22,7 @@ import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
 import { runReadCommand } from '../script/run-command';
-import { checkShellCommand } from './shell-commands';
+import { checkShellCommand, shellComment } from './shell-commands';
 import {
   commandAsStatement,
   runPipelineWrite,
@@ -44,7 +44,8 @@ import {
  *
  * Server cursors stay here, by id, so the shell holds no server state. A
  * cursor closes when it is read to the end, when the shell closes it, or when
- * the evaluation that opened it ends, unless it is the one `it` goes on with.
+ * the evaluation that opened it ends, unless it is the one `it` goes on with
+ * (that one closes too when the evaluation was stopped).
  */
 
 /** The longest any shell operation may run on the server; a user's own `maxTimeMS` may only lower it. */
@@ -118,6 +119,13 @@ export class ShellCursors {
   endEvaluation(evaluationId: string): void {
     for (const [id, open] of this.open) {
       if (open.evaluationId === evaluationId && id !== this.kept) this.close(id);
+    }
+  }
+
+  /** Closes every cursor an evaluation opened, the one `it` would go on with too: it was stopped. */
+  closeEvaluation(evaluationId: string): void {
+    for (const [id, open] of this.open) {
+      if (open.evaluationId === evaluationId) this.close(id);
     }
   }
 
@@ -241,7 +249,7 @@ function checkedOptions(
             ? Number(value.value)
             : toDriver(value, name);
   }
-  return { ...options, maxTimeMS, comment: `burrowly-shell:${evaluationId}` };
+  return { ...options, maxTimeMS, comment: shellComment(evaluationId) };
 }
 
 // Replies
@@ -331,7 +339,7 @@ async function read(
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
   const { client, evaluationId, signal, cursors } = context;
-  const comment = `burrowly-shell:${evaluationId}`;
+  const comment = shellComment(evaluationId);
   switch (operation.op) {
     case 'listDatabases': {
       const reply = await client
