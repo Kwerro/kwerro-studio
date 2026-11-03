@@ -204,6 +204,27 @@ describe('completionItems', () => {
     ).toBe('address.city');
   });
 
+  it('offers update operators, then fields inside them, and list snippets', () => {
+    const update = items('db.users.updateOne({}, { $|', source('script'));
+    expect(labels(update)).toEqual(expect.arrayContaining(['$set', '$inc', '$push', '$unset']));
+    expect(update.find((item) => item.label === '$set')?.insertText).toBe('\\$set: { $0 }');
+    expect(labels(items('db.users.updateOne({}, { $set: { |', source('script')))).toContain(
+      'createdAt',
+    );
+    expect(labels(items('db.users.createIndex({ |', source('script')))).toContain('createdAt');
+    const methods = items('db.users.|', source('script'));
+    expect(methods.find((item) => item.label === 'insertMany')?.insertText).toBe(
+      'insertMany([{ $0 }])',
+    );
+    expect(methods.find((item) => item.label === 'bulkWrite')?.insertText).toBe(
+      'bulkWrite([{ $0 }])',
+    );
+    expect(methods.find((item) => item.label === 'updateMany')?.detail).toBe(
+      'updateMany(filter, update, options?)',
+    );
+    expect(operatorDoc('$inc')).toMatch(/Adds to a number/);
+  });
+
   it('has help for every operation, chain method, value kind and offered operator', () => {
     for (const name of Object.keys(SCRIPT_OPERATIONS) as ScriptOperation[]) {
       expect(Object.hasOwn(en, `script.doc.${name}`), name).toBe(true);

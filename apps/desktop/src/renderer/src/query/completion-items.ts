@@ -81,6 +81,23 @@ const FIELD_OPERATORS: [string, string][] = [
   ['$mod', '[$1, $2]'],
 ];
 
+const UPDATE_OPERATORS: [string, string][] = [
+  ['$set', '{ $0 }'],
+  ['$unset', '{ $0 }'],
+  ['$inc', '{ $0 }'],
+  ['$mul', '{ $0 }'],
+  ['$rename', '{ $0 }'],
+  ['$min', '{ $0 }'],
+  ['$max', '{ $0 }'],
+  ['$currentDate', '{ $0 }'],
+  ['$setOnInsert', '{ $0 }'],
+  ['$push', '{ $0 }'],
+  ['$addToSet', '{ $0 }'],
+  ['$pull', '{ $0 }'],
+  ['$pullAll', '{ $0 }'],
+  ['$pop', '{ $0 }'],
+];
+
 const PROJECTION_OPERATORS: [string, string][] = [
   ['$slice', '$0'],
   ['$elemMatch', '{ $0 }'],
@@ -88,9 +105,12 @@ const PROJECTION_OPERATORS: [string, string][] = [
 
 /** What a query operator does, for hover help; undefined for one without a description. */
 export function operatorDoc(name: string): string | undefined {
-  const known = [...TOP_OPERATORS, ...FIELD_OPERATORS, ...PROJECTION_OPERATORS].some(
-    ([operator]) => operator === name,
-  );
+  const known = [
+    ...TOP_OPERATORS,
+    ...FIELD_OPERATORS,
+    ...PROJECTION_OPERATORS,
+    ...UPDATE_OPERATORS,
+  ].some(([operator]) => operator === name);
   return known ? t(`completion.op.${name}` as MessageKey) : undefined;
 }
 
@@ -198,6 +218,9 @@ function argumentSnippet(args: readonly ArgumentSpec[]): string {
   switch (first.kind) {
     case 'pipeline':
       return '[$0]';
+    case 'documents':
+    case 'bulkOperations':
+      return '[{ $0 }]';
     case 'string':
       return '"$0"';
     case 'document':
@@ -359,6 +382,12 @@ export function completionItems(spot: CompletionSpot, source: CompletionSource):
     case 'none':
       return [];
     case 'key': {
+      if (spot.part === 'update') {
+        // At the top, update operators; inside one ($set: { … }), the fields it changes.
+        return spot.scope === 'top'
+          ? operatorItems(UPDATE_OPERATORS, spot.quoted)
+          : fieldItems(source, spot.quoted);
+      }
       if (spot.scope === 'operators') {
         return operatorItems(
           spot.part === 'projection' ? PROJECTION_OPERATORS : FIELD_OPERATORS,

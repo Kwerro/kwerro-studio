@@ -880,6 +880,14 @@ test('helps write script methods: suggestions, argument hints, hover help and wa
   await expectSuggestion('secondaryPreferred');
   await page.keyboard.press('Escape');
 
+  // Inside an update, its operators; inside $set, the fields it changes.
+  await typeQuery(script, 'db.paged.updateOne({}, { $s');
+  await expectSuggestion('$setOnInsert');
+  await page.keyboard.press('Escape');
+  await typeQuery(script, 'db.paged.updateOne({}, { $set: { la');
+  await expectSuggestion('label');
+  await page.keyboard.press('Escape');
+
   // A deprecated method runs, but is struck through and explained on hover.
   await typeQuery(script, 'db.paged.count({})');
   const deprecated = script.locator('.squiggly-inline-deprecated');
@@ -2055,6 +2063,26 @@ test('says why a tab cannot change data: read-only connections and views', async
   await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+
+  // A write from a script is refused before anything is sent.
+  const bar = page.getByRole('tabpanel').getByRole('search', { name: 'Query' });
+  await bar
+    .getByRole('group', { name: 'Query editor' })
+    .getByRole('button', { name: 'Script' })
+    .click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, 'db.items.deleteMany({})');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Run this write?' });
+  await expect(dialog.getByRole('alert')).toContainText('This connection is read-only.');
+  await expect(dialog.getByRole('button', { name: /^Run deleteMany/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const check = new MongoClient(mongod.getUri());
+  try {
+    expect(await check.db('edits').collection('items').countDocuments()).toBe(1);
+  } finally {
+    await check.close();
+  }
 
   // Read-only switched off: the collection may be edited, the view still may not.
   await saveTestConnection('Edit E2E', false, id);
