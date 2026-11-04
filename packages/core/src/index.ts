@@ -4,6 +4,7 @@ export * from './redact';
 export * from './connection-uri';
 export * from './connection-secrets';
 export * from './ejson';
+export * from './bson';
 export * from './query';
 export * from './edit';
 export * from './aggregate';

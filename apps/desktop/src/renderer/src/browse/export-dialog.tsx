@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { EJsonMode } from '@burrowly/core';
-import type { ExportFormat, ExportRequest } from '@burrowly/shared';
+import type { ExportFormat, ExportJsonMode, ExportRequest } from '@burrowly/shared';
 import { Button, Checkbox, Dialog, RadioGroup } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
@@ -23,6 +23,13 @@ export interface ExportDialogProps {
   onClose: () => void;
 }
 
+/** What each mode keeps, so a lossy choice is known before the export runs. */
+const JSON_HINTS = {
+  relaxed: 'export.relaxedHint',
+  extended: 'export.extendedHint',
+  canonical: 'export.canonicalHint',
+} as const;
+
 type ExportStatus =
   | { step: 'choosing'; cancelled?: boolean }
   | { step: 'running'; exportId: string; documents: number }
@@ -36,7 +43,7 @@ type ExportStatus =
  */
 export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>('json');
-  const [mode, setMode] = useState<EJsonMode>(jsonMode);
+  const [mode, setMode] = useState<ExportJsonMode>(jsonMode);
   const [formulaProtection, setFormulaProtection] = useState(true);
   const [status, setStatus] = useState<ExportStatus>({ step: 'choosing' });
   const runningId = status.step === 'running' ? status.exportId : null;
@@ -136,6 +143,7 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
             onChange={setMode}
             options={[
               { value: 'relaxed', label: t('export.relaxed'), disabled: running },
+              { value: 'extended', label: t('export.extended'), disabled: running },
               { value: 'canonical', label: t('export.canonical'), disabled: running },
             ]}
           />
@@ -149,7 +157,7 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
           />
         )}
         <p className="text-xs text-muted">
-          {t(format === 'json' ? 'export.jsonHint' : 'export.csvHint')}
+          {t(format === 'json' ? JSON_HINTS[mode] : 'export.csvHint')}
         </p>
         {status.step === 'choosing' && status.cancelled && (
           <p role="status" className="text-sm text-muted">

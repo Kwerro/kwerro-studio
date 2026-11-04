@@ -3,3 +3,4 @@
 export * from './value';
 export * from './format';
 export * from './json-lines';
+export * from './text';

@@ -4,7 +4,8 @@ import { once } from 'node:events';
 import { createReadStream, createWriteStream, type WriteStream } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
-import { BSON, type Document, type FindCursor } from 'mongodb';
+import type { FindCursor } from 'mongodb';
+import { BsonDecodeError, decodeBsonDocument, toExtendedJsonText } from '@burrowly/core';
 import {
   MAX_CSV_COLUMNS,
   type ExportProgress,
@@ -93,10 +94,12 @@ async function writing<T>(work: () => Promise<T>): Promise<T> {
 
 /**
  * Writes what a query selects to a file: JSON (an array, one document per
- * line, as relaxed or canonical Extended JSON) or CSV. Documents are
- * streamed, never all held in memory. The file is written next to the
- * target as `.partial` and renamed when complete, so a cancelled or failed
- * export leaves nothing behind. Reads only; never logs documents or paths.
+ * line, as relaxed, extended or canonical Extended JSON) or CSV. Documents
+ * are read as raw BSON and decoded here, so fields keep their order and
+ * every value its type. They are streamed, never all held in memory. The
+ * file is written next to the target as `.partial` and renamed when
+ * complete, so a cancelled or failed export leaves nothing behind. Reads
+ * only; never logs documents or paths.
  */
 export class Exporter {
   private running = 0;
@@ -133,10 +136,11 @@ export class Exporter {
           const cursor = client
             .db(request.database)
             .collection(request.collection)
-            .find(scripted?.filter ?? queryDocument(query.filter, 'filter') ?? {}, {
+            .find<Uint8Array>(scripted?.filter ?? queryDocument(query.filter, 'filter') ?? {}, {
               ...PRESERVE_TYPES,
               allowDiskUse: true,
               ...scripted?.options,
+              raw: true,
               ...(projection && { projection }),
               sort: pageSort(request.sort),
               ...(skip > 0 && { skip }),
@@ -154,6 +158,12 @@ export class Exporter {
               throw new UserFacingError(
                 'INTERNAL',
                 `The file could not be written (${error.code}).`,
+              );
+            }
+            if (error instanceof BsonDecodeError) {
+              throw new UserFacingError(
+                'INTERNAL',
+                `A document could not be read (${error.code}).`,
               );
             }
             throw queryRejection(error) ?? error;
@@ -195,18 +205,17 @@ export class Exporter {
   }
 
   private async writeJson(
-    cursor: FindCursor<Document>,
+    cursor: FindCursor<Uint8Array>,
     { exportId, jsonMode }: ExportRequest,
     path: string,
   ): Promise<number> {
     const out = new FileOutput(path);
     const report = this.progress(exportId);
-    const relaxed = jsonMode === 'relaxed';
     let count = 0;
     try {
       await writing(() => out.write('['));
-      for await (const document of cursor) {
-        const text = BSON.EJSON.stringify(document, { relaxed });
+      for await (const bytes of cursor) {
+        const text = toExtendedJsonText(decodeBsonDocument(bytes), jsonMode);
         await writing(() => out.write(`${count === 0 ? '\n' : ',\n'}${text}`));
         report(++count);
       }
@@ -226,7 +235,7 @@ export class Exporter {
    * from it. Memory holds the column names only.
    */
   private async writeCsv(
-    cursor: FindCursor<Document>,
+    cursor: FindCursor<Uint8Array>,
     { exportId, formulaProtection }: ExportRequest,
     path: string,
     rowsPath: string,
@@ -238,8 +247,9 @@ export class Exporter {
 
     const rows = new FileOutput(rowsPath);
     try {
-      for await (const document of cursor) {
+      for await (const bytes of cursor) {
         const row: [number, string][] = [];
+        const document = decodeBsonDocument(bytes);
         for (const [field, cell] of flattenDocument(document, formulaProtection)) {
           let column = columns.get(field);
           if (column === undefined) {

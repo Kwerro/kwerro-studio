@@ -8,6 +8,13 @@ import { QuerySchema, ScriptTextSchema } from './query';
 export const exportFormats = ['json', 'csv'] as const;
 export type ExportFormat = (typeof exportFormats)[number];
 
+/**
+ * How JSON files spell types. Relaxed is the most readable but loses number
+ * types; extended and canonical keep every type, and extended stays plainer.
+ */
+export const exportJsonModes = ['relaxed', 'extended', 'canonical'] as const;
+export type ExportJsonMode = (typeof exportJsonModes)[number];
+
 /** Columns a CSV export may have: one per distinct field path. */
 export const MAX_CSV_COLUMNS = 10_000;
 
@@ -26,8 +33,8 @@ export const ExportRequestSchema = z.strictObject({
   }),
   sort: SortSchema,
   format: z.enum(exportFormats),
-  /** JSON only: relaxed (readable) or canonical (keeps every BSON type) Extended JSON. */
-  jsonMode: z.enum(['relaxed', 'canonical']),
+  /** JSON only: how Extended JSON spells types. */
+  jsonMode: z.enum(exportJsonModes),
   /** CSV only: cells a spreadsheet would read as a formula start with an apostrophe. */
   formulaProtection: z.boolean(),
 });

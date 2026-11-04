@@ -1442,6 +1442,19 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
       [1, 'item 1'],
       [2, 'item 2'],
     ]);
+    await expect(dialog).toContainText('number types are lost');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // JSON, extended: every type kept, plain where it can be.
+    const extendedFile = join(dir, 'extended.json');
+    await answerSaveDialog(extendedFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('Extended', { exact: true }).click();
+    await expect(dialog).toContainText('Keeps every BSON type exactly');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${extendedFile}`);
+    expect(readFileSync(extendedFile, 'utf8')).toContain('{"_id":0,"n":0,"label":"item 0"}');
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
 
@@ -1460,7 +1473,7 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
     expect(header?.split(',')).toEqual(expect.arrayContaining(['_id', 'n', 'label']));
     expect(rows).toHaveLength(3);
     await dialog.getByRole('button', { name: 'Close' }).click();
-    expect(readdirSync(dir).sort()).toEqual(['small.csv', 'small.json']);
+    expect(readdirSync(dir).sort()).toEqual(['extended.json', 'small.csv', 'small.json']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

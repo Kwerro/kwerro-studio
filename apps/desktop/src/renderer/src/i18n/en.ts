@@ -821,11 +821,16 @@ export const en = {
   'export.format': 'Format',
   'export.jsonMode': 'Extended JSON',
   'export.relaxed': 'Relaxed',
+  'export.extended': 'Extended',
   'export.canonical': 'Canonical',
-  'export.jsonHint':
-    'A JSON array, one document per line. Canonical keeps every BSON type exactly (mongoimport --jsonArray reads it); relaxed is easier to read.',
+  'export.relaxedHint':
+    'A JSON array, one document per line. Easiest to read, but number types are lost: 1.0 reads back as a whole number, -0.0 as 0, and small Int64s as Int32s.',
+  'export.extendedHint':
+    'A JSON array, one document per line. Keeps every BSON type exactly, and writes Int32s, fractions and recent dates plainly.',
+  'export.canonicalHint':
+    'A JSON array, one document per line. Keeps every BSON type exactly, spelling out each one (mongoimport --jsonArray reads it).',
   'export.csvHint':
-    'One column per field; nested fields become columns like address.city. Arrays and special types are written as Extended JSON.',
+    'One column per field; nested fields become columns like address.city. Arrays and special types are written as Extended JSON. Types are lost: every other value becomes text, and null is written as the text null.',
   'export.formulaProtection': 'Protect against spreadsheet formulas',
   'export.formulaProtectionHint':
     'Text starting with =, +, - or @ gets a leading apostrophe, so a spreadsheet shows it instead of running it.',

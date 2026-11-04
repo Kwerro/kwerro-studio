@@ -2,6 +2,7 @@
 
 import {
   Binary,
+  BSON,
   BSONRegExp,
   Decimal128,
   Double,
@@ -12,7 +13,11 @@ import {
   Timestamp,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
+import { decodeBsonDocument, type BsonValue } from '@burrowly/core';
 import { csvCell, csvField, flattenDocument, protectFormula } from './export-format';
+
+const decoded = (document: BSON.Document) => decodeBsonDocument(BSON.serialize(document));
+const value = (item: unknown): BsonValue => decoded({ item }).fields[0]![1];
 
 describe('protectFormula', () => {
   it.each(['=SUM(A1:A2)', '+1', '-1+2', '@cmd', '\tx', '\rx'])(
@@ -40,7 +45,6 @@ describe('csvCell', () => {
   it.each<[string, unknown, string]>([
     ['a string', 'naïve ☕', 'naïve ☕'],
     ['null', null, 'null'],
-    ['undefined', undefined, ''],
     ['a boolean', false, 'false'],
     ['an Int32', new Int32(-7), '-7'],
     ['a Double', new Double(1.5), '1.5'],
@@ -54,27 +58,31 @@ describe('csvCell', () => {
     ['a timestamp', new Timestamp({ t: 1, i: 2 }), '{"$timestamp":{"t":1,"i":2}}'],
     ['binary', new Binary(Buffer.from([1, 2]), 0), '{"$binary":{"base64":"AQI=","subType":"00"}}'],
     ['MinKey', new MinKey(), '{"$minKey":1}'],
-  ])('writes %s', (_label, value, cell) => {
-    expect(csvCell(value, false)).toBe(cell);
+  ])('writes %s', (_label, item, cell) => {
+    expect(csvCell(value(item), false)).toBe(cell);
+  });
+
+  it('writes the deprecated undefined as an empty cell', () => {
+    expect(csvCell({ type: 'undefined' }, false)).toBe('');
   });
 
   it('protects text from formulas, but not numbers', () => {
-    expect(csvCell('=1+1', true)).toBe("'=1+1");
-    expect(csvCell('=1+1', false)).toBe('=1+1');
-    expect(csvCell(new Int32(-5), true)).toBe('-5');
-    expect(csvCell(['=x'], true)).toBe('["=x"]');
+    expect(csvCell(value('=1+1'), true)).toBe("'=1+1");
+    expect(csvCell(value('=1+1'), false)).toBe('=1+1');
+    expect(csvCell(value(new Int32(-5)), true)).toBe('-5');
+    expect(csvCell(value(['=x']), true)).toBe('["=x"]');
   });
 });
 
 describe('flattenDocument', () => {
   it('writes nested documents as dotted paths, in field order', () => {
     const cells = flattenDocument(
-      {
+      decoded({
         _id: new Int32(1),
         name: 'A',
         address: { city: 'Paris', geo: { lat: new Double(1) } },
         empty: {},
-      },
+      }),
       false,
     );
     expect([...cells]).toEqual([

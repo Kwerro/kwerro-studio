@@ -84,6 +84,22 @@ beforeAll(async () => {
   seed = new MongoClient(server.getUri());
   const db = seed.db('export');
   await db.collection('types').insertOne(typed);
+  await db.collection('order').insertOne(
+    new Map<string, unknown>([
+      ['_id', new Int32(1)],
+      ['z', new Int32(1)],
+      ['2', new Int32(2)],
+      [
+        'b',
+        new Map([
+          ['inner', 1],
+          ['10', 2],
+          ['1', 3],
+        ]),
+      ],
+      ['big', [Long.fromString('9007199254740993')]],
+    ]),
+  );
   await db.collection<Document & { _id: Int32 }>('people').insertMany([
     { _id: new Int32(1), name: 'Ada', email: SECRET, age: new Int32(36) },
     { _id: new Int32(2), name: 'Grace', age: new Int32(85), address: { city: 'Arlington' } },
@@ -214,8 +230,77 @@ describe('JSON export', () => {
 
   it('writes relaxed Extended JSON when asked', async () => {
     const { text } = await exportTo('types.json', ['types', { jsonMode: 'relaxed' }]);
-    expect(text).toBe(`[\n${BSON.EJSON.stringify(typed, { relaxed: true })}\n]\n`);
+    // The driver's own relaxed text rounds this Int64 to …992; it must stay exact.
+    const driverText = BSON.EJSON.stringify(typed, { relaxed: true });
+    const exact = driverText.replace(
+      '"int64":9007199254740992',
+      '"int64":{"$numberLong":"9007199254740993"}',
+    );
+    expect(exact).not.toBe(driverText);
+    expect(text).toBe(`[\n${exact}\n]\n`);
     expect(text).toContain('"int32":7');
+  });
+
+  it('writes the extended form, plain where that keeps the type', async () => {
+    const { text } = await exportTo('types.json', ['types', { jsonMode: 'extended' }]);
+    const [document] = JSON.parse(text) as Document[];
+    expect(document).toMatchObject({
+      int32: 7,
+      int64: { $numberLong: '9007199254740993' },
+      double: { $numberDouble: '1.0' },
+      negativeZero: { $numberDouble: '-0.0' },
+      before1970: { $date: { $numberLong: '-2147483648000' } },
+      farFuture: { $date: '9999-12-31T23:59:59.999Z' },
+    });
+    const canonical = await exportTo('canonical.json', ['types']);
+    const types = (source: string): unknown => BSON.EJSON.parse(source, { relaxed: false });
+    expect(types(text)).toEqual(types(canonical.text));
+  });
+
+  it.each(['relaxed', 'extended', 'canonical'] as const)(
+    'keeps fields in stored order, even integer-like ones, in %s',
+    async (jsonMode) => {
+      const { text } = await exportTo('order.json', ['order', { jsonMode }]);
+      const at = (key: string) => text.indexOf(`"${key}":`);
+      expect(at('z')).toBeLessThan(at('2'));
+      expect(at('2')).toBeLessThan(at('b'));
+      expect(at('inner')).toBeLessThan(at('10'));
+      expect(at('10')).toBeLessThan(at('1'));
+    },
+  );
+
+  it('fails with a code, and no file, on a document it cannot read', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'bad.json');
+    const bad = {
+      run: (_name: string, _id: string, work: (c: unknown, s: AbortSignal) => Promise<number>) =>
+        work(
+          {
+            db: () => ({
+              collection: () => ({
+                find: () => ({
+                  close: () => Promise.resolve(),
+                  // A length that runs past the end of the document.
+                  [Symbol.asyncIterator]: async function* () {
+                    yield await Promise.resolve(Uint8Array.of(9, 0, 0, 0, 0));
+                  },
+                }),
+              }),
+            }),
+          },
+          new AbortController().signal,
+        ),
+      cancel: () => false,
+    } as unknown as ConstructorParameters<typeof Exporter>[0]['operations'];
+    const service = new Exporter({
+      operations: bad,
+      logger: makeLogger(),
+      onProgress: () => undefined,
+    });
+    await expect(service.export(request('people'), path)).rejects.toThrow(
+      'A document could not be read (bad-length).',
+    );
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it('exports what the query selects, in its order', async () => {
@@ -297,6 +382,13 @@ describe('CSV export', () => {
       isNull: 'null',
       flag: 'false',
     });
+  });
+
+  it('keeps columns in field order and large integers exact inside arrays', async () => {
+    const { text } = await exportTo('order.csv', ['order', { format: 'csv' }]);
+    const [header, row] = parseCsv(text);
+    expect(header).toEqual(['_id', 'z', '2', 'b.inner', 'b.10', 'b.1', 'big']);
+    expect(row?.at(-1)).toBe('[{"$numberLong":"9007199254740993"}]');
   });
 
   it('has a column for every field of any document, empty where one is missing', async () => {
