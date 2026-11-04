@@ -20,11 +20,10 @@ import {
  * - read: Script mode's read commands, and more that only read (replica
  *   set and sharding status, logs, users and roles without credentials, …).
  *   Sent once checked, with the shell's time limit and comment.
- * - write: commands that change data or the deployment. Refused on
- *   read-only connections before anything is sent; on others they run
- *   through WriteService (Milestone 7, slice 6).
- * - anything else is refused, on every connection, including user and role
- *   changes (Milestone 7.5).
+ * - write: commands that change data, users, roles or the deployment.
+ *   Refused on read-only connections before anything is sent; on others they
+ *   run through WriteService.
+ * - anything else is refused, on every connection.
  *
  * The checked document is sent by run-command.ts, the one module that may
  * send a command not written out in the code. Command names outside the
@@ -33,10 +32,15 @@ import {
 
 export type ShellCommandCategory = 'read' | 'write';
 
+/** How a user or role command is confirmed: by typing the name, or with a yes. */
+export type UserCommandConfirm = 'name' | 'yes';
+
 interface ShellCommandRule extends CommandRule {
   category: ShellCommandCategory | ((command: BsonDocument) => ShellCommandCategory);
   /** Takes out of the reply what must never leave main. */
   clean?: (reply: Document) => Document;
+  /** A user or role command, with what it asks the user first, if anything. */
+  user?: { asks: (command: BsonDocument) => UserCommandConfirm | undefined };
 }
 
 const { isOne, isName, isDocument, isBoolean, isCount, isFlag } = checks;
@@ -48,6 +52,10 @@ const isDocuments: Check = (value) =>
 const isStrings: Check = (value) =>
   value.type === 'array' && value.items.every((item) => item.type === 'string');
 const isHint: Check = (value) => fitsKind('hint', value);
+/** Roles to give or take: a name, or `{ role, db }`. */
+const isRoles: Check = (value) =>
+  value.type === 'array' &&
+  value.items.every((item) => item.type === 'string' || item.type === 'document');
 /** A user or role, as usersInfo and rolesInfo name them: 1, a name, a document, or a list. */
 const isPrincipals: Check = (value) =>
   isOne(value) ||
@@ -232,25 +240,66 @@ const WRITES: Readonly<Record<string, ShellCommandRule>> = {
   ),
 };
 
-/** User and role changes: Milestone 7.5. */
-const USER_MANAGEMENT = new Set([
-  'createUser',
-  'updateUser',
-  'dropUser',
-  'dropAllUsersFromDatabase',
-  'grantRolesToUser',
-  'revokeRolesFromUser',
-  'createRole',
-  'updateRole',
-  'dropRole',
-  'dropAllRolesFromDatabase',
-  'grantPrivilegesToRole',
-  'revokePrivilegesFromRole',
-  'grantRolesToRole',
-  'revokeRolesFromRole',
-]);
+const byName = (): UserCommandConfirm => 'name';
+const withYes = (): UserCommandConfirm => 'yes';
+/** An update naming these replaces the whole list, so access may be lost. */
+const replacesAccess = (command: BsonDocument): UserCommandConfirm | undefined =>
+  command.fields.some(([key]) =>
+    ['roles', 'privileges', 'authenticationRestrictions'].includes(key),
+  )
+    ? 'yes'
+    : undefined;
 
-const TABLE: Readonly<Record<string, ShellCommandRule>> = { ...READS, ...WRITES };
+const userCommand = (
+  fields: Readonly<Record<string, Check>>,
+  asks: (command: BsonDocument) => UserCommandConfirm | undefined = () => undefined,
+): ShellCommandRule => ({
+  value: isName,
+  fields: { ...fields, writeConcern: isDocument },
+  maxTime: true,
+  category: 'write',
+  user: { asks },
+});
+
+const USER_FIELDS = {
+  customData: isDocument,
+  roles: isRoles,
+  authenticationRestrictions: isDocuments,
+  mechanisms: isStrings,
+};
+const ROLE_FIELDS = {
+  privileges: isDocuments,
+  roles: isRoles,
+  authenticationRestrictions: isDocuments,
+};
+
+/**
+ * User and role commands, run through WriteService. `digestPassword` is left
+ * out: the server would then take a digest made here instead of a password.
+ */
+const USER_COMMANDS: Readonly<Record<string, ShellCommandRule>> = {
+  createUser: userCommand(USER_FIELDS),
+  updateUser: userCommand(USER_FIELDS, replacesAccess),
+  dropUser: userCommand({}, byName),
+  grantRolesToUser: userCommand({ roles: isRoles }),
+  revokeRolesFromUser: userCommand({ roles: isRoles }, withYes),
+  createRole: userCommand(ROLE_FIELDS),
+  updateRole: userCommand(ROLE_FIELDS, replacesAccess),
+  dropRole: userCommand({}, byName),
+  grantPrivilegesToRole: userCommand({ privileges: isDocuments }),
+  revokePrivilegesFromRole: userCommand({ privileges: isDocuments }, withYes),
+  grantRolesToRole: userCommand({ roles: isRoles }),
+  revokeRolesFromRole: userCommand({ roles: isRoles }, withYes),
+};
+
+/** Refused on every connection, with the way to do the same one at a time. */
+const DROPS_EVERYTHING = new Set(['dropAllUsersFromDatabase', 'dropAllRolesFromDatabase']);
+
+const TABLE: Readonly<Record<string, ShellCommandRule>> = {
+  ...READS,
+  ...WRITES,
+  ...USER_COMMANDS,
+};
 
 /** The command names the shell knows, for tests and messages. */
 export const SHELL_COMMAND_NAMES = Object.keys(TABLE);
@@ -265,6 +314,8 @@ export interface CheckedShellCommand {
   /** The document to send, for a read. */
   command: Document;
   clean?: (reply: Document) => Document;
+  /** For a user or role command: that it is one, and how it is confirmed, if it is. */
+  user?: { asks: UserCommandConfirm | undefined };
 }
 
 /**
@@ -284,10 +335,10 @@ export function checkShellCommand(
   };
   const document = commandDocument(value, unknown);
   const name = document.fields[0]?.[0] ?? '';
-  if (USER_MANAGEMENT.has(name)) {
+  if (DROPS_EVERYTHING.has(name)) {
     throw new UserFacingError(
       'INVALID_QUERY',
-      `${name} changes users or roles, which the shell does not do yet: user management is planned for a later version.`,
+      `The shell does not run ${name}, which removes everything at once. Drop them one at a time with dropUser or dropRole.`,
     );
   }
   const rule = Object.hasOwn(TABLE, name) ? TABLE[name] : undefined;
@@ -299,6 +350,12 @@ export function checkShellCommand(
       `This connection is read-only, and ${name} changes data or the deployment, so it was not sent.`,
     );
   }
+  if (rule.user && document.fields.some(([key]) => key === 'pwd')) {
+    throw new UserFacingError(
+      'INVALID_QUERY',
+      `${name} was not sent: the shell takes a password only from passwordPrompt(), so it is never in what you type. For example, pwd: passwordPrompt().`,
+    );
+  }
   const invalid = (): never => {
     throw new UserFacingError(
       'INVALID_QUERY',
@@ -308,5 +365,11 @@ export function checkShellCommand(
   const command = checkedFields(document, rule, options.maxTimeMS, invalid, {
     comment: shellComment(options.evaluationId),
   });
-  return { name, category, command, ...(rule.clean && { clean: rule.clean }) };
+  return {
+    name,
+    category,
+    command,
+    ...(rule.clean && { clean: rule.clean }),
+    ...(rule.user && { user: { asks: rule.user.asks(document) } }),
+  };
 }

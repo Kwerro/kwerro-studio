@@ -74,6 +74,7 @@ beforeEach(async () => {
 type Answer = (request: ShellConfirmRequest) => { confirmed: boolean; confirmation?: string };
 
 const typeTheName: Answer = ({ write }) => {
+  if (write.kind === 'user') return { confirmed: true, confirmation: write.name };
   if (write.kind === 'pipeline')
     return { confirmed: true, confirmation: write.preview.target.collection };
   const { confirm } = write.preview;

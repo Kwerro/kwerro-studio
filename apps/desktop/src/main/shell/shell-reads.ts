@@ -30,6 +30,7 @@ import {
   runPipelineWrite,
   runShellWrite,
   runStatement,
+  runUserCommand,
   type ShellWriteContext,
 } from './shell-writes';
 
@@ -524,6 +525,10 @@ async function read(
       });
       if (checked.category === 'write') {
         if (!context.writes) return fail('This command writes, which this shell cannot do.');
+        if (checked.user) {
+          if (session) fail('User and role commands cannot run in a session.');
+          return runUserCommand(context.writes, operation.database, checked);
+        }
         if (checked.name === 'aggregate') {
           if (session) fail('A pipeline that writes ($out or $merge) cannot run in a session.');
           const command = JSON.parse(operation.command) as Record<string, unknown>;

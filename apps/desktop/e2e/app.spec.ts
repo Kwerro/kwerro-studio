@@ -2648,6 +2648,28 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
     await expect(status).toHaveText('Ready');
     expect(await written.countDocuments()).toBe(1);
     await written.drop();
+
+    // Dropping a user waits for its name typed; Cancel leaves it there.
+    const users = async () =>
+      ((await check.db('shop').command({ usersInfo: 'e2e_ann' })) as { users: unknown[] }).users;
+    await check.db('shop').command({ createUser: 'e2e_ann', pwd: 'not-a-secret', roles: [] });
+    await input.click();
+    await enterInput(input, 'db.dropUser("e2e_ann")');
+    await expect(confirm).toContainText('Drops the user e2e_ann from shop.');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(entries.last()).toContainText('You cancelled the write');
+    await expect(status).toHaveText('Ready');
+    expect(await users()).toHaveLength(1);
+
+    await input.click();
+    await enterInput(input, 'db.dropUser("e2e_ann")');
+    const runDrop = confirm.getByRole('button', { name: 'Run dropUser' });
+    await expect(runDrop).toBeDisabled();
+    await confirm.getByLabel('Type the name, e2e_ann, to confirm').fill('e2e_ann');
+    await runDrop.click();
+    await expect(confirm).toBeHidden();
+    await expect(status).toHaveText('Ready');
+    expect(await users()).toEqual([]);
   } finally {
     await check.close();
   }

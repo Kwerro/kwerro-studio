@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseScriptStatement } from '@burrowly/core';
 import type { ScriptWriteRunResponse } from '@burrowly/shared';
-import { commandAsStatement, shellWriteResult, statementText } from './shell-writes';
+import {
+  commandAsStatement,
+  runUserCommand,
+  shellWriteResult,
+  statementText,
+  type ConfirmAnswer,
+  type ShellWriteContext,
+} from './shell-writes';
 
 const int = (value: number) => `{"$numberInt":"${value}"}`;
 
@@ -132,5 +139,73 @@ describe('shellWriteResult', () => {
         ),
       ),
     ).toEqual(['a_1']);
+  });
+});
+
+describe('runUserCommand', () => {
+  const setup = (answer: ConfirmAnswer) => {
+    const userCommand = vi.fn(() => Promise.resolve());
+    const confirm = vi.fn(() => Promise.resolve(answer));
+    const stopInput = vi.fn();
+    const signal = new AbortController().signal;
+    const context = {
+      connectionId: 'c',
+      writes: { userCommand },
+      confirm,
+      stopInput,
+      signal,
+    } as unknown as ShellWriteContext;
+    return { context, userCommand, confirm, stopInput, signal };
+  };
+  const dropUser = {
+    name: 'dropUser',
+    category: 'write',
+    command: { dropUser: 'ann', comment: 'c' },
+    user: { asks: 'name' },
+  } as const;
+
+  it('runs what does not ask at once, and says ok', async () => {
+    const { context, userCommand, confirm, signal } = setup({ confirmed: false });
+    const command = { grantRolesToUser: 'ann', roles: [] };
+    const checked = {
+      name: 'grantRolesToUser',
+      category: 'write',
+      command,
+      user: { asks: undefined },
+    } as const;
+    await expect(runUserCommand(context, 'app', checked)).resolves.toEqual({
+      ok: true,
+      ejson: `{"ok":${int(1)}}`,
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(userCommand).toHaveBeenCalledWith('c', 'app', 'grantRolesToUser', command, signal);
+  });
+
+  it('runs a drop once its name is typed, telling the user only what it changes', async () => {
+    const { context, userCommand, confirm } = setup({ confirmed: true, confirmation: 'ann' });
+    await runUserCommand(context, 'app', dropUser);
+    expect(confirm).toHaveBeenCalledWith({
+      kind: 'user',
+      operation: 'dropUser',
+      name: 'ann',
+      database: 'app',
+      by: 'name',
+    });
+    expect(userCommand).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing for the wrong name', async () => {
+    const { context, userCommand } = setup({ confirmed: true, confirmation: 'bob' });
+    await expect(runUserCommand(context, 'app', dropUser)).rejects.toThrow(
+      'Type the name, ann, to confirm.',
+    );
+    expect(userCommand).not.toHaveBeenCalled();
+  });
+
+  it('stops the input on Cancel, sending nothing', async () => {
+    const { context, userCommand, stopInput } = setup({ confirmed: false });
+    await expect(runUserCommand(context, 'app', dropUser)).rejects.toThrow('was cancelled');
+    expect(stopInput).toHaveBeenCalledOnce();
+    expect(userCommand).not.toHaveBeenCalled();
   });
 });

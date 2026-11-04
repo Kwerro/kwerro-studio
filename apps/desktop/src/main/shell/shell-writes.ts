@@ -9,11 +9,13 @@ import {
   type ScriptWriteRunResponse,
   type ShellCallReply,
   type ShellConfirmRequest,
+  type ShellConfirmedUserCommand,
   type ShellOperation,
   type ShellWriteMethod,
 } from '@burrowly/shared';
 import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
+import type { CheckedShellCommand } from './shell-commands';
 
 /*
  * The shell's writes. Each is written out as a Script-mode statement, with
@@ -28,6 +30,10 @@ import { UserFacingError } from '../ipc/user-facing-error';
  * over an existing collection, a pipeline replacing one), and dropping
  * every index. Cancel stops the input there. Every other write runs at
  * once, as in mongosh. Nothing here is logged.
+ *
+ * User and role commands have no Script statement: they are sent as the
+ * command table checked them, through WriteService. They ask by the rules
+ * in the table: dropping by name, taking access away with a yes.
  */
 
 export type ConfirmAnswer = { confirmed: false } | { confirmed: true; confirmation?: string };
@@ -36,7 +42,7 @@ export interface ShellWriteContext {
   connectionId: string;
   writes: Pick<
     WriteService,
-    'scriptPreview' | 'scriptRun' | 'pipelinePreview' | 'pipelineRun' | 'cancel'
+    'scriptPreview' | 'scriptRun' | 'pipelinePreview' | 'pipelineRun' | 'cancel' | 'userCommand'
   >;
   /** Asks the user about a destructive write; resolves unconfirmed if the input ends first. */
   confirm: (write: ShellConfirmRequest['write']) => Promise<ConfirmAnswer>;
@@ -261,6 +267,30 @@ export async function runPipelineWrite(
   );
   // As in mongosh, an aggregate that writes returns no documents.
   return ok('{"cursorId":null,"documents":[]}');
+}
+
+/** Runs a user or role command, once it is confirmed if it asks. */
+export async function runUserCommand(
+  context: ShellWriteContext,
+  database: string,
+  { name, command, user }: CheckedShellCommand,
+): Promise<ShellCallReply> {
+  if (user?.asks) {
+    const target = String(command[name]);
+    const answer = await confirmed(context, {
+      kind: 'user',
+      // The commands that ask are those the table lists as asking.
+      operation: name as ShellConfirmedUserCommand,
+      name: target,
+      database,
+      by: user.asks,
+    });
+    if (user.asks === 'name' && answer.confirmed && answer.confirmation !== target) {
+      throw new WriteFailure(`Type the name, ${target}, to confirm.`);
+    }
+  }
+  await context.writes.userCommand(context.connectionId, database, name, command, context.signal);
+  return ok(OK);
 }
 
 /** A field of a command document, as JSON text, or undefined. */
