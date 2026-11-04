@@ -253,6 +253,8 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Fixed
 
+- The Shell runs `await (x)` and `await (x)()`, which it read as a call of a function named
+  `await`.
 - The Shell's time limit is reported reliably when an input is waiting on main.
 - Cancelling an export right after it started could leave a `.partial` file behind.
 - Query editors could drop characters typed faster than the window redrew.

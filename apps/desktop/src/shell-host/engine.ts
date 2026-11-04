@@ -91,6 +91,9 @@ export interface EvaluationReport {
   notice?: ShellNotice;
 }
 
+/** Text that a script may read as a call of a function named `await`. */
+const AWAIT_PARENTHESES = /\bawait\s*\(/;
+
 /** How an input is run: as typed, or wrapped because it uses top-level `await`. */
 interface Plan {
   source: string;
@@ -272,7 +275,7 @@ export class ShellEngine {
     // `help` alone compiles (to the function), so it is turned into a call first.
     if (HELP_WORD.test(code)) return { source: 'help()', lineOffset: 0 };
     const asScript = this.compileError(code);
-    if (!asScript) return { source: code, lineOffset: 0 };
+    if (!asScript && !this.awaitsInParentheses(code)) return { source: code, lineOffset: 0 };
     const words = SHELL_WORDS.exec(code);
     if (words?.[1] && words[2]) {
       return { source: `${words[1]}(${JSON.stringify(words[2])})`, lineOffset: 0 };
@@ -286,7 +289,18 @@ export class ShellEngine {
         return { source: asBody, lineOffset: 1, notice: 'localDeclarations' };
       }
     }
-    return { error: asScript };
+    return asScript ? { error: asScript } : { source: code, lineOffset: 0 };
+  }
+
+  /**
+   * Whether `await (x)` at the top level of an input means await: a script
+   * compiles it as a call of a function named `await`. A class's static block
+   * refuses that name, but only outside functions, and in no string or method
+   * name, so what fails there has an `await` that a script would misread.
+   * Nothing here runs; the block is only compiled.
+   */
+  private awaitsInParentheses(code: string): boolean {
+    return AWAIT_PARENTHESES.test(code) && !!this.compileError(`(class { static {\n${code}\n} })`);
   }
 
   private compileError(source: string): ShellError | undefined {

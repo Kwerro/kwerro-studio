@@ -131,6 +131,42 @@ describe('ShellEngine', () => {
       expect(await value('typeof r')).toBe('undefined');
     });
 
+    it('awaits what is in parentheses, which a script would read as a call', async () => {
+      expect(await value('await (Promise.resolve(5))')).toBe('5');
+      expect(await value('await (async () => 7)()')).toBe('7');
+      expect(await value('1 + await (Promise.resolve(1))')).toBe('2');
+      expect(await value('await\n(Promise.resolve(6))')).toBe('6');
+    });
+
+    it('runs statements with await and parentheses as an async body', async () => {
+      const report = await run('const r = await (Promise.resolve(5));\nprint(r * 2)');
+      expect(printed).toEqual(['10']);
+      expect(report.notice).toBe('localDeclarations');
+    });
+
+    it('reports a rejected await in parentheses with the position in the input', async () => {
+      const { outcome } = await run('await (Promise.reject(new Error("no")))');
+      expect(outcome).toMatchObject({ kind: 'error', error: { message: 'no' } });
+    });
+
+    it('keeps declarations whose await is inside a function', async () => {
+      const declared = await run('async function later() { return await (Promise.resolve(3)) }');
+      expect(declared.notice).toBeUndefined();
+      expect(await value('await later()')).toBe('3');
+      const assigned = await run('const soon = async () => await (Promise.resolve(4))');
+      expect(assigned.notice).toBeUndefined();
+      expect(await value('await soon()')).toBe('4');
+    });
+
+    it('leaves alone text that only looks like await', async () => {
+      const inString = await run('let quoted = "await (x)"; // await (y)');
+      expect(inString.notice).toBeUndefined();
+      expect(await value('quoted')).toBe('await (x)');
+      const asMethod = await run('const box = { await(x) { return x } }; box.await (2)');
+      expect(asMethod.notice).toBeUndefined();
+      expect(await value('box.await (8)')).toBe('8');
+    });
+
     it('reports a rejected await with the position in the input', async () => {
       const { outcome } = await run('await Promise.reject(new Error("no"))');
       expect(outcome).toMatchObject({ kind: 'error', error: { name: 'Error', message: 'no' } });

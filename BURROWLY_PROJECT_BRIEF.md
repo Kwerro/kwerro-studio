@@ -738,7 +738,6 @@ The Shell's user and role commands, left out of Milestone 7 because they handle 
 >   - One prompt at a time across the app, and a stand-in does not last past its input.
 >   - The history check is deliberately broad: `db.passwords.find()` and `pwd: await passwordPrompt()` are left out of history.
 >   - When main takes an input out of history at run time, the tab's Up-arrow list keeps it in memory until the tab closes. It never reaches disk.
->   - `await (x)()` compiles as a script calling a function named `await`, so it fails with "'await' is not defined" (from Milestone 7).
 >   - The prompt window is not verified by hand on Windows and Linux; see the manual checklist.
 
 ### Milestone 8: Data movement
