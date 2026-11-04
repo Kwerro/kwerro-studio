@@ -92,6 +92,13 @@ interface Shell extends ShellRef {
   running: { evaluationId: string; calls: AbortController } | undefined;
 }
 
+/**
+ * How long after the time limit main ends what an input waits for. The host's
+ * clock starts a moment after main's, and a call ended before the host's
+ * deadline reads as an ordinary failure rather than the time limit.
+ */
+const TIME_LIMIT_MARGIN_MS = 250;
+
 const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.');
 
 export class ShellService {
@@ -171,7 +178,7 @@ export class ShellService {
     const limit = setTimeout(() => {
       calls.abort();
       this.endServerOperations(shell, evaluationId);
-    }, timeLimitMs);
+    }, timeLimitMs + TIME_LIMIT_MARGIN_MS);
     const run = await host.evaluate(code, {
       evaluationId,
       timeLimitMs,

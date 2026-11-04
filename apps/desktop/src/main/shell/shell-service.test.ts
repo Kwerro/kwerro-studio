@@ -253,9 +253,9 @@ describe('ShellService', () => {
     const { shellId } = await service.open(ref);
     const running = service.evaluate({ shellId, evaluationId, code: 'show dbs' });
     child().send({ type: 'call', evaluationId, callId: 0, operation: { op: 'listDatabases' } });
-    await vi.advanceTimersByTimeAsync(59_999);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(child().sent.at(-1)).toMatchObject({ type: 'evaluate' });
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(250);
     await vi.waitFor(() =>
       expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } }),
     );
