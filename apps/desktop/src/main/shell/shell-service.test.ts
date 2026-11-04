@@ -10,6 +10,7 @@ import {
 import type { MongoClient } from 'mongodb';
 import type { Logger } from '../logger';
 import { ShellProcess, type ShellChild } from './shell-process';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 
 const connectionId = '11111111-1111-4111-8111-111111111111';
@@ -56,6 +57,8 @@ function setUp(
   options: {
     connected?: () => boolean;
     record?: () => Promise<void>;
+    readOnly?: boolean;
+    ask?: (connectionId: string, signal: AbortSignal) => Promise<string | undefined>;
     client?: MongoClient;
     kill?: () => Promise<void>;
   } = {},
@@ -70,7 +73,8 @@ function setUp(
   );
   let id = 0;
   const service = new ShellService({
-    readOnly: () => Promise.resolve(false),
+    passwordGate: new PasswordGate(),
+    readOnly: () => Promise.resolve(options.readOnly ?? false),
     client: () =>
       (options.connected ?? (() => true))() ? (options.client ?? ({} as MongoClient)) : undefined,
     startProcess: ({ onEnded }) =>
@@ -84,6 +88,7 @@ function setUp(
         ...(onEnded && { onEnded }),
       }),
     history: {
+      forget: () => Promise.resolve(),
       record: (shellRef, code) => {
         recorded.push([shellRef, code]);
         return options.record?.() ?? Promise.resolve();
@@ -92,6 +97,7 @@ function setUp(
     writes: { killOperations } as never,
     watches: {} as never,
     sendConfirm: () => undefined,
+    askPassword: options.ask ?? (() => Promise.resolve(undefined)),
     sendOutput: (output) => outputs.push(output),
     sendStatus: (status) => statuses.push(status),
     logger,
@@ -250,9 +256,9 @@ describe('ShellService', () => {
     const { shellId } = await service.open(ref);
     const running = service.evaluate({ shellId, evaluationId, code: 'show dbs' });
     child().send({ type: 'call', evaluationId, callId: 0, operation: { op: 'listDatabases' } });
-    await vi.advanceTimersByTimeAsync(59_999);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(child().sent.at(-1)).toMatchObject({ type: 'evaluate' });
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(250);
     await vi.waitFor(() =>
       expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } }),
     );
@@ -398,6 +404,116 @@ describe('ShellService', () => {
     expect(child().sent.at(-1)).toMatchObject({ type: 'evaluate', database: 'other' });
     answer({ kind: 'none' });
     await next;
+  });
+
+  describe('passwordPrompt()', () => {
+    const SECRET = 'hunter2-marker';
+    const call = { type: 'call', evaluationId, callId: 0, operation: { op: 'passwordPrompt' } };
+
+    /** A prompt no one answers: it waits until its signal ends it. */
+    function waitingPrompt() {
+      const asked = vi.fn();
+      const ended = vi.fn();
+      const ask = (_connectionId: string, signal: AbortSignal) =>
+        new Promise<undefined>((resolve) => {
+          asked();
+          signal.addEventListener(
+            'abort',
+            () => {
+              ended();
+              resolve(undefined);
+            },
+            { once: true },
+          );
+        });
+      return { ask, asked, ended };
+    }
+
+    it('gives the shell an id, and the password goes nowhere else', async () => {
+      const { service, child, answer, outputs, statuses, logger } = setUp({
+        ask: () => Promise.resolve(SECRET),
+      });
+      const { shellId } = await service.open(ref);
+      const running = service.evaluate({ shellId, evaluationId, code: 'passwordPrompt()' });
+      child().send(call);
+      await vi.waitFor(() =>
+        expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: true } }),
+      );
+      const reply = child().sent.at(-1) as { reply: { ejson: string } };
+      expect(JSON.parse(reply.reply.ejson)).toMatch(/^[0-9a-f-]{36}$/);
+      answer({ kind: 'none' });
+      const response = await running;
+      expect(
+        JSON.stringify([child().sent, outputs, statuses, response, logger.events]),
+      ).not.toContain(SECRET);
+      expect(logger.events).toContain('shell.password_prompt {"answered":true}');
+    });
+
+    it('stops the input on Cancel', async () => {
+      const { service, child, answer } = setUp({ ask: () => Promise.resolve(undefined) });
+      const { shellId } = await service.open(ref);
+      const running = service.evaluate({ shellId, evaluationId, code: 'passwordPrompt()' });
+      child().send(call);
+      await vi.waitFor(() =>
+        expect(child().sent.some((message) => message.type === 'stop')).toBe(true),
+      );
+      await vi.waitFor(() =>
+        expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } }),
+      );
+      answer({ kind: 'stopped', reason: 'stop', restarted: false });
+      await running;
+    });
+
+    it('refuses on a read-only connection, before asking', async () => {
+      const { ask, asked } = waitingPrompt();
+      const { service, child, answer } = setUp({ readOnly: true, ask });
+      const { shellId } = await service.open(ref);
+      const running = service.evaluate({ shellId, evaluationId, code: 'passwordPrompt()' });
+      child().send(call);
+      await vi.waitFor(() =>
+        expect(child().sent.at(-1)).toMatchObject({
+          type: 'reply',
+          reply: { ok: false, error: { message: expect.stringContaining('read-only') as string } },
+        }),
+      );
+      expect(asked).not.toHaveBeenCalled();
+      answer({ kind: 'none' });
+      await running;
+    });
+
+    it.each<[string, (setup: ReturnType<typeof setUp>, shellId: string) => void]>([
+      ['Stop', ({ service }, shellId) => void service.stop(shellId)],
+      ['closing the tab', ({ service }, shellId) => void service.close(shellId)],
+      ['the connection closing', ({ service }) => service.connectionClosed(connectionId)],
+      ['the window reloading', ({ service }) => service.closeAll()],
+      ['a host that dies', ({ child }) => child().exit(1)],
+    ])('ends the wait on %s', async (name, end) => {
+      const { ask, asked, ended } = waitingPrompt();
+      const setup = setUp({ ask });
+      const { shellId } = await setup.service.open(ref);
+      const running = setup.service.evaluate({ shellId, evaluationId, code: 'passwordPrompt()' });
+      setup.child().send(call);
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      end(setup, shellId);
+      await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+      if (name === 'Stop') setup.answer({ kind: 'stopped', reason: 'stop', restarted: false });
+      await running;
+    });
+
+    it('ends the wait at the time limit', async () => {
+      const { ask, asked, ended } = waitingPrompt();
+      const { service, child, answer } = setUp({ ask });
+      const { shellId } = await service.open(ref);
+      const running = service.evaluate({ shellId, evaluationId, code: 'passwordPrompt()' });
+      child().send(call);
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(50_000);
+      expect(ended).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(ended).toHaveBeenCalledOnce();
+      answer({ kind: 'stopped', reason: 'timeLimit', restarted: false });
+      await running;
+    });
   });
 
   it('refuses a call it does not know, without ending the shell', async () => {

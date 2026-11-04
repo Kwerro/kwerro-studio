@@ -5,6 +5,7 @@ import type { CancelResponse } from '@burrowly/shared';
 import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { PasswordGate } from '../shell/password-gate';
 import { loggableErrorCode, toBrowseError } from './browse-errors';
 
 /** How a kind of operation reports failures: its error mapping and the prefix of its log events. */
@@ -28,6 +29,8 @@ export interface ReadOperationsOptions {
  */
 export class ReadOperations {
   private readonly running = new Map<string, AbortController>();
+  /** Shared by everything that can list current operations; see password-gate.ts. */
+  readonly passwordGate = new PasswordGate();
 
   constructor(private readonly options: ReadOperationsOptions) {}
 

@@ -80,6 +80,9 @@ export const shellDatabaseWrites = [
 export type ShellWriteMethod =
   (typeof shellCollectionWrites)[number] | (typeof shellDatabaseWrites)[number];
 
+/** How a user command's `pwd` names a password from `passwordPrompt()`: `{ <field>: id }`. */
+export const SHELL_PASSWORD_FIELD = '$burrowlyPassword';
+
 /**
  * What the prelude asks main to do: the shell's only way to reach a server.
  * A fixed list; main runs each kind with code written for it, and never
@@ -91,6 +94,11 @@ export type ShellWriteMethod =
 export const ShellOperationSchema = z.discriminatedUnion('op', [
   /** `use`: the shell's database from now on. */
   z.strictObject({ op: z.literal('use'), database: DatabaseSchema }),
+  /**
+   * `passwordPrompt()`: main asks in a window of its own, keeps the password,
+   * and answers with an id that stands for it. The password never comes here.
+   */
+  z.strictObject({ op: z.literal('passwordPrompt') }),
   z.strictObject({ op: z.literal('listDatabases') }),
   z.strictObject({
     op: z.literal('listCollections'),

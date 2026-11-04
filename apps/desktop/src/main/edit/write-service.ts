@@ -48,6 +48,7 @@ import type { OperationErrors, ReadOperations } from '../browse/read-operations'
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { namesCurrentOps } from '../shell/password-gate';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import {
   aggregateStatement,
@@ -67,7 +68,7 @@ import {
   scriptWritePartial,
   type ScriptWritePlan,
 } from './script-writes';
-import { toWriteError } from './write-errors';
+import { toUserCommandError, toWriteError } from './write-errors';
 import { writePipeline, type WritePipeline } from './write-pipeline';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
@@ -720,10 +721,12 @@ export class WriteService {
                 .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
                 .catch(() => null)
             : null,
-          this.countOutput(
-            onDatabase ? client.db(database) : client.db(database).collection(collection),
-            pipeline,
-            options,
+          this.options.operations.passwordGate.readingWhen(namesCurrentOps(pipeline.before), () =>
+            this.countOutput(
+              onDatabase ? client.db(database) : client.db(database).collection(collection),
+              pipeline,
+              options,
+            ),
           ),
         ]);
         return { targetExists, targetCount, output };
@@ -808,15 +811,19 @@ export class WriteService {
         connectionId,
         async (client) => {
           const db = client.db(preview.database);
-          await (preview.onDatabase ? db : db.collection(preview.collection))
-            .aggregate([...pipeline.stages], {
-              allowDiskUse: true,
-              ...preview.options,
-              maxTimeMS: preview.maxTimeMS,
-              // Always ours: Stop finds the run by it.
-              comment,
-            })
-            .toArray();
+          // A pipeline that writes could copy current operations, and a password with them.
+          const { passwordGate } = this.options.operations;
+          await passwordGate.readingWhen(namesCurrentOps(pipeline.stages), () =>
+            (preview.onDatabase ? db : db.collection(preview.collection))
+              .aggregate([...pipeline.stages], {
+                allowDiskUse: true,
+                ...preview.options,
+                maxTimeMS: preview.maxTimeMS,
+                // Always ours: Stop finds the run by it.
+                comment,
+              })
+              .toArray(),
+          );
           return client
             .db(target.database)
             .collection(target.collection)
@@ -942,6 +949,30 @@ export class WriteService {
     } finally {
       this.runs.delete(requestId);
     }
+  }
+
+  /**
+   * Runs a user or role command from the shell, as its command table checked
+   * it (main/shell/shell-commands.ts). A successful reply says nothing more
+   * than `ok`, so nothing of it is kept. It takes no signal: Stop kills it on
+   * the server, and until the server answers, the shell's password gate must
+   * stay shut, as the server may still show the command.
+   */
+  async userCommand(
+    connectionId: string,
+    database: string,
+    name: string,
+    command: Document,
+  ): Promise<void> {
+    const password = typeof command['pwd'] === 'string' ? command['pwd'] : undefined;
+    await this.write(
+      `shell_${name}`,
+      connectionId,
+      (client) => client.db(database).command(command),
+      undefined,
+      { toError: (error) => toUserCommandError(error, password), logPrefix: 'edit' },
+    );
+    this.options.logger.info('edit.user_command_done', { operation: name });
   }
 
   /**

@@ -22,6 +22,7 @@ import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
 import { runReadCommand } from '../script/run-command';
+import type { PasswordGate } from './password-gate';
 import { checkShellCommand, shellComment } from './shell-commands';
 import type { ShellSessions } from './shell-sessions';
 import type { ShellStreams } from './shell-watch';
@@ -30,6 +31,7 @@ import {
   runPipelineWrite,
   runShellWrite,
   runStatement,
+  runUserCommand,
   type ShellWriteContext,
 } from './shell-writes';
 
@@ -56,6 +58,9 @@ export const SHELL_MAX_TIME_MS = 30_000;
 export const SHELL_MAX_CURSORS = 32;
 /** The most Extended JSON one batch of documents carries. */
 const BATCH_BUDGET = SHELL_VALUE_MAX_LENGTH - 1024;
+
+/** The operations that reach a server; the shell service answers the others itself. */
+type ShellReadOperation = Exclude<ShellOperation, { op: 'use' | 'passwordPrompt' }>;
 
 const canonical = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: false });
 
@@ -149,6 +154,8 @@ export interface ShellReadContext {
   streams?: ShellStreams;
   /** The shell's sessions; without them, startSession() is refused. */
   sessions?: ShellSessions;
+  /** Keeps reads of current operations from overlapping a command with a password. */
+  passwordGate?: Pick<PasswordGate, 'readingOperations'>;
 }
 
 // Arguments
@@ -334,14 +341,51 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
  * signal, or on a cursor that outlives the input that opened it.
  */
 export function runShellRead(
-  operation: Exclude<ShellOperation, { op: 'use' }>,
+  operation: ShellReadOperation,
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
-  return untilAborted(read(operation, context), context.signal);
+  const work = () => read(operation, context);
+  const { passwordGate } = context;
+  const running =
+    passwordGate && seesOperations(operation) ? passwordGate.readingOperations(work) : work();
+  return untilAborted(running, context.signal);
+}
+
+function namesCurrentOps(value: BsonValue): boolean {
+  if (value.type === 'array') return value.items.some(namesCurrentOps);
+  if (value.type !== 'document') return false;
+  return value.fields.some(
+    ([key, field]) => key === 'currentOp' || key === '$currentOp' || namesCurrentOps(field),
+  );
+}
+
+/** Whether a pipeline goes on to the write service, which takes the password gate itself. */
+function writesPipeline(operation: ShellReadOperation, value: BsonValue): boolean {
+  if (operation.op === 'aggregate') return mentionsWriteStage(value);
+  if (value.type !== 'document' || value.fields[0]?.[0] !== 'aggregate') return false;
+  return value.fields.some(([key, field]) => key === 'pipeline' && mentionsWriteStage(field));
+}
+
+/** Whether an operation can see current operations, and so what password-gate.ts is for. */
+function seesOperations(operation: ShellReadOperation): boolean {
+  const text =
+    operation.op === 'aggregate'
+      ? operation.pipeline
+      : operation.op === 'runCommand'
+        ? operation.command
+        : undefined;
+  if (text === undefined) return false;
+  try {
+    const value = parseCanonical(text);
+    return namesCurrentOps(value) && !writesPipeline(operation, value);
+  } catch {
+    // It will not be sent: reading it fails the same way.
+    return false;
+  }
 }
 
 async function read(
-  operation: Exclude<ShellOperation, { op: 'use' }>,
+  operation: ShellReadOperation,
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
   const { client, evaluationId, signal, cursors } = context;
@@ -524,6 +568,10 @@ async function read(
       });
       if (checked.category === 'write') {
         if (!context.writes) return fail('This command writes, which this shell cannot do.');
+        if (checked.user) {
+          if (session) fail('User and role commands cannot run in a session.');
+          return runUserCommand(context.writes, operation.database, checked);
+        }
         if (checked.name === 'aggregate') {
           if (session) fail('A pipeline that writes ($out or $merge) cannot run in a session.');
           const command = JSON.parse(operation.command) as Record<string, unknown>;

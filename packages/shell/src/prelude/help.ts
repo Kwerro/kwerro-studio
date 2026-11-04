@@ -149,6 +149,10 @@ const TOPICS = {
       it: entry('it', 'The next 20 documents of the last cursor shown.'),
       db: entry('db', 'The current database; db.<collection> names a collection.'),
       print: entry('print(…), printjson(value)', 'Prints values to the output.'),
+      passwordPrompt: entry(
+        'passwordPrompt()',
+        'Asks for a password in a window of its own, for pwd; the shell never sees it.',
+      ),
       cls: entry('cls', 'Clears the output.'),
       dbHelp: entry('db.help()', 'Database methods.'),
       collectionHelp: entry('db.<collection>.help()', 'Collection methods.'),
@@ -205,6 +209,52 @@ const TOPICS = {
       getUser: entry('getUser(name, options?)', 'One user, without credentials.'),
       getRoles: entry('getRoles(options?)', 'The database’s roles.'),
       getRole: entry('getRole(name, options?)', 'One role.'),
+      createUser: entry(
+        'createUser({ user, pwd, roles }, writeConcern?)',
+        'Creates a user; pwd comes from passwordPrompt().',
+      ),
+      updateUser: entry(
+        'updateUser(name, changes, writeConcern?)',
+        'Changes a user; replacing its roles asks first.',
+      ),
+      changeUserPassword: entry(
+        'changeUserPassword(name, passwordPrompt(), writeConcern?)',
+        'Sets a user’s password.',
+      ),
+      dropUser: entry('dropUser(name, writeConcern?)', 'Drops a user, after you type its name.'),
+      grantRolesToUser: entry(
+        'grantRolesToUser(name, [roles], writeConcern?)',
+        'Gives a user more roles.',
+      ),
+      revokeRolesFromUser: entry(
+        'revokeRolesFromUser(name, [roles], writeConcern?)',
+        'Takes roles from a user, after asking.',
+      ),
+      createRole: entry(
+        'createRole({ role, privileges, roles }, writeConcern?)',
+        'Creates a role.',
+      ),
+      updateRole: entry(
+        'updateRole(name, changes, writeConcern?)',
+        'Changes a role; replacing what it grants asks first.',
+      ),
+      dropRole: entry('dropRole(name, writeConcern?)', 'Drops a role, after you type its name.'),
+      grantPrivilegesToRole: entry(
+        'grantPrivilegesToRole(name, [privileges], writeConcern?)',
+        'Gives a role more privileges.',
+      ),
+      revokePrivilegesFromRole: entry(
+        'revokePrivilegesFromRole(name, [privileges], writeConcern?)',
+        'Takes privileges from a role, after asking.',
+      ),
+      grantRolesToRole: entry(
+        'grantRolesToRole(name, [roles], writeConcern?)',
+        'Makes a role inherit more roles.',
+      ),
+      revokeRolesFromRole: entry(
+        'revokeRolesFromRole(name, [roles], writeConcern?)',
+        'Takes inherited roles from a role, after asking.',
+      ),
       aggregate: entry(
         'aggregate([stages], options?)',
         'A pipeline on the database itself, such as $currentOp.',

@@ -12,6 +12,7 @@ import {
   test,
   type ElectronApplication,
   type Locator,
+  type Page,
 } from '@playwright/test';
 import {
   SSH_PASSWORD,
@@ -2457,6 +2458,13 @@ async function shellInput(scope: Locator): Promise<Locator> {
   return input;
 }
 
+/** Presses a key that closes the page's window, which cuts the press short. */
+async function pressAndClose(page: Page, key: string): Promise<void> {
+  const closed = page.waitForEvent('close');
+  await page.keyboard.press(key).catch(() => undefined);
+  await closed;
+}
+
 /** Types into the shell input and presses Enter, once it has focus. */
 async function enterInput(input: Locator, text: string): Promise<void> {
   await expect(input.locator('.monaco-editor')).toHaveClass(/\bfocused\b/);
@@ -2648,6 +2656,63 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
     await expect(status).toHaveText('Ready');
     expect(await written.countDocuments()).toBe(1);
     await written.drop();
+
+    // Dropping a user waits for its name typed; Cancel leaves it there.
+    const users = async () =>
+      ((await check.db('shop').command({ usersInfo: 'e2e_ann' })) as { users: unknown[] }).users;
+    await check.db('shop').command({ createUser: 'e2e_ann', pwd: 'not-a-secret', roles: [] });
+    await input.click();
+    await enterInput(input, 'db.dropUser("e2e_ann")');
+    await expect(confirm).toContainText('Drops the user e2e_ann from shop.');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(entries.last()).toContainText('You cancelled the write');
+    await expect(status).toHaveText('Ready');
+    expect(await users()).toHaveLength(1);
+
+    await input.click();
+    await enterInput(input, 'db.dropUser("e2e_ann")');
+    const runDrop = confirm.getByRole('button', { name: 'Run dropUser' });
+    await expect(runDrop).toBeDisabled();
+    await confirm.getByLabel('Type the name, e2e_ann, to confirm').fill('e2e_ann');
+    await runDrop.click();
+    await expect(confirm).toBeHidden();
+    await expect(status).toHaveText('Ready');
+    expect(await users()).toEqual([]);
+
+    // passwordPrompt() asks in a window of its own; the shell gets only a stand-in.
+    await input.click();
+    const answered = app.waitForEvent('window');
+    await enterInput(input, 'print(passwordPrompt())');
+    const prompt = await answered;
+    await expect(prompt.getByLabel('Password')).toBeFocused();
+    await expect(status).toHaveText('Running…');
+    await prompt.keyboard.type('not-a-secret');
+    await pressAndClose(prompt, 'Enter');
+    await expect(entries.last().getByTestId('shell-print')).toHaveText('[password]');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
+
+    // Escape cancels it, which stops the input.
+    await input.click();
+    const cancelled = app.waitForEvent('window');
+    await enterInput(input, 'passwordPrompt()');
+    const toCancel = await cancelled;
+    await expect(toCancel.getByLabel('Password')).toBeFocused();
+    await pressAndClose(toCancel, 'Escape');
+    await expect(entries.last()).toContainText('Stopped.');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
+
+    // Stop in the main window closes it.
+    await input.click();
+    const stopped = app.waitForEvent('window');
+    await enterInput(input, 'passwordPrompt()');
+    const toStop = await stopped;
+    await expect(toStop.getByLabel('Password')).toBeFocused();
+    await panel.getByRole('button', { name: 'Stop' }).click();
+    await expect(entries.last()).toContainText('Stopped.');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
   } finally {
     await check.close();
   }
@@ -2674,6 +2739,148 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
 
   await tabs.getByRole('button', { name: 'Close Shell: shop' }).click();
   await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(0);
+});
+
+/** The files under `dir` that hold `text`, in UTF-8 or UTF-16; a file another process has locked is skipped. */
+function filesHolding(dir: string, text: string): string[] {
+  const forms = [Buffer.from(text, 'utf8'), Buffer.from(text, 'utf16le')];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((file) => {
+      try {
+        const held = readFileSync(file);
+        return forms.some((form) => held.includes(form));
+      } catch {
+        return false;
+      }
+    });
+}
+
+test('takes a password in its own window, and it reaches only the server', async () => {
+  const PROMPTED = 'e2e-Prompted-Pa55-first';
+  const CHANGED = 'e2e-Prompted-Pa55-second';
+  const TYPED = 'e2e-Typed-Pa55';
+  const page = await app.firstWindow();
+  const check = new MongoClient(mongod.getUri());
+  await check.connect();
+
+  // What the app logs, and every event main pushes to the main window.
+  const logged: string[] = [];
+  const onLog = (chunk: Buffer) => logged.push(chunk.toString());
+  app.process().stderr?.on('data', onLog);
+  await app.evaluate(({ BrowserWindow }) => {
+    const main = BrowserWindow.getAllWindows().find((window) => !window.getParentWindow());
+    const contents = main?.webContents as Electron.WebContents;
+    const pushed: string[] = [];
+    const send = contents.send.bind(contents);
+    contents.send = (channel: string, ...args: unknown[]) => {
+      pushed.push(JSON.stringify([channel, args]));
+      send(channel, ...args);
+    };
+    (globalThis as unknown as { pushed: string[] }).pushed = pushed;
+  });
+  const pushed = () =>
+    app.evaluate(() => (globalThis as unknown as { pushed: string[] }).pushed.join('\n'));
+
+  const signIn = async (user: string, password: string): Promise<void> => {
+    const uri = new URL(mongod.getUri());
+    uri.username = user;
+    uri.password = password;
+    uri.searchParams.set('authSource', 'e2e_users');
+    const signedIn = new MongoClient(uri.href, { serverSelectionTimeoutMS: 2_000 });
+    try {
+      await signedIn.connect();
+      await signedIn.db('e2e_users').command({ ping: 1 });
+    } finally {
+      await signedIn.close();
+    }
+  };
+
+  try {
+    await check
+      .db('e2e_users')
+      .collection('seed')
+      .insertOne({ _id: 1 } as never);
+    await saveTestConnection('Users E2E', false);
+    await page.reload();
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const connection = tree.getByRole('treeitem', { name: /Users E2E/ });
+    await connection.dblclick();
+    await expect(connection).toHaveAttribute('aria-expanded', 'true');
+    const database = tree.getByRole('treeitem', { name: /^e2e_users/ });
+    await database.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Open shell' }).click();
+    const panel = page.getByRole('tabpanel');
+    const status = panel.getByTestId('shell-status');
+    await expect(status).toHaveText('Ready');
+    const input = await shellInput(panel);
+    const entries = panel.getByRole('log', { name: 'Shell output' }).getByTestId('shell-entry');
+
+    const answerPrompt = async (code: string, password: string): Promise<void> => {
+      await input.click();
+      const opened = app.waitForEvent('window');
+      await enterInput(input, code);
+      const prompt = await opened;
+      await expect(prompt.getByLabel('Password')).toBeFocused();
+      await prompt.keyboard.type(password);
+      await pressAndClose(prompt, 'Enter');
+      await expect(status).toHaveText('Ready');
+      await expect.poll(() => app.windows().length).toBe(1);
+    };
+
+    // A new user signs in with what was typed in the window, and nothing else.
+    const create = 'db.createUser({ user: "e2e_bob", pwd: passwordPrompt(), roles: ["read"] })';
+    await answerPrompt(create, PROMPTED);
+    await expect(entries.last()).toContainText('ok');
+    await signIn('e2e_bob', PROMPTED);
+    await expect(signIn('e2e_bob', 'the wrong one')).rejects.toThrow();
+    await expect(signIn('e2e_bob', '[password]')).rejects.toThrow();
+
+    // Changing it ends the old one.
+    const change = 'db.changeUserPassword("e2e_bob", passwordPrompt())';
+    await answerPrompt(change, CHANGED);
+    await signIn('e2e_bob', CHANGED);
+    await expect(signIn('e2e_bob', PROMPTED)).rejects.toThrow();
+
+    // A password typed into the input is refused, and Up does not bring it back.
+    await input.click();
+    await enterInput(input, `db.updateUser("e2e_bob", { pwd: "${TYPED}" })`);
+    await expect(entries.last().getByRole('alert')).toContainText('passwordPrompt()');
+    await expect(status).toHaveText('Ready');
+    await signIn('e2e_bob', CHANGED);
+    await input.click();
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => editorText(input)).toBe(change);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => editorText(input)).toBe('');
+
+    // The inputs that ask are kept, and nothing of what was typed is anywhere.
+    const history = join(userDataDir, 'shell-history.json');
+    await expect.poll(() => readFileSync(history, 'utf8')).toContain('changeUserPassword');
+    for (const secret of [PROMPTED, CHANGED]) {
+      expect(await page.content()).not.toContain(secret);
+      expect(await pushed()).not.toContain(secret);
+    }
+    for (const secret of [PROMPTED, CHANGED, TYPED]) {
+      expect(logged.join('')).not.toContain(secret);
+      expect(filesHolding(userDataDir, secret)).toEqual([]);
+    }
+    expect(filesHolding(userDataDir, 'changeUserPassword')).toContain(history);
+    expect(logged.join('')).toContain('edit.user_command_done');
+    expect(await pushed()).toContain('shell:status');
+
+    await page
+      .getByRole('tablist', { name: 'Open collections' })
+      .getByRole('button', { name: 'Close Shell: e2e_users' })
+      .click();
+  } finally {
+    app.process().stderr?.off('data', onLog);
+    await check.db('e2e_users').command({ dropAllUsersFromDatabase: 1 });
+    await check.db('e2e_users').dropDatabase();
+    await check.close();
+  }
 });
 
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {

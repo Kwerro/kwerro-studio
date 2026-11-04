@@ -26,8 +26,9 @@ import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
+import type { PasswordGate } from './password-gate';
 import type { ShellHistory } from './shell-history';
-import { shellComment } from './shell-commands';
+import { TypedPasswordError, shellComment } from './shell-commands';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
 import { ShellSessions } from './shell-sessions';
 import { ShellStreams, type ShellWatchService } from './shell-watch';
@@ -59,7 +60,7 @@ export interface ShellServiceOptions {
   readOnly: (connectionId: string) => Promise<boolean>;
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
-  history: Pick<ShellHistory, 'record'>;
+  history: Pick<ShellHistory, 'record' | 'forget'>;
   /** Runs the shell's writes, as it runs Script mode's, and kills a stopped input's operations. */
   writes: ShellWriteContext['writes'] & Pick<WriteService, 'killOperations'>;
   /** Opens and reads the shell's change streams. */
@@ -68,6 +69,10 @@ export interface ShellServiceOptions {
   sendStatus: (status: ShellStatusEvent) => void;
   /** Asks the renderer to confirm a destructive write; answered through `answerConfirm`. */
   sendConfirm: (request: ShellConfirmRequest) => void;
+  /** Asks for a password in main's window; undefined for none, also when `signal` ends the wait. */
+  askPassword: (connectionId: string, signal: AbortSignal) => Promise<string | undefined>;
+  /** The app's one gate, `ReadOperations.passwordGate`: any shell or tab could list operations. */
+  passwordGate: PasswordGate;
   logger: Logger;
   timeLimitMs?: number;
   newId?: () => string;
@@ -84,9 +89,19 @@ interface Shell extends ShellRef {
   streams: ShellStreams;
   /** Unlike cursors and streams, sessions outlive the input that started them. */
   sessions: ShellSessions;
-  /** The running input, and what aborts its database calls. */
-  running: { evaluationId: string; calls: AbortController } | undefined;
+  /** Passwords from `passwordPrompt()`, by the id the shell holds; gone when its input ends. */
+  passwords: Map<string, string>;
+  /** The running input, where it is kept in history, and what aborts its database calls. */
+  running:
+    { evaluationId: string; code: string; ref: ShellRef; calls: AbortController } | undefined;
 }
+
+/**
+ * How long after the time limit main ends what an input waits for. The host's
+ * clock starts a moment after main's, and a call ended before the host's
+ * deadline reads as an ordinary failure rather than the time limit.
+ */
+const TIME_LIMIT_MARGIN_MS = 250;
 
 const notFound = () => new UserFacingError('NOT_FOUND', 'This shell is closed.');
 
@@ -97,7 +112,6 @@ export class ShellService {
     string,
     { shellId: string; answer: (answer: ConfirmAnswer) => void }
   >();
-
   constructor(private readonly options: ShellServiceOptions) {}
 
   async open(ref: ShellRef): Promise<{ shellId: string }> {
@@ -118,6 +132,7 @@ export class ShellService {
       cursors: new ShellCursors(),
       streams: new ShellStreams(this.options.watches, ref.connectionId),
       sessions: new ShellSessions(),
+      passwords: new Map(),
       running: undefined,
     };
     this.shells.set(shell.id, shell);
@@ -146,19 +161,18 @@ export class ShellService {
       throw new UserFacingError('INVALID_REQUEST', 'The shell is still running an input.');
     }
     // An input is kept as it starts; a history that cannot be written must not stop it.
-    void this.options.history
-      .record({ connectionId: shell.connectionId, database: shell.database }, code)
-      .catch((error: unknown) => {
-        this.options.logger.warn('shell.history_not_recorded', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
+    const ref = { connectionId: shell.connectionId, database: shell.database };
+    void this.options.history.record(ref, code).catch((error: unknown) => {
+      this.options.logger.warn('shell.history_not_recorded', {
+        code: (error as NodeJS.ErrnoException).code ?? 'unknown',
       });
+    });
     const output = new OutputBatcher({
       send: (lines, dropped) => this.options.sendOutput({ shellId, evaluationId, lines, dropped }),
     });
     this.setStatus(shell, 'running');
     const calls = new AbortController();
-    const running = { evaluationId, calls };
+    const running = { evaluationId, code, ref, calls };
     shell.running = running;
     const timeLimitMs = this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS;
     // The host stops busy code at the limit; this ends what it waits for in main
@@ -166,7 +180,7 @@ export class ShellService {
     const limit = setTimeout(() => {
       calls.abort();
       this.endServerOperations(shell, evaluationId);
-    }, timeLimitMs);
+    }, timeLimitMs + TIME_LIMIT_MARGIN_MS);
     const run = await host.evaluate(code, {
       evaluationId,
       timeLimitMs,
@@ -176,6 +190,7 @@ export class ShellService {
     });
     clearTimeout(limit);
     calls.abort();
+    shell.passwords.clear();
     if (shell.running === running) shell.running = undefined;
     shell.streams.endEvaluation(evaluationId);
     if (run.outcome.kind === 'stopped' || run.outcome.kind === 'hostEnded') {
@@ -210,6 +225,7 @@ export class ShellService {
     try {
       // Read for each call, so a profile made read-only applies at once.
       const readOnly = await this.options.readOnly(shell.connectionId).catch(() => true);
+      if (operation.op === 'passwordPrompt') return await this.askPassword(shell, readOnly, signal);
       return await runShellRead(operation, {
         client,
         readOnly,
@@ -218,15 +234,23 @@ export class ShellService {
         cursors: shell.cursors,
         streams: shell.streams,
         sessions: shell.sessions,
+        passwordGate: this.options.passwordGate,
         writes: {
           connectionId: shell.connectionId,
           writes: this.options.writes,
           confirm: (write) => this.confirm(shell, evaluationId, write, signal),
           stopInput: () => this.stop(shell.id),
+          takePassword: (id) => {
+            const password = shell.passwords.get(id);
+            shell.passwords.delete(id);
+            return password;
+          },
+          passwordGate: this.options.passwordGate,
           signal,
         },
       });
     } catch (error: unknown) {
+      if (error instanceof TypedPasswordError) this.forgetInput(shell);
       const failure = shellCallError(error, signal);
       this.options.logger.info('shell.call_failed', {
         operation: operation.op,
@@ -234,6 +258,41 @@ export class ShellService {
       });
       return { ok: false, error: failure };
     }
+  }
+
+  /** Takes the running input out of history: it held a password its text did not show. */
+  private forgetInput({ running }: Shell): void {
+    if (!running) return;
+    this.options.history.forget(running.ref, running.code).catch((error: unknown) => {
+      this.options.logger.warn('shell.history_not_forgotten', {
+        code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+      });
+    });
+  }
+
+  /** `passwordPrompt()`: keeps the password here, and gives the shell an id standing for it. */
+  private async askPassword(
+    shell: Shell,
+    readOnly: boolean,
+    signal: AbortSignal,
+  ): Promise<ShellCallReply> {
+    if (readOnly) {
+      throw new UserFacingError(
+        'READ_ONLY',
+        'This connection is read-only, so nothing here takes a password.',
+      );
+    }
+    const password = await this.options.askPassword(shell.connectionId, signal);
+    this.options.logger.info('shell.password_prompt', { answered: password !== undefined });
+    signal.throwIfAborted();
+    if (password === undefined) {
+      this.stop(shell.id);
+      throw new UserFacingError('CANCELLED', 'The password prompt was cancelled.');
+    }
+    // An id no one can guess, whatever `newId` the service was given.
+    const id = randomUUID();
+    shell.passwords.set(id, password);
+    return { ok: true, ejson: JSON.stringify(id) };
   }
 
   /** Asks the user about a destructive write; unconfirmed if the input ends first. */

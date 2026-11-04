@@ -3,7 +3,12 @@
 import { BSON, Int32, type Document } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { parseCanonical } from '@burrowly/core';
-import { SHELL_COMMAND_NAMES, checkShellCommand } from './shell-commands';
+import {
+  SHELL_COMMAND_NAMES,
+  TypedPasswordError,
+  checkShellCommand,
+  passwordIdOf,
+} from './shell-commands';
 
 const evaluationId = '0f8f6a4e-7b1c-4c4e-9a43-4c2e6f1d2b3a';
 const comment = `burrowly-shell:${evaluationId}`;
@@ -54,6 +59,18 @@ const WRITES = [
   'createSearchIndexes',
   'updateSearchIndex',
   'dropSearchIndex',
+  'createUser',
+  'updateUser',
+  'dropUser',
+  'grantRolesToUser',
+  'revokeRolesFromUser',
+  'createRole',
+  'updateRole',
+  'dropRole',
+  'grantPrivilegesToRole',
+  'revokePrivilegesFromRole',
+  'grantRolesToRole',
+  'revokeRolesFromRole',
 ];
 
 describe('the shell command table', () => {
@@ -120,11 +137,89 @@ describe('the shell command table', () => {
     expect(() => check({ explain: { delete: 'people', deletes: [] } })).toThrow();
   });
 
-  it('refuses commands not in the table, and user management for now', () => {
+  it('refuses commands not in the table', () => {
     expect(() => check({ fsync: 1 })).toThrow(/does not run this command/);
     expect(() => check({ shutdown: 1 })).toThrow(/does not run this command/);
-    expect(() => check({ createUser: 'ann', pwd: 'x', roles: [] })).toThrow(/user management/);
-    expect(() => check({ grantRolesToUser: 'ann', roles: [] })).toThrow(/user management/);
+  });
+
+  describe('user and role commands', () => {
+    const roles = ['read', { role: 'readWrite', db: 'app' }];
+    const privileges = [{ resource: { db: 'app', collection: '' }, actions: ['find'] }];
+
+    it.each<[Document, 'name' | 'yes' | undefined]>([
+      [{ createUser: 'ann', roles }, undefined],
+      [{ updateUser: 'ann', customData: { team: 1 } }, undefined],
+      [{ updateUser: 'ann', mechanisms: ['SCRAM-SHA-256'] }, undefined],
+      [{ updateUser: 'ann', roles }, 'yes'],
+      [{ updateUser: 'ann', authenticationRestrictions: [{ clientSource: ['::1'] }] }, 'yes'],
+      [{ dropUser: 'ann' }, 'name'],
+      [{ grantRolesToUser: 'ann', roles }, undefined],
+      [{ revokeRolesFromUser: 'ann', roles }, 'yes'],
+      [{ createRole: 'r', privileges, roles }, undefined],
+      [{ updateRole: 'r', privileges }, 'yes'],
+      [{ updateRole: 'r', writeConcern: { w: 1 } }, undefined],
+      [{ dropRole: 'r' }, 'name'],
+      [{ grantPrivilegesToRole: 'r', privileges }, undefined],
+      [{ revokePrivilegesFromRole: 'r', privileges }, 'yes'],
+      [{ grantRolesToRole: 'r', roles }, undefined],
+      [{ revokeRolesFromRole: 'r', roles }, 'yes'],
+    ])('checks %j, and how it asks', (command, asks) => {
+      const checked = check(command);
+      expect(checked.category).toBe('write');
+      expect(checked.user).toEqual({ asks });
+      expect(checked.command).toMatchObject({ comment, maxTimeMS: new Int32(30_000) });
+      expect(() => check(command, true)).toThrow(/read-only/);
+    });
+
+    it('refuses fields and values the table does not list', () => {
+      expect(() => check({ createUser: 'ann', roles: [], digestPassword: false })).toThrow(
+        /a field is not one/,
+      );
+      expect(() => check({ createUser: 'ann', roles: 'read' })).toThrow(/a field is not one/);
+      expect(() => check({ createUser: '', roles: [] })).toThrow(/a field is not one/);
+      expect(() => check({ dropUser: 'ann', roles: [] })).toThrow(/a field is not one/);
+      expect(() => check({ grantPrivilegesToRole: 'r', privileges: ['find'] })).toThrow(
+        /a field is not one/,
+      );
+    });
+
+    it('refuses a typed password on every connection, without repeating it', () => {
+      for (const command of [
+        { createUser: 'ann', pwd: 'hunter2', roles: [] },
+        { updateUser: 'ann', pwd: 'hunter2' },
+        { updateUser: 'ann', pwd: { nested: 'hunter2' } },
+        { updateUser: 'ann', pwd: { $burrowlyPassword: 'id', more: 'hunter2' } },
+        { updateUser: 'ann', pwd: { $burrowlyPassword: 1 } },
+        { dropUser: 'ann', pwd: 'hunter2' },
+      ]) {
+        for (const readOnly of [false, true]) {
+          expect(() => check(command, readOnly)).toThrow(TypedPasswordError);
+          expect(() => check(command, readOnly)).not.toThrow(/hunter2/);
+        }
+      }
+    });
+
+    it('takes the id of a password from passwordPrompt(), only where a password goes', () => {
+      const pwd = { $burrowlyPassword: 'the-id' };
+      for (const command of [
+        { createUser: 'ann', pwd, roles: [] },
+        { updateUser: 'ann', pwd },
+      ]) {
+        const checked = check(command);
+        expect(passwordIdOf(checked.command)).toBe('the-id');
+        expect(() => check(command, true)).toThrow(/read-only/);
+      }
+      expect(() => check({ dropUser: 'ann', pwd })).toThrow(/a field is not one/);
+      expect(() => check({ grantRolesToUser: 'ann', roles: [], pwd })).toThrow(
+        /a field is not one/,
+      );
+      expect(passwordIdOf(check({ dropUser: 'ann' }).command)).toBeUndefined();
+    });
+
+    it('never drops every user or role at once', () => {
+      expect(() => check({ dropAllUsersFromDatabase: 1 })).toThrow(/one at a time/);
+      expect(() => check({ dropAllRolesFromDatabase: 1 })).toThrow(/one at a time/);
+    });
   });
 
   it('never asks for credentials, and takes them out of a reply', () => {

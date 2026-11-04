@@ -3,11 +3,42 @@
 import { Int32 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { UserFacingError } from '../ipc/user-facing-error';
-import { toWriteError } from './write-errors';
+import { toUserCommandError, toWriteError } from './write-errors';
 
 function serverError(code: unknown, errmsg: string) {
   return Object.assign(new Error(errmsg), { name: 'MongoServerError', code, errmsg });
 }
+
+describe('toUserCommandError', () => {
+  const refusal = (message: string) =>
+    Object.assign(new Error(message), { name: 'MongoServerError', code: 11 });
+
+  it('shows the server’s refusal, and maps what is not one as usual', () => {
+    expect(toUserCommandError(refusal('User nobody@app not found')).message).toBe(
+      'The server refused this: User nobody@app not found',
+    );
+    expect(toUserCommandError(Object.assign(new Error('x'), { code: 13 })).code).toBe(
+      'UNAUTHORIZED',
+    );
+  });
+
+  it('shows nothing of a refusal that quotes the password', () => {
+    const quoted = toUserCommandError(refusal('bad value: hunter2'), 'hunter2');
+    expect(quoted.code).toBe('WRITE_REFUSED');
+    expect(quoted.message).not.toContain('hunter2');
+    expect(toUserCommandError(refusal('no such user'), 'hunter2').message).toContain(
+      'no such user',
+    );
+  });
+
+  it('catches a password the shown text would cut or change', () => {
+    const long = 'p'.repeat(5_000);
+    const cut = toUserCommandError(refusal(`bad ${long}`), long);
+    expect(cut.message).not.toContain('ppp');
+    const spaced = toUserCommandError(refusal('bad  two  spaces'), ' two  spaces');
+    expect(spaced.message).not.toContain('two');
+  });
+});
 
 describe('toWriteError', () => {
   it('explains a duplicate key and adds the server message for the user', () => {

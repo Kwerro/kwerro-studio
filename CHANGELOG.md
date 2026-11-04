@@ -8,6 +8,22 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 7.5: Shell user and role management.** The Shell manages users and roles, and
+  a password never passes through its text, output or history.
+  - **`passwordPrompt()`:** asks in a window of its own. The shell gets a stand-in that prints
+    `[password]`, works once, and only in the input that asked for it.
+  - **Users:** `db.createUser`, `updateUser`, `changeUserPassword`, `dropUser`,
+    `grantRolesToUser` and `revokeRolesFromUser`.
+  - **Roles:** `db.createRole`, `updateRole`, `dropRole`, `grantPrivilegesToRole`,
+    `revokePrivilegesFromRole`, `grantRolesToRole` and `revokeRolesFromRole`.
+  - **Confirmations:** drops ask for the name; revoking, and replacing roles or privileges, ask
+    yes or no. Read-only connections refuse them all, with nothing sent.
+  - **Typed passwords:** a `pwd` written in the input is refused on every connection, and the
+    input is left out of history. Any already in `shell-history.json` are removed.
+  - **Security:** while the server hashes a password it shows it in `$currentOp`, so Burrowly
+    holds back anything that can list current operations, in the Shell and in Script mode, until
+    a password command has finished. Server refusals that quote a password are not shown.
+
 - **Milestone 7: Shell.** A Shell tab that runs JavaScript against the connection, as mongosh
   does, with Burrowly's own evaluator: QuickJS in a sandboxed process of its own, one per tab.
   - **JavaScript:** variables that last from one input to the next, functions, loops, top-level
@@ -237,6 +253,7 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Fixed
 
+- The Shell's time limit is reported reliably when an input is waiting on main.
 - Cancelling an export right after it started could leave a `.partial` file behind.
 - Query editors could drop characters typed faster than the window redrew.
 - Closing a dialog opened from a menu or a key left keyboard focus on the page body; it now

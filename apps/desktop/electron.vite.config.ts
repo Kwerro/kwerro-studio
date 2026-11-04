@@ -96,7 +96,11 @@ export default defineConfig({
     build: {
       externalizeDeps: false,
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts') },
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // The password prompt's window has its own, with one function (Milestone 7.5).
+          'password-prompt': resolve(__dirname, 'src/preload/password-prompt.ts'),
+        },
       },
     },
   },
@@ -104,7 +108,10 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/renderer/index.html') },
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          'password-prompt': resolve(__dirname, 'src/renderer/password-prompt.html'),
+        },
       },
     },
     plugins: [react(), tailwindcss(), contentSecurityPolicy()],

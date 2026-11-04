@@ -22,6 +22,7 @@ import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { startMongod } from '../test-mongod';
 import { ShellProcess, type ShellChild } from './shell-process';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 
 /*
@@ -128,16 +129,18 @@ function openShell(options: { timeLimitMs?: number } = {}) {
   const writes = new WriteService({ profiles, operations, logger });
   const statuses: ShellStatusEvent[] = [];
   const service = new ShellService({
+    passwordGate: new PasswordGate(),
     client: () => client,
     readOnly: () => Promise.resolve(false),
     startProcess: ({ onEnded }) =>
       ShellProcess.start({ fork: () => new WorkerChild(), logger, ...(onEnded && { onEnded }) }),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     // No change streams here: shell-watch.integration.test.ts has them.
     watches: {} as never,
     sendOutput: () => undefined,
     sendStatus: (status) => statuses.push(status),
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: () => undefined,
     logger,
     ...(options.timeLimitMs !== undefined && { timeLimitMs: options.timeLimitMs }),

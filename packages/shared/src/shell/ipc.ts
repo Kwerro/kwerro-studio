@@ -134,11 +134,24 @@ export const ShellStatusEventSchema = z.object({
 });
 export type ShellStatusEvent = z.infer<typeof ShellStatusEventSchema>;
 
+/** User and role commands that ask first. */
+export const shellConfirmedUserCommands = [
+  'updateUser',
+  'dropUser',
+  'revokeRolesFromUser',
+  'updateRole',
+  'dropRole',
+  'revokePrivilegesFromRole',
+  'revokeRolesFromRole',
+] as const;
+export type ShellConfirmedUserCommand = (typeof shellConfirmedUserCommands)[number];
+
 /**
  * A destructive write waits for the user (policy A): main shows what it
  * would do, as Script mode's preview does, and the input pauses until
  * `shell:confirm` answers. A drop, or a write reaching every document,
- * needs the name typed.
+ * needs the name typed. A user or role command says which user or role it
+ * changes, and nothing else of the command.
  */
 export const ShellConfirmRequestSchema = z.object({
   shellId: ShellIdSchema,
@@ -153,6 +166,13 @@ export const ShellConfirmRequestSchema = z.object({
       kind: z.literal('pipeline'),
       preview: PipelineWritePreviewResponseSchema.omit({ previewId: true }),
     }),
+    z.object({
+      kind: z.literal('user'),
+      operation: z.enum(shellConfirmedUserCommands),
+      name: z.string().max(1024),
+      database: DatabaseNameSchema,
+      by: z.enum(['name', 'yes']),
+    }),
   ]),
 });
 export type ShellConfirmRequest = z.infer<typeof ShellConfirmRequestSchema>;
@@ -162,7 +182,7 @@ export const ShellConfirmAnswerSchema = z.strictObject({
   confirmId: z.uuid(),
   confirmed: z.boolean(),
   /** The name the preview asked for, as typed. */
-  confirmation: z.string().max(255).optional(),
+  confirmation: z.string().max(1024).optional(),
 });
 export type ShellConfirmAnswer = z.infer<typeof ShellConfirmAnswerSchema>;
 
@@ -171,6 +191,24 @@ export const ShellConfirmResponseSchema = z.object({
   accepted: z.boolean(),
 });
 export type ShellConfirmResponse = z.infer<typeof ShellConfirmResponseSchema>;
+
+/** The longest password `passwordPrompt()` takes. */
+export const SHELL_PASSWORD_MAX_LENGTH = 1024;
+
+/**
+ * The password prompt's answer. Only the prompt window may send it, and it
+ * may send nothing else; Cancel closes the window instead.
+ */
+export const ShellPasswordAnswerSchema = z.strictObject({
+  password: z.string().min(1).max(SHELL_PASSWORD_MAX_LENGTH),
+});
+export type ShellPasswordAnswer = z.infer<typeof ShellPasswordAnswerSchema>;
+
+export const ShellPasswordResponseSchema = z.object({
+  /** False when no prompt waits (its input stopped or ended). */
+  accepted: z.boolean(),
+});
+export type ShellPasswordResponse = z.infer<typeof ShellPasswordResponseSchema>;
 
 /** Collection names one `shell:complete` answer lists. */
 export const SHELL_COMPLETE_MAX_COLLECTIONS = 1_000;

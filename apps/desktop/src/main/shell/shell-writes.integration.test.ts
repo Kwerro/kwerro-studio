@@ -9,6 +9,7 @@ import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { startMongod } from '../test-mongod';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 import { startEngineHost } from './test-engine-child';
 
@@ -74,6 +75,7 @@ beforeEach(async () => {
 type Answer = (request: ShellConfirmRequest) => { confirmed: boolean; confirmation?: string };
 
 const typeTheName: Answer = ({ write }) => {
+  if (write.kind === 'user') return { confirmed: true, confirmation: write.name };
   if (write.kind === 'pipeline')
     return { confirmed: true, confirmation: write.preview.target.collection };
   const { confirm } = write.preview;
@@ -92,15 +94,17 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
   const asked: ShellConfirmRequest[] = [];
   const answer = options.answer ?? typeTheName;
   const service: ShellService = new ShellService({
+    passwordGate: new PasswordGate(),
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     // No change streams here: shell-watch.integration.test.ts has them.
     watches: {} as never,
     sendOutput: () => undefined,
     sendStatus: () => undefined,
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: (request) => {
       asked.push(request);
       setTimeout(

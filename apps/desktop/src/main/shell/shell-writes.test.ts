@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseScriptStatement } from '@burrowly/core';
 import type { ScriptWriteRunResponse } from '@burrowly/shared';
-import { commandAsStatement, shellWriteResult, statementText } from './shell-writes';
+import {
+  commandAsStatement,
+  runUserCommand,
+  shellWriteResult,
+  statementText,
+  type ConfirmAnswer,
+  type ShellWriteContext,
+} from './shell-writes';
 
 const int = (value: number) => `{"$numberInt":"${value}"}`;
 
@@ -132,5 +139,118 @@ describe('shellWriteResult', () => {
         ),
       ),
     ).toEqual(['a_1']);
+  });
+});
+
+describe('runUserCommand', () => {
+  const setup = (answer: ConfirmAnswer) => {
+    const userCommand = vi.fn(() => Promise.resolve());
+    const confirm = vi.fn(() => Promise.resolve(answer));
+    const stopInput = vi.fn();
+    const passwords = new Map([['the-id', 'hunter2']]);
+    const context = {
+      connectionId: 'c',
+      writes: { userCommand },
+      confirm,
+      stopInput,
+      takePassword: (id: string) => {
+        const password = passwords.get(id);
+        passwords.delete(id);
+        return password;
+      },
+      passwordGate: { sendingPassword: (send: () => Promise<void>) => send() },
+      signal: new AbortController().signal,
+    } as unknown as ShellWriteContext;
+    return { context, userCommand, confirm, stopInput, passwords };
+  };
+  const dropUser = {
+    name: 'dropUser',
+    category: 'write',
+    command: { dropUser: 'ann', comment: 'c' },
+    user: { asks: 'name' },
+  } as const;
+
+  it('runs what does not ask at once, and says ok', async () => {
+    const { context, userCommand, confirm } = setup({ confirmed: false });
+    const command = { grantRolesToUser: 'ann', roles: [] };
+    const checked = {
+      name: 'grantRolesToUser',
+      category: 'write',
+      command,
+      user: { asks: undefined },
+    } as const;
+    await expect(runUserCommand(context, 'app', checked)).resolves.toEqual({
+      ok: true,
+      ejson: `{"ok":${int(1)}}`,
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(userCommand).toHaveBeenCalledWith('c', 'app', 'grantRolesToUser', command);
+  });
+
+  it('runs a drop once its name is typed, telling the user only what it changes', async () => {
+    const { context, userCommand, confirm } = setup({ confirmed: true, confirmation: 'ann' });
+    await runUserCommand(context, 'app', dropUser);
+    expect(confirm).toHaveBeenCalledWith({
+      kind: 'user',
+      operation: 'dropUser',
+      name: 'ann',
+      database: 'app',
+      by: 'name',
+    });
+    expect(userCommand).toHaveBeenCalledOnce();
+  });
+
+  it('sends nothing for the wrong name', async () => {
+    const { context, userCommand } = setup({ confirmed: true, confirmation: 'bob' });
+    await expect(runUserCommand(context, 'app', dropUser)).rejects.toThrow(
+      'Type the name, ann, to confirm.',
+    );
+    expect(userCommand).not.toHaveBeenCalled();
+  });
+
+  const createUser = {
+    name: 'createUser',
+    category: 'write',
+    command: { createUser: 'ann', pwd: { $burrowlyPassword: 'the-id' }, roles: [] },
+    user: { asks: undefined },
+  } as const;
+
+  it('puts the password in the command last, keeping the fields in order', async () => {
+    const { context, userCommand } = setup({ confirmed: false });
+    await runUserCommand(context, 'app', createUser);
+    const sent = (userCommand.mock.calls as unknown[][])[0]?.[3] as Record<string, unknown>;
+    expect(Object.entries(sent)).toEqual([
+      ['createUser', 'ann'],
+      ['pwd', 'hunter2'],
+      ['roles', []],
+    ]);
+  });
+
+  it('takes a password once, and sends nothing for an id it does not hold', async () => {
+    const { context, userCommand } = setup({ confirmed: false });
+    await runUserCommand(context, 'app', createUser);
+    await expect(runUserCommand(context, 'app', createUser)).rejects.toThrow('works once');
+    expect(userCommand).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a password it did not use out of what it asks', async () => {
+    const { context, passwords, confirm, userCommand } = setup({ confirmed: false });
+    const update = {
+      name: 'updateUser',
+      category: 'write',
+      command: { updateUser: 'ann', pwd: { $burrowlyPassword: 'the-id' }, roles: [] },
+      user: { asks: 'yes' },
+    } as const;
+    await expect(runUserCommand(context, 'app', update)).rejects.toThrow('was cancelled');
+    expect(JSON.stringify(confirm.mock.calls)).not.toContain('hunter2');
+    expect(userCommand).not.toHaveBeenCalled();
+    expect(passwords.size).toBe(1);
+  });
+
+  it('stops the input on Cancel, sending nothing', async () => {
+    const { context, userCommand, stopInput } = setup({ confirmed: false });
+    await expect(runUserCommand(context, 'app', dropUser)).rejects.toThrow('was cancelled');
+    expect(stopInput).toHaveBeenCalledOnce();
+    expect(userCommand).not.toHaveBeenCalled();
   });
 });

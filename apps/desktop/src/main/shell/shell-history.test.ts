@@ -146,4 +146,51 @@ describe('ShellHistory', () => {
     expect(await codes(open(), app)).toEqual([]);
     expect((await readdir(dir)).some((name) => name !== 'shell-history.json')).toBe(true);
   });
+
+  it('never keeps an input that may hold a password, and keeps one that asks for it', async () => {
+    const { file, history } = await makeHistory();
+    await history.record(app, 'db.createUser({ user: "ann", pwd: "hunter2", roles: [] })');
+    await history.record(app, 'db.changeUserPassword("ann", "hunter2")');
+    await history.record(app, 'db.createUser({ user: "ann", pwd: passwordPrompt(), roles: [] })');
+    expect(await codes(history, app)).toEqual([
+      'db.createUser({ user: "ann", pwd: passwordPrompt(), roles: [] })',
+    ]);
+    expect(await readFile(file, 'utf8')).not.toContain('hunter2');
+  });
+
+  it('takes an input back out, only for that connection and database', async () => {
+    const { history, open } = await makeHistory();
+    await history.record(app, 'db["p" + "wd"]');
+    await history.record(admin, 'db["p" + "wd"]');
+    await history.record(app, 'one');
+    await history.forget(app, '  db["p" + "wd"]\n');
+    await history.forget(app, 'never kept');
+    expect(await codes(history, app)).toEqual(['one']);
+    expect(await codes(open(), admin)).toEqual(['db["p" + "wd"]']);
+    expect(await codes(open(), app)).toEqual(['one']);
+  });
+
+  it('removes inputs with passwords already in the file, valid entries or not', async () => {
+    const { file, logger, open } = await makeHistory();
+    const entry = (id: number, code: unknown) => ({
+      ...app,
+      id: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+      ranAt: '2026-11-03T12:00:00.000Z',
+      code,
+    });
+    await writeFile(
+      file,
+      JSON.stringify({
+        version: 1,
+        history: [
+          entry(1, 'db.createUser({ user: "ann", pwd: "hunter2", roles: [] })'),
+          entry(2, 'db.t.find()'),
+          { ...entry(3, 'db.changeUserPassword("ann", "hunter2")'), ranAt: 'not a date' },
+        ],
+      }),
+    );
+    expect(await codes(open(), app)).toEqual(['db.t.find()']);
+    expect(await readFile(file, 'utf8')).not.toContain('hunter2');
+    expect(logger.info).toHaveBeenCalledWith('shell.history_passwords_removed', { count: 2 });
+  });
 });

@@ -38,4 +38,12 @@ describe('remember', () => {
     expect(remember(['a', 'b', 'c'], 'b', 3)).toEqual(['b', 'a', 'c']);
     expect(remember(['a', 'b'], 'c', 2)).toEqual(['c', 'a']);
   });
+
+  it('leaves out an input that may hold a password', () => {
+    expect(remember(['a'], 'db.changeUserPassword("ann", "x")', 3)).toEqual(['a']);
+    expect(remember(['a'], 'db.changeUserPassword("ann", passwordPrompt())', 3)).toEqual([
+      'db.changeUserPassword("ann", passwordPrompt())',
+      'a',
+    ]);
+  });
 });

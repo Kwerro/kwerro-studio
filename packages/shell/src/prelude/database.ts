@@ -2,6 +2,7 @@
 
 import { andThen, argument, drive, requestFlow } from './call';
 import { Bulk, type BulkTarget } from './bulk';
+import { commandWithPassword } from './password';
 import { Cursor } from './cursor';
 import { Explainable } from './explain';
 import { ChangeStream } from './watch';
@@ -18,6 +19,8 @@ import { SHELL_TEXT } from './shell-text';
 const DATABASE_FORBIDDEN = /[/\\. "$*<>:|?\0]/;
 
 export function checkDatabaseName(name: unknown): string {
+  // Where users signed in by Kerberos, LDAP or x.509 are kept.
+  if (name === '$external') return name;
   if (
     typeof name !== 'string' ||
     name === '' ||
@@ -138,6 +141,35 @@ function changeStream(
 }
 
 /** Options given as a plain object, or none. */
+/** A user's or role's name, for the method that takes it. */
+function nameArgument(name: unknown, method: string, of: 'user' | 'role'): string {
+  if (typeof name !== 'string' || name === '') {
+    throw new TypeError(`${method}() takes the ${of}’s name.`);
+  }
+  return name;
+}
+
+/** A user or role document, split into its name and the command's other fields. */
+function namedDocument(
+  value: unknown,
+  method: string,
+  of: 'user' | 'role',
+): { name: string; fields: Record<string, unknown> } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new TypeError(`${method}() takes a document with the ${of}’s name, as { ${of}: … }.`);
+  }
+  const { [of]: name, ...fields } = value as Record<string, unknown>;
+  return { name: nameArgument(name, method, of), fields };
+}
+
+function listArgument(value: unknown, method: string, of: 'roles' | 'privileges'): unknown[] {
+  if (!Array.isArray(value)) throw new TypeError(`${method}() takes a list of ${of}.`);
+  return value as unknown[];
+}
+
+const writeConcern = (value: unknown): Record<string, unknown> =>
+  value === undefined ? {} : { writeConcern: value };
+
 function optionsArgument(value: unknown): Record<string, unknown> {
   if (value === undefined || value === null) return {};
   if (typeof value !== 'object' || Array.isArray(value)) {
@@ -471,7 +503,7 @@ export class Database {
       op: 'runCommand',
       database: this.#name,
       ...this[IN_SESSION],
-      command: argument('command', document),
+      command: argument('command', commandWithPassword(document)),
     });
   }
 
@@ -538,6 +570,102 @@ export class Database {
 
   getProfilingLevel(): unknown {
     return andThen(this.getProfilingStatus(), (status) => asObject(status)['was']);
+  }
+
+  createUser(user: unknown, concern?: unknown): unknown {
+    const { name, fields } = namedDocument(user, 'createUser', 'user');
+    return this.runCommand({ createUser: name, ...fields, ...writeConcern(concern) });
+  }
+
+  updateUser(name: unknown, update: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      updateUser: nameArgument(name, 'updateUser', 'user'),
+      ...optionsArgument(update),
+      ...writeConcern(concern),
+    });
+  }
+
+  changeUserPassword(name: unknown, password: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      updateUser: nameArgument(name, 'changeUserPassword', 'user'),
+      pwd: password,
+      ...writeConcern(concern),
+    });
+  }
+
+  dropUser(name: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      dropUser: nameArgument(name, 'dropUser', 'user'),
+      ...writeConcern(concern),
+    });
+  }
+
+  grantRolesToUser(name: unknown, roles: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      grantRolesToUser: nameArgument(name, 'grantRolesToUser', 'user'),
+      roles: listArgument(roles, 'grantRolesToUser', 'roles'),
+      ...writeConcern(concern),
+    });
+  }
+
+  revokeRolesFromUser(name: unknown, roles: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      revokeRolesFromUser: nameArgument(name, 'revokeRolesFromUser', 'user'),
+      roles: listArgument(roles, 'revokeRolesFromUser', 'roles'),
+      ...writeConcern(concern),
+    });
+  }
+
+  createRole(role: unknown, concern?: unknown): unknown {
+    const { name, fields } = namedDocument(role, 'createRole', 'role');
+    return this.runCommand({ createRole: name, ...fields, ...writeConcern(concern) });
+  }
+
+  updateRole(name: unknown, update: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      updateRole: nameArgument(name, 'updateRole', 'role'),
+      ...optionsArgument(update),
+      ...writeConcern(concern),
+    });
+  }
+
+  dropRole(name: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      dropRole: nameArgument(name, 'dropRole', 'role'),
+      ...writeConcern(concern),
+    });
+  }
+
+  grantPrivilegesToRole(name: unknown, privileges: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      grantPrivilegesToRole: nameArgument(name, 'grantPrivilegesToRole', 'role'),
+      privileges: listArgument(privileges, 'grantPrivilegesToRole', 'privileges'),
+      ...writeConcern(concern),
+    });
+  }
+
+  revokePrivilegesFromRole(name: unknown, privileges: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      revokePrivilegesFromRole: nameArgument(name, 'revokePrivilegesFromRole', 'role'),
+      privileges: listArgument(privileges, 'revokePrivilegesFromRole', 'privileges'),
+      ...writeConcern(concern),
+    });
+  }
+
+  grantRolesToRole(name: unknown, roles: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      grantRolesToRole: nameArgument(name, 'grantRolesToRole', 'role'),
+      roles: listArgument(roles, 'grantRolesToRole', 'roles'),
+      ...writeConcern(concern),
+    });
+  }
+
+  revokeRolesFromRole(name: unknown, roles: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      revokeRolesFromRole: nameArgument(name, 'revokeRolesFromRole', 'role'),
+      roles: listArgument(roles, 'revokeRolesFromRole', 'roles'),
+      ...writeConcern(concern),
+    });
   }
 
   /** The database's users, without credentials (main takes them out). */

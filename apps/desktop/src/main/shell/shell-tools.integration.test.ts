@@ -10,6 +10,7 @@ import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { WatchService } from '../script/watch-service';
 import { startMongod, startReplSet } from '../test-mongod';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 import { startEngineHost } from './test-engine-child';
 
@@ -73,14 +74,16 @@ async function openShell(options: { on?: MongoClient } = {}) {
   });
   const printed: string[] = [];
   const service = new ShellService({
+    passwordGate: new PasswordGate(),
     client: () => on,
     readOnly: () => Promise.resolve(false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     watches,
     sendOutput: ({ lines }) => printed.push(...lines),
     sendStatus: () => undefined,
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: (request) =>
       setTimeout(() => service.answerConfirm({ ...request, confirmed: true }), 0),
     logger,

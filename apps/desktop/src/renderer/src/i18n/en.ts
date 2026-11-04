@@ -1336,10 +1336,25 @@ export const en = {
   'shell.stopped.stop': 'Stopped.',
   'shell.stopped.cancelled':
     'You cancelled the write, so the input stopped there. What ran before it stays done.',
+  'passwordPrompt.label': 'Password',
+  'passwordPrompt.note':
+    'A shell input asked for this. It goes to the server and is never shown to the shell, kept or logged.',
+  'passwordPrompt.submit': 'OK',
+  'passwordPrompt.cancel': 'Cancel',
   'shell.confirm.title': 'Run this write?',
   'shell.confirm.paused':
     'The shell input is paused here. Cancel stops it; what ran before stays done.',
   'shell.confirm.cancel': 'Cancel',
+  'shell.confirm.userName': 'Type the name, {name}, to confirm',
+  'shell.confirm.user.updateUser': 'Replaces what {name} may do, in {database}.',
+  'shell.confirm.user.dropUser': 'Drops the user {name} from {database}.',
+  'shell.confirm.user.revokeRolesFromUser': 'Takes roles away from the user {name}, in {database}.',
+  'shell.confirm.user.updateRole': 'Replaces what the role {name} grants, in {database}.',
+  'shell.confirm.user.dropRole': 'Drops the role {name} from {database}.',
+  'shell.confirm.user.revokePrivilegesFromRole':
+    'Takes privileges away from the role {name}, in {database}.',
+  'shell.confirm.user.revokeRolesFromRole':
+    'Takes inherited roles away from the role {name}, in {database}.',
   'shell.stopped.timeLimit': 'Stopped: an input may run for at most 10 minutes.',
   'shell.stopped.memory': 'Stopped: the shell ran out of memory. A shell may use at most 256 MB.',
   'shell.variablesLost': 'The shell restarted, so its variables are gone.',

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { mayHoldPassword } from '@burrowly/shared';
+
 /*
  * Up and Down in the shell input walk its history, newest first, the way a
  * terminal does: the first Up keeps what was being typed, and Down past the
@@ -36,7 +38,8 @@ export function walkHistory(
   };
 }
 
-/** Puts an input first in the history, once. */
+/** Puts an input first in the history, once; one that may hold a password is left out, as in main. */
 export function remember(history: readonly string[], code: string, max: number): string[] {
+  if (mayHoldPassword(code)) return [...history];
   return [code, ...history.filter((other) => other !== code)].slice(0, max);
 }
