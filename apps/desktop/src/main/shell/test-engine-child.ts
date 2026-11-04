@@ -24,9 +24,11 @@ class EngineChild implements ShellChild {
   constructor(
     private readonly engine: ShellEngine,
     private readonly stopFlag: Int32Array,
+    private readonly tap: EngineTap,
   ) {}
 
   postMessage(message: ShellHostRequest): void {
+    this.tap('toHost', message);
     if (message.type === 'stop') {
       Atomics.store(this.stopFlag, 0, 1);
       return;
@@ -63,22 +65,29 @@ class EngineChild implements ShellChild {
       );
   }
   onMessage(listener: (message: unknown) => void): void {
-    this.listener = listener;
-    queueMicrotask(() => listener({ type: 'ready' }));
+    this.listener = (message) => {
+      this.tap('fromHost', message);
+      listener(message);
+    };
+    queueMicrotask(() => this.listener({ type: 'ready' }));
   }
   onExit(): void {}
   kill(): void {}
 }
 
+/** Sees every message that crosses between main and the host. */
+export type EngineTap = (direction: 'toHost' | 'fromHost', message: unknown) => void;
+
 /** Starts a ShellProcess on an in-process engine, as ShellService's `startProcess`. */
 export async function startEngineHost(
   logger: Logger,
   onEnded?: (reason: ShellEndReason) => void,
+  tap: EngineTap = () => undefined,
 ): Promise<ShellProcess> {
   const stopFlag = new Int32Array(new SharedArrayBuffer(4));
   const engine = await ShellEngine.create({ wasm, stopFlag });
   return ShellProcess.start({
-    fork: () => new EngineChild(engine, stopFlag),
+    fork: () => new EngineChild(engine, stopFlag, tap),
     logger,
     ...(onEnded && { onEnded }),
   });
