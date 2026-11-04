@@ -48,6 +48,7 @@ import type { OperationErrors, ReadOperations } from '../browse/read-operations'
 import type { ConnectionStore } from '../connections/connection-store';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { namesCurrentOps } from '../shell/password-gate';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import {
   aggregateStatement,
@@ -720,10 +721,12 @@ export class WriteService {
                 .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
                 .catch(() => null)
             : null,
-          this.countOutput(
-            onDatabase ? client.db(database) : client.db(database).collection(collection),
-            pipeline,
-            options,
+          this.options.operations.passwordGate.readingWhen(namesCurrentOps(pipeline.before), () =>
+            this.countOutput(
+              onDatabase ? client.db(database) : client.db(database).collection(collection),
+              pipeline,
+              options,
+            ),
           ),
         ]);
         return { targetExists, targetCount, output };
@@ -808,15 +811,19 @@ export class WriteService {
         connectionId,
         async (client) => {
           const db = client.db(preview.database);
-          await (preview.onDatabase ? db : db.collection(preview.collection))
-            .aggregate([...pipeline.stages], {
-              allowDiskUse: true,
-              ...preview.options,
-              maxTimeMS: preview.maxTimeMS,
-              // Always ours: Stop finds the run by it.
-              comment,
-            })
-            .toArray();
+          // A pipeline that writes could copy current operations, and a password with them.
+          const { passwordGate } = this.options.operations;
+          await passwordGate.readingWhen(namesCurrentOps(pipeline.stages), () =>
+            (preview.onDatabase ? db : db.collection(preview.collection))
+              .aggregate([...pipeline.stages], {
+                allowDiskUse: true,
+                ...preview.options,
+                maxTimeMS: preview.maxTimeMS,
+                // Always ours: Stop finds the run by it.
+                comment,
+              })
+              .toArray(),
+          );
           return client
             .db(target.database)
             .collection(target.collection)

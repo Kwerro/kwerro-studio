@@ -9,9 +9,22 @@
  * change the value on the server first.
  *
  * Instead the two never overlap. A command with a password waits for reads of
- * current operations to end, and new ones wait for it, across every shell and
- * connection. Reads wait rather than fail: these commands take milliseconds.
+ * current operations to end, and new ones wait for it, across the whole app:
+ * Script mode and pipelines that write can list operations too, so
+ * `ReadOperations` holds the one gate. Reads wait rather than fail: these
+ * commands take milliseconds. Taking the gate twice for one read can deadlock
+ * behind a waiting command, so each path takes it in one place.
  */
+
+const OPERATIONS_WORDS = new Set(['currentOp', '$currentOp']);
+
+/** Whether a stage list or command, as the driver takes it, can list current operations. */
+export function namesCurrentOps(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(namesCurrentOps);
+  if (typeof value !== 'object' || value === null || ArrayBuffer.isView(value)) return false;
+  const fields = value instanceof Map ? [...value.entries()] : Object.entries(value);
+  return fields.some(([key, field]) => OPERATIONS_WORDS.has(String(key)) || namesCurrentOps(field));
+}
 
 export class PasswordGate {
   private readonly reads = new Set<Promise<unknown>>();
@@ -42,5 +55,10 @@ export class PasswordGate {
     const tracked = running.catch(() => undefined).finally(() => this.reads.delete(tracked));
     this.reads.add(tracked);
     return running;
+  }
+
+  /** Runs a read, through the gate when it can see current operations. */
+  readingWhen<T>(seesOperations: boolean, read: () => Promise<T>): Promise<T> {
+    return seesOperations ? this.readingOperations(read) : read();
   }
 }

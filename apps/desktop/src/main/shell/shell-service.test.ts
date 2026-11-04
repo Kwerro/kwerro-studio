@@ -10,6 +10,7 @@ import {
 import type { MongoClient } from 'mongodb';
 import type { Logger } from '../logger';
 import { ShellProcess, type ShellChild } from './shell-process';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 
 const connectionId = '11111111-1111-4111-8111-111111111111';
@@ -72,6 +73,7 @@ function setUp(
   );
   let id = 0;
   const service = new ShellService({
+    passwordGate: new PasswordGate(),
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     client: () =>
       (options.connected ?? (() => true))() ? (options.client ?? ({} as MongoClient)) : undefined,

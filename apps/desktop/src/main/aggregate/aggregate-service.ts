@@ -22,6 +22,7 @@ import { PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
+import { namesCurrentOps } from '../shell/password-gate';
 import {
   aggregateStatement,
   databaseFor,
@@ -228,15 +229,18 @@ export class AggregateService {
           ...(skip > 0 ? [{ $skip: skip }] : []),
           { $limit: limit + 1 },
         ];
-        const cursor = aggregateRead(source.target, stages, {
-          ...PRESERVE_TYPES,
-          allowDiskUse: true,
-          ...source.options,
-          maxTimeMS: source.maxTimeMS,
-          batchSize: limit + 1,
-          signal,
+        const { passwordGate } = this.options.operations;
+        const page = await passwordGate.readingWhen(namesCurrentOps(stages), () => {
+          const cursor = aggregateRead(source.target, stages, {
+            ...PRESERVE_TYPES,
+            allowDiskUse: true,
+            ...source.options,
+            maxTimeMS: source.maxTimeMS,
+            batchSize: limit + 1,
+            signal,
+          });
+          return readPage(cursor, limit, RUN_BUDGET);
         });
-        const page = await readPage(cursor, limit, RUN_BUDGET);
         this.options.logger.debug('aggregate.ran', {
           stages: pipeline.stages.length,
           documents: page.documents.length,
@@ -256,20 +260,25 @@ export class AggregateService {
       connectionId,
       async (client, signal) => {
         const source = runSource(client, request, this.options.countMaxTimeMs ?? COUNT_MAX_TIME_MS);
-        const cursor = aggregateRead(
-          source.target,
-          [...source.pipeline.stages, { $count: 'count' }],
-          { allowDiskUse: true, ...source.options, maxTimeMS: source.maxTimeMS, signal },
-        );
-        try {
-          const [result] = (await cursor.toArray()) as { count?: unknown }[];
-          return { count: Number(result?.count ?? 0) };
-        } catch (error: unknown) {
-          if (toPipelineError(error).code === 'TIMEOUT') return { count: null };
-          throw error;
-        } finally {
-          await cursor.close().catch(() => undefined);
-        }
+        const { stages } = source.pipeline;
+        const { passwordGate } = this.options.operations;
+        return passwordGate.readingWhen(namesCurrentOps(stages), async () => {
+          const cursor = aggregateRead(source.target, [...stages, { $count: 'count' }], {
+            allowDiskUse: true,
+            ...source.options,
+            maxTimeMS: source.maxTimeMS,
+            signal,
+          });
+          try {
+            const [result] = (await cursor.toArray()) as { count?: unknown }[];
+            return { count: Number(result?.count ?? 0) };
+          } catch (error: unknown) {
+            if (toPipelineError(error).code === 'TIMEOUT') return { count: null };
+            throw error;
+          } finally {
+            await cursor.close().catch(() => undefined);
+          }
+        });
       },
       requestId,
       PIPELINE_ERRORS,

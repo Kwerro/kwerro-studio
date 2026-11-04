@@ -228,6 +228,7 @@ if (!app.requestSingleInstanceLock()) {
         const name = (await connections.profile(connectionId))?.name ?? 'Burrowly';
         return passwordPrompts.ask(`Password: ${name}`, signal);
       },
+      passwordGate: operations.passwordGate,
       logger,
     });
     // Shells belong to the window that opened them: a reload or close ends them all.

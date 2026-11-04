@@ -26,7 +26,7 @@ import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
-import { PasswordGate } from './password-gate';
+import type { PasswordGate } from './password-gate';
 import type { ShellHistory } from './shell-history';
 import { TypedPasswordError, shellComment } from './shell-commands';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
@@ -71,6 +71,8 @@ export interface ShellServiceOptions {
   sendConfirm: (request: ShellConfirmRequest) => void;
   /** Asks for a password in main's window; undefined for none, also when `signal` ends the wait. */
   askPassword: (connectionId: string, signal: AbortSignal) => Promise<string | undefined>;
+  /** The app's one gate, `ReadOperations.passwordGate`: any shell or tab could list operations. */
+  passwordGate: PasswordGate;
   logger: Logger;
   timeLimitMs?: number;
   newId?: () => string;
@@ -110,9 +112,6 @@ export class ShellService {
     string,
     { shellId: string; answer: (answer: ConfirmAnswer) => void }
   >();
-  /** Across every shell, since any of them could list another's operations. */
-  private readonly passwordGate = new PasswordGate();
-
   constructor(private readonly options: ShellServiceOptions) {}
 
   async open(ref: ShellRef): Promise<{ shellId: string }> {
@@ -235,7 +234,7 @@ export class ShellService {
         cursors: shell.cursors,
         streams: shell.streams,
         sessions: shell.sessions,
-        passwordGate: this.passwordGate,
+        passwordGate: this.options.passwordGate,
         writes: {
           connectionId: shell.connectionId,
           writes: this.options.writes,
@@ -246,7 +245,7 @@ export class ShellService {
             shell.passwords.delete(id);
             return password;
           },
-          passwordGate: this.passwordGate,
+          passwordGate: this.options.passwordGate,
           signal,
         },
       });

@@ -359,6 +359,13 @@ function namesCurrentOps(value: BsonValue): boolean {
   );
 }
 
+/** Whether a pipeline goes on to the write service, which takes the password gate itself. */
+function writesPipeline(operation: ShellReadOperation, value: BsonValue): boolean {
+  if (operation.op === 'aggregate') return mentionsWriteStage(value);
+  if (value.type !== 'document' || value.fields[0]?.[0] !== 'aggregate') return false;
+  return value.fields.some(([key, field]) => key === 'pipeline' && mentionsWriteStage(field));
+}
+
 /** Whether an operation can see current operations, and so what password-gate.ts is for. */
 function seesOperations(operation: ShellReadOperation): boolean {
   const text =
@@ -369,7 +376,8 @@ function seesOperations(operation: ShellReadOperation): boolean {
         : undefined;
   if (text === undefined) return false;
   try {
-    return namesCurrentOps(parseCanonical(text));
+    const value = parseCanonical(text);
+    return namesCurrentOps(value) && !writesPipeline(operation, value);
   } catch {
     // It will not be sent: reading it fails the same way.
     return false;

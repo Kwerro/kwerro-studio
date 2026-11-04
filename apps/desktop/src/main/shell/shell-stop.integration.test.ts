@@ -22,6 +22,7 @@ import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { startMongod } from '../test-mongod';
 import { ShellProcess, type ShellChild } from './shell-process';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 
 /*
@@ -128,6 +129,7 @@ function openShell(options: { timeLimitMs?: number } = {}) {
   const writes = new WriteService({ profiles, operations, logger });
   const statuses: ShellStatusEvent[] = [];
   const service = new ShellService({
+    passwordGate: new PasswordGate(),
     client: () => client,
     readOnly: () => Promise.resolve(false),
     startProcess: ({ onEnded }) =>

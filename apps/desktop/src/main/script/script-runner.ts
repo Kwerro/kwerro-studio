@@ -9,6 +9,7 @@ import type { OperationErrors, ReadOperations } from '../browse/read-operations'
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { aggregateRead, readPipeline } from '../aggregate/read-pipeline';
+import { namesCurrentOps, type PasswordGate } from '../shell/password-gate';
 import {
   databaseFor,
   pipelineMaxTime,
@@ -76,6 +77,10 @@ export class ScriptRunner {
 
   private get maxTimeMs(): number {
     return this.options.maxTimeMs ?? MAX_TIME_MS;
+  }
+
+  private get passwordGate(): PasswordGate {
+    return this.options.operations.passwordGate;
   }
 
   async run(request: IpcParsedRequest<'script:run'>): Promise<ScriptRunResponse> {
@@ -184,7 +189,7 @@ export class ScriptRunner {
       case 'db.getProfilingStatus':
         return this.profilingStatus(run);
       case 'db.currentOp':
-        return info.currentOp(this.infoRun(run));
+        return this.passwordGate.readingOperations(() => info.currentOp(this.infoRun(run)));
       case 'db.getUsers':
         return info.getUsers(this.infoRun(run));
       case 'db.getUser':
@@ -227,7 +232,9 @@ export class ScriptRunner {
     const argument = statement.args.command?.value;
     if (!argument) throw new UserFacingError('INVALID_QUERY', 'Name the command to run.');
     const { command } = checkedCommand(argument, this.maxTimeMs);
-    const reply = await runReadCommand(admin ? client.db('admin') : db, command, signal);
+    const reply = await this.passwordGate.readingWhen(namesCurrentOps(command), () =>
+      runReadCommand(admin ? client.db('admin') : db, command, signal),
+    );
     return { kind: 'document', document: reply, notices: [] };
   }
 
@@ -278,18 +285,20 @@ export class ScriptRunner {
       statement.operation === 'db.aggregate'
         ? databaseFor(client, db.databaseName, pipeline.operators[0] ?? '')
         : db.collection(collection);
-    const cursor = aggregateRead(target, [...pipeline.stages, { $count: 'count' }], {
-      allowDiskUse: true,
-      ...pipelineReadOptions(statement),
-      maxTimeMS: pipelineMaxTime(statement, this.maxTimeMs),
-      signal,
+    return this.passwordGate.readingWhen(namesCurrentOps(pipeline.stages), async () => {
+      const cursor = aggregateRead(target, [...pipeline.stages, { $count: 'count' }], {
+        allowDiskUse: true,
+        ...pipelineReadOptions(statement),
+        maxTimeMS: pipelineMaxTime(statement, this.maxTimeMs),
+        signal,
+      });
+      try {
+        const [result] = (await cursor.toArray()) as { count?: unknown }[];
+        return { kind: 'value', value: countValue(Number(result?.count ?? 0)), notices: [] };
+      } finally {
+        await cursor.close().catch(() => undefined);
+      }
     });
-    try {
-      const [result] = (await cursor.toArray()) as { count?: unknown }[];
-      return { kind: 'value', value: countValue(Number(result?.count ?? 0)), notices: [] };
-    } finally {
-      await cursor.close().catch(() => undefined);
-    }
   }
 
   private async findOne({ statement, db, collection, signal }: Run): Promise<ScriptRunResponse> {

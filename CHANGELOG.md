@@ -20,9 +20,9 @@ All notable changes to Burrowly are documented here. The format follows
     yes or no. Read-only connections refuse them all, with nothing sent.
   - **Typed passwords:** a `pwd` written in the input is refused on every connection, and the
     input is left out of history. Any already in `shell-history.json` are removed.
-  - **Security:** while the server hashes a password it shows it in `$currentOp`, so the Shell
-    holds back reads of current operations until a password command has finished. Server
-    refusals that quote a password are not shown.
+  - **Security:** while the server hashes a password it shows it in `$currentOp`, so Burrowly
+    holds back anything that can list current operations, in the Shell and in Script mode, until
+    a password command has finished. Server refusals that quote a password are not shown.
 
 - **Milestone 7: Shell.** A Shell tab that runs JavaScript against the connection, as mongosh
   does, with Burrowly's own evaluator: QuickJS in a sandboxed process of its own, one per tab.

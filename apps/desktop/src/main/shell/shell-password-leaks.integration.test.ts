@@ -93,6 +93,7 @@ async function openShell(options: { readOnly?: boolean; timeLimitMs?: number } =
   const operations = new ReadOperations({ sessions: { client: () => client }, logger });
   const asking = vi.fn(() => Promise.resolve<string | undefined>(SECRET));
   const service: ShellService = new ShellService({
+    passwordGate: operations.passwordGate,
     client: () => client,
     readOnly: () => Promise.resolve(readOnly),
     startProcess: ({ onEnded }) =>

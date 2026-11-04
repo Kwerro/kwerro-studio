@@ -725,14 +725,13 @@ The Shell's user and role commands, left out of Milestone 7 because they handle 
 >   - It never reached `mongod.log` or the profiler, and no error quoted it.
 >   - The driver blanks `createUser` and `updateUser` in command monitoring, so tests prove a password by signing in with it.
 > - **Built differently from the plan:**
->   - **`PasswordGate` is new** (`main/shell/password-gate.ts`), because of the `$currentOp` finding. Across every shell, a password command never overlaps a read that can list current operations. Filtering replies would not work, since a pipeline can transform the value on the server.
+>   - **`PasswordGate` is new** (`main/shell/password-gate.ts`), because of the `$currentOp` finding. Across the app, a password command never overlaps a read that can list current operations: the shell's, Script mode's `db.currentOp()`, `db.aggregate` (a page, a count or `itcount()`), `explain` commands, and pipelines that write, which could copy operations into a collection. `ReadOperations` holds the one gate. Filtering replies would not work, since a pipeline can transform the value on the server.
 >   - `WriteService.userCommand` takes no abort signal, so the gate stays shut until the server answers. Stop still ends the wait at once and kills the command on the server.
 >   - The prompt is one at a time across the app, not per shell, because its answer carries no id.
 >   - A refusal that quotes the password is replaced whole, checked on the server's raw text, so a shortened message cannot show part of it.
 >   - Main's time limit now fires 250 ms after the host's, which fixed a race that reported the limit as an ordinary failure.
 > - **Tests.** Unit tests for the history check, command table, gate, prompts, error mapping and trusted senders. Integration tests against a real server for every command, confirmations, read-only refusals, sign-in with the password, and Stop and the time limit during a command held by a failpoint. A leak suite records logs, the console, every host message, events, responses and files, and searches them for a marker password in each encoding; a canary proves the recorders work, and nine leaks injected by hand were all caught. E2E: the real prompt window, sign-in, a changed password, a refused typed password, and a search of the data directory, log, page and pushed events. Manual checklist: [docs/manual-testing/shell.md](docs/manual-testing/shell.md).
 > - **Known limitations:**
->   - Script mode and the Aggregation tab are not held back by the gate. Their results reach the renderer rather than the shell, so `$currentOp` run there in the same instant as a password command could show the password on screen.
 >   - Other users on the server with the `inprog` privilege can see the password in `$currentOp` during those milliseconds. That is how MongoDB behaves with any client.
 >   - `db.getSiblingDB("admin").system.users.find()` returns stored SCRAM hashes to a user allowed to read them, as the server does for any client.
 >   - Changing your own password does not update the password saved on the connection.

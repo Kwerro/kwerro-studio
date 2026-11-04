@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { PasswordGate } from './password-gate';
+import { namesCurrentOps, PasswordGate } from './password-gate';
 
 function deferred() {
   let resolve: () => void = () => undefined;
@@ -111,5 +111,42 @@ describe('PasswordGate', () => {
     const failedRead = gate.readingOperations(() => Promise.reject(new Error('no')));
     await expect(failedRead).rejects.toThrow('no');
     await expect(gate.sendingPassword(() => Promise.resolve('sent'))).resolves.toBe('sent');
+  });
+});
+
+describe('namesCurrentOps', () => {
+  it('finds the word as a key, at any depth, in maps too', () => {
+    expect(namesCurrentOps({ currentOp: 1 })).toBe(true);
+    expect(namesCurrentOps([{ $currentOp: {} }])).toBe(true);
+    expect(namesCurrentOps({ explain: { pipeline: [{ $currentOp: {} }] } })).toBe(true);
+    expect(namesCurrentOps([new Map([['$currentOp', {}]])])).toBe(true);
+  });
+
+  it('leaves everything else alone', () => {
+    expect(namesCurrentOps([{ $match: { a: 'currentOp' } }])).toBe(false);
+    expect(namesCurrentOps({ ping: 1, data: new Uint8Array(4) })).toBe(false);
+    expect(namesCurrentOps(null)).toBe(false);
+  });
+});
+
+describe('readingWhen', () => {
+  it('waits for a password command only when it sees operations', async () => {
+    const gate = new PasswordGate();
+    let finish = () => {};
+    const sending = gate.sendingPassword(() => new Promise<void>((done) => (finish = done)));
+    await Promise.resolve();
+    await expect(gate.readingWhen(false, () => Promise.resolve('at once'))).resolves.toBe(
+      'at once',
+    );
+    let read = false;
+    const held = gate.readingWhen(true, () => {
+      read = true;
+      return Promise.resolve();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(read).toBe(false);
+    finish();
+    await Promise.all([sending, held]);
+    expect(read).toBe(true);
   });
 });

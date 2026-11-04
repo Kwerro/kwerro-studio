@@ -157,12 +157,12 @@ impact, should be reported to those projects.
     never logged.
   - While the server hashes a password it shows the whole command, password included, in
     `$currentOp`, and users can always list their own operations. So main never lets a password
-    command overlap a shell read that can list current operations, from any shell.
+    command overlap anything of Burrowly's that can list current operations: shell reads, Script
+    mode's reads, and pipelines that write, which could copy them into a collection. The
+    Aggregation tab runs on a collection, where the server refuses `$currentOp`.
   - What this does not cover:
     - Other users on the server with the `inprog` privilege can read the password in
       `$currentOp` for those few milliseconds. That is how MongoDB behaves with any client.
-    - `$currentOp` run from Script mode or the Aggregation tab at that same instant is not
-      held back, and could show the password on screen. It would not reach the shell's process.
     - Reading `admin.system.users` returns the stored SCRAM hashes to a user allowed to read
       it. Burrowly does not filter them, as the server does not.
     - Changing your own password does not update the password saved on the connection.

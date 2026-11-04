@@ -5,9 +5,11 @@ import { MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellConfirmRequest, ShellEvaluateResponse } from '@burrowly/shared';
+import { AggregateService } from '../aggregate/aggregate-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
+import { ScriptRunner } from '../script/script-runner';
 import { startMongod } from '../test-mongod';
 import { ShellService } from './shell-service';
 import { startEngineHost } from './test-engine-child';
@@ -79,6 +81,8 @@ async function openShell(
   options: {
     readOnly?: boolean;
     answer?: Answer;
+    /** Holds every confirmation's answer until it resolves. */
+    pause?: Promise<void>;
     ask?: () => Promise<string | undefined>;
   } = {},
 ) {
@@ -93,6 +97,7 @@ async function openShell(
   const printed: string[] = [];
   const answer = options.answer ?? typeTheName;
   const service: ShellService = new ShellService({
+    passwordGate: operations.passwordGate,
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
@@ -104,14 +109,16 @@ async function openShell(
     askPassword: options.ask ?? (() => Promise.resolve(undefined)),
     sendConfirm: (request) => {
       asked.push(request.write);
-      setTimeout(
-        () =>
-          service.answerConfirm({
-            shellId: request.shellId,
-            confirmId: request.confirmId,
-            ...answer(request),
-          }),
-        0,
+      void (options.pause ?? Promise.resolve()).then(() =>
+        setTimeout(
+          () =>
+            service.answerConfirm({
+              shellId: request.shellId,
+              confirmId: request.confirmId,
+              ...answer(request),
+            }),
+          0,
+        ),
       );
     },
     logger,
@@ -124,7 +131,18 @@ async function openShell(
       service.evaluate({ shellId, evaluationId: randomUUID(), code });
   };
   const run = await open();
-  return { run, open, stop: () => service.stop(last), asked, printed, logger, forget };
+  return {
+    run,
+    open,
+    stop: () => service.stop(last),
+    asked,
+    printed,
+    logger,
+    forget,
+    writes,
+    scripts: new ScriptRunner({ operations, logger }),
+    pipelines: new AggregateService({ operations, logger }),
+  };
 }
 
 const json = (outcome: ShellEvaluateResponse['outcome']): unknown => {
@@ -425,12 +443,17 @@ describe('commands with a password', () => {
 
 describe('reading current operations while a password is sent', () => {
   const MARKER = 'hunter2-marker';
-  const holdCreateUser = () =>
+  const holdCreateUser = (blockTimeMS = 800) =>
     setup.db('admin').command({
       configureFailPoint: 'failCommand',
       mode: { times: 1 },
-      data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS: 800 },
+      data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS },
     });
+  const held = () =>
+    setup
+      .db('admin')
+      .aggregate([{ $currentOp: { allUsers: true } }, { $match: { 'command.createUser': 'bob' } }])
+      .toArray();
 
   it.each([
     ['db.currentOp()', 'db.currentOp({ $all: true })'],
@@ -451,6 +474,23 @@ describe('reading current operations while a password is sent', () => {
     expect(outcome.kind).toBe('value');
     expect(JSON.stringify(outcome)).not.toContain(MARKER);
     expect(json((await creating).outcome)).toEqual(OK);
+  });
+
+  it('never copies the password into a collection, through a pipeline that writes', async () => {
+    const { run, open } = await openShell({ ask: () => Promise.resolve(MARKER) });
+    const other = await open();
+    await holdCreateUser(1_500);
+    const creating = run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
+    await vi.waitFor(async () => expect(await held()).toHaveLength(1), { timeout: 1_000 });
+    const { outcome } = await other(
+      'db.getSiblingDB("admin").aggregate([{ $currentOp: {} }, { $merge: { into: { db: "su", coll: "copied" } } }])',
+    );
+    expect(outcome.kind).not.toBe('error');
+    await creating;
+    const copied = await db().collection('copied').find().toArray();
+    await db().collection('copied').drop();
+    expect(copied.length).toBeGreaterThan(0);
+    expect(JSON.stringify(copied)).not.toContain(MARKER);
   });
 
   it('holds back a read in the same input, however it is started', async () => {
@@ -481,14 +521,6 @@ describe('reading current operations while a password is sent', () => {
       data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS: 20_000 },
     });
     const creating = run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
-    const held = () =>
-      setup
-        .db('admin')
-        .aggregate([
-          { $currentOp: { allUsers: true } },
-          { $match: { 'command.createUser': 'bob' } },
-        ])
-        .toArray();
     await vi.waitFor(async () => expect(await held()).toHaveLength(1), { timeout: 3_000 });
     stop();
     expect((await creating).outcome).toMatchObject({ kind: 'stopped', reason: 'stop' });
@@ -497,6 +529,119 @@ describe('reading current operations while a password is sent', () => {
     expect(await userInfo('bob')).toBeUndefined();
     const other = await open();
     expect((await other('db.currentOp()')).outcome.kind).toBe('value');
+  });
+});
+
+describe('reading current operations from the rest of the app', () => {
+  const MARKER = 'hunter2-marker';
+  // What a read could see of a password: its command, or that one is there at all.
+  const HOLDS_PASSWORD = '{ $currentOp: {} }, { $match: { "command.pwd": { $exists: true } } }';
+  const place = { connectionId: CONNECTION_ID, database: 'su', collection: 't' };
+  type Shell = Awaited<ReturnType<typeof openShell>>;
+
+  /** Runs `read` while the server shows a password, and gives what it returned. */
+  async function whileShown<T>(read: (shell: Shell) => Promise<T>, shell?: Shell): Promise<T> {
+    const opened = shell ?? (await openShell({ ask: () => Promise.resolve(MARKER) }));
+    await db()
+      .command({ dropUser: 'bob' })
+      .catch(() => undefined);
+    await setup.db('admin').command({
+      configureFailPoint: 'failCommand',
+      mode: { times: 1 },
+      data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS: 1_000 },
+    });
+    const creating = opened.run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
+    await vi.waitFor(
+      async () =>
+        expect(
+          await setup
+            .db('admin')
+            .aggregate([
+              { $currentOp: { allUsers: true } },
+              { $match: { 'command.createUser': 'bob' } },
+            ])
+            .toArray(),
+        ).toHaveLength(1),
+      { timeout: 900 },
+    );
+    const result = await read(opened);
+    // It waited: by the time it ends, the server has finished with the password.
+    expect(await userInfo('bob')).toBeDefined();
+    expect(json((await creating).outcome)).toEqual(OK);
+    return result;
+  }
+
+  it.each([
+    ['db.currentOp()', 'db.currentOp()'],
+    [
+      'explain of them',
+      'db.adminCommand({ explain: { aggregate: 1, pipeline: [{ $currentOp: {} }], cursor: {} } })',
+    ],
+  ])('holds back Script mode’s %s', async (_name, statement) => {
+    const reply = await whileShown(({ scripts }) =>
+      scripts.run({ ...place, requestId: randomUUID(), statement }),
+    );
+    expect(JSON.stringify(reply)).not.toContain(MARKER);
+    expect(JSON.stringify(reply)).not.toContain('createUser');
+  });
+
+  it('holds back a count of them', async () => {
+    const statement = `db.aggregate([${HOLDS_PASSWORD}]).itcount()`;
+    const reply = await whileShown(({ scripts }) =>
+      scripts.run({ ...place, requestId: randomUUID(), statement }),
+    );
+    expect(reply).toMatchObject({ kind: 'value', value: '{"$numberInt":"0"}' });
+  });
+
+  it('holds back Script mode’s db.aggregate, a page or a count', async () => {
+    const request = { ...place, pipeline: '[]', script: `db.aggregate([${HOLDS_PASSWORD}])` };
+    const page = await whileShown(({ pipelines }) =>
+      pipelines.run({ ...request, requestId: randomUUID(), skip: 0, limit: 20 }),
+    );
+    expect(page.documents).toEqual([]);
+    const count = await whileShown(({ pipelines }) =>
+      pipelines.count({ ...request, requestId: randomUUID() }),
+    );
+    expect(count).toEqual({ count: 0 });
+  });
+
+  it('holds back a Script mode pipeline that copies them', async () => {
+    const script = `db.aggregate([${HOLDS_PASSWORD}, { $merge: { into: { db: "su", coll: "copied" } } }])`;
+    const preview = await whileShown(({ writes }) =>
+      writes.pipelinePreview({ ...place, pipeline: '[]', script }),
+    );
+    expect(preview.output).toBe(0);
+    // Previewed first, so that the run itself meets the password.
+    const shell = await openShell({ ask: () => Promise.resolve(MARKER) });
+    const { previewId } = await shell.writes.pipelinePreview({ ...place, pipeline: '[]', script });
+    await whileShown(
+      ({ writes }) => writes.pipelineRun({ previewId, requestId: randomUUID() }),
+      shell,
+    );
+    expect(await db().collection('copied').countDocuments()).toBe(0);
+  });
+
+  it('lets a password through while a pipeline waits for its confirmation', async () => {
+    await db().collection('copied').insertOne({ old: true });
+    let release = () => {};
+    const { run, open, asked } = await openShell({
+      ask: () => Promise.resolve(MARKER),
+      answer: () => ({ confirmed: true, confirmation: 'copied' }),
+      pause: new Promise<void>((resolve) => (release = resolve)),
+    });
+    const other = await open();
+    const copying = other(
+      'db.getSiblingDB("admin").aggregate([{ $currentOp: {} }, { $out: { db: "su", coll: "copied" } }])',
+    );
+    await vi.waitFor(() => expect(asked).toHaveLength(1), { timeout: 2_000 });
+    const creating = run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
+    await vi.waitFor(async () => expect(await userInfo('bob')).toBeDefined(), { timeout: 2_000 });
+    release();
+    expect((await copying).outcome.kind).not.toBe('error');
+    expect(json((await creating).outcome)).toEqual(OK);
+    const copied = await db().collection('copied').find().toArray();
+    await db().collection('copied').drop();
+    expect(JSON.stringify(copied)).not.toContain(MARKER);
   });
 });
 

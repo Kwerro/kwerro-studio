@@ -9,6 +9,7 @@ import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
 import { startMongod } from '../test-mongod';
+import { PasswordGate } from './password-gate';
 import { ShellService } from './shell-service';
 import { startEngineHost } from './test-engine-child';
 
@@ -93,6 +94,7 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
   const asked: ShellConfirmRequest[] = [];
   const answer = options.answer ?? typeTheName;
   const service: ShellService = new ShellService({
+    passwordGate: new PasswordGate(),
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
