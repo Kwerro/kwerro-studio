@@ -9,6 +9,7 @@ import { ConnectionSidebar } from './connections/connection-sidebar';
 import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dialogs';
 import { useConnectionList, useConnectionStateSync } from './connections/queries';
 import { useConnectionsUi } from './connections/store';
+import { ShellTabView } from './shell/shell-tab';
 
 export function App() {
   useConnectionStateSync();
@@ -33,7 +34,11 @@ export function App() {
               aria-labelledby={tabButtonId(activeIndex)}
               className="absolute inset-0"
             >
-              <CollectionTabView key={activeTab.id} tab={activeTab} />
+              {activeTab.kind === 'shell' ? (
+                <ShellTabView key={activeTab.id} tab={activeTab} />
+              ) : (
+                <CollectionTabView key={activeTab.id} tab={activeTab} />
+              )}
             </div>
           ) : selected && data ? (
             <ConnectionDetails

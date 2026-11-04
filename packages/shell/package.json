@@ -1,0 +1,19 @@
+{
+  "name": "@burrowly/shell",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shell prelude for Burrowly: the shell API that runs inside QuickJS, before any user input.",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./prelude": "./src/prelude/index.ts",
+    "./help": "./src/prelude/help.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tooling/tsconfig.json"
+  },
+  "devDependencies": {
+    "@burrowly/shared": "workspace:^",
+    "vite": "^8.3.5"
+  }
+}

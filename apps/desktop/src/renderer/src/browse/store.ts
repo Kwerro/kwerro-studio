@@ -120,8 +120,21 @@ export interface TabQuery {
 
 /** A collection open in the main area. */
 export interface CollectionTab extends CollectionTarget, TabQuery {
+  kind: 'collection';
   id: string;
 }
+
+/** A shell open in the main area; what it shows lives in the shell store. */
+export interface ShellTab {
+  kind: 'shell';
+  id: string;
+  connectionId: string;
+  database: string;
+}
+
+export type OpenTab = CollectionTab | ShellTab;
+
+export const isCollectionTab = (tab: OpenTab): tab is CollectionTab => tab.kind === 'collection';
 
 export const DEFAULT_PAGE_SIZE = 50;
 
@@ -162,7 +175,7 @@ export const tabButtonId = (index: number): string => `collection-tab-${index}`;
 interface BrowseUiState {
   /** Expanded connection and database nodes in the sidebar tree. */
   expanded: Record<string, true>;
-  tabs: CollectionTab[];
+  tabs: OpenTab[];
   /** The tab shown in the main area; null shows the selected connection instead. */
   activeTabId: string | null;
   setExpanded: (key: string, expanded: boolean) => void;
@@ -175,6 +188,10 @@ interface BrowseUiState {
     target: CollectionTarget,
     options?: { mode?: QueryEditorMode; section?: CollectionSection },
   ) => void;
+  /** Opens a new shell tab and shows it; returns its id. */
+  openShellTab: (target: { connectionId: string; database: string }) => string;
+  /** A shell's database changed (`use`). */
+  setShellDatabase: (id: string, database: string) => void;
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
@@ -200,10 +217,16 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       script: queryScriptText(draft, target.collection),
     });
     set((ui) => {
-      const open = ui.tabs.find((tab) => tab.id === id);
+      const open = ui.tabs.filter(isCollectionTab).find((tab) => tab.id === id);
       const section = options.section ? { section: options.section } : {};
       if (!open) {
-        const tab: CollectionTab = { ...target, ...initialQuery, ...section, id };
+        const tab: CollectionTab = {
+          ...target,
+          ...initialQuery,
+          ...section,
+          kind: 'collection',
+          id,
+        };
         const opened = options.mode === 'script' ? { ...tab, ...toScript(tab.draft) } : tab;
         return { tabs: [...ui.tabs, opened], activeTabId: id };
       }
@@ -212,7 +235,9 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       return {
         tabs: changed
           ? ui.tabs.map((tab) =>
-              tab.id === id ? { ...tab, ...(switching && toScript(tab.draft)), ...section } : tab,
+              tab.id === id && isCollectionTab(tab)
+                ? { ...tab, ...(switching && toScript(tab.draft)), ...section }
+                : tab,
             )
           : ui.tabs,
         activeTabId: id,
@@ -220,6 +245,23 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     });
     useConnectionsUi.getState().select(null);
   },
+  openShellTab: ({ connectionId, database }) => {
+    const id = `shell:${crypto.randomUUID()}`;
+    set((ui) => ({
+      tabs: [...ui.tabs, { kind: 'shell', id, connectionId, database }],
+      activeTabId: id,
+    }));
+    useConnectionsUi.getState().select(null);
+    return id;
+  },
+  setShellDatabase: (id, database) =>
+    set((ui) => ({
+      tabs: ui.tabs.map((tab) =>
+        tab.id === id && tab.kind === 'shell' && tab.database !== database
+          ? { ...tab, database }
+          : tab,
+      ),
+    })),
   activateTab: (id) => {
     set({ activeTabId: id });
     useConnectionsUi.getState().select(null);
@@ -242,7 +284,9 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     }),
   updateTab: (id, update) =>
     set((ui) => ({
-      tabs: ui.tabs.map((tab) => (tab.id === id ? { ...tab, ...update(tab) } : tab)),
+      tabs: ui.tabs.map((tab) =>
+        tab.id === id && isCollectionTab(tab) ? { ...tab, ...update(tab) } : tab,
+      ),
     })),
 }));
 

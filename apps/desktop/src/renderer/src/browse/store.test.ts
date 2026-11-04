@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useConnectionsUi } from '../connections/store';
-import { collectionKey, useBrowseUi, type CollectionTarget } from './store';
+import { collectionKey, isCollectionTab, useBrowseUi, type CollectionTarget } from './store';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
@@ -14,7 +14,9 @@ const target = (collection: string, connectionId = A): CollectionTarget => ({
   type: 'collection',
 });
 
-const tabNames = () => useBrowseUi.getState().tabs.map((tab) => tab.collection);
+const collectionTabs = () => useBrowseUi.getState().tabs.filter(isCollectionTab);
+const tabNames = () =>
+  useBrowseUi.getState().tabs.map((tab) => (isCollectionTab(tab) ? tab.collection : tab.database));
 const active = () => useBrowseUi.getState().activeTabId;
 
 beforeEach(() => {
@@ -83,8 +85,7 @@ describe('tree expansion', () => {
 });
 
 describe('query editor mode when opening', () => {
-  const tab = (name: string) =>
-    useBrowseUi.getState().tabs.find((open) => open.collection === name);
+  const tab = (name: string) => collectionTabs().find((open) => open.collection === name);
 
   it('opens in Fields mode, or in Script mode from the context menu', () => {
     const { openTab } = useBrowseUi.getState();
@@ -115,5 +116,35 @@ describe('query editor mode when opening', () => {
     openTab(target('orders'), { mode: 'script' });
     openTab(target('orders'));
     expect(tab('orders')?.editorMode).toBe('script');
+  });
+});
+
+describe('shell tabs', () => {
+  it('opens a new tab for each shell, beside collection tabs, and shows it', () => {
+    const { openTab, openShellTab } = useBrowseUi.getState();
+    openTab(target('orders'));
+    const first = openShellTab({ connectionId: A, database: 'shop' });
+    const second = openShellTab({ connectionId: A, database: 'shop' });
+    expect(first).not.toBe(second);
+    expect(useBrowseUi.getState().tabs.map((tab) => tab.kind)).toEqual([
+      'collection',
+      'shell',
+      'shell',
+    ]);
+    expect(active()).toBe(second);
+  });
+
+  it('closes with its connection’s tabs, and is left alone by collection updates', () => {
+    const { openShellTab, updateTab, closeConnectionTabs } = useBrowseUi.getState();
+    const id = openShellTab({ connectionId: A, database: 'shop' });
+    updateTab(id, () => ({ script: 'x' }));
+    expect(useBrowseUi.getState().tabs[0]).toEqual({
+      kind: 'shell',
+      id,
+      connectionId: A,
+      database: 'shop',
+    });
+    closeConnectionTabs(A);
+    expect(useBrowseUi.getState().tabs).toEqual([]);
   });
 });

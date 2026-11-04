@@ -8,7 +8,13 @@ import {
   type WatchEnding,
   type WatchEvents,
 } from '@burrowly/shared';
-import { useBrowseUi, type CollectionTab, type ResultView } from '../browse/store';
+import {
+  isCollectionTab,
+  useBrowseUi,
+  type CollectionTab,
+  type OpenTab,
+  type ResultView,
+} from '../browse/store';
 import { errorMessage } from '../error-message';
 
 /*
@@ -132,9 +138,9 @@ function stopStream(stream: WatchStream): void {
 }
 
 /** Opens the streams the tabs' results want, and stops the ones no longer wanted. */
-function sync(tabs: CollectionTab[]): void {
+function sync(tabs: OpenTab[]): void {
   const wanted = new Map<string, WatchStream['source']>();
-  for (const tab of tabs) {
+  for (const tab of tabs.filter(isCollectionTab)) {
     tab.results.forEach((view, index) => {
       if (view.run !== 'watch') return;
       wanted.set(streamKey(tab, view, index), {

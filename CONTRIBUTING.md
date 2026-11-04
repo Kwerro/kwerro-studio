@@ -62,8 +62,9 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
   as a named function in the preload API. Never expose `ipcRenderer` itself.
 - The renderer must never import `electron`, `node:*` modules or the MongoDB driver.
-- Nothing a user types is evaluated as JavaScript. Query text goes through the parser in
-  `packages/core` and is parsed again in main; `eval` and `new Function` are lint errors.
+- Nothing a user types is evaluated as JavaScript, except in the Shell's sandbox. Query text
+  goes through the parser in `packages/core` and is parsed again in main; `eval` and
+  `new Function` are lint errors.
 - Every change to data goes through `WriteService` in `apps/desktop/src/main/edit`, which
   checks read-only first. A lint rule forbids the driver's write methods (and write commands
   in `db.command`) elsewhere in main; tests may seed data directly.
@@ -85,6 +86,24 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   fields and an integration test showing it only reads. Change streams open only in
   `watch-service.ts`. Lint rules forbid `.command()` and `.watch()` with values not written
   out in the code anywhere else in main.
+- **The Shell.** User JavaScript runs only in QuickJS, in the utility process of
+  `apps/desktop/src/shell-host`; main treats that process as untrusted. The shell's API inside
+  QuickJS (the prelude) is in `packages/shell/src/prelude`: it can reach a server only by
+  sending one of the operations of `ShellOperationSchema` in
+  `packages/shared/src/shell/protocol.ts`. To add a method:
+  - write it in the prelude, sending an existing operation where one fits;
+  - if it needs a new operation, add it to the schema and give it a case in the switch of
+    `apps/desktop/src/main/shell/shell-reads.ts`, running with the shell's comment and a time
+    limit of at most 30 s (writes go through `shell-writes.ts` and `WriteService`);
+  - a command goes in the shell's table, `apps/desktop/src/main/shell/shell-commands.ts`, as a
+    read or a write, with a rule for each of its fields;
+  - add an entry to the help tables in `packages/shell/src/prelude/help.ts` (a unit test fails
+    without it), and an integration test with command monitoring showing what is sent and
+    that read-only connections send no write.
+
+  Never log what the shell sends or prints. The prelude runs without Node.js: keep it free of
+  dependencies, and of `@burrowly/shared` beyond its `shell` subpath, so the host stays small.
+
 - Exported code is written from parsed values by the generators in
   `packages/core/src/aggregate/export-code.ts`, with no code-generation dependency. A change to
   how a type is written updates every language's goldens; CI runs the Node.js output, and the

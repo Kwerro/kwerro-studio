@@ -4,11 +4,19 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { ConfirmDialog, cn } from '@burrowly/ui';
 import { colorSwatches } from '../connections/colors';
 import { useConnectionList } from '../connections/queries';
+import { useConnectionsUi } from '../connections/store';
 import { useDrafts } from '../edit/drafts';
 import { t } from '../i18n';
-import { tabButtonId, tabPanelId, useBrowseUi, type CollectionTab } from './store';
+import { openShell } from '../shell/shell-store';
+import { tabButtonId, tabPanelId, useBrowseUi, type OpenTab } from './store';
 
-/** The open collection tabs. Arrow keys move between tabs; middle-click or × closes one. */
+const tabName = (tab: OpenTab): string => (tab.kind === 'shell' ? tab.database : tab.collection);
+
+/**
+ * The open tabs: collections and shells. Arrow keys move between tabs;
+ * middle-click or × closes one. The button at the end opens a shell on the
+ * active tab's database.
+ */
 export function TabStrip() {
   const tabs = useBrowseUi((ui) => ui.tabs);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
@@ -18,8 +26,8 @@ export function TabStrip() {
   const { data } = useConnectionList();
   const drafts = useDrafts((state) => state.byTab);
   /** A tab whose unsaved changes the user is asked about before it closes. */
-  const [closing, setClosing] = useState<CollectionTab | null>(null);
-  const close = (tab: CollectionTab) => {
+  const [closing, setClosing] = useState<OpenTab | null>(null);
+  const close = (tab: OpenTab) => {
     const unsaved = drafts[tab.id] ?? [];
     useDrafts.getState().remove(
       tab.id,
@@ -27,7 +35,7 @@ export function TabStrip() {
     );
     closeTab(tab.id);
   };
-  const requestClose = (tab: CollectionTab) => {
+  const requestClose = (tab: OpenTab) => {
     if ((drafts[tab.id] ?? []).length > 0) setClosing(tab);
     else close(tab);
   };
@@ -56,76 +64,96 @@ export function TabStrip() {
     listRef.current?.querySelector<HTMLElement>(`#${tabButtonId(target)}`)?.focus();
   };
 
-  const connectionOf = (tab: CollectionTab) =>
+  const connectionOf = (tab: OpenTab) =>
     data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
 
   return (
-    <div
-      ref={listRef}
-      role="tablist"
-      aria-label={t('tabs.label')}
-      className="flex shrink-0 overflow-x-auto border-b border-border bg-sidebar"
-    >
-      {tabs.map((tab, index) => {
-        const active = tab.id === activeTabId;
-        const connection = connectionOf(tab);
-        return (
-          <div
-            key={tab.id}
-            className={cn(
-              'group flex max-w-60 shrink-0 items-center border-r border-border',
-              active ? 'bg-surface' : 'hover:bg-hover',
-            )}
-          >
-            <button
-              type="button"
-              role="tab"
-              id={tabButtonId(index)}
-              aria-selected={active}
-              aria-controls={active ? tabPanelId : undefined}
-              tabIndex={index === focusIndex ? 0 : -1}
-              title={t('tabs.title', {
-                connection: connection?.name ?? '',
-                namespace: `${tab.database}.${tab.collection}`,
-              })}
-              onClick={() => activateTab(tab.id)}
-              onAuxClick={(event) => {
-                if (event.button === 1) requestClose(tab);
-              }}
-              onKeyDown={(event) => onKeyDown(event, index)}
+    <div className="flex shrink-0 border-b border-border bg-sidebar">
+      <div
+        ref={listRef}
+        role="tablist"
+        aria-label={t('tabs.label')}
+        className="flex min-w-0 overflow-x-auto"
+      >
+        {tabs.map((tab, index) => {
+          const active = tab.id === activeTabId;
+          const connection = connectionOf(tab);
+          return (
+            <div
+              key={tab.id}
               className={cn(
-                'flex min-w-0 items-center gap-2 py-2 pr-1 pl-3 text-sm',
-                'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-                active ? 'font-semibold text-text' : 'text-muted',
+                'group flex max-w-60 shrink-0 items-center border-r border-border',
+                active ? 'bg-surface' : 'hover:bg-hover',
               )}
             >
-              <span
-                aria-hidden
+              <button
+                type="button"
+                role="tab"
+                id={tabButtonId(index)}
+                aria-selected={active}
+                aria-controls={active ? tabPanelId : undefined}
+                tabIndex={index === focusIndex ? 0 : -1}
+                title={
+                  tab.kind === 'shell'
+                    ? t('tabs.shellTitle', {
+                        connection: connection?.name ?? '',
+                        database: tab.database,
+                      })
+                    : t('tabs.title', {
+                        connection: connection?.name ?? '',
+                        namespace: `${tab.database}.${tab.collection}`,
+                      })
+                }
+                onClick={() => activateTab(tab.id)}
+                onAuxClick={(event) => {
+                  if (event.button === 1) requestClose(tab);
+                }}
+                onKeyDown={(event) => onKeyDown(event, index)}
                 className={cn(
-                  'size-2 shrink-0 rounded-sm',
-                  colorSwatches[connection?.color ?? 'none'],
+                  'flex min-w-0 items-center gap-2 py-2 pr-1 pl-3 text-sm',
+                  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+                  active ? 'font-semibold text-text' : 'text-muted',
                 )}
-              />
-              <span className="truncate">{tab.collection}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('tabs.close', { name: tab.collection })}
-              onClick={() => requestClose(tab)}
-              className={cn(
-                'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
-                'focus-visible:outline-2 focus-visible:outline-focus',
-              )}
-            >
-              ×
-            </button>
-          </div>
-        );
-      })}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    'size-2 shrink-0 rounded-sm',
+                    colorSwatches[connection?.color ?? 'none'],
+                  )}
+                />
+                <span className="truncate">
+                  {tab.kind === 'shell'
+                    ? t('tabs.shellName', { database: tab.database })
+                    : tabName(tab)}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('tabs.close', {
+                  name:
+                    tab.kind === 'shell'
+                      ? t('tabs.shellName', { database: tab.database })
+                      : tabName(tab),
+                })}
+                onClick={() => requestClose(tab)}
+                className={cn(
+                  'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
+                  'focus-visible:outline-2 focus-visible:outline-focus',
+                )}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {activeTab && <OpenShellButton tab={activeTab} />}
       <ConfirmDialog
         open={closing !== null}
         onOpenChange={(open) => !open && setClosing(null)}
-        title={t('tabs.closeUnsaved.title', { name: closing?.collection ?? '' })}
+        title={t('tabs.closeUnsaved.title', { name: closing ? tabName(closing) : '' })}
         description={t('tabs.closeUnsaved.description')}
         confirmLabel={t('tabs.closeUnsaved.confirm')}
         cancelLabel={t('edit.document.cancel')}
@@ -136,5 +164,27 @@ export function TabStrip() {
         destructive
       />
     </div>
+  );
+}
+
+/** Opens a shell on the database of a tab, while its connection is connected. */
+function OpenShellButton({ tab }: { tab: OpenTab }) {
+  const status = useConnectionsUi((ui) => ui.states[tab.connectionId]?.status);
+  const connected = status === 'connected' || status === 'reconnecting';
+  return (
+    <button
+      type="button"
+      aria-label={t('tabs.openShell', { database: tab.database })}
+      title={connected ? t('tabs.openShell', { database: tab.database }) : t('shell.connectFirst')}
+      disabled={!connected}
+      onClick={() => openShell({ connectionId: tab.connectionId, database: tab.database })}
+      className={cn(
+        'shrink-0 px-3 font-mono text-xs text-muted hover:bg-hover hover:text-text',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        'disabled:opacity-50 disabled:hover:bg-transparent',
+      )}
+    >
+      {'>_ +'}
+    </button>
   );
 }

@@ -5,6 +5,9 @@ import type { AppInfo } from '@burrowly/shared';
 import { t } from '../i18n';
 import { errorMessage } from '../error-message';
 
+/** The notices, with every license text; the same file ships inside the app's resources. */
+const NOTICES_URL = 'https://github.com/Burrowly-DB/burrowly/blob/main/THIRD_PARTY_NOTICES.md';
+
 export function AboutPanel() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +60,18 @@ export function AboutPanel() {
           <dd>{info.versions.node}</dd>
         </dl>
       )}
+      <p className="mt-3 text-sm">
+        {/* Opened in the system browser: main hands https links to the OS. */}
+        <a
+          href={NOTICES_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="text-accent underline underline-offset-2"
+        >
+          {t('about.notices')}
+        </a>
+        <span className="text-muted"> · {t('about.noticesDetail')}</span>
+      </p>
     </section>
   );
 }

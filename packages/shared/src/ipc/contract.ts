@@ -100,6 +100,27 @@ import {
   PipelineExportCodeResponseSchema,
 } from '../aggregate/export-code';
 import {
+  ShellCloseResponseSchema,
+  ShellCompleteRequestSchema,
+  ShellCompleteResponseSchema,
+  ShellConfirmAnswerSchema,
+  ShellConfirmRequestSchema,
+  ShellConfirmResponseSchema,
+  ShellGlobalsRequestSchema,
+  ShellGlobalsResponseSchema,
+  ShellEvaluateRequestSchema,
+  ShellEvaluateResponseSchema,
+  ShellHistoryDeleteRequestSchema,
+  ShellHistoryListResponseSchema,
+  ShellIdRequestSchema,
+  ShellOpenRequestSchema,
+  ShellOpenResponseSchema,
+  ShellOutputSchema,
+  ShellRefSchema,
+  ShellStatusEventSchema,
+  ShellStopResponseSchema,
+} from '../shell/ipc';
+import {
   ConnectionDraftSchema,
   SecretUpdatesSchema,
   StoredConnectionSchema,
@@ -398,6 +419,46 @@ export const ipcContract = {
     request: SavedDeleteRequestSchema,
     response: z.object({ deleted: z.boolean() }),
   },
+  'shell:open': {
+    request: ShellOpenRequestSchema,
+    response: ShellOpenResponseSchema,
+  },
+  'shell:evaluate': {
+    request: ShellEvaluateRequestSchema,
+    response: ShellEvaluateResponseSchema,
+  },
+  'shell:stop': {
+    request: ShellIdRequestSchema,
+    response: ShellStopResponseSchema,
+  },
+  'shell:restart': {
+    request: ShellIdRequestSchema,
+    response: ShellOpenResponseSchema,
+  },
+  'shell:close': {
+    request: ShellIdRequestSchema,
+    response: ShellCloseResponseSchema,
+  },
+  'shell:history-list': {
+    request: ShellRefSchema,
+    response: ShellHistoryListResponseSchema,
+  },
+  'shell:history-delete': {
+    request: ShellHistoryDeleteRequestSchema,
+    response: DeletedCountSchema,
+  },
+  'shell:confirm': {
+    request: ShellConfirmAnswerSchema,
+    response: ShellConfirmResponseSchema,
+  },
+  'shell:complete': {
+    request: ShellCompleteRequestSchema,
+    response: ShellCompleteResponseSchema,
+  },
+  'shell:globals': {
+    request: ShellGlobalsRequestSchema,
+    response: ShellGlobalsResponseSchema,
+  },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 
 export type IpcContract = typeof ipcContract;
@@ -421,6 +482,9 @@ export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
   'script:watch-events': WatchEventsSchema,
+  'shell:output': ShellOutputSchema,
+  'shell:status': ShellStatusEventSchema,
+  'shell:confirm-request': ShellConfirmRequestSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type IpcEvents = typeof ipcEvents;

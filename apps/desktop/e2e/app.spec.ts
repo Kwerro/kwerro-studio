@@ -97,6 +97,10 @@ test('boots and shows build info over IPC', async () => {
   const page = await app.firstWindow();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
   await expect(page.getByTestId('app-info')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
+    'href',
+    /\/THIRD_PARTY_NOTICES\.md$/,
+  );
 });
 
 test('completes a validated IPC round trip', async () => {
@@ -138,6 +142,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'export',
       'query',
       'script',
+      'shell',
       'system',
     ],
   });
@@ -2445,6 +2450,232 @@ test('undoes single-document changes this session, unless the document changed s
   }
 });
 
+/** The shell's input editor, once Monaco has loaded in it. */
+async function shellInput(scope: Locator): Promise<Locator> {
+  const input = scope.locator('[data-shell-input="Shell input"]');
+  await expect(input.locator('.monaco-editor')).toBeVisible();
+  return input;
+}
+
+/** Types into the shell input and presses Enter, once it has focus. */
+async function enterInput(input: Locator, text: string): Promise<void> {
+  await expect(input.locator('.monaco-editor')).toHaveClass(/\bfocused\b/);
+  const page = input.page();
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', async () => {
+  const page = await app.firstWindow();
+  await saveTestConnection('Shell E2E', false);
+  await page.reload();
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const tabs = page.getByRole('tablist', { name: 'Open collections' });
+  const connection = tree.getByRole('treeitem', { name: /Shell E2E/ });
+  await connection.dblclick();
+  await expect(connection).toHaveAttribute('aria-expanded', 'true');
+
+  // From the keyboard, a database's context menu opens a shell on it.
+  const shop = tree.getByRole('treeitem', { name: /^shop/ });
+  await shop.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Open shell' }).click();
+  const shellTab = tabs.getByRole('tab', { name: 'Shell: shop' });
+  await expect(shellTab).toHaveAttribute('aria-selected', 'true');
+  const panel = page.getByRole('tabpanel');
+  const status = panel.getByTestId('shell-status');
+  await expect(status).toHaveText('Ready');
+  const input = await shellInput(panel);
+  const entries = panel.getByRole('log', { name: 'Shell output' }).getByTestId('shell-entry');
+
+  // Variables carry over from one input to the next.
+  await enterInput(input, 'let a = 40');
+  await expect(entries).toHaveCount(1);
+  await expect.poll(() => editorText(input)).toBe('');
+  await enterInput(input, 'a + 2');
+  await expect(entries.nth(1).getByTestId('shell-value')).toHaveText('42');
+  await expect(entries.nth(1)).toContainText('Int32');
+
+  // Enter in an open input starts a new line; Ctrl/Cmd+Enter runs it.
+  await enterInput(input, '[1, 2,');
+  await page.keyboard.type('3');
+  await expect(entries).toHaveCount(2);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(2).getByTestId('values-view')).toContainText('3');
+
+  // Printed lines, documents in the tree view, and errors with their line.
+  await enterInput(input, 'for (let i = 0; i < 3; i++) print("line " + i)');
+  await expect(entries.nth(3).getByTestId('shell-print')).toHaveText('line 0\nline 1\nline 2');
+  await enterInput(input, '[{ name: "Ada" }, { name: "Lin" }]');
+  await expect(entries.nth(4)).toContainText('2 documents');
+  await expect(entries.nth(4).getByRole('treeitem', { name: /^name Lin/ })).toBeVisible();
+  await enterInput(input, 'nope()');
+  await expect(entries.nth(5).getByRole('alert')).toContainText('ReferenceError');
+
+  // Up and Down walk the inputs run, newest first, back to what was typed.
+  await input.click();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => editorText(input)).toBe('nope()');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => editorText(input)).toBe('[{ name: "Ada" }, { name: "Lin" }]');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => editorText(input)).toBe('');
+
+  // The history picker lists what was kept, and puts a pick in the input.
+  await panel.getByRole('button', { name: 'History' }).click();
+  const history = page.getByRole('dialog', { name: 'History' });
+  await expect(history.getByRole('listitem').first()).toContainText('nope()');
+  await history.getByRole('button', { name: /^let a = 40/ }).click();
+  await expect(history).toBeHidden();
+  await expect.poll(() => editorText(input)).toBe('let a = 40');
+
+  // Completion offers the database's collections after `db.`, then the collection's methods.
+  await input.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('db.pag');
+  await page.keyboard.press('Control+Space');
+  // By class, not role: Monaco's suggestion rows are `listitem` on Windows and `option` elsewhere.
+  const suggestion = (label: string) =>
+    page.locator('.suggest-widget .monaco-list-row', { hasText: label }).first();
+  await expect(suggestion('paged')).toBeVisible();
+  // Enter takes the suggestion; it does not run the input.
+  await page.keyboard.press('Enter');
+  await expect.poll(() => editorText(input)).toBe('db.paged');
+  await page.keyboard.type('.countD');
+  await expect(suggestion('countDocuments')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(entries).toHaveCount(6);
+  // A syntax error is marked as typing pauses; nothing runs.
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('let broken = ;');
+  await expect(input.locator('.squiggly-error')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await expect(input.locator('.squiggly-error')).toHaveCount(0);
+
+  // Clear empties the output; `cls` does too.
+  await panel.getByRole('button', { name: 'Clear output' }).click();
+  await expect(entries).toHaveCount(0);
+  await input.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.press('Backspace');
+  await enterInput(input, 'a');
+  await expect(entries).toHaveCount(1);
+  await enterInput(input, 'cls');
+  await expect(entries).toHaveCount(0);
+
+  // Stop ends a busy loop and keeps the variables.
+  await enterInput(input, 'while (true);');
+  await expect(status).toHaveText('Running…');
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await expect(entries.first()).toContainText('Stopped.');
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  await enterInput(input, 'a');
+  await expect(entries.nth(1).getByTestId('shell-value')).toHaveText('40');
+
+  // Stop also ends what the input runs on the server, rather than leaving it to its limit.
+  await enterInput(input, 'db.paged.find({ $where: "sleep(500) || true" }).toArray()');
+  await expect(status).toHaveText('Running…');
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await expect(entries.nth(2)).toContainText('Stopped.');
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  // The kill is asynchronous: ask the server until the read is gone, for at most 3 s.
+  await enterInput(
+    input,
+    'let n = 1; const until = Date.now() + 3000; while (n && Date.now() < until) n = db.currentOp().inprog.filter((op) => op.command?.find === "paged").length; n',
+  );
+  await expect(entries.nth(3).getByTestId('shell-value')).toHaveText('0');
+
+  // Restart starts a new shell: the variables are gone.
+  await panel.getByRole('button', { name: 'Restart shell' }).first().click();
+  await expect(panel.getByText('The shell restarted. Its variables are gone.')).toBeVisible();
+  await expect(status).toHaveText('Ready');
+  await input.click();
+  await enterInput(input, 'typeof a');
+  await expect(entries.last().getByTestId('shell-value')).toHaveText('undefined');
+
+  // Reads go through main: a cursor shows 20 documents, and `it` goes on with it.
+  await enterInput(input, 'db.paged.find({}, { _id: 0, n: 1 }).sort({ n: 1 })');
+  await expect(entries.last()).toContainText('20 documents');
+  await expect(entries.last().getByTestId('shell-more')).toHaveText('Type it for more.');
+  await expect(entries.last().getByRole('treeitem', { name: /^n 0\b/ })).toBeVisible();
+  await enterInput(input, 'it');
+  await expect(entries.last().getByRole('treeitem', { name: /^n 20\b/ })).toBeVisible();
+  await enterInput(
+    input,
+    'db.paged.find({ n: { $lt: 3 } }).sort({ n: 1 }).forEach((d) => print(d.label))',
+  );
+  await expect(entries.last().getByTestId('shell-print')).toHaveText('item 0\nitem 1\nitem 2');
+
+  // `use` switches the shell's database, and its tab follows.
+  await enterInput(input, 'use edits');
+  await expect(tabs.getByRole('tab', { name: 'Shell: edits' })).toBeVisible();
+  await enterInput(input, 'use shop');
+  await expect(shellTab).toBeVisible();
+
+  // Writes run at once; a destructive one waits for the name typed, and Cancel stops the input.
+  const check = new MongoClient(mongod.getUri());
+  try {
+    const written = check.db('shop').collection('shell_e2e');
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.insertOne({ _id: 1, n: 1 })');
+    await expect(entries.last()).toContainText('acknowledged');
+    expect(await written.countDocuments()).toBe(1);
+
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.drop()');
+    const confirm = page.getByRole('dialog', { name: 'Run this write?' });
+    await expect(confirm).toContainText('shell_e2e');
+    const run = confirm.getByRole('button', { name: 'Run drop' });
+    await expect(run).toBeDisabled();
+    await confirm.getByRole('textbox').fill('shell_e2e');
+    await run.click();
+    await expect(confirm).toBeHidden();
+    await expect(entries.last().getByTestId('shell-value')).toHaveText('true');
+    expect(await check.db('shop').listCollections({ name: 'shell_e2e' }).toArray()).toEqual([]);
+
+    await input.click();
+    await enterInput(input, 'db.shell_e2e.insertOne({ _id: 2 }); db.shell_e2e.deleteMany({})');
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(entries.last()).toContainText('You cancelled the write');
+    await expect(status).toHaveText('Ready');
+    expect(await written.countDocuments()).toBe(1);
+    await written.drop();
+  } finally {
+    await check.close();
+  }
+
+  // A second shell on the same database, from the tab strip.
+  await page.getByRole('button', { name: 'Open a shell on shop' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(2);
+  await expect(page.getByRole('tabpanel').getByTestId('shell-status')).toHaveText('Ready');
+  await tabs.getByRole('button', { name: 'Close Shell: shop' }).last().click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(1);
+
+  // Disconnecting ends the shell; after connecting again, Restart brings it back.
+  await shellTab.click();
+  await connection.click();
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await shellTab.click();
+  await expect(status).toHaveText('Closed');
+  await expect(panel.getByRole('alert')).toContainText('The connection closed');
+  await connection.dblclick();
+  await expect(shop).toBeVisible();
+  await shellTab.click();
+  await panel.getByRole('alert').getByRole('button', { name: 'Restart shell' }).click();
+  await expect(status).toHaveText('Ready');
+
+  await tabs.getByRole('button', { name: 'Close Shell: shop' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Shell: shop' })).toHaveCount(0);
+});
+
 test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
@@ -2592,7 +2823,7 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
   try {
     await seed.db('live').collection('feed').insertOne({ n: 0 });
     connectionId = await saveTestConnection('Live E2E', false, undefined, replSet.getUri());
-    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    // The sidebar reads saved connections on load. Near the end of the file, so no later test loses its tabs.
     await page.reload();
     const tree = page.getByRole('tree', { name: 'Connections' });
     await tree.getByRole('treeitem', { name: /Live E2E/ }).dblclick();
@@ -2628,6 +2859,79 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
     // Closing the result stops it: Reset closes every result.
     await bar.getByRole('button', { name: 'Reset' }).click();
     await expect(panel.getByRole('tablist', { name: 'Results' })).toHaveCount(0);
+  } finally {
+    if (connectionId) {
+      await page.evaluate(
+        (id) =>
+          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        connectionId,
+      );
+    }
+    await seed.close();
+    await replSet.stop();
+  }
+});
+
+test('runs a transaction, explains a find and shows help in a shell on a replica set', async () => {
+  const page = await app.firstWindow();
+  const replSet = await MongoMemoryReplSet.create({
+    replSet: { count: 1 },
+    instanceOpts: [{ launchTimeout: 60_000 }],
+  });
+  const seed = new MongoClient(replSet.getUri());
+  const accounts = seed.db('bank').collection<{ _id: string; balance: number }>('accounts');
+  let connectionId = '';
+  try {
+    await accounts.insertMany([
+      { _id: 'a', balance: 100 },
+      { _id: 'b', balance: 0 },
+    ]);
+    connectionId = await saveTestConnection('Bank E2E', false, undefined, replSet.getUri());
+    // The sidebar reads saved connections on load. Last in the file, so no later test loses its tabs.
+    await page.reload();
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const connection = tree.getByRole('treeitem', { name: /Bank E2E/ });
+    await connection.dblclick();
+    await expect(connection).toHaveAttribute('aria-expanded', 'true');
+    const bank = tree.getByRole('treeitem', { name: /^bank/ });
+    await bank.focus();
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Open shell' }).click();
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByTestId('shell-status')).toHaveText('Ready');
+    const input = await shellInput(panel);
+    const entries = panel.getByRole('log', { name: 'Shell output' }).getByTestId('shell-entry');
+
+    // Help is the shell's own text: for the shell, and for one method.
+    await enterInput(input, 'help');
+    await expect(entries.last().getByTestId('shell-text')).toContainText('use <database>');
+    await enterInput(input, 'db.accounts.find.help()');
+    await expect(entries.last().getByTestId('shell-text')).toContainText(
+      'find(filter?, projection?, options?)',
+    );
+
+    // A transaction's writes land together.
+    await enterInput(
+      input,
+      'const s = db.getMongo().startSession(); s.withTransaction((t) => { const c = t.getDatabase("bank").accounts; c.updateOne({ _id: "a" }, { $inc: { balance: -40 } }); c.updateOne({ _id: "b" }, { $inc: { balance: 40 } }); return "moved"; })',
+    );
+    // The value, not the echoed input, which says "moved" too.
+    await expect(entries.last().getByTestId('shell-value')).toContainText('moved');
+    expect(await accounts.find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 'a', balance: 60 },
+      { _id: 'b', balance: 40 },
+    ]);
+    // One that throws leaves nothing behind.
+    await enterInput(
+      input,
+      's.withTransaction((t) => { t.getDatabase("bank").accounts.deleteOne({ _id: "a" }); throw new Error("changed my mind"); })',
+    );
+    await expect(entries.last().getByRole('alert')).toContainText('changed my mind');
+    expect(await accounts.countDocuments()).toBe(2);
+
+    // A plan shows in the plan view.
+    await enterInput(input, 'db.accounts.find({ balance: { $gt: 10 } }).explain("executionStats")');
+    await expect(entries.last().getByTestId('explain-view')).toBeVisible();
   } finally {
     if (connectionId) {
       await page.evaluate(

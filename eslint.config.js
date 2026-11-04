@@ -217,6 +217,61 @@ export default tseslint.config(
     },
   },
   {
+    // The shell host runs user JavaScript (in QuickJS). It reaches the database
+    // only through main, and opens no connection or process of its own.
+    files: ['apps/desktop/src/shell-host/**/*.ts'],
+    ignores: ['**/*.test.ts', 'apps/desktop/src/shell-host/test-worker-build.ts'],
+    languageOptions: { globals: globals.node },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'mongodb', message: 'The shell host reaches the database through main.' },
+            {
+              name: 'electron',
+              allowTypeImports: true,
+              message: 'The shell host uses only its parent port.',
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                'node:child_process',
+                'node:cluster',
+                'node:dgram',
+                'node:dns',
+                'node:http',
+                'node:http2',
+                'node:https',
+                'node:net',
+                'node:tls',
+              ],
+              message: 'The shell host opens no connection or process; database calls go to main.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The shell prelude runs inside QuickJS, where no Node.js or Electron API exists.
+    files: ['packages/shell/src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'electron', message: 'The prelude runs inside QuickJS.' },
+            { name: 'mongodb', message: 'The prelude runs inside QuickJS.' },
+          ],
+          patterns: [{ group: ['node:*'], message: 'The prelude runs inside QuickJS.' }],
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/desktop/src/renderer/**/*.{ts,tsx}', 'packages/ui/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { 'react-hooks': reactHooks, 'react-refresh': reactRefresh },

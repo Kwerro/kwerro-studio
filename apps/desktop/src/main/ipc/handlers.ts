@@ -19,6 +19,8 @@ import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
 import type { WatchService } from '../script/watch-service';
+import type { ShellHistory } from '../shell/shell-history';
+import type { ShellService } from '../shell/shell-service';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
 
@@ -106,6 +108,11 @@ export function createHandlers(deps: {
   exportCode: (
     request: IpcParsedRequest<'aggregate:export-code'>,
   ) => Promise<PipelineExportCodeResponse>;
+  shells: Pick<
+    ShellService,
+    'open' | 'evaluate' | 'stop' | 'restart' | 'close' | 'answerConfirm' | 'complete' | 'globals'
+  >;
+  shellHistory: Pick<ShellHistory, 'list' | 'delete' | 'forgetConnection'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -133,6 +140,7 @@ export function createHandlers(deps: {
       if (!saved.profile.rememberHistory) {
         await deps.queries.clearConnectionHistory(saved.profile.id);
         await deps.pipelines.clearConnectionHistory(saved.profile.id);
+        await deps.shellHistory.forgetConnection(saved.profile.id);
       }
       return saved;
     },
@@ -142,6 +150,7 @@ export function createHandlers(deps: {
       const result = await deps.connections.delete(id);
       await deps.queries.deleteConnection(id);
       await deps.pipelines.deleteConnection(id);
+      await deps.shellHistory.forgetConnection(id);
       return result;
     },
     'connections:test': (request) => deps.sessions.test(request),
@@ -262,5 +271,15 @@ export function createHandlers(deps: {
     'aggregate:saved-list': (request) => deps.pipelines.listSaved(request),
     'aggregate:saved-save': (request) => deps.pipelines.save(request),
     'aggregate:saved-delete': ({ id }) => deps.pipelines.deleteSaved(id),
+    'shell:open': (request) => deps.shells.open(request),
+    'shell:evaluate': (request) => deps.shells.evaluate(request),
+    'shell:stop': ({ shellId }) => deps.shells.stop(shellId),
+    'shell:restart': ({ shellId }) => deps.shells.restart(shellId),
+    'shell:close': ({ shellId }) => deps.shells.close(shellId),
+    'shell:history-list': (request) => deps.shellHistory.list(request),
+    'shell:history-delete': (request) => deps.shellHistory.delete(request),
+    'shell:confirm': (request) => deps.shells.answerConfirm(request),
+    'shell:complete': (request) => deps.shells.complete(request),
+    'shell:globals': (request) => deps.shells.globals(request),
   };
 }

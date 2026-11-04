@@ -4,6 +4,7 @@ import {
   BSON,
   type AnyBulkWriteOperation,
   type BulkWriteResult,
+  type ClientSession,
   type Collection,
   type Document,
   type ModifyResult,
@@ -862,12 +863,35 @@ export async function previewScriptWrite({
 }
 
 /** Runs a previewed write, tagged with `comment` so that Stop can find it. */
+/** The writes that run in a session; each passes `options()`, which carries it. */
+const SESSION_WRITES: ReadonlySet<WriteOperation> = new Set<WriteOperation>([
+  'insertOne',
+  'insertMany',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'deleteOne',
+  'deleteMany',
+  'findOneAndUpdate',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'bulkWrite',
+]);
+
 export async function runScriptWrite(
   plan: ScriptWritePlan,
   client: MongoClient,
   comment: string,
+  /** The shell's session: only the writes a transaction can hold run in one. */
+  session?: ClientSession,
 ): Promise<ScriptWriteRunResponse> {
   const { statement, operation, database, maxTimeMS } = plan;
+  if (session && !SESSION_WRITES.has(operation)) {
+    throw new UserFacingError(
+      'INVALID_QUERY',
+      'In a session, the shell runs only inserts, updates, replaces, deletes, findOneAnd… and bulkWrite. Run this write without the session.',
+    );
+  }
   const target = {
     database,
     ...(plan.collection !== undefined && { collection: plan.collection }),
@@ -877,6 +901,7 @@ export async function runScriptWrite(
     ...writeOptions(statement, names),
     maxTimeMS,
     comment,
+    ...(session && { session }),
   });
   switch (operation) {
     case 'insertOne': {

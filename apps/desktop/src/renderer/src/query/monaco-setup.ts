@@ -30,6 +30,7 @@ import {
   registerQueryHover,
   registerScriptSignatures,
 } from './completion-provider';
+import { registerShellEditorHelp } from '../shell/shell-editor-providers';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -102,6 +103,128 @@ monaco.languages.setMonarchTokensProvider(QUERY_LANGUAGE, {
   },
 });
 
+/** The shell's input: JavaScript, coloured by a small tokenizer of ours (no language service). */
+export const SHELL_LANGUAGE = 'burrowly-shell';
+
+monaco.languages.register({ id: SHELL_LANGUAGE });
+
+monaco.languages.setLanguageConfiguration(SHELL_LANGUAGE, {
+  wordPattern: /-?\d*\.\d\w*|[\w$]+/g,
+  comments: { lineComment: '//', blockComment: ['/*', '*/'] },
+  brackets: [
+    ['{', '}'],
+    ['[', ']'],
+    ['(', ')'],
+  ],
+  autoClosingPairs: [
+    { open: '{', close: '}' },
+    { open: '[', close: ']' },
+    { open: '(', close: ')' },
+    { open: '"', close: '"', notIn: ['string'] },
+    { open: "'", close: "'", notIn: ['string'] },
+    { open: '`', close: '`', notIn: ['string'] },
+  ],
+  surroundingPairs: [
+    { open: '{', close: '}' },
+    { open: '[', close: ']' },
+    { open: '(', close: ')' },
+    { open: '"', close: '"' },
+    { open: "'", close: "'" },
+    { open: '`', close: '`' },
+  ],
+});
+
+monaco.languages.setMonarchTokensProvider(SHELL_LANGUAGE, {
+  keywords: [
+    'async',
+    'await',
+    'break',
+    'case',
+    'catch',
+    'class',
+    'const',
+    'continue',
+    'default',
+    'delete',
+    'do',
+    'else',
+    'export',
+    'extends',
+    'finally',
+    'for',
+    'function',
+    'if',
+    'import',
+    'in',
+    'instanceof',
+    'let',
+    'new',
+    'of',
+    'return',
+    'static',
+    'super',
+    'switch',
+    'this',
+    'throw',
+    'try',
+    'typeof',
+    'var',
+    'void',
+    'while',
+    'yield',
+  ],
+  helpers: [...queryHelperNames, 'print', 'printjson', 'db'],
+  constants: ['true', 'false', 'null', 'undefined', 'NaN', 'Infinity'],
+  tokenizer: {
+    root: [
+      [/\/\/.*$/, 'comment'],
+      [/\/\*/, 'comment', '@comment'],
+      [/"/, 'string', '@doubleQuoted'],
+      [/'/, 'string', '@singleQuoted'],
+      [/`/, 'string', '@template'],
+      [/\/(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*(?=\s*[.,;)\]}]|\s*$)/, 'regexp'],
+      [/\$[\w$]+/, 'operator'],
+      [
+        /[A-Za-z_$][\w$]*/,
+        {
+          cases: {
+            '@keywords': 'keyword',
+            '@helpers': 'helper',
+            '@constants': 'constant',
+            '@default': 'identifier',
+          },
+        },
+      ],
+      [/(?:0[xX][0-9a-fA-F]+|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)n?/, 'number'],
+      [/[{}()[\]]/, '@brackets'],
+      [/[,:;]/, 'delimiter'],
+    ],
+    comment: [
+      [/[^/*]+/, 'comment'],
+      [/\*\//, 'comment', '@pop'],
+      [/[/*]/, 'comment'],
+    ],
+    doubleQuoted: [
+      [/[^\\"]+/, 'string'],
+      [/\\./, 'string.escape'],
+      [/"/, 'string', '@pop'],
+    ],
+    singleQuoted: [
+      [/[^\\']+/, 'string'],
+      [/\\./, 'string.escape'],
+      [/'/, 'string', '@pop'],
+    ],
+    template: [
+      [/[^\\`$]+/, 'string'],
+      [/\\./, 'string.escape'],
+      [/\$\{/, { token: 'delimiter', next: '@templateExpression' }],
+      [/\$/, 'string'],
+      [/`/, 'string', '@pop'],
+    ],
+    templateExpression: [[/\}/, { token: 'delimiter', next: '@pop' }], { include: 'root' }],
+  },
+});
+
 const LIGHT = 'burrowly-light';
 const DARK = 'burrowly-dark';
 
@@ -135,6 +258,7 @@ function applyTheme(): void {
       { token: 'regexp', foreground: token('danger') },
       { token: 'helper', foreground: token('primary'), fontStyle: 'bold' },
       { token: 'constant', foreground: token('accent') },
+      { token: 'keyword', foreground: token('accent'), fontStyle: 'bold' },
       { token: 'comment', foreground: token('text-muted'), fontStyle: 'italic' },
       { token: 'invalid', foreground: token('danger'), fontStyle: 'underline' },
     ],
@@ -159,6 +283,7 @@ function applyTheme(): void {
 registerQueryCompletions(monaco, QUERY_LANGUAGE);
 registerQueryHover(monaco, QUERY_LANGUAGE);
 registerScriptSignatures(monaco, QUERY_LANGUAGE);
+registerShellEditorHelp(monaco, SHELL_LANGUAGE);
 
 applyTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

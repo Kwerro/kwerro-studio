@@ -8,8 +8,8 @@ restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) fo
 forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
-> (enterprise authentication), 4 (query), 5 (edit) and 6 (aggregation) are complete, and 6.5
-> (script methods) is built. You can save, test and open
+> (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods) and
+> 7 (shell) are complete. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -21,7 +21,10 @@ forever.
 > (pipelines that write only after a confirmation), save them, and export them to Node.js,
 > Python, Java or C# code. Scripts also count, explain, watch changes live, read indexes,
 > statistics, server status and read-only commands, and write (inserts, updates, deletes,
-> indexes, collections) after a preview and a confirmation. See the roadmap in
+> indexes, collections) after a preview and a confirmation. A Shell tab runs JavaScript, as in
+> mongosh: variables, loops, cursors, writes, change streams, transactions and help, with
+> completion as you type, sandboxed in its own process and asking before anything destructive.
+> See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
 Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
@@ -59,8 +62,9 @@ downloads a `mongod` binary (about 100 MB) the first time.
 
 Saved connections live in the app's user data folder: `connections.json` holds the profiles
 and `secrets.json` the encrypted passwords. `queries.json` holds query history and saved
-queries, and `pipelines.json` pipeline history and saved pipelines; both are readable by your
-user only, and each connection's "Remember query history" setting can turn history off. The folder is
+queries, `pipelines.json` pipeline history and saved pipelines, and `shell-history.json` the
+inputs run in shells; all are readable by your user only, and each connection's "Remember query
+history" setting turns history off for all three. The folder is
 `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
 `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
 `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
@@ -91,6 +95,8 @@ your domain sign-in or a principal's password. To try Kerberos without a corpora
 apps/desktop/          Electron app
   src/main/            main process: windows, IPC handlers, security, logging
     connections/       saved connections, encrypted secrets, MongoDB sessions, SSH tunnels
+    shell/             the shell's processes, and its reads, writes and commands in main
+  src/shell-host/      the shell's sandbox: a utility process running QuickJS in a worker
   src/preload/         contextBridge API (window.burrowly)
   src/renderer/        React UI
   e2e/                 Playwright tests against the built app
@@ -98,6 +104,7 @@ packages/
   shared/              IPC contract (Zod schemas), shared types
   core/                pure TypeScript: connection-string conversion, secrets, log redaction
   plugin-api/          public plugin interfaces and manifest schema
+  shell/               the shell's API inside QuickJS (db, cursors, BSON values, help)
   ui/                  shared React components and design tokens
 scripts/               license and SPDX header checks, native module staging
 tools/kerberos-lab/    Docker Kerberos realm and MongoDB Enterprise for manual tests
@@ -127,6 +134,12 @@ docs/manual-testing/   checklists for what CI cannot test
 - Script methods are text, read by Burrowly's parser and again in main, which maps each one to
   a fixed operation. `runCommand` takes only an allowlist of read-only commands, checked in main.
   Script writes run through the same `WriteService`, after a preview and a confirmation.
+- The **shell** runs user JavaScript in QuickJS (WebAssembly) in a worker of a separate
+  utility process, one per shell tab, with a memory cap and a time limit. It has no Node.js,
+  no network and no credentials: every database call goes to main as one of a fixed list of
+  operations, checked there like a renderer request. Reads, writes and commands then follow
+  the same rules as Script mode: an allowlist of commands, read-only enforced in main, writes
+  through `WriteService`, destructive ones confirmed by the user.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 

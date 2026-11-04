@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 import { buildContentSecurityPolicy } from './src/main/security/csp';
+import { quickjsWasm, shellPrelude } from '../../packages/shell/tooling/vite-plugin';
 
 /**
  * Injects the Content-Security-Policy meta tag into index.html. Production
@@ -80,11 +81,16 @@ export default defineConfig({
     build: {
       externalizeDeps: false,
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/main/index.ts') },
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // The shell host (a utility process) and its worker thread (Milestone 7).
+          'shell-host': resolve(__dirname, 'src/shell-host/index.ts'),
+          'shell-worker': resolve(__dirname, 'src/shell-host/worker.ts'),
+        },
         external: NATIVE_MODULES,
       },
     },
-    plugins: [skipOptionalNativeAddons()],
+    plugins: [skipOptionalNativeAddons(), shellPrelude(), quickjsWasm()],
   },
   preload: {
     build: {

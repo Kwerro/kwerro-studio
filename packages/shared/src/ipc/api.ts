@@ -24,6 +24,27 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  ShellCloseResponse,
+  ShellCompleteRequest,
+  ShellCompleteResponse,
+  ShellConfirmAnswer,
+  ShellConfirmRequest,
+  ShellConfirmResponse,
+  ShellGlobalsRequest,
+  ShellGlobalsResponse,
+  ShellEvaluateRequest,
+  ShellEvaluateResponse,
+  ShellHistoryDeleteRequest,
+  ShellHistoryListResponse,
+  ShellIdRequest,
+  ShellOpenRequest,
+  ShellOpenResponse,
+  ShellOutput,
+  ShellRef,
+  ShellStatusEvent,
+  ShellStopResponse,
+} from '../shell/ipc';
+import type {
   ExportCancelRequest,
   ExportProgress,
   ExportRequest,
@@ -264,6 +285,34 @@ export interface BurrowlyApi {
     savedList(request: CollectionRef): Promise<SavedPipelineListResponse>;
     savedSave(request: SavePipelineRequest): Promise<SavedPipeline>;
     savedDelete(request: SavedDeleteRequest): Promise<{ deleted: boolean }>;
+  };
+  shell: {
+    /** Starts a shell on a connected connection and database; one process per shell. */
+    open(request: ShellOpenRequest): Promise<ShellOpenResponse>;
+    /**
+     * Runs one input and resolves with how it ended. Printed lines arrive
+     * through `onOutput`, tagged with the request's `evaluationId`.
+     */
+    evaluate(request: ShellEvaluateRequest): Promise<ShellEvaluateResponse>;
+    /** Stops the running input; the shell's variables are kept. */
+    stop(request: ShellIdRequest): Promise<ShellStopResponse>;
+    /** Ends the shell's process and starts a new one: its variables are lost. */
+    restart(request: ShellIdRequest): Promise<ShellOpenResponse>;
+    /** Ends the shell's process for good. */
+    close(request: ShellIdRequest): Promise<ShellCloseResponse>;
+    /** The inputs run on a connection and database, newest first. */
+    historyList(request: ShellRef): Promise<ShellHistoryListResponse>;
+    /** Deletes one history entry, or the database's whole shell history. */
+    historyDelete(request: ShellHistoryDeleteRequest): Promise<{ deleted: number }>;
+    /** Answers a destructive write waiting for the user: run it, or cancel it (the input stops). */
+    confirm(request: ShellConfirmAnswer): Promise<ShellConfirmResponse>;
+    /** For completion: the collection names of a database on the shell's connection. */
+    complete(request: ShellCompleteRequest): Promise<ShellCompleteResponse>;
+    /** For the editor: the shell's global names, and whether `code` compiles. Runs nothing. */
+    globals(request: ShellGlobalsRequest): Promise<ShellGlobalsResponse>;
+    onOutput(listener: (output: ShellOutput) => void): () => void;
+    onStatus(listener: (status: ShellStatusEvent) => void): () => void;
+    onConfirmRequest(listener: (request: ShellConfirmRequest) => void): () => void;
   };
 }
 

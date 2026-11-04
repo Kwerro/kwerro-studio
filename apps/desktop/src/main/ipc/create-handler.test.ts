@@ -88,6 +88,21 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       deleteSaved: vi.fn(),
       deleteConnection: vi.fn(() => Promise.resolve()),
     },
+    shells: {
+      open: vi.fn(),
+      evaluate: vi.fn(),
+      stop: vi.fn(),
+      restart: vi.fn(),
+      close: vi.fn(),
+      answerConfirm: vi.fn(),
+      complete: vi.fn(),
+      globals: vi.fn(),
+    },
+    shellHistory: {
+      list: vi.fn(),
+      delete: vi.fn(),
+      forgetConnection: vi.fn(() => Promise.resolve()),
+    },
     logger: makeLogger(),
     ...overrides,
   };
@@ -240,11 +255,14 @@ describe('query history handlers', () => {
     await handlers['connections:save']({} as never);
     expect(deps.queries.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
     expect(deps.pipelines.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
+    expect(deps.shellHistory.forgetConnection).toHaveBeenCalledTimes(1);
 
     vi.mocked(deps.connections.delete).mockResolvedValue({ deleted: true });
     await handlers['connections:delete']({ id: connectionId });
     expect(deps.queries.deleteConnection).toHaveBeenCalledWith(connectionId);
     expect(deps.pipelines.deleteConnection).toHaveBeenCalledWith(connectionId);
+    expect(deps.shellHistory.forgetConnection).toHaveBeenCalledTimes(2);
+    expect(deps.shellHistory.forgetConnection).toHaveBeenLastCalledWith(connectionId);
   });
 });
 

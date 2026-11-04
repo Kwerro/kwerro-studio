@@ -104,6 +104,11 @@ Principle (publish as `FEATURE_POLICY.md` on day one):
 │  - no direct DB access        - Zod-validated IPC        - keychain │
 │                                                          - plugins  │
 │                                                          - updater  │
+│                                                              ▲      │
+│                                    Zod-validated operations  │      │
+│  Shell host (utilityProcess, one per shell tab)              │      │
+│  - worker thread running QuickJS (WebAssembly)  ─────────────┘      │
+│  - no Node access for user code, no DB, no credentials              │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -124,11 +129,13 @@ burrowly/
 ├─ apps/
 │  └─ desktop/                  # Electron app
 │     ├─ src/main/              # main process (windows, IPC handlers, services)
+│     ├─ src/shell-host/        # the shell's sandbox: utility process + QuickJS worker
 │     ├─ src/preload/           # contextBridge API
 │     └─ src/renderer/          # React UI
 ├─ packages/
 │  ├─ core/                     # pure TS: connection mgmt, query engine wrappers, EJSON utils
 │  ├─ plugin-api/               # public plugin interfaces (stable, versioned)
+│  ├─ shell/                    # the shell's API inside QuickJS (the prelude)
 │  ├─ ui/                       # shared React components + design tokens
 │  └─ shared/                   # types, Zod schemas, IPC contracts
 ├─ docs/
@@ -452,7 +459,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - A tab's pipeline is not kept across restarts until sessions are built; save it to keep it.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-### Milestone 6.5: Script methods (reads done 2026-11-02; writes built 2026-11-03, ticked once they merge)
+### Milestone 6.5: Script methods ✅ (completed 2026-11-03)
 Script mode (Milestone 4) runs more than `find`. The rules stay the same: every argument is a literal, nothing is evaluated as JavaScript, and each statement is parsed again in main. Each method gets a server-side time limit and can be cancelled. Each result opens in its own result tab, using the view that fits it: documents, one document, a list of values, a number, a write summary, an explain plan or a live stream. Anything that needs real JavaScript (variables, loops, `forEach`, functions) stays in the Shell (Milestone 7). Numbered 6.5 so later milestones keep their numbers; it builds on Milestone 5 (write confirmation, read-only enforcement) and Milestone 6 (pipeline results). The read-only groups can be built first.
 
 - [x] **Reads on a collection:** `findOne`, `countDocuments`, `estimatedDocumentCount`, `distinct`, `count` (deprecated; run as `countDocuments` with a hint), `aggregate` (the pipeline in Script form; results as in Milestone 6).
@@ -474,7 +481,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 - [x] Autocomplete, syntax checks, argument hints and hover help for every read method and option above, including where each one can appear in a chain.
 - [x] The same for the write methods, indexes, collections and databases, and inside their arguments (update operators, index keys, a bulkWrite's operations).
 
-> Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`; the writes follow on `feat/milestone-6.5-script-writes`, and the milestone is done when both have merged):
+> Milestone 6.5 notes (reads, built 2026-11-02 on `feat/milestone-6.5-script-reads`, PR #16):
 > - **One method table.** `packages/core/src/query/script-methods.ts` lists every method Script mode accepts. For each one it records:
 >   - where it may be called (on a collection, on `db`, or later in a chain)
 >   - what each argument must be
@@ -574,7 +581,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - A change stream's events are not kept across reloads or restarts.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-> Milestone 6.5 notes (writes, built 2026-11-03 on `feat/milestone-6.5-script-writes`):
+> Milestone 6.5 notes (writes, built 2026-11-03 on `feat/milestone-6.5-script-writes`, PR #17):
 > - **One write path.** Script writes run through `WriteService`. Each operation maps to one fixed function in `main/edit/script-writes.ts`, through a switch that covers every write. Nothing is looked up by name from the user's text. New IPC, which Stop shares through `edit:cancel`:
 >   - `edit:script-preview` takes the statement and returns what it would do and how it must be confirmed.
 >   - `edit:script-run` takes only the preview's id.
@@ -653,10 +660,53 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - `killOp` of another user's operation needs the right to see and kill it; otherwise the preview cannot describe it and the server refuses.
 >   - Not verified by hand on Windows and Linux; those rely on CI.
 
-> Left to the Shell (Milestone 7), not Script mode: user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.
+> Left to the Shell (Milestone 7), not Script mode (user and role management then moved on to Milestone 7.5): user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.
 
-### Milestone 7: Shell
-- [ ] Integrated MongoDB shell tab (evaluate embedding mongosh's open-source packages versus a custom evaluator; **check licenses first**)
+### Milestone 7: Shell ✅ (completed 2026-11-04)
+A Shell tab that runs JavaScript against the connection, as mongosh does, with Burrowly's own evaluator. The research ([docs/research/shell-strategy.md](docs/research/shell-strategy.md)) compared embedding mongosh's packages with a custom evaluator; the decision (§12 #3) was option B: QuickJS in a sandboxed process, every database call proxied to main.
+
+- [x] **The sandbox:** QuickJS (WebAssembly, `quickjs-emscripten-core` 0.32.0 with the asyncify release build, MIT) in a worker thread of an Electron `utilityProcess`, one per shell tab (at most 8). No Node.js, no network, no credentials; 256 MB of memory, 10 minutes per input, Stop from another thread. Main treats the process as untrusted and checks every message with Zod.
+- [x] **The Shell tab:** opened from a database's or connection's context menu or the tab strip; a Monaco input (Enter runs a complete input, Shift+Enter starts a line, Ctrl/Cmd+Enter always runs, Up and Down walk history); output as entries with the tree, table and JSON views; Clear, `cls`, Restart and Stop; history per connection and database in `shell-history.json`, with a picker.
+- [x] **Values:** the BSON helpers (`ObjectId`, `ISODate`, `NumberInt`, `NumberLong`, `NumberDecimal`, `UUID`, `BinData`, `Timestamp`, `MinKey`, `MaxKey`, `Code`, `DBRef` and more), every type kept exactly through canonical Extended JSON; `print` and `printjson`; at most 10,000 lines or 8 MB printed per input.
+- [x] **Reads through main:** `db.<coll>`, `getCollection`, `getSiblingDB`, `use`, `show dbs`/`collections`/`users`/`roles`/`profile`; every read of the 6.5 method table with real JavaScript arguments; cursors kept in main (32 per shell) with `next`, `hasNext`, `toArray`, `forEach`, `map`, `itcount` and `it` for 20 more.
+- [x] **Commands:** the shell's command table in main (reads, writes, and everything else refused, on every connection), checked by name and every field; read-only connections run reads only.
+- [x] **Writes** through `WriteService`: every 6.5 write method with real arguments, the deprecated forms, write commands, and `$out`/`$merge` pipelines. Destructive ones ask first (policy A), by name where Script mode asks for it; Cancel stops the input.
+- [x] **Stop and limits:** Stop interrupts busy code and keeps variables, ends the input's server operations with `killOp` (found by the `burrowly-shell:<id>` comment) and closes its cursors. The time limit, the memory cap and a crash do the same.
+- [x] **More:** `watch()` (through `WatchService`), sessions and transactions (`startSession`, `withTransaction`), bulk builders, `explain()` in the plan view, `rs`/`sh` read helpers, and `help` on everything.
+- [x] **Editor help:** completion of collections, methods, globals and `show` words; hover help and argument hints; syntax errors marked as you type, from the shell compiling only.
+
+> **Notes (2026-11-04):**
+> - **Decisions.** D1 option B (QuickJS); D2 database calls proxied to main's client; D3 a read allowlist enforced in main; D9 one process per tab. Destructive policy A: only destructive calls ask. Commands not in the table are refused on writable connections too. User and role management moved to Milestone 7.5.
+> - **New dependencies:** `quickjs-emscripten-core`, `@jitl/quickjs-wasmfile-release-asyncify` and `@jitl/quickjs-ffi-types`, all 0.32.0, MIT, about 1.1 MB, no transitive dependencies beyond each other. The worker bundle (prelude included) is about 190 KB.
+> - **New IPC:** `shell:open`, `shell:evaluate`, `shell:stop`, `shell:restart`, `shell:close`, `shell:history-list`, `shell:history-delete`, `shell:confirm`, `shell:complete` and `shell:globals` (which also carries the syntax check). New push events: `shell:output` (at most every 250 ms and 4 MB), `shell:status` and `shell:confirm-request`. No change to the CSP or credential handling.
+> - **The host protocol** (`packages/shared/src/shell/protocol.ts`) is a fixed list of operations (`find`, `aggregate`, cursor steps, `count`, `distinct`, `listIndexes`, `listCollections`, `write`, `runCommand`, `watch…`, `session…`, `transaction`), each with code written for it in `main/shell`. A message that does not fit ends the process; an operation that does not fit is answered with an error.
+> - **Engine facts.**
+>   - QuickJS's own `setMemoryLimit` does not hold in the asyncify build, so each session gets a bounded `WebAssembly.Memory`. Running out restarts the session.
+>   - Asyncified host calls work only while the engine evaluates (at the top level and in callbacks), not from the job queue. So database methods return values directly, and promises after an `await`; the prelude writes each as a generator run either way.
+>   - The runtime is never disposed (it aborts after an interrupted job); a session is dropped with its WebAssembly instance.
+> - **Built differently from the plan:**
+>   - Shell history is its own small store, not `TextStore`, which is keyed by collection.
+>   - Writes reuse Script mode's parser: main writes each shell write as a Script statement (each argument re-serialized as exactly one JSON value) and runs it through `scriptPreview`/`scriptRun`. Every write is previewed first, which costs updates and deletes some extra reads.
+>   - Main also enforces the time limit, because the engine's interrupt check does not run while an input waits on main.
+>   - `explain` is sent as an `explain` command through the command table, so it adds no new path to the server.
+>   - `rs` and `sh` helpers that change the deployment (`rs.add`, `rs.reconfig`, `sh.shardCollection` and the like) are refused: the command table's write list has no deployment commands.
+>   - Script mode's editor providers are tied to its grammar; the shell has its own, from the help tables, sharing the operator docs.
+> - **Tests.** Unit tests for the protocol, the prelude (BSON exactness, help tables against the methods), the command table, writes, sessions and editor help. Integration tests with the real engine against real servers (standalone and replica set), with command monitoring: every read and write, read-only refusals with nothing sent, confirmations, Stop and `killOp`, an index build aborted, the time limit, the memory cap, a crash, change streams, transactions and nothing logged. E2E: the tab, history, Clear, Restart, Stop on a busy loop and on a server read, writes with a confirmed drop and Cancel, completion, syntax marks, a transaction, explain and help. Manual checklist: [docs/manual-testing/shell.md](docs/manual-testing/shell.md).
+> - **Known limitations:**
+>   - `load()`, `require()`, files, snippets, `.mongoshrc.js`, `Mongo()`/`connect()`, client-side field-level encryption, `mapReduce` and `sp.*` are out of scope.
+>   - Cursors and change streams close when the input that opened them ends (apart from the cursor `it` goes on with); sessions last until `endSession()` or Restart.
+>   - `withTransaction` does not retry on transient errors.
+>   - Several-index `createIndexes` commands, renames across databases and `collMod` other than hiding an index are refused, with the method to use.
+>   - Completion knows `let`/`const` names from a scan of each input, which misses destructuring.
+>   - Shell state is not kept across restarts.
+>   - Not verified by hand on Windows and Linux, nor on sharded clusters or Atlas; see the manual checklist.
+
+### Milestone 7.5: Shell user and role management
+The Shell's user and role commands, left out of Milestone 7 because they handle passwords.
+- [ ] `passwordPrompt()`, asking in a dialog shown by main, so a password never passes through the shell's text or history
+- [ ] `db.createUser`, `db.updateUser`, `db.changeUserPassword`, `db.dropUser`, `db.grantRolesToUser`, `db.revokeRolesFromUser`, and the role commands (`createRole`, `updateRole`, `dropRole`, `grantPrivilegesToRole` and the like), in the command table as writes, destructive ones confirmed
+- [ ] History redaction: inputs with a password literal are not kept, or kept with it removed
+- [ ] Tests showing passwords are never logged, kept in history or sent to the renderer
 
 ### Milestone 8: Data movement
 - [ ] Import/export: JSON, CSV, BSON with field mapping and progress
@@ -749,7 +799,7 @@ Continue milestone by milestone.
 
 1. **Final license wording and CLA text:** review with an open-source licensing attorney (about one hour).
 2. **Trademark:** run clearance searches for "Burrowly" (IP India, WIPO, USPTO, EUIPO) and register it; secure the domain, GitHub org and package names.
-3. **Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).
+3. ~~**Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).~~ **Resolved 2026-11-03:** a custom evaluator, QuickJS in a sandboxed utility process with database calls proxied to main (option B of [docs/research/shell-strategy.md](docs/research/shell-strategy.md)). mongosh's packages are Apache-2.0 apart from one PSF-2.0 dependency, but embedding them would have meant running user code in `node:vm` (escapable) and about 2–10 MB of bundle; no mongosh code is used.
 4. **Plugin license policy:** what third-party plugins may do relative to the GPL core.
 5. **Telemetry policy:** default off; if ever added, opt-in and documented.
 6. **Visual identity:** logo, palette and typography that do not resemble MongoDB or competitors.
