@@ -429,7 +429,7 @@ describe('shell commands', () => {
       (await readOnly.run('db.runCommand({ createUser: "bob", pwd: "x", roles: [] })')).outcome,
     ).toMatchObject({
       kind: 'error',
-      error: { message: expect.stringContaining('This connection is read-only') as string },
+      error: { message: expect.stringContaining('passwordPrompt()') as string },
     });
     expect(sent).toEqual([]);
     // Reads still run, the profiler's level included.

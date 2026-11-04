@@ -22,6 +22,7 @@ import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';
 import { runReadCommand } from '../script/run-command';
+import type { PasswordGate } from './password-gate';
 import { checkShellCommand, shellComment } from './shell-commands';
 import type { ShellSessions } from './shell-sessions';
 import type { ShellStreams } from './shell-watch';
@@ -153,6 +154,8 @@ export interface ShellReadContext {
   streams?: ShellStreams;
   /** The shell's sessions; without them, startSession() is refused. */
   sessions?: ShellSessions;
+  /** Keeps reads of current operations from overlapping a command with a password. */
+  passwordGate?: Pick<PasswordGate, 'readingOperations'>;
 }
 
 // Arguments
@@ -341,7 +344,36 @@ export function runShellRead(
   operation: ShellReadOperation,
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
-  return untilAborted(read(operation, context), context.signal);
+  const work = () => read(operation, context);
+  const { passwordGate } = context;
+  const running =
+    passwordGate && seesOperations(operation) ? passwordGate.readingOperations(work) : work();
+  return untilAborted(running, context.signal);
+}
+
+function namesCurrentOps(value: BsonValue): boolean {
+  if (value.type === 'array') return value.items.some(namesCurrentOps);
+  if (value.type !== 'document') return false;
+  return value.fields.some(
+    ([key, field]) => key === 'currentOp' || key === '$currentOp' || namesCurrentOps(field),
+  );
+}
+
+/** Whether an operation can see current operations, and so what password-gate.ts is for. */
+function seesOperations(operation: ShellReadOperation): boolean {
+  const text =
+    operation.op === 'aggregate'
+      ? operation.pipeline
+      : operation.op === 'runCommand'
+        ? operation.command
+        : undefined;
+  if (text === undefined) return false;
+  try {
+    return namesCurrentOps(parseCanonical(text));
+  } catch {
+    // It will not be sent: reading it fails the same way.
+    return false;
+  }
 }
 
 async function read(

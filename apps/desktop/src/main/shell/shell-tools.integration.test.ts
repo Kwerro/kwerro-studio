@@ -76,7 +76,7 @@ async function openShell(options: { on?: MongoClient } = {}) {
     client: () => on,
     readOnly: () => Promise.resolve(false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     watches,
     sendOutput: ({ lines }) => printed.push(...lines),

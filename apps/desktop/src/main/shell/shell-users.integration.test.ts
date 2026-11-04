@@ -44,7 +44,8 @@ const sent: string[] = [];
 const db = () => setup.db('su');
 
 beforeAll(async () => {
-  server = await startMongod();
+  // Test commands, for a failpoint that holds a command while the server shows it.
+  server = await startMongod({ instance: { args: ['--setParameter', 'enableTestCommands=1'] } });
   setup = new MongoClient(server.getUri());
   await setup.connect();
   client = new MongoClient(server.getUri(), { monitorCommands: true });
@@ -88,13 +89,14 @@ async function openShell(
   const operations = new ReadOperations({ sessions: { client: () => client }, logger });
   const writes = new WriteService({ profiles, operations, logger });
   const asked: ShellConfirmRequest['write'][] = [];
+  const forget = vi.fn(() => Promise.resolve());
   const printed: string[] = [];
   const answer = options.answer ?? typeTheName;
   const service: ShellService = new ShellService({
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget },
     writes,
     watches: {} as never,
     sendOutput: ({ lines }) => printed.push(...lines),
@@ -114,10 +116,15 @@ async function openShell(
     },
     logger,
   });
-  const { shellId } = await service.open({ connectionId: CONNECTION_ID, database: 'su' });
-  const run = async (code: string): Promise<ShellEvaluateResponse> =>
-    service.evaluate({ shellId, evaluationId: randomUUID(), code });
-  return { run, asked, printed, logger };
+  let last = '';
+  const open = async () => {
+    const { shellId } = await service.open({ connectionId: CONNECTION_ID, database: 'su' });
+    last = shellId;
+    return async (code: string): Promise<ShellEvaluateResponse> =>
+      service.evaluate({ shellId, evaluationId: randomUUID(), code });
+  };
+  const run = await open();
+  return { run, open, stop: () => service.stop(last), asked, printed, logger, forget };
 }
 
 const json = (outcome: ShellEvaluateResponse['outcome']): unknown => {
@@ -305,6 +312,191 @@ describe('passwordPrompt()', () => {
     const { outcome } = await run('while (true) { try { passwordPrompt() } catch {} }');
     expect(outcome).toMatchObject({ kind: 'stopped', reason: 'stop' });
     expect(asking).toHaveBeenCalledOnce();
+  });
+});
+
+async function signIn(user: string, password: string): Promise<void> {
+  const uri = new URL(server.getUri());
+  uri.username = encodeURIComponent(user);
+  uri.password = encodeURIComponent(password);
+  uri.searchParams.set('authSource', 'su');
+  const signedIn = new MongoClient(uri.href, { serverSelectionTimeoutMS: 2_000 });
+  try {
+    await signedIn.connect();
+    await signedIn.db('su').command({ ping: 1 });
+  } finally {
+    await signedIn.close();
+  }
+}
+
+describe('commands with a password', () => {
+  const SECRET = 'hunter2 "marker\\ é';
+
+  it('creates a user who can sign in with the password', async () => {
+    const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    const created = await run(
+      'db.createUser({ user: "bob", pwd: passwordPrompt(), roles: ["read"] })',
+    );
+    expect(json(created.outcome)).toEqual(OK);
+    await expect(signIn('bob', SECRET)).resolves.toBeUndefined();
+    await expect(signIn('bob', 'the wrong one')).rejects.toThrow();
+    await expect(signIn('bob', '[password]')).rejects.toThrow();
+  });
+
+  it('changes a password, by either method', async () => {
+    const answers = ['first new one', 'second new one'];
+    const { run } = await openShell({ ask: () => Promise.resolve(answers.shift()) });
+    await run('db.changeUserPassword("ann", passwordPrompt())');
+    await expect(signIn('ann', 'first new one')).resolves.toBeUndefined();
+    await expect(signIn('ann', 'not-a-real-secret')).rejects.toThrow();
+    await run('db.updateUser("ann", { pwd: passwordPrompt() })');
+    await expect(signIn('ann', 'second new one')).resolves.toBeUndefined();
+    await expect(signIn('ann', 'first new one')).rejects.toThrow();
+  });
+
+  it('works through runCommand, and after an await', async () => {
+    const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    await run('db.runCommand({ createUser: "bob", pwd: passwordPrompt(), roles: [] })');
+    await expect(signIn('bob', SECRET)).resolves.toBeUndefined();
+    await run(
+      'await null; await db.createUser({ user: "cid", pwd: await passwordPrompt(), roles: [] })',
+    );
+    await expect(signIn('cid', SECRET)).resolves.toBeUndefined();
+  });
+
+  it('takes a password once, and only in the input that asked', async () => {
+    const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    const twice = await run(`
+      const p = passwordPrompt();
+      db.createUser({ user: "bob", pwd: p, roles: [] });
+      db.createUser({ user: "cid", pwd: p, roles: [] });
+    `);
+    expect(failed(twice.outcome)).toContain('works once');
+    await expect(signIn('bob', SECRET)).resolves.toBeUndefined();
+    expect(await userInfo('cid')).toBeUndefined();
+
+    await run('const later = passwordPrompt()');
+    expect(
+      failed((await run('db.createUser({ user: "dan", pwd: later, roles: [] })')).outcome),
+    ).toContain('works once');
+    expect(await userInfo('dan')).toBeUndefined();
+  });
+
+  it('refuses an id it never gave', async () => {
+    const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    const made = await run(
+      'db.runCommand({ createUser: "bob", pwd: { $burrowlyPassword: "00000000-0000-4000-8000-000000000000" }, roles: [] })',
+    );
+    expect(failed(made.outcome)).toContain('works once');
+    expect(await userInfo('bob')).toBeUndefined();
+  });
+
+  it('shows a refusal for a user that exists, with no password in it', async () => {
+    const { run, logger } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    const { outcome } = await run(
+      'db.createUser({ user: "ann", pwd: passwordPrompt(), roles: [] })',
+    );
+    expect(failed(outcome)).toContain('already exists');
+    expect(JSON.stringify(outcome)).not.toContain('hunter2');
+    expect(
+      JSON.stringify([vi.mocked(logger.info).mock.calls, vi.mocked(logger.warn).mock.calls]),
+    ).not.toContain('hunter2');
+  });
+
+  it('refuses in a session', async () => {
+    const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
+    const inSession = await run(
+      'db.getMongo().startSession().getDatabase("su").createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })',
+    );
+    expect(failed(inSession.outcome)).toContain('cannot run in a session');
+    expect(await userInfo('bob')).toBeUndefined();
+  });
+
+  it('takes an input back out of history when a typed password shows only at run time', async () => {
+    const { run, forget } = await openShell();
+    const code = 'db.runCommand({ createUser: "bob", ["p" + "wd"]: "x" + "y", roles: [] })';
+    await run(code);
+    expect(forget).toHaveBeenCalledExactlyOnceWith(
+      { connectionId: CONNECTION_ID, database: 'su' },
+      code,
+    );
+  });
+});
+
+describe('reading current operations while a password is sent', () => {
+  const MARKER = 'hunter2-marker';
+  const holdCreateUser = () =>
+    setup.db('admin').command({
+      configureFailPoint: 'failCommand',
+      mode: { times: 1 },
+      data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS: 800 },
+    });
+
+  it.each([
+    ['db.currentOp()', 'db.currentOp({ $all: true })'],
+    ['a $currentOp pipeline', 'db.getSiblingDB("admin").aggregate([{ $currentOp: {} }]).toArray()'],
+    [
+      'a command that aggregates',
+      'db.adminCommand({ aggregate: 1, pipeline: [{ $currentOp: {} }], cursor: {} })',
+    ],
+  ])('never shows the password to %s, from another shell', async (_name, read) => {
+    const { run, open } = await openShell({ ask: () => Promise.resolve(MARKER) });
+    const other = await open();
+    await holdCreateUser();
+    const creating = run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = Date.now();
+    const { outcome } = await other(read);
+    expect(Date.now() - started).toBeGreaterThan(200);
+    expect(outcome.kind).toBe('value');
+    expect(JSON.stringify(outcome)).not.toContain(MARKER);
+    expect(json((await creating).outcome)).toEqual(OK);
+  });
+
+  it('holds back a read in the same input, however it is started', async () => {
+    const { run, printed } = await openShell({ ask: () => Promise.resolve(MARKER) });
+    await holdCreateUser();
+    const { outcome } = await run(`
+      await null;
+      const password = await passwordPrompt();
+      const creating = db.createUser({ user: "bob", pwd: password, roles: [] });
+      const seen = [];
+      for (let i = 0; i < 5; i++) {
+        seen.push(await db.getSiblingDB("admin").aggregate([{ $currentOp: {} }]).toArray());
+      }
+      await creating;
+      print(seen.length, JSON.stringify(seen));
+    `);
+    expect(outcome.kind).toBe('none');
+    expect(printed.join('\n')).toMatch(/^5 /);
+    expect(printed.join('\n')).not.toContain(MARKER);
+    await expect(signIn('bob', MARKER)).resolves.toBeUndefined();
+  });
+
+  it('kills a held command on Stop, leaving no user, and opens the gate after', async () => {
+    const { run, open, stop } = await openShell({ ask: () => Promise.resolve(MARKER) });
+    await setup.db('admin').command({
+      configureFailPoint: 'failCommand',
+      mode: { times: 1 },
+      data: { failCommands: ['createUser'], blockConnection: true, blockTimeMS: 20_000 },
+    });
+    const creating = run('db.createUser({ user: "bob", pwd: passwordPrompt(), roles: [] })');
+    const held = () =>
+      setup
+        .db('admin')
+        .aggregate([
+          { $currentOp: { allUsers: true } },
+          { $match: { 'command.createUser': 'bob' } },
+        ])
+        .toArray();
+    await vi.waitFor(async () => expect(await held()).toHaveLength(1), { timeout: 3_000 });
+    stop();
+    expect((await creating).outcome).toMatchObject({ kind: 'stopped', reason: 'stop' });
+    // Stop's kill is sent without waiting: wait for the operation to leave the server.
+    await vi.waitFor(async () => expect(await held()).toEqual([]), { timeout: 3_000 });
+    expect(await userInfo('bob')).toBeUndefined();
+    const other = await open();
+    expect((await other('db.currentOp()')).outcome.kind).toBe('value');
   });
 });
 

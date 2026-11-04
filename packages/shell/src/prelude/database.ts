@@ -2,6 +2,7 @@
 
 import { andThen, argument, drive, requestFlow } from './call';
 import { Bulk, type BulkTarget } from './bulk';
+import { commandWithPassword } from './password';
 import { Cursor } from './cursor';
 import { Explainable } from './explain';
 import { ChangeStream } from './watch';
@@ -502,7 +503,7 @@ export class Database {
       op: 'runCommand',
       database: this.#name,
       ...this[IN_SESSION],
-      command: argument('command', document),
+      command: argument('command', commandWithPassword(document)),
     });
   }
 
@@ -580,6 +581,14 @@ export class Database {
     return this.runCommand({
       updateUser: nameArgument(name, 'updateUser', 'user'),
       ...optionsArgument(update),
+      ...writeConcern(concern),
+    });
+  }
+
+  changeUserPassword(name: unknown, password: unknown, concern?: unknown): unknown {
+    return this.runCommand({
+      updateUser: nameArgument(name, 'changeUserPassword', 'user'),
+      pwd: password,
       ...writeConcern(concern),
     });
   }

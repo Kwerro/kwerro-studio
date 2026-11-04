@@ -80,6 +80,9 @@ export const shellDatabaseWrites = [
 export type ShellWriteMethod =
   (typeof shellCollectionWrites)[number] | (typeof shellDatabaseWrites)[number];
 
+/** How a user command's `pwd` names a password from `passwordPrompt()`: `{ <field>: id }`. */
+export const SHELL_PASSWORD_FIELD = '$burrowlyPassword';
+
 /**
  * What the prelude asks main to do: the shell's only way to reach a server.
  * A fixed list; main runs each kind with code written for it, and never

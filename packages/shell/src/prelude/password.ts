@@ -10,6 +10,8 @@ import { SHELL_TEXT } from './shell-text';
  */
 
 const SHOWN = '[password]';
+/** How a command names its password, which main knows as SHELL_PASSWORD_FIELD. */
+const PASSWORD_FIELD = '$burrowlyPassword';
 const ids = new WeakMap<PasswordHandle, string>();
 
 export class PasswordHandle {
@@ -32,7 +34,9 @@ export function passwordHandle(id: string): PasswordHandle {
   return Object.freeze(handle);
 }
 
-/** The id of a handle `passwordPrompt()` returned; undefined for anything else. */
-export function passwordHandleId(value: unknown): string | undefined {
-  return value instanceof PasswordHandle ? ids.get(value) : undefined;
+/** A command as main takes it: a handle in its `pwd` becomes the id, which is data. */
+export function commandWithPassword(command: object): object {
+  const { pwd } = command as { pwd?: unknown };
+  const id = pwd instanceof PasswordHandle ? ids.get(pwd) : undefined;
+  return id === undefined ? command : { ...command, pwd: { [PASSWORD_FIELD]: id } };
 }

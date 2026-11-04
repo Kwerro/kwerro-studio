@@ -26,8 +26,9 @@ import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { OutputBatcher } from './output-batcher';
+import { PasswordGate } from './password-gate';
 import type { ShellHistory } from './shell-history';
-import { shellComment } from './shell-commands';
+import { TypedPasswordError, shellComment } from './shell-commands';
 import { ShellCursors, runShellRead, shellCallError } from './shell-reads';
 import { ShellSessions } from './shell-sessions';
 import { ShellStreams, type ShellWatchService } from './shell-watch';
@@ -59,7 +60,7 @@ export interface ShellServiceOptions {
   readOnly: (connectionId: string) => Promise<boolean>;
   /** Starts a host; `ShellProcess.start` with the utility process in the app. */
   startProcess: (options: Pick<ShellProcessOptions, 'onEnded'>) => Promise<ShellProcess>;
-  history: Pick<ShellHistory, 'record'>;
+  history: Pick<ShellHistory, 'record' | 'forget'>;
   /** Runs the shell's writes, as it runs Script mode's, and kills a stopped input's operations. */
   writes: ShellWriteContext['writes'] & Pick<WriteService, 'killOperations'>;
   /** Opens and reads the shell's change streams. */
@@ -88,8 +89,9 @@ interface Shell extends ShellRef {
   sessions: ShellSessions;
   /** Passwords from `passwordPrompt()`, by the id the shell holds; gone when its input ends. */
   passwords: Map<string, string>;
-  /** The running input, and what aborts its database calls. */
-  running: { evaluationId: string; calls: AbortController } | undefined;
+  /** The running input, where it is kept in history, and what aborts its database calls. */
+  running:
+    { evaluationId: string; code: string; ref: ShellRef; calls: AbortController } | undefined;
 }
 
 /**
@@ -108,6 +110,8 @@ export class ShellService {
     string,
     { shellId: string; answer: (answer: ConfirmAnswer) => void }
   >();
+  /** Across every shell, since any of them could list another's operations. */
+  private readonly passwordGate = new PasswordGate();
 
   constructor(private readonly options: ShellServiceOptions) {}
 
@@ -158,19 +162,18 @@ export class ShellService {
       throw new UserFacingError('INVALID_REQUEST', 'The shell is still running an input.');
     }
     // An input is kept as it starts; a history that cannot be written must not stop it.
-    void this.options.history
-      .record({ connectionId: shell.connectionId, database: shell.database }, code)
-      .catch((error: unknown) => {
-        this.options.logger.warn('shell.history_not_recorded', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
+    const ref = { connectionId: shell.connectionId, database: shell.database };
+    void this.options.history.record(ref, code).catch((error: unknown) => {
+      this.options.logger.warn('shell.history_not_recorded', {
+        code: (error as NodeJS.ErrnoException).code ?? 'unknown',
       });
+    });
     const output = new OutputBatcher({
       send: (lines, dropped) => this.options.sendOutput({ shellId, evaluationId, lines, dropped }),
     });
     this.setStatus(shell, 'running');
     const calls = new AbortController();
-    const running = { evaluationId, calls };
+    const running = { evaluationId, code, ref, calls };
     shell.running = running;
     const timeLimitMs = this.options.timeLimitMs ?? SHELL_TIME_LIMIT_MS;
     // The host stops busy code at the limit; this ends what it waits for in main
@@ -232,15 +235,23 @@ export class ShellService {
         cursors: shell.cursors,
         streams: shell.streams,
         sessions: shell.sessions,
+        passwordGate: this.passwordGate,
         writes: {
           connectionId: shell.connectionId,
           writes: this.options.writes,
           confirm: (write) => this.confirm(shell, evaluationId, write, signal),
           stopInput: () => this.stop(shell.id),
+          takePassword: (id) => {
+            const password = shell.passwords.get(id);
+            shell.passwords.delete(id);
+            return password;
+          },
+          passwordGate: this.passwordGate,
           signal,
         },
       });
     } catch (error: unknown) {
+      if (error instanceof TypedPasswordError) this.forgetInput(shell);
       const failure = shellCallError(error, signal);
       this.options.logger.info('shell.call_failed', {
         operation: operation.op,
@@ -248,6 +259,16 @@ export class ShellService {
       });
       return { ok: false, error: failure };
     }
+  }
+
+  /** Takes the running input out of history: it held a password its text did not show. */
+  private forgetInput({ running }: Shell): void {
+    if (!running) return;
+    this.options.history.forget(running.ref, running.code).catch((error: unknown) => {
+      this.options.logger.warn('shell.history_not_forgotten', {
+        code: (error as NodeJS.ErrnoException).code ?? 'unknown',
+      });
+    });
   }
 
   /** `passwordPrompt()`: keeps the password here, and gives the shell an id standing for it. */

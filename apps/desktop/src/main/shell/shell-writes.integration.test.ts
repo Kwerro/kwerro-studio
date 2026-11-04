@@ -96,7 +96,7 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
     client: () => client,
     readOnly: () => Promise.resolve(options.readOnly ?? false),
     startProcess: ({ onEnded }) => startEngineHost(logger, onEnded),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     // No change streams here: shell-watch.integration.test.ts has them.
     watches: {} as never,

@@ -35,6 +35,28 @@ const REFUSALS = new Map<number, string>([
 ]);
 
 /**
+ * Maps a driver error from a user or role command. The server's refusal says
+ * what it refused and quotes names, so it is shown, like a refused query. One
+ * that quotes the password is not: the raw text is checked, as the shown text
+ * is shortened and could cut the password in two.
+ */
+export function toUserCommandError(error: unknown, password?: string): UserFacingError {
+  const { message, errmsg } = (error ?? {}) as { message?: unknown; errmsg?: unknown };
+  const quoted = (text: unknown) => typeof text === 'string' && text.includes(password ?? '');
+  if (password !== undefined && (quoted(message) || quoted(errmsg))) {
+    return new UserFacingError(
+      'WRITE_REFUSED',
+      'The server refused this. Its message is not shown.',
+    );
+  }
+  const mapped = toBrowseError(error);
+  const detail = numericCode(error) === undefined ? undefined : serverMessage(error);
+  return mapped.code === 'DATABASE_ERROR' && detail
+    ? new UserFacingError('WRITE_REFUSED', `The server refused this: ${detail}`)
+    : mapped;
+}
+
+/**
  * Maps a driver error from a write to a user-facing error. The server's own
  * message is added to refusals, shortened: it says which rule or key was
  * hit, and may quote the user's values. It goes to the user only; the logs

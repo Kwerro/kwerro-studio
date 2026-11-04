@@ -86,6 +86,7 @@ function setUp(
         ...(onEnded && { onEnded }),
       }),
     history: {
+      forget: () => Promise.resolve(),
       record: (shellRef, code) => {
         recorded.push([shellRef, code]);
         return options.record?.() ?? Promise.resolve();

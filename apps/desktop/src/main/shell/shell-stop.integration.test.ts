@@ -132,7 +132,7 @@ function openShell(options: { timeLimitMs?: number } = {}) {
     readOnly: () => Promise.resolve(false),
     startProcess: ({ onEnded }) =>
       ShellProcess.start({ fork: () => new WorkerChild(), logger, ...(onEnded && { onEnded }) }),
-    history: { record: () => Promise.resolve() },
+    history: { record: () => Promise.resolve(), forget: () => Promise.resolve() },
     writes,
     // No change streams here: shell-watch.integration.test.ts has them.
     watches: {} as never,

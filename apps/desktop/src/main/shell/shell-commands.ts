@@ -2,6 +2,7 @@
 
 import type { Document } from 'mongodb';
 import { fitsKind, mentionsWriteStage, type BsonDocument, type BsonValue } from '@burrowly/core';
+import { SHELL_PASSWORD_FIELD } from '@burrowly/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import {
   READ_COMMANDS,
@@ -261,7 +262,32 @@ const userCommand = (
   user: { asks },
 });
 
+/** A `pwd` as the prelude sends one from `passwordPrompt()`: an id, never a password. */
+const isPasswordHandle: Check = (value) => {
+  if (value.type !== 'document' || value.fields.length !== 1) return false;
+  const [field] = value.fields;
+  return field?.[0] === SHELL_PASSWORD_FIELD && field[1].type === 'string';
+};
+
+/** The id in a checked command's `pwd`, if it has one. */
+export function passwordIdOf(command: Document): string | undefined {
+  const pwd = command['pwd'] as Record<string, unknown> | undefined;
+  const id = pwd?.[SHELL_PASSWORD_FIELD];
+  return typeof id === 'string' ? id : undefined;
+}
+
+/** A password typed into the shell: refused, and its input taken back out of history. */
+export class TypedPasswordError extends UserFacingError {
+  constructor(name: string) {
+    super(
+      'INVALID_QUERY',
+      `${name} was not sent: the shell takes a password only from passwordPrompt(), so it is never in what you type. For example, pwd: passwordPrompt().`,
+    );
+  }
+}
+
 const USER_FIELDS = {
+  pwd: isPasswordHandle,
   customData: isDocument,
   roles: isRoles,
   authenticationRestrictions: isDocuments,
@@ -343,17 +369,14 @@ export function checkShellCommand(
   }
   const rule = Object.hasOwn(TABLE, name) ? TABLE[name] : undefined;
   if (!rule) return unknown();
+  // Before the read-only check, so such an input leaves history on every connection.
+  const pwd = rule.user && document.fields.find(([key]) => key === 'pwd')?.[1];
+  if (pwd && !isPasswordHandle(pwd)) throw new TypedPasswordError(name);
   const category = typeof rule.category === 'function' ? rule.category(document) : rule.category;
   if (category === 'write' && options.readOnly) {
     throw new UserFacingError(
       'READ_ONLY',
       `This connection is read-only, and ${name} changes data or the deployment, so it was not sent.`,
-    );
-  }
-  if (rule.user && document.fields.some(([key]) => key === 'pwd')) {
-    throw new UserFacingError(
-      'INVALID_QUERY',
-      `${name} was not sent: the shell takes a password only from passwordPrompt(), so it is never in what you type. For example, pwd: passwordPrompt().`,
     );
   }
   const invalid = (): never => {

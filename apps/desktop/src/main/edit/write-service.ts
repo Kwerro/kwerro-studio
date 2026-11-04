@@ -42,7 +42,7 @@ import {
   type UpdateDocumentResponse,
   type UpdateOutcome,
 } from '@burrowly/shared';
-import { numericCode, queryRejection, serverMessage, toBrowseError } from '../browse/browse-errors';
+import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
 import type { ConnectionStore } from '../connections/connection-store';
@@ -67,7 +67,7 @@ import {
   scriptWritePartial,
   type ScriptWritePlan,
 } from './script-writes';
-import { toWriteError } from './write-errors';
+import { toUserCommandError, toWriteError } from './write-errors';
 import { writePipeline, type WritePipeline } from './write-pipeline';
 
 const DEFAULT_MAX_TIME_MS = 30_000;
@@ -93,22 +93,6 @@ const PIPELINE_WRITE_ERRORS: OperationErrors = {
   toError: (error) => {
     const mapped = toWriteError(error);
     return mapped.code === 'WRITE_REFUSED' ? mapped : (queryRejection(error) ?? mapped);
-  },
-  logPrefix: 'edit',
-};
-
-/**
- * A user or role command: the server's refusal says what it refused (no such
- * user, a role already there) and quotes only names, so it is shown like a
- * refused query, and never logged.
- */
-const USER_COMMAND_ERRORS: OperationErrors = {
-  toError: (error) => {
-    const mapped = toBrowseError(error);
-    const detail = numericCode(error) === undefined ? undefined : serverMessage(error);
-    return mapped.code === 'DATABASE_ERROR' && detail
-      ? new UserFacingError('WRITE_REFUSED', `The server refused this: ${detail}`)
-      : mapped;
   },
   logPrefix: 'edit',
 };
@@ -963,21 +947,23 @@ export class WriteService {
   /**
    * Runs a user or role command from the shell, as its command table checked
    * it (main/shell/shell-commands.ts). A successful reply says nothing more
-   * than `ok`, so nothing of it is kept.
+   * than `ok`, so nothing of it is kept. It takes no signal: Stop kills it on
+   * the server, and until the server answers, the shell's password gate must
+   * stay shut, as the server may still show the command.
    */
   async userCommand(
     connectionId: string,
     database: string,
     name: string,
     command: Document,
-    signal: AbortSignal,
   ): Promise<void> {
+    const password = typeof command['pwd'] === 'string' ? command['pwd'] : undefined;
     await this.write(
       `shell_${name}`,
       connectionId,
-      (client) => client.db(database).command(command, { signal }),
+      (client) => client.db(database).command(command),
       undefined,
-      USER_COMMAND_ERRORS,
+      { toError: (error) => toUserCommandError(error, password), logPrefix: 'edit' },
     );
     this.options.logger.info('edit.user_command_done', { operation: name });
   }

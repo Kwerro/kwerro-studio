@@ -15,7 +15,8 @@ import {
 } from '@burrowly/shared';
 import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
-import type { CheckedShellCommand } from './shell-commands';
+import type { PasswordGate } from './password-gate';
+import { passwordIdOf, type CheckedShellCommand } from './shell-commands';
 
 /*
  * The shell's writes. Each is written out as a Script-mode statement, with
@@ -33,7 +34,8 @@ import type { CheckedShellCommand } from './shell-commands';
  *
  * User and role commands have no Script statement: they are sent as the
  * command table checked them, through WriteService. They ask by the rules
- * in the table: dropping by name, taking access away with a yes.
+ * in the table: dropping by name, taking access away with a yes. A password
+ * replaces its id in the command as the last step, and only here.
  */
 
 export type ConfirmAnswer = { confirmed: false } | { confirmed: true; confirmation?: string };
@@ -48,6 +50,9 @@ export interface ShellWriteContext {
   confirm: (write: ShellConfirmRequest['write']) => Promise<ConfirmAnswer>;
   /** Stops the input: a cancelled write ends it, as Cancel promises. */
   stopInput: () => void;
+  /** The password an id stands for, once: it is gone from the shell afterwards. */
+  takePassword: (id: string) => string | undefined;
+  passwordGate: Pick<PasswordGate, 'sendingPassword'>;
   signal: AbortSignal;
 }
 
@@ -289,7 +294,20 @@ export async function runUserCommand(
       throw new WriteFailure(`Type the name, ${target}, to confirm.`);
     }
   }
-  await context.writes.userCommand(context.connectionId, database, name, command, context.signal);
+  const send = (sent: typeof command) =>
+    context.writes.userCommand(context.connectionId, database, name, sent);
+  const id = passwordIdOf(command);
+  if (id === undefined) {
+    await send(command);
+    return ok(OK);
+  }
+  const pwd = context.takePassword(id);
+  if (pwd === undefined) {
+    throw new WriteFailure(
+      'A password from passwordPrompt() works once, in the input that asked for it. Ask again.',
+    );
+  }
+  await context.passwordGate.sendingPassword(() => send({ ...command, pwd }));
   return ok(OK);
 }
 

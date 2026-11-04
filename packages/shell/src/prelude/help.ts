@@ -217,6 +217,10 @@ const TOPICS = {
         'updateUser(name, changes, writeConcern?)',
         'Changes a user; replacing its roles asks first.',
       ),
+      changeUserPassword: entry(
+        'changeUserPassword(name, passwordPrompt(), writeConcern?)',
+        'Sets a user’s password.',
+      ),
       dropUser: entry('dropUser(name, writeConcern?)', 'Drops a user, after you type its name.'),
       grantRolesToUser: entry(
         'grantRolesToUser(name, [roles], writeConcern?)',

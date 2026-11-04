@@ -3,7 +3,12 @@
 import { BSON, Int32, type Document } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { parseCanonical } from '@burrowly/core';
-import { SHELL_COMMAND_NAMES, checkShellCommand } from './shell-commands';
+import {
+  SHELL_COMMAND_NAMES,
+  TypedPasswordError,
+  checkShellCommand,
+  passwordIdOf,
+} from './shell-commands';
 
 const evaluationId = '0f8f6a4e-7b1c-4c4e-9a43-4c2e6f1d2b3a';
 const comment = `burrowly-shell:${evaluationId}`;
@@ -178,15 +183,37 @@ describe('the shell command table', () => {
       );
     });
 
-    it('refuses a typed password, without repeating it', () => {
+    it('refuses a typed password on every connection, without repeating it', () => {
       for (const command of [
         { createUser: 'ann', pwd: 'hunter2', roles: [] },
         { updateUser: 'ann', pwd: 'hunter2' },
+        { updateUser: 'ann', pwd: { nested: 'hunter2' } },
+        { updateUser: 'ann', pwd: { $burrowlyPassword: 'id', more: 'hunter2' } },
+        { updateUser: 'ann', pwd: { $burrowlyPassword: 1 } },
+        { dropUser: 'ann', pwd: 'hunter2' },
       ]) {
-        expect(() => check(command)).toThrow(/passwordPrompt\(\)/);
-        expect(() => check(command)).not.toThrow(/hunter2/);
+        for (const readOnly of [false, true]) {
+          expect(() => check(command, readOnly)).toThrow(TypedPasswordError);
+          expect(() => check(command, readOnly)).not.toThrow(/hunter2/);
+        }
+      }
+    });
+
+    it('takes the id of a password from passwordPrompt(), only where a password goes', () => {
+      const pwd = { $burrowlyPassword: 'the-id' };
+      for (const command of [
+        { createUser: 'ann', pwd, roles: [] },
+        { updateUser: 'ann', pwd },
+      ]) {
+        const checked = check(command);
+        expect(passwordIdOf(checked.command)).toBe('the-id');
         expect(() => check(command, true)).toThrow(/read-only/);
       }
+      expect(() => check({ dropUser: 'ann', pwd })).toThrow(/a field is not one/);
+      expect(() => check({ grantRolesToUser: 'ann', roles: [], pwd })).toThrow(
+        /a field is not one/,
+      );
+      expect(passwordIdOf(check({ dropUser: 'ann' }).command)).toBeUndefined();
     });
 
     it('never drops every user or role at once', () => {
