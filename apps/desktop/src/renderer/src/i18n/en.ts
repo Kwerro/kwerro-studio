@@ -1336,6 +1336,11 @@ export const en = {
   'shell.stopped.stop': 'Stopped.',
   'shell.stopped.cancelled':
     'You cancelled the write, so the input stopped there. What ran before it stays done.',
+  'passwordPrompt.label': 'Password',
+  'passwordPrompt.note':
+    'A shell input asked for this. It goes to the server and is never shown to the shell, kept or logged.',
+  'passwordPrompt.submit': 'OK',
+  'passwordPrompt.cancel': 'Cancel',
   'shell.confirm.title': 'Run this write?',
   'shell.confirm.paused':
     'The shell input is paused here. Cancel stops it; what ran before stays done.',

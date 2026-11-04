@@ -192,6 +192,24 @@ export const ShellConfirmResponseSchema = z.object({
 });
 export type ShellConfirmResponse = z.infer<typeof ShellConfirmResponseSchema>;
 
+/** The longest password `passwordPrompt()` takes. */
+export const SHELL_PASSWORD_MAX_LENGTH = 1024;
+
+/**
+ * The password prompt's answer. Only the prompt window may send it, and it
+ * may send nothing else; Cancel closes the window instead.
+ */
+export const ShellPasswordAnswerSchema = z.strictObject({
+  password: z.string().min(1).max(SHELL_PASSWORD_MAX_LENGTH),
+});
+export type ShellPasswordAnswer = z.infer<typeof ShellPasswordAnswerSchema>;
+
+export const ShellPasswordResponseSchema = z.object({
+  /** False when no prompt waits (its input stopped or ended). */
+  accepted: z.boolean(),
+});
+export type ShellPasswordResponse = z.infer<typeof ShellPasswordResponseSchema>;
+
 /** Collection names one `shell:complete` answer lists. */
 export const SHELL_COMPLETE_MAX_COLLECTIONS = 1_000;
 

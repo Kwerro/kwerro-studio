@@ -74,7 +74,13 @@ type Answer = (request: ShellConfirmRequest) => { confirmed: boolean; confirmati
 const typeTheName: Answer = ({ write }) =>
   write.kind === 'user' ? { confirmed: true, confirmation: write.name } : { confirmed: true };
 
-async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) {
+async function openShell(
+  options: {
+    readOnly?: boolean;
+    answer?: Answer;
+    ask?: () => Promise<string | undefined>;
+  } = {},
+) {
   const logger = makeLogger();
   const profiles = {
     profile: vi.fn(() => Promise.resolve({ readOnly: options.readOnly ?? false })),
@@ -82,6 +88,7 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
   const operations = new ReadOperations({ sessions: { client: () => client }, logger });
   const writes = new WriteService({ profiles, operations, logger });
   const asked: ShellConfirmRequest['write'][] = [];
+  const printed: string[] = [];
   const answer = options.answer ?? typeTheName;
   const service: ShellService = new ShellService({
     client: () => client,
@@ -90,8 +97,9 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
     history: { record: () => Promise.resolve() },
     writes,
     watches: {} as never,
-    sendOutput: () => undefined,
+    sendOutput: ({ lines }) => printed.push(...lines),
     sendStatus: () => undefined,
+    askPassword: options.ask ?? (() => Promise.resolve(undefined)),
     sendConfirm: (request) => {
       asked.push(request.write);
       setTimeout(
@@ -109,7 +117,7 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
   const { shellId } = await service.open({ connectionId: CONNECTION_ID, database: 'su' });
   const run = async (code: string): Promise<ShellEvaluateResponse> =>
     service.evaluate({ shellId, evaluationId: randomUUID(), code });
-  return { run, asked, logger };
+  return { run, asked, printed, logger };
 }
 
 const json = (outcome: ShellEvaluateResponse['outcome']): unknown => {
@@ -247,6 +255,56 @@ describe('role commands', () => {
       ['updateRole', 'yes'],
       ['dropRole', 'name'],
     ]);
+  });
+});
+
+describe('passwordPrompt()', () => {
+  const SECRET = 'hunter2-marker';
+  const ask = () => Promise.resolve(SECRET);
+
+  it('returns a stand-in that shows no password however it is read', async () => {
+    const { run, printed } = await openShell({ ask });
+    const { outcome } = await run(`
+      const p = passwordPrompt();
+      print(p);
+      print(String(p), "" + p, JSON.stringify(p), JSON.stringify({ a: p }));
+      printjson({ a: p, b: [p] });
+      print(Object.keys(p).length, Object.getOwnPropertyNames(p).length, Object.isFrozen(p));
+      p
+    `);
+    expect(outcome).toEqual({ kind: 'value', display: { type: 'text', text: '[password]' } });
+    expect(printed.join('\n')).not.toContain(SECRET);
+    expect(printed[0]).toBe('[password]');
+    expect(printed[3]).toBe('0 0 true');
+  });
+
+  it('works after an await, and answers the same way', async () => {
+    const { run, printed } = await openShell({ ask });
+    await run('await null; const p = await passwordPrompt(); print(p)');
+    expect(printed).toEqual(['[password]']);
+  });
+
+  it('cannot be stored or sent as data', async () => {
+    const { run } = await openShell({ ask });
+    expect(failed((await run('db.t.insertOne({ x: passwordPrompt() })')).outcome)).toContain(
+      'cannot be sent',
+    );
+    expect(await db().collection('t').countDocuments()).toBe(0);
+  });
+
+  it('is refused on a read-only connection, before asking', async () => {
+    const asking = vi.fn(ask);
+    const { run } = await openShell({ readOnly: true, ask: asking });
+    expect(failed((await run('passwordPrompt()')).outcome)).toContain('read-only');
+    expect(asking).not.toHaveBeenCalled();
+  });
+
+  it('stops the input on Cancel, so a loop that catches cannot ask again', async () => {
+    const asking = vi.fn(() => Promise.resolve(undefined));
+    const { run } = await openShell({ ask: asking });
+    const { outcome } = await run('while (true) { try { passwordPrompt() } catch {} }');
+    expect(outcome).toMatchObject({ kind: 'stopped', reason: 'stop' });
+    expect(asking).toHaveBeenCalledOnce();
   });
 });
 

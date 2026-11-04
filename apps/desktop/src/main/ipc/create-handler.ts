@@ -23,7 +23,7 @@ export interface IpcCallContext {
 
 export interface CreateHandlerOptions {
   logger: Logger;
-  isTrustedSender: (senderUrl: string | undefined) => boolean;
+  isTrustedSender: (senderUrl: string | undefined, channel: IpcChannel) => boolean;
 }
 
 /**
@@ -40,7 +40,7 @@ export function createIpcHandler<C extends IpcChannel>(
   const { request: requestSchema, response: responseSchema } = ipcContract[channel];
 
   return async (context, rawRequest) => {
-    if (!isTrustedSender(context.senderUrl)) {
+    if (!isTrustedSender(context.senderUrl, channel)) {
       logger.warn('ipc.rejected_sender', { channel });
       return ipcFail('FORBIDDEN', 'This request is not allowed.');
     }

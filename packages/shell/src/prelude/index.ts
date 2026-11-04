@@ -22,7 +22,7 @@ import {
   makeUuid,
   setRandomSource,
 } from './bson';
-import { drive, requestFlow, setCallHost, type CallHost } from './call';
+import { andThen, drive, requestFlow, setCallHost, type CallHost } from './call';
 import { Bulk, BulkFind } from './bulk';
 import { attachHelp, topicHelp } from './help';
 import { ReplicaSet, Sharding } from './replica';
@@ -35,6 +35,7 @@ import { displayOf, type Display } from './display';
 import { EXPLAINS, Explainable } from './explain';
 import { CUT_SHORT, inspect } from './inspect';
 import { PRINT_MAX_LENGTH, VALUE_MAX_LENGTH } from './limits';
+import { passwordHandle } from './password';
 import { SHELL_TEXT } from './shell-text';
 
 /*
@@ -185,6 +186,10 @@ function install(host: HostBridge): void {
 
   define('show', (what: unknown): unknown =>
     show(String(what), database(), (text) => host.print(text)),
+  );
+
+  define('passwordPrompt', (): unknown =>
+    andThen(drive(requestFlow({ op: 'passwordPrompt' })), (id) => passwordHandle(String(id))),
   );
 
   attachHelp(Database, 'database');

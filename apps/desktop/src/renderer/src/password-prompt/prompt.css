@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+@import '@burrowly/ui/styles.css';
+
+body {
+  margin: 0;
+  background: var(--bw-color-surface);
+  color: var(--bw-color-text);
+  font: 14px var(--bw-font-sans);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bw-space-2);
+  padding: var(--bw-space-4);
+}
+
+label {
+  font-weight: 600;
+}
+
+input {
+  padding: var(--bw-space-2);
+  border: 1px solid var(--bw-color-border);
+  border-radius: var(--bw-radius-sm);
+  background: var(--bw-color-bg);
+  color: inherit;
+  font: inherit;
+}
+
+p {
+  margin: 0;
+  color: var(--bw-color-text-muted);
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--bw-space-2);
+  margin-top: var(--bw-space-2);
+}
+
+button {
+  padding: var(--bw-space-1) var(--bw-space-3);
+  border: 1px solid var(--bw-color-border);
+  border-radius: var(--bw-radius-sm);
+  background: var(--bw-color-surface);
+  color: inherit;
+  font: inherit;
+}
+
+button.primary {
+  border-color: var(--bw-color-primary);
+  background: var(--bw-color-primary);
+  color: var(--bw-color-on-primary);
+}
+
+button:disabled {
+  opacity: 0.5;
+}

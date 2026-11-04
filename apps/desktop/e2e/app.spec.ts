@@ -12,6 +12,7 @@ import {
   test,
   type ElectronApplication,
   type Locator,
+  type Page,
 } from '@playwright/test';
 import {
   SSH_PASSWORD,
@@ -2457,6 +2458,13 @@ async function shellInput(scope: Locator): Promise<Locator> {
   return input;
 }
 
+/** Presses a key that closes the page's window, which cuts the press short. */
+async function pressAndClose(page: Page, key: string): Promise<void> {
+  const closed = page.waitForEvent('close');
+  await page.keyboard.press(key).catch(() => undefined);
+  await closed;
+}
+
 /** Types into the shell input and presses Enter, once it has focus. */
 async function enterInput(input: Locator, text: string): Promise<void> {
   await expect(input.locator('.monaco-editor')).toHaveClass(/\bfocused\b/);
@@ -2670,6 +2678,41 @@ test('runs JavaScript in a shell tab, with history, Clear, Restart and Stop', as
     await expect(confirm).toBeHidden();
     await expect(status).toHaveText('Ready');
     expect(await users()).toEqual([]);
+
+    // passwordPrompt() asks in a window of its own; the shell gets only a stand-in.
+    await input.click();
+    const answered = app.waitForEvent('window');
+    await enterInput(input, 'print(passwordPrompt())');
+    const prompt = await answered;
+    await expect(prompt.getByLabel('Password')).toBeFocused();
+    await expect(status).toHaveText('Running…');
+    await prompt.keyboard.type('not-a-secret');
+    await pressAndClose(prompt, 'Enter');
+    await expect(entries.last().getByTestId('shell-print')).toHaveText('[password]');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
+
+    // Escape cancels it, which stops the input.
+    await input.click();
+    const cancelled = app.waitForEvent('window');
+    await enterInput(input, 'passwordPrompt()');
+    const toCancel = await cancelled;
+    await expect(toCancel.getByLabel('Password')).toBeFocused();
+    await pressAndClose(toCancel, 'Escape');
+    await expect(entries.last()).toContainText('Stopped.');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
+
+    // Stop in the main window closes it.
+    await input.click();
+    const stopped = app.waitForEvent('window');
+    await enterInput(input, 'passwordPrompt()');
+    const toStop = await stopped;
+    await expect(toStop.getByLabel('Password')).toBeFocused();
+    await panel.getByRole('button', { name: 'Stop' }).click();
+    await expect(entries.last()).toContainText('Stopped.');
+    await expect(status).toHaveText('Ready');
+    await expect.poll(() => app.windows().length).toBe(1);
   } finally {
     await check.close();
   }

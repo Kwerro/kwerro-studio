@@ -19,6 +19,7 @@ import type { QueryStore } from '../query/query-store';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
 import type { WatchService } from '../script/watch-service';
+import type { PasswordPrompts } from '../shell/password-prompts';
 import type { ShellHistory } from '../shell/shell-history';
 import type { ShellService } from '../shell/shell-service';
 import type { Logger } from '../logger';
@@ -113,6 +114,7 @@ export function createHandlers(deps: {
     'open' | 'evaluate' | 'stop' | 'restart' | 'close' | 'answerConfirm' | 'complete' | 'globals'
   >;
   shellHistory: Pick<ShellHistory, 'list' | 'delete' | 'forgetConnection'>;
+  passwordPrompts: Pick<PasswordPrompts, 'answer'>;
   logger: Logger;
 }): {
   [C in IpcChannel]: IpcHandler<C>;
@@ -281,5 +283,6 @@ export function createHandlers(deps: {
     'shell:confirm': (request) => deps.shells.answerConfirm(request),
     'shell:complete': (request) => deps.shells.complete(request),
     'shell:globals': (request) => deps.shells.globals(request),
+    'shell-password:answer': ({ password }) => deps.passwordPrompts.answer(password),
   };
 }

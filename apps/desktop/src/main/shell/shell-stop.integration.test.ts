@@ -138,6 +138,7 @@ function openShell(options: { timeLimitMs?: number } = {}) {
     watches: {} as never,
     sendOutput: () => undefined,
     sendStatus: (status) => statuses.push(status),
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: () => undefined,
     logger,
     ...(options.timeLimitMs !== undefined && { timeLimitMs: options.timeLimitMs }),

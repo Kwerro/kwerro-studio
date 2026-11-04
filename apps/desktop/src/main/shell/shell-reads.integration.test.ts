@@ -87,7 +87,9 @@ async function openShell(client: MongoClient, { database = 'shell', readOnly = f
       onPrint: (text) => printed.push(text),
       onCall: async (raw): Promise<ShellCallReply> => {
         const operation = ShellOperationSchema.parse(raw);
-        if (operation.op === 'use') return { ok: true, ejson: 'null' };
+        if (operation.op === 'use' || operation.op === 'passwordPrompt') {
+          return { ok: true, ejson: 'null' };
+        }
         try {
           return await runShellRead(operation, { client, readOnly, evaluationId, signal, cursors });
         } catch (error: unknown) {

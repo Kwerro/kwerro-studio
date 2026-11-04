@@ -108,6 +108,8 @@ import {
   ShellConfirmResponseSchema,
   ShellGlobalsRequestSchema,
   ShellGlobalsResponseSchema,
+  ShellPasswordAnswerSchema,
+  ShellPasswordResponseSchema,
   ShellEvaluateRequestSchema,
   ShellEvaluateResponseSchema,
   ShellHistoryDeleteRequestSchema,
@@ -458,6 +460,11 @@ export const ipcContract = {
   'shell:globals': {
     request: ShellGlobalsRequestSchema,
     response: ShellGlobalsResponseSchema,
+  },
+  /** Only from the password prompt's window: see `createIpcSenderCheck`. */
+  'shell-password:answer': {
+    request: ShellPasswordAnswerSchema,
+    response: ShellPasswordResponseSchema,
   },
 } as const satisfies Record<string, { request: z.ZodType; response: z.ZodType }>;
 

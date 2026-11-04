@@ -58,6 +58,9 @@ export const SHELL_MAX_CURSORS = 32;
 /** The most Extended JSON one batch of documents carries. */
 const BATCH_BUDGET = SHELL_VALUE_MAX_LENGTH - 1024;
 
+/** The operations that reach a server; the shell service answers the others itself. */
+type ShellReadOperation = Exclude<ShellOperation, { op: 'use' | 'passwordPrompt' }>;
+
 const canonical = (value: unknown): string => BSON.EJSON.stringify(value, { relaxed: false });
 
 /** An error written for the shell's user; its message reaches the output, never the logs. */
@@ -335,14 +338,14 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
  * signal, or on a cursor that outlives the input that opened it.
  */
 export function runShellRead(
-  operation: Exclude<ShellOperation, { op: 'use' }>,
+  operation: ShellReadOperation,
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
   return untilAborted(read(operation, context), context.signal);
 }
 
 async function read(
-  operation: Exclude<ShellOperation, { op: 'use' }>,
+  operation: ShellReadOperation,
   context: ShellReadContext,
 ): Promise<ShellCallReply> {
   const { client, evaluationId, signal, cursors } = context;

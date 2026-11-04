@@ -24,10 +24,17 @@ import { openFileDialogOptions } from './open-file';
 import { codeDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { forkShellHost } from './shell/fork-shell-host';
+import { PasswordPrompts } from './shell/password-prompts';
+import { openPasswordWindow } from './shell/password-window';
 import { ShellHistory } from './shell/shell-history';
 import { ShellProcess } from './shell/shell-process';
 import { ShellService } from './shell/shell-service';
-import { createTrustedOriginCheck, isAllowedExternalUrl } from './security/trusted-origin';
+import {
+  createIpcSenderCheck,
+  createPasswordPromptCheck,
+  createTrustedOriginCheck,
+  isAllowedExternalUrl,
+} from './security/trusted-origin';
 
 const logger = createLogger();
 
@@ -41,6 +48,19 @@ const isTrustedUrl = createTrustedOriginCheck({
   devServerUrl,
   rendererFileUrl: pathToFileURL(rendererFile).href,
 });
+
+const promptFile = join(__dirname, '../renderer/password-prompt.html');
+const isPasswordPromptUrl = createPasswordPromptCheck({
+  devServerUrl,
+  promptFileUrl: pathToFileURL(promptFile).href,
+});
+
+/** The main window, without the password prompt, which is its child. */
+const mainWindows = (): BrowserWindow[] =>
+  BrowserWindow.getAllWindows().filter((window) => !window.getParentWindow());
+
+/** What ends with the page in the main window, when it reloads or closes. */
+const mainWindowResets: Array<() => void> = [];
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -63,6 +83,9 @@ function createMainWindow(): BrowserWindow {
   });
 
   window.once('ready-to-show', () => window.show());
+  const reset = () => mainWindowResets.forEach((run) => run());
+  window.webContents.on('did-start-loading', reset);
+  window.webContents.on('destroyed', reset);
 
   if (devServerUrl) {
     void window.loadURL(devServerUrl);
@@ -107,7 +130,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    const [existing] = BrowserWindow.getAllWindows();
+    const [existing] = mainWindows();
     if (existing) {
       if (existing.isMinimized()) existing.restore();
       existing.focus();
@@ -132,10 +155,9 @@ if (!app.requestSingleInstanceLock()) {
       secrets,
       logger,
     });
-    const sendEvent = createEventSender(
-      () => BrowserWindow.getAllWindows().map((window) => window.webContents),
-      { logger },
-    );
+    const sendEvent = createEventSender(() => mainWindows().map((window) => window.webContents), {
+      logger,
+    });
     const sessions = new ConnectionService({
       store: connections,
       logger,
@@ -173,16 +195,24 @@ if (!app.requestSingleInstanceLock()) {
     const aggregate = new AggregateService({ operations, logger });
     const scripts = new ScriptRunner({ operations, logger });
     // Change streams belong to the window that opened them: a reload or close stops them all.
-    app.on('web-contents-created', (_event, contents) => {
-      contents.on('did-start-loading', () => watches.stopAll());
-      contents.on('destroyed', () => watches.stopAll());
-    });
+    mainWindowResets.push(() => watches.stopAll());
     app.once('before-quit', () => watches.stopAll());
     const shellHistory = new ShellHistory({
       file: join(userData, 'shell-history.json'),
       logger,
       remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
     });
+    const passwordPrompts = new PasswordPrompts((title) =>
+      openPasswordWindow({
+        title,
+        parent: mainWindows()[0],
+        preload: join(__dirname, '../preload/password-prompt.js'),
+        load: (window) =>
+          void (devServerUrl
+            ? window.loadURL(new URL('password-prompt.html', devServerUrl).href)
+            : window.loadFile(promptFile)),
+      }),
+    );
     const shells = new ShellService({
       client: (id) => sessions.client(id),
       readOnly: async (id) => (await connections.profile(id))?.readOnly ?? true,
@@ -194,13 +224,14 @@ if (!app.requestSingleInstanceLock()) {
       sendOutput: (output) => sendEvent('shell:output', output),
       sendStatus: (status) => sendEvent('shell:status', status),
       sendConfirm: (request) => sendEvent('shell:confirm-request', request),
+      askPassword: async (connectionId, signal) => {
+        const name = (await connections.profile(connectionId))?.name ?? 'Burrowly';
+        return passwordPrompts.ask(`Password: ${name}`, signal);
+      },
       logger,
     });
     // Shells belong to the window that opened them: a reload or close ends them all.
-    app.on('web-contents-created', (_event, contents) => {
-      contents.on('did-start-loading', () => shells.closeAll());
-      contents.on('destroyed', () => shells.closeAll());
-    });
+    mainWindowResets.push(() => shells.closeAll());
     app.once('before-quit', () => shells.closeAll());
     const pipelines = new PipelineStore({
       file: join(userData, 'pipelines.json'),
@@ -259,15 +290,19 @@ if (!app.requestSingleInstanceLock()) {
           }),
         shells,
         shellHistory,
+        passwordPrompts,
         logger,
       }),
-      { logger, isTrustedSender: isTrustedUrl },
+      {
+        logger,
+        isTrustedSender: createIpcSenderCheck({ isTrustedUrl, isPasswordPromptUrl }),
+      },
     );
     createMainWindow();
     logger.info('app.ready', { version: app.getVersion() });
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+      if (mainWindows().length === 0) createMainWindow();
     });
   });
 

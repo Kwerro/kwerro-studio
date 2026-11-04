@@ -91,6 +91,11 @@ export type ShellWriteMethod =
 export const ShellOperationSchema = z.discriminatedUnion('op', [
   /** `use`: the shell's database from now on. */
   z.strictObject({ op: z.literal('use'), database: DatabaseSchema }),
+  /**
+   * `passwordPrompt()`: main asks in a window of its own, keeps the password,
+   * and answers with an id that stands for it. The password never comes here.
+   */
+  z.strictObject({ op: z.literal('passwordPrompt') }),
   z.strictObject({ op: z.literal('listDatabases') }),
   z.strictObject({
     op: z.literal('listCollections'),

@@ -2,7 +2,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { buildContentSecurityPolicy } from './csp';
-import { createTrustedOriginCheck, isAllowedExternalUrl } from './trusted-origin';
+import {
+  createIpcSenderCheck,
+  createPasswordPromptCheck,
+  createTrustedOriginCheck,
+  isAllowedExternalUrl,
+} from './trusted-origin';
 
 describe('createTrustedOriginCheck', () => {
   const prod = createTrustedOriginCheck({
@@ -30,6 +35,56 @@ describe('createTrustedOriginCheck', () => {
   it('rejects missing and malformed URLs', () => {
     expect(prod(undefined)).toBe(false);
     expect(prod('not a url')).toBe(false);
+  });
+});
+
+describe('the password prompt’s page', () => {
+  const rendererFileUrl = 'file:///app/out/renderer/index.html';
+  const promptFileUrl = 'file:///app/out/renderer/password-prompt.html';
+  const prod = createPasswordPromptCheck({ devServerUrl: undefined, promptFileUrl });
+  const dev = createPasswordPromptCheck({
+    devServerUrl: 'http://localhost:5173/',
+    promptFileUrl,
+  });
+
+  it('is that page alone', () => {
+    expect(prod(promptFileUrl)).toBe(true);
+    expect(prod(rendererFileUrl)).toBe(false);
+    expect(prod('file:///other/password-prompt.html')).toBe(false);
+    expect(prod('https://example.com/password-prompt.html')).toBe(false);
+    expect(prod(undefined)).toBe(false);
+    expect(prod('not a url')).toBe(false);
+    expect(dev('http://localhost:5173/password-prompt.html')).toBe(true);
+    expect(dev('http://localhost:5173/')).toBe(false);
+    expect(dev('http://localhost:9999/password-prompt.html')).toBe(false);
+  });
+
+  const allowed = (dev: boolean) =>
+    createIpcSenderCheck({
+      isTrustedUrl: createTrustedOriginCheck({
+        devServerUrl: dev ? 'http://localhost:5173/' : undefined,
+        rendererFileUrl,
+      }),
+      isPasswordPromptUrl: createPasswordPromptCheck({
+        devServerUrl: dev ? 'http://localhost:5173/' : undefined,
+        promptFileUrl,
+      }),
+    });
+
+  it('may send the answer and nothing else, and the main renderer may not send it', () => {
+    expect(allowed(false)(promptFileUrl, 'shell-password:answer')).toBe(true);
+    expect(allowed(false)(promptFileUrl, 'shell:evaluate')).toBe(false);
+    expect(allowed(false)(rendererFileUrl, 'shell-password:answer')).toBe(false);
+    expect(allowed(false)(rendererFileUrl, 'shell:evaluate')).toBe(true);
+    expect(allowed(false)('https://example.com/', 'shell-password:answer')).toBe(false);
+  });
+
+  it('holds on the dev server too, which trusts its whole origin', () => {
+    const prompt = 'http://localhost:5173/password-prompt.html';
+    expect(allowed(true)(prompt, 'shell-password:answer')).toBe(true);
+    expect(allowed(true)(prompt, 'shell:evaluate')).toBe(false);
+    expect(allowed(true)('http://localhost:5173/', 'shell-password:answer')).toBe(false);
+    expect(allowed(true)('http://localhost:5173/', 'shell:evaluate')).toBe(true);
   });
 });
 

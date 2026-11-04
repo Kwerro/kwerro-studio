@@ -102,6 +102,7 @@ async function openShell(options: { readOnly?: boolean; answer?: Answer } = {}) 
     watches: {} as never,
     sendOutput: () => undefined,
     sendStatus: () => undefined,
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: (request) => {
       asked.push(request);
       setTimeout(

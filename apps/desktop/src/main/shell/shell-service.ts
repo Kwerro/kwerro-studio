@@ -68,6 +68,8 @@ export interface ShellServiceOptions {
   sendStatus: (status: ShellStatusEvent) => void;
   /** Asks the renderer to confirm a destructive write; answered through `answerConfirm`. */
   sendConfirm: (request: ShellConfirmRequest) => void;
+  /** Asks for a password in main's window; undefined for none, also when `signal` ends the wait. */
+  askPassword: (connectionId: string, signal: AbortSignal) => Promise<string | undefined>;
   logger: Logger;
   timeLimitMs?: number;
   newId?: () => string;
@@ -84,6 +86,8 @@ interface Shell extends ShellRef {
   streams: ShellStreams;
   /** Unlike cursors and streams, sessions outlive the input that started them. */
   sessions: ShellSessions;
+  /** Passwords from `passwordPrompt()`, by the id the shell holds; gone when its input ends. */
+  passwords: Map<string, string>;
   /** The running input, and what aborts its database calls. */
   running: { evaluationId: string; calls: AbortController } | undefined;
 }
@@ -118,6 +122,7 @@ export class ShellService {
       cursors: new ShellCursors(),
       streams: new ShellStreams(this.options.watches, ref.connectionId),
       sessions: new ShellSessions(),
+      passwords: new Map(),
       running: undefined,
     };
     this.shells.set(shell.id, shell);
@@ -176,6 +181,7 @@ export class ShellService {
     });
     clearTimeout(limit);
     calls.abort();
+    shell.passwords.clear();
     if (shell.running === running) shell.running = undefined;
     shell.streams.endEvaluation(evaluationId);
     if (run.outcome.kind === 'stopped' || run.outcome.kind === 'hostEnded') {
@@ -210,6 +216,7 @@ export class ShellService {
     try {
       // Read for each call, so a profile made read-only applies at once.
       const readOnly = await this.options.readOnly(shell.connectionId).catch(() => true);
+      if (operation.op === 'passwordPrompt') return await this.askPassword(shell, readOnly, signal);
       return await runShellRead(operation, {
         client,
         readOnly,
@@ -234,6 +241,31 @@ export class ShellService {
       });
       return { ok: false, error: failure };
     }
+  }
+
+  /** `passwordPrompt()`: keeps the password here, and gives the shell an id standing for it. */
+  private async askPassword(
+    shell: Shell,
+    readOnly: boolean,
+    signal: AbortSignal,
+  ): Promise<ShellCallReply> {
+    if (readOnly) {
+      throw new UserFacingError(
+        'READ_ONLY',
+        'This connection is read-only, so nothing here takes a password.',
+      );
+    }
+    const password = await this.options.askPassword(shell.connectionId, signal);
+    this.options.logger.info('shell.password_prompt', { answered: password !== undefined });
+    signal.throwIfAborted();
+    if (password === undefined) {
+      this.stop(shell.id);
+      throw new UserFacingError('CANCELLED', 'The password prompt was cancelled.');
+    }
+    // An id no one can guess, whatever `newId` the service was given.
+    const id = randomUUID();
+    shell.passwords.set(id, password);
+    return { ok: true, ejson: JSON.stringify(id) };
   }
 
   /** Asks the user about a destructive write; unconfirmed if the input ends first. */

@@ -81,6 +81,7 @@ async function openShell(options: { on?: MongoClient } = {}) {
     watches,
     sendOutput: ({ lines }) => printed.push(...lines),
     sendStatus: () => undefined,
+    askPassword: () => Promise.resolve(undefined),
     sendConfirm: (request) =>
       setTimeout(() => service.answerConfirm({ ...request, confirmed: true }), 0),
     logger,

@@ -149,6 +149,10 @@ const TOPICS = {
       it: entry('it', 'The next 20 documents of the last cursor shown.'),
       db: entry('db', 'The current database; db.<collection> names a collection.'),
       print: entry('print(…), printjson(value)', 'Prints values to the output.'),
+      passwordPrompt: entry(
+        'passwordPrompt()',
+        'Asks for a password in a window of its own, for pwd; the shell never sees it.',
+      ),
       cls: entry('cls', 'Clears the output.'),
       dbHelp: entry('db.help()', 'Database methods.'),
       collectionHelp: entry('db.<collection>.help()', 'Collection methods.'),
