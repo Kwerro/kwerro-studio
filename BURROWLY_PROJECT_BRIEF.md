@@ -743,7 +743,7 @@ The Shell's user and role commands, left out of Milestone 7 because they handle 
 >   - The prompt window is not verified by hand on Windows and Linux; see the manual checklist.
 
 ### Milestone 8: Data movement
-- [ ] Import/export: JSON, CSV, BSON with field mapping and progress
+- [ ] Import/export: JSON(Extended, Relaxed, Canonical), CSV, BSON with field mapping and progress
 - [ ] Dump and restore for collections and databases
 
 ### Milestone 9: Analysis and ops
