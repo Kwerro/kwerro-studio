@@ -9,7 +9,7 @@ forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods) and
-> 7 (shell) are complete. You can save, test and open
+> 7 (shell) and 7.5 (shell users and roles) are complete. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -24,6 +24,8 @@ forever.
 > indexes, collections) after a preview and a confirmation. A Shell tab runs JavaScript, as in
 > mongosh: variables, loops, cursors, writes, change streams, transactions and help, with
 > completion as you type, sandboxed in its own process and asking before anything destructive.
+> It manages users and roles too, taking passwords in a window of their own, so they stay out
+> of the shell's text and history.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 

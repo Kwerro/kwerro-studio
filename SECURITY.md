@@ -132,7 +132,7 @@ impact, should be reported to those projects.
   - Main runs the calls with the same rules as Script mode. Commands go through the shell's
     command table, which checks each command's name and every field. Read-only connections get
     only reads, refused before anything is sent, and commands not in the table are refused on
-    every connection. User and role management is not offered yet. Writes go through the write
+    every connection. Writes go through the write
     service; destructive ones (drops, changes to every document, dropping every index) wait for
     the user to confirm, by name where Script mode asks for it.
   - Every operation has a server-side limit of at most 30 s and carries the comment
@@ -143,4 +143,27 @@ impact, should be reported to those projects.
   - Inputs, printed output, values and server messages are never logged; only operation names,
     error codes and counts. Inputs are kept in `shell-history.json`, readable by the user only,
     under the same history setting as queries.
+- **Passwords in the Shell.** User commands take a password only from `passwordPrompt()`:
+  - It asks in a window main owns: sandboxed, with the same CSP as the main window. The answer
+    goes to main on a channel that only that window may use, and the main window's preload does
+    not offer it. Neither the main renderer nor the shell's process ever receives it.
+  - The shell gets a stand-in holding a random id. Main swaps the password in as the last step
+    before sending, and forgets it when the input ends. The stand-in is not data, so it cannot
+    be inserted or sent to any other command.
+  - A `pwd` written in the input is refused on every connection. An input that may hold a
+    password is not kept in history, and one found in `shell-history.json` is removed. The
+    input itself still appears in the tab's output, as the user typed it there.
+  - A server refusal that quotes the password is replaced whole. Passwords and user names are
+    never logged.
+  - While the server hashes a password it shows the whole command, password included, in
+    `$currentOp`, and users can always list their own operations. So main never lets a password
+    command overlap a shell read that can list current operations, from any shell.
+  - What this does not cover:
+    - Other users on the server with the `inprog` privilege can read the password in
+      `$currentOp` for those few milliseconds. That is how MongoDB behaves with any client.
+    - `$currentOp` run from Script mode or the Aggregation tab at that same instant is not
+      held back, and could show the password on screen. It would not reach the shell's process.
+    - Reading `admin.system.users` returns the stored SCRAM hashes to a user allowed to read
+      it. Burrowly does not filter them, as the server does not.
+    - Changing your own password does not update the password saved on the connection.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.

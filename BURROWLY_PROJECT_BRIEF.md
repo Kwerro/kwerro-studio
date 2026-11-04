@@ -701,12 +701,46 @@ A Shell tab that runs JavaScript against the connection, as mongosh does, with B
 >   - Shell state is not kept across restarts.
 >   - Not verified by hand on Windows and Linux, nor on sharded clusters or Atlas; see the manual checklist.
 
-### Milestone 7.5: Shell user and role management
+### Milestone 7.5: Shell user and role management ✅ (completed 2026-11-04)
 The Shell's user and role commands, left out of Milestone 7 because they handle passwords.
-- [ ] `passwordPrompt()`, asking in a dialog shown by main, so a password never passes through the shell's text or history
-- [ ] `db.createUser`, `db.updateUser`, `db.changeUserPassword`, `db.dropUser`, `db.grantRolesToUser`, `db.revokeRolesFromUser`, and the role commands (`createRole`, `updateRole`, `dropRole`, `grantPrivilegesToRole` and the like), in the command table as writes, destructive ones confirmed
-- [ ] History redaction: inputs with a password literal are not kept, or kept with it removed
-- [ ] Tests showing passwords are never logged, kept in history or sent to the renderer
+- [x] `passwordPrompt()`, asking in a window main owns, so a password never passes through the shell's text, output or history. The shell gets a stand-in that prints `[password]`; main swaps the password in as the last step before sending
+- [x] `db.createUser`, `db.updateUser`, `db.changeUserPassword`, `db.dropUser`, `db.grantRolesToUser`, `db.revokeRolesFromUser`, and the role commands (`createRole`, `updateRole`, `dropRole`, `grantPrivilegesToRole`, `revokePrivilegesFromRole`, `grantRolesToRole`, `revokeRolesFromRole`), in the command table as writes, destructive ones confirmed, refused on read-only connections, with help entries
+- [x] History redaction: an input that may hold a password is not kept, one found in the file is removed, and one that turns out to hold a password at run time is taken back out
+- [x] Tests showing passwords are never logged, kept in history, sent to the renderer or the shell's process, or echoed in errors
+
+> **Notes (2026-11-04):**
+> - **Decisions.**
+>   - A `pwd` written in the input is refused on every connection; only a stand-in from `passwordPrompt()` is accepted.
+>   - History drops such inputs rather than editing them. Only the safe forms (`pwd: passwordPrompt()`, `changeUserPassword(x, passwordPrompt())`) are kept.
+>   - A stand-in works once, in the input that asked for it. It is not data, so it cannot be inserted or sent to any other command.
+>   - The prompt is a window of its own, because Electron has no native text prompt. It is not modal, so Stop can still be pressed. Cancel stops the input, so a loop that catches errors cannot ask again.
+>   - `dropUser` and `dropRole` ask for the name. `revoke…` commands, and `updateUser`/`updateRole` replacing roles, privileges or authentication restrictions, ask yes or no. Creating, granting and changing a password ask nothing.
+>   - `dropAllUsersFromDatabase` and `dropAllRolesFromDatabase` stay refused. `digestPassword` is refused. User commands are refused in a session.
+>   - `show users` and the read helpers are unchanged.
+> - **New dependencies:** none.
+> - **New IPC:** `shell-password:answer`, accepted only from the prompt window and not in the main preload. `shell:confirm-request` gains a `user` kind. No new push event. The host protocol gains the operation `passwordPrompt`. No change to the CSP, whose tag the prompt page also carries, or to credential handling.
+> - **The window:** `main/index.ts` closed every shell when any web contents started loading and pushed events to every window, so both now apply to the main window only.
+> - **Server facts** (probed on mongod 8.2.6).
+>   - **`$currentOp` shows `pwd` in plain text while the server hashes the password:** 177,386 of 209,076 polls saw it across 3,008 `updateUser` calls, with no failpoint. A user can always list their own operations.
+>   - It never reached `mongod.log` or the profiler, and no error quoted it.
+>   - The driver blanks `createUser` and `updateUser` in command monitoring, so tests prove a password by signing in with it.
+> - **Built differently from the plan:**
+>   - **`PasswordGate` is new** (`main/shell/password-gate.ts`), because of the `$currentOp` finding. Across every shell, a password command never overlaps a read that can list current operations. Filtering replies would not work, since a pipeline can transform the value on the server.
+>   - `WriteService.userCommand` takes no abort signal, so the gate stays shut until the server answers. Stop still ends the wait at once and kills the command on the server.
+>   - The prompt is one at a time across the app, not per shell, because its answer carries no id.
+>   - A refusal that quotes the password is replaced whole, checked on the server's raw text, so a shortened message cannot show part of it.
+>   - Main's time limit now fires 250 ms after the host's, which fixed a race that reported the limit as an ordinary failure.
+> - **Tests.** Unit tests for the history check, command table, gate, prompts, error mapping and trusted senders. Integration tests against a real server for every command, confirmations, read-only refusals, sign-in with the password, and Stop and the time limit during a command held by a failpoint. A leak suite records logs, the console, every host message, events, responses and files, and searches them for a marker password in each encoding; a canary proves the recorders work, and nine leaks injected by hand were all caught. E2E: the real prompt window, sign-in, a changed password, a refused typed password, and a search of the data directory, log, page and pushed events. Manual checklist: [docs/manual-testing/shell.md](docs/manual-testing/shell.md).
+> - **Known limitations:**
+>   - Script mode and the Aggregation tab are not held back by the gate. Their results reach the renderer rather than the shell, so `$currentOp` run there in the same instant as a password command could show the password on screen.
+>   - Other users on the server with the `inprog` privilege can see the password in `$currentOp` during those milliseconds. That is how MongoDB behaves with any client.
+>   - `db.getSiblingDB("admin").system.users.find()` returns stored SCRAM hashes to a user allowed to read them, as the server does for any client.
+>   - Changing your own password does not update the password saved on the connection.
+>   - One prompt at a time across the app, and a stand-in does not last past its input.
+>   - The history check is deliberately broad: `db.passwords.find()` and `pwd: await passwordPrompt()` are left out of history.
+>   - When main takes an input out of history at run time, the tab's Up-arrow list keeps it in memory until the tab closes. It never reaches disk.
+>   - `await (x)()` compiles as a script calling a function named `await`, so it fails with "'await' is not defined" (from Milestone 7).
+>   - The prompt window is not verified by hand on Windows and Linux; see the manual checklist.
 
 ### Milestone 8: Data movement
 - [ ] Import/export: JSON, CSV, BSON with field mapping and progress

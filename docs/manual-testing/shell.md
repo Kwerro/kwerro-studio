@@ -11,6 +11,8 @@ in a worker thread. It covers:
   a failpoint), the time limit, the memory cap and a crashed host
 - change streams, sessions and transactions, bulk builders, explain, `rs` reads and help
 - completion, syntax marks, history, Clear and Restart, in the packaged-like build
+- user and role commands, `passwordPrompt()` in its real window, sign-in with the password,
+  and a search of logs, host messages, events, history and the data directory for it
 
 What CI cannot reach is below: sharded clusters, Atlas, users with narrow roles, very large
 outputs, long runs, and each platform's process sandbox. Run these before a release that
@@ -35,6 +37,24 @@ apps/desktop/release/<version>/<platform>` must print "shell engine evaluated 1 
 | P8  | Type `db.` and pick a collection; type `db.c.find().`; type `let x = ;` and pause.     | Collections then methods; only cursor methods; `let x = ;` underlined, with the error on hover.     |
 | P9  | Run `for (let i = 0; i < 20000; i++) print(i)`.                                        | The output keeps the last 10,000 lines and says how many were dropped; the UI stays responsive.     |
 | P10 | Turn off "Remember query history" for the connection, run an input, restart the app.   | The input is not in the history picker.                                                             |
+
+## Users and passwords
+
+CI proves these on all three platforms' runners, but not how the prompt window looks and
+behaves on each desktop. Run them on a server with authentication on, as a user with
+`userAdmin` on the database.
+
+| #   | Step                                                                                                            | Expected                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| U1  | `db.createUser({ user: "bob", pwd: passwordPrompt(), roles: ["read"] })`, and type a password.                  | A window above the main one, focused, titled with the connection; `{ ok: 1 }`; `bob` can sign in. |
+| U2  | Run `passwordPrompt()`, then press Stop in the main window.                                                     | The window closes; "Stopped."                                                                     |
+| U3  | Run `passwordPrompt()`, then Escape; again, then close the window with the OS's control.                        | "Stopped." each time.                                                                             |
+| U4  | Open a prompt, then switch windows, move the main window and minimise it.                                       | The prompt stays reachable, and stays above the main window where the OS allows it.               |
+| U5  | Open a prompt, then reload the main window (development build).                                                 | The prompt closes.                                                                                |
+| U6  | Answer a prompt, then search the data directory and the app's log for the password.                             | Not found.                                                                                        |
+| U7  | `db.dropUser("bob")`.                                                                                           | Asks for the name; drops after it is typed.                                                       |
+| U8  | Sign in as a user with no `userAdmin` and run `db.createUser({ user: "x", pwd: passwordPrompt(), roles: [] })`. | The server's refusal, shown without the password.                                                 |
+| U9  | On a read-only connection, run `passwordPrompt()`.                                                              | Refused at once, with no window.                                                                  |
 
 ## Sharded cluster
 
