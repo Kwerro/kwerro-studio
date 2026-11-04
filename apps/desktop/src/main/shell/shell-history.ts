@@ -7,6 +7,7 @@ import {
   SHELL_HISTORY_PER_DATABASE,
   SHELL_HISTORY_TOTAL,
   ShellHistoryEntrySchema,
+  mayHoldPassword,
   type ShellHistoryDeleteRequest,
   type ShellHistoryEntry,
   type ShellHistoryListResponse,
@@ -34,13 +35,20 @@ export interface ShellHistoryOptions {
 const sameRef = (a: ShellRef, b: ShellRef): boolean =>
   a.connectionId === b.connectionId && a.database === b.database;
 
+/** Whether an entry in the file, valid or not, has an input that may hold a password. */
+function holdsPassword(entry: unknown): boolean {
+  const code = (entry as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && mayHoldPassword(code);
+}
+
 /**
  * The inputs run in shells, per connection and database, in
  * `shell-history.json`. Newest first: running an input again moves it to the
  * top. Kept the way `TextStore` keeps query history (one operation at a
  * time, invalid entries written back untouched), but keyed by database
  * rather than collection, with larger limits, and with no saved inputs.
- * Never logs an input: only counts.
+ * An input that may hold a password is never kept, and one found in the file
+ * is removed from it. Never logs an input: only counts.
  */
 export class ShellHistory {
   private history: ShellHistoryEntry[] | undefined;
@@ -54,11 +62,12 @@ export class ShellHistory {
     this.newId = options.newId ?? randomUUID;
   }
 
-  /** Keeps an input; does nothing when the connection does not remember history or it is too long. */
+  /** Keeps an input; does nothing when the connection does not remember history, it is too long, or it may hold a password. */
   record(ref: ShellRef, code: string): Promise<void> {
     return this.serialised(async () => {
       const text = code.trim();
       if (text.length === 0 || text.length > SHELL_HISTORY_ENTRY_MAX_LENGTH) return;
+      if (mayHoldPassword(text)) return;
       if (!(await this.options.remembersHistory(ref.connectionId))) return;
       const history = await this.load();
       const entry = ShellHistoryEntrySchema.parse({
@@ -103,6 +112,18 @@ export class ShellHistory {
     });
   }
 
+  /** Takes an input back out: main found it held a password its text did not show. */
+  forget(ref: ShellRef, code: string): Promise<void> {
+    return this.serialised(async () => {
+      const text = code.trim();
+      const history = await this.load();
+      const kept = history.filter((entry) => !sameRef(entry, ref) || entry.code !== text);
+      if (kept.length === history.length) return;
+      this.history = kept;
+      await this.persist(kept);
+    });
+  }
+
   /** Forgets a connection's inputs: its history was switched off, or it was deleted. */
   forgetConnection(connectionId: string): Promise<void> {
     return this.serialised(async () => {
@@ -140,13 +161,25 @@ export class ShellHistory {
       logger.error('shell.history_file_unreadable');
       return history;
     }
+    let removed = 0;
     for (const entry of parsed.data.history) {
+      if (holdsPassword(entry)) {
+        removed += 1;
+        continue;
+      }
       const valid = ShellHistoryEntrySchema.safeParse(entry);
       if (valid.success) history.push(valid.data);
       else this.invalid.push(entry);
     }
     if (this.invalid.length > 0) {
       logger.warn('shell.history_invalid_entries_skipped', { count: this.invalid.length });
+    }
+    if (removed > 0) {
+      // The list stays usable if the file cannot be written; the next load tries again.
+      await this.persist(history).then(
+        () => logger.info('shell.history_passwords_removed', { count: removed }),
+        () => logger.warn('shell.history_passwords_not_removed', { count: removed }),
+      );
     }
     return history;
   }
