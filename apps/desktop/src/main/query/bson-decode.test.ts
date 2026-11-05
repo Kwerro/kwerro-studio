@@ -13,7 +13,8 @@ import {
   Timestamp,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { decodeBsonDocument, toExtendedJsonText } from '@burrowly/core';
+import { decodeBsonDocument, parseJsonFileDocument, toExtendedJsonText } from '@burrowly/core';
+import { toDriverValue } from './to-driver';
 
 /*
  * Burrowly's decoder and text writer against the driver's: what the driver
@@ -100,4 +101,32 @@ describe('against the driver', () => {
       nested: { list: [[new Int32(1)], {}, []] },
     });
   });
+
+  it.each(['canonical', 'extended'] as const)(
+    'reads back the same bytes from a %s file document',
+    (mode) => {
+      const bytes = BSON.serialize({
+        id: new ObjectId('64b7f0c2a1b2c3d4e5f60718'),
+        int: new Int32(-7),
+        long: Long.fromString('9007199254740993'),
+        whole: new Double(1),
+        negativeZero: new Double(-0),
+        fraction: new Double(0.1),
+        decimal: Decimal128.fromString('1.10'),
+        when: new Date(1_700_000_000_000),
+        before: new Date(-1),
+        binary: new Binary(Buffer.from([255, 0, 7]), 128),
+        stamp: new Timestamp({ t: 0xffffffff, i: 1 }),
+        code: new Code('x', { n: new Int32(1) }),
+        max: new MaxKey(),
+        text: 'é☕😀\uFEFF',
+        nested: { list: [[new Int32(1)], {}, []] },
+      });
+      const parsed = parseJsonFileDocument(toExtendedJsonText(decodeBsonDocument(bytes), mode));
+      if (!parsed.ok) throw new Error(parsed.error.code);
+      expect(Buffer.from(BSON.serialize(toDriverValue(parsed.value) as BSON.Document))).toEqual(
+        Buffer.from(bytes),
+      );
+    },
+  );
 });

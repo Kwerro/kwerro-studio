@@ -3,21 +3,15 @@
 import { bytesToBase64 } from '../ejson/base64';
 import type { BsonDocument, BsonValue } from '../ejson/value';
 import { decimal128Text } from './decimal128';
+import { decodeUtf8 } from './utf8';
 
 /** Above the server's own nesting limit, and well within the call stack. */
-const MAX_DEPTH = 200;
+export const MAX_BSON_DEPTH = 200;
 /** Shorter strings are nearly always ASCII, and quicker to read byte by byte. */
 const SHORT_STRING = 32;
 const OBJECT_ID_LENGTH = 12;
 
-// The core has no platform types, but every place it runs has this one.
-declare const TextDecoder: new (
-  label: 'utf-8',
-  options: { fatal: boolean; ignoreBOM: boolean },
-) => { decode: (bytes: Uint8Array) => string };
-
 const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'));
-const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export type BsonDecodeCode =
   'truncated' | 'bad-length' | 'bad-type' | 'bad-utf8' | 'bad-value' | 'too-deep';
@@ -39,7 +33,7 @@ class Reader {
 
   /** A document at `start` that must end by `limit`. Returns the value and where it ended. */
   document(start: number, limit: number, depth: number, array: boolean): [BsonValue, number] {
-    if (depth > MAX_DEPTH) throw new BsonDecodeError('too-deep');
+    if (depth > MAX_BSON_DEPTH) throw new BsonDecodeError('too-deep');
     this.need(start, 4, limit);
     const length = this.view.getInt32(start, true);
     if (length < 5 || length > limit - start) throw new BsonDecodeError('bad-length');
@@ -78,7 +72,7 @@ class Reader {
       if (at === end) return text;
     }
     try {
-      return utf8.decode(this.bytes.subarray(start, end));
+      return decodeUtf8(this.bytes.subarray(start, end));
     } catch {
       throw new BsonDecodeError('bad-utf8');
     }
