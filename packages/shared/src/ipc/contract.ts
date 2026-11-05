@@ -134,6 +134,14 @@ import {
   TestConnectionRequestSchema,
   TestConnectionResultSchema,
 } from '../connections/status';
+import {
+  JobCancelRequestSchema,
+  JobInfoSchema,
+  JobListRequestSchema,
+  JobListResponseSchema,
+  JobResultRequestSchema,
+  JobResultResponseSchema,
+} from '../transfer/jobs';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -333,6 +341,18 @@ export const ipcContract = {
     request: ExportCancelRequestSchema,
     response: CancelResponseSchema,
   },
+  'jobs:list': {
+    request: JobListRequestSchema,
+    response: JobListResponseSchema,
+  },
+  'jobs:cancel': {
+    request: JobCancelRequestSchema,
+    response: CancelResponseSchema,
+  },
+  'jobs:result': {
+    request: JobResultRequestSchema,
+    response: JobResultResponseSchema,
+  },
   'edit:target-info': {
     request: EditTargetRequestSchema,
     response: EditTargetResponseSchema,
@@ -488,6 +508,7 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
 export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
+  'jobs:progress': JobInfoSchema,
   'script:watch-events': WatchEventsSchema,
   'shell:output': ShellOutputSchema,
   'shell:status': ShellStatusEventSchema,

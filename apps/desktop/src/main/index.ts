@@ -12,6 +12,7 @@ import { ScriptRunner } from './script/script-runner';
 import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
+import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
@@ -181,6 +182,11 @@ if (!app.requestSingleInstanceLock()) {
       logger,
       remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
     });
+    const jobs = new JobRunner({
+      logger,
+      send: (job) => sendEvent('jobs:progress', job),
+    });
+    app.once('before-quit', () => jobs.cancelAll());
     const exporter = new Exporter({
       operations,
       logger,
@@ -271,6 +277,7 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        jobs,
         scripts,
         watches,
         writes,

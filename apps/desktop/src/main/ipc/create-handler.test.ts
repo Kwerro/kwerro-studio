@@ -59,6 +59,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     },
     saveExportFile: vi.fn(),
     exporter: { export: vi.fn(), cancel: vi.fn() },
+    jobs: { list: vi.fn(), cancel: vi.fn(), result: vi.fn() },
     scripts: { run: vi.fn(), historyRef: vi.fn() },
     watches: { start: vi.fn(), stop: vi.fn() },
     writes: {
@@ -416,6 +417,18 @@ describe('export handlers', () => {
     jsonMode: 'relaxed',
     formulaProtection: true,
   };
+
+  it('passes job requests to the job runner', async () => {
+    const deps = makeDeps();
+    const jobId = '00000000-0000-4000-8000-000000000001';
+    vi.mocked(deps.jobs.list).mockReturnValue([]);
+    vi.mocked(deps.jobs.cancel).mockReturnValue({ cancelled: true });
+    const handlers = createHandlers(deps);
+    expect(await handlers['jobs:list']({})).toEqual({ jobs: [] });
+    expect(await handlers['jobs:cancel']({ jobId })).toEqual({ cancelled: true });
+    await handlers['jobs:result']({ jobId });
+    expect(deps.jobs.result).toHaveBeenCalledWith(jobId);
+  });
 
   it('asks main for the file, never the renderer, and exports to it', async () => {
     const deps = makeDeps();

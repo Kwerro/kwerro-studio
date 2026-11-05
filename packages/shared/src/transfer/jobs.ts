@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { z } from 'zod';
+import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
+import { DataPositionSchema } from './host-protocol';
+
+export const jobKinds = ['export', 'import', 'dump', 'restore'] as const;
+export type JobKind = (typeof jobKinds)[number];
+
+export const jobStates = ['running', 'cancelling', 'succeeded', 'failed', 'cancelled'] as const;
+export type JobState = (typeof jobStates)[number];
+
+/** Faults a report lists one by one; past it they are only counted. */
+export const JOB_REPORT_MAX_FAILURES = 20;
+
+const CountSchema = z.number().int().nonnegative();
+
+/** A long-running operation, as the UI shows it. Holds no paths and no document values. */
+export const JobInfoSchema = z.object({
+  jobId: z.uuid(),
+  kind: z.enum(jobKinds),
+  connectionId: z.uuid(),
+  database: DatabaseNameSchema.nullable(),
+  collection: CollectionNameSchema.nullable(),
+  state: z.enum(jobStates),
+  startedAt: z.number().int(),
+  finishedAt: z.number().int().nullable(),
+  documents: CountSchema,
+  bytes: CountSchema,
+  /** Null until the job's size is known. */
+  totalBytes: CountSchema.nullable(),
+});
+export type JobInfo = z.infer<typeof JobInfoSchema>;
+
+/** What a job did, kept after it ends so that a reloaded window can still show it. */
+export const JobReportSchema = z.object({
+  written: CountSchema,
+  skipped: CountSchema,
+  failed: CountSchema,
+  /** The first faults, each by position and code. */
+  failures: z
+    .array(DataPositionSchema.extend({ code: z.string().max(64) }))
+    .max(JOB_REPORT_MAX_FAILURES),
+  /** Why the job as a whole stopped. */
+  errorCode: z.string().max(64).nullable(),
+  /** The same for the user, when main has words for it. Never holds file contents. */
+  message: z.string().max(1000).nullable(),
+});
+export type JobReport = z.infer<typeof JobReportSchema>;
+
+export const JobListRequestSchema = z.strictObject({});
+export const JobListResponseSchema = z.object({ jobs: z.array(JobInfoSchema) });
+export type JobListResponse = z.infer<typeof JobListResponseSchema>;
+
+export const JobCancelRequestSchema = z.strictObject({ jobId: z.uuid() });
+export type JobCancelRequest = z.infer<typeof JobCancelRequestSchema>;
+
+export const JobResultRequestSchema = z.strictObject({ jobId: z.uuid() });
+export type JobResultRequest = z.infer<typeof JobResultRequestSchema>;
+
+export const JobResultResponseSchema = z.object({
+  job: JobInfoSchema,
+  /** Null while the job runs. */
+  report: JobReportSchema.nullable(),
+});
+export type JobResultResponse = z.infer<typeof JobResultResponseSchema>;

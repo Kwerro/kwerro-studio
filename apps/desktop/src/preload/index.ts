@@ -86,6 +86,12 @@ const api: BurrowlyApi = {
     cancel: (request) => invoke('export:cancel', request),
     onProgress: (listener) => subscribe('export:progress', listener),
   },
+  jobs: {
+    list: (request) => invoke('jobs:list', request),
+    cancel: (request) => invoke('jobs:cancel', request),
+    result: (request) => invoke('jobs:result', request),
+    onProgress: (listener) => subscribe('jobs:progress', listener),
+  },
   edit: {
     targetInfo: (request) => invoke('edit:target-info', request),
     updateDocument: (request) => invoke('edit:update-document', request),

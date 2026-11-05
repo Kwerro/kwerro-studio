@@ -51,6 +51,13 @@ import type {
   ExportResponse,
 } from '../query/export';
 import type {
+  JobCancelRequest,
+  JobInfo,
+  JobListResponse,
+  JobResultRequest,
+  JobResultResponse,
+} from '../transfer/jobs';
+import type {
   CollectionRef,
   HistoryDeleteRequest,
   HistoryListResponse,
@@ -218,6 +225,15 @@ export interface BurrowlyApi {
     cancel(request: ExportCancelRequest): Promise<CancelResponse>;
     /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
     onProgress(listener: (progress: ExportProgress) => void): () => void;
+  };
+  jobs: {
+    /** Jobs running and recently finished, so a reloaded window can find them again. */
+    list(request: Record<string, never>): Promise<JobListResponse>;
+    cancel(request: JobCancelRequest): Promise<CancelResponse>;
+    /** What a job did, once it has ended. */
+    result(request: JobResultRequest): Promise<JobResultResponse>;
+    /** Subscribes to changes in jobs. Returns a function that unsubscribes. */
+    onProgress(listener: (job: JobInfo) => void): () => void;
   };
   edit: {
     /** What the server allows on a collection: its kind, capped, shard key, in-place edits. */

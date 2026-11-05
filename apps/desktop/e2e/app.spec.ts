@@ -141,6 +141,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'dialog',
       'edit',
       'export',
+      'jobs',
       'query',
       'script',
       'shell',

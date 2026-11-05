@@ -8,6 +8,7 @@
     "playwright.config.ts",
     "src/main",
     "src/preload",
-    "src/shell-host"
+    "src/shell-host",
+    "src/data-host"
   ]
 }
