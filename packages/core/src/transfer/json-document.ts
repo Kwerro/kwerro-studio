@@ -62,6 +62,14 @@ class StrictParser {
     return value;
   }
 
+  /** A whole text that is one value of any type, as a CSV cell may be. */
+  whole(): BsonValue {
+    const value = this.value(0);
+    this.skipSpace();
+    if (this.pos < this.text.length) throw new Failure('trailingInput', this.pos);
+    return value;
+  }
+
   private skipSpace(): void {
     for (; this.pos < this.text.length; this.pos++) {
       const char = this.text.charAt(this.pos);
@@ -235,14 +243,23 @@ class StrictParser {
   }
 }
 
-/** Reads one document of a JSON file. Errors carry a code and an offset, never text. */
-export function parseJsonFileDocument(text: string): QueryParseResult<BsonDocument> {
+function parsed<T>(read: () => T): QueryParseResult<T> {
   try {
-    return { ok: true, value: new StrictParser(text).document() };
+    return { ok: true, value: read() };
   } catch (error: unknown) {
     if (error instanceof Failure) {
       return { ok: false, error: { code: error.code, offset: error.offset, length: 1 } };
     }
     throw error;
   }
+}
+
+/** Reads one document of a JSON file. Errors carry a code and an offset, never text. */
+export function parseJsonFileDocument(text: string): QueryParseResult<BsonDocument> {
+  return parsed(() => new StrictParser(text).document());
+}
+
+/** Reads one value of any type, by the same rules. */
+export function parseJsonFileValue(text: string): QueryParseResult<BsonValue> {
+  return parsed(() => new StrictParser(text).whole());
 }
