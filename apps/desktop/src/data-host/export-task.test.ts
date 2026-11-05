@@ -49,13 +49,12 @@ const batchOf = (...documents: Uint8Array[]): DataBatch => ({
 describe('the export task', () => {
   it('writes BSON as it came, even what decoding and encoding would change', async () => {
     // A NaN with a payload: a double holds it, and the value model does not.
-    const document = BSON.serialize({ d: NaN });
-    const at = document.indexOf(Buffer.from([0x01, 0x64, 0x00])) + 3;
-    document[at] = 0x2a;
+    const document = Buffer.from(BSON.serialize({ d: NaN }));
+    document[document.indexOf(Buffer.from([0x01, 0x64, 0x00])) + 3] = 0x2a;
 
     const task = input('bson');
     await exportTask.run(task, context([batchOf(document)]));
-    expect(readFileSync(task.path).equals(Buffer.from(document))).toBe(true);
+    expect(readFileSync(task.path).equals(document)).toBe(true);
   });
 
   it.skipIf(process.platform === 'win32').each(['json', 'csv', 'bson'] as const)(
