@@ -1,0 +1,1 @@
+{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"label":{"$numberInt":"1"}},"name":"label_unique","unique":true},{"v":{"$numberInt":"2"},"key":{"ttl":{"$numberInt":"1"}},"name":"ttl","expireAfterSeconds":{"$numberInt":"60"}}],"uuid":"ab276d740864472ab2e9b4a7cadea645","collectionName":"many","type":"collection"}

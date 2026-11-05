@@ -13,7 +13,13 @@ export interface BsonPiece {
   bytes: Uint8Array;
   document: number;
   offset: number;
+  /** An archive's section mark, in place of a document: `bytes` is empty. */
+  terminator?: true;
 }
+
+/** The length field of an archive's section mark, 0xffffffff. */
+const TERMINATOR = -1;
+const NO_BYTES = new Uint8Array(0);
 
 /**
  * Finds the documents in a BSON file as its chunks arrive, holding only the
@@ -31,7 +37,10 @@ export class BsonDocumentSplitter {
   private count = 0;
   private start = 0;
 
-  constructor(private readonly maxBytes = MAX_BSON_DOCUMENT_BYTES) {}
+  constructor(
+    private readonly maxBytes = MAX_BSON_DOCUMENT_BYTES,
+    private readonly terminators = false,
+  ) {}
 
   push(chunk: Uint8Array): BsonPiece[] {
     const pieces: BsonPiece[] = [];
@@ -60,6 +69,10 @@ export class BsonDocumentSplitter {
 
       this.headerBytes = 0;
       const length = new DataView(this.header.buffer).getInt32(0, true);
+      if (length === TERMINATOR && this.terminators) {
+        pieces.push({ ...this.piece(NO_BYTES), terminator: true });
+        continue;
+      }
       if (length < SMALLEST_DOCUMENT || length > this.maxBytes) this.fail('bad-length');
       const body = length - LENGTH_BYTES;
       // A whole document in this chunk needs no copy.

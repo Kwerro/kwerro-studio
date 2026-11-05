@@ -12,7 +12,12 @@ export type FileErrorCode =
   | 'tooManyColumns'
   | 'wrongColumnCount'
   | 'valueDoesNotFit'
-  | 'fieldClash';
+  | 'fieldClash'
+  | 'notAnArchive'
+  | 'unsupportedArchive'
+  | 'badArchiveHeader'
+  | 'badChecksum'
+  | 'badMetadata';
 
 /** Where in a file something went wrong. Only numbers, never what the file holds. */
 export interface FilePosition {
