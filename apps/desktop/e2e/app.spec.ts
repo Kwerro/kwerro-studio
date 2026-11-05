@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { Double, Long, MongoClient } from 'mongodb';
+import { BSON, Double, Long, MongoClient } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -1474,7 +1474,56 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
     expect(header?.split(',')).toEqual(expect.arrayContaining(['_id', 'n', 'label']));
     expect(rows).toHaveLength(3);
     await dialog.getByRole('button', { name: 'Close' }).click();
-    expect(readdirSync(dir).sort()).toEqual(['extended.json', 'small.csv', 'small.json']);
+
+    // BSON: the server's bytes, through a real data host.
+    const bsonFile = join(dir, 'small.bson');
+    await answerSaveDialog(bsonFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('BSON', { exact: true }).click();
+    await expect(dialog).toContainText('byte for byte');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${bsonFile}`);
+    const bson = readFileSync(bsonFile);
+    expect(BSON.deserialize(bson.subarray(0, bson.readInt32LE(0)))).toMatchObject({ n: 0 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Fields renamed and skipped, by keyboard.
+    const mappedFile = join(dir, 'mapped.json');
+    await answerSaveDialog(mappedFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('JSON', { exact: true }).click();
+    const choose = dialog.getByRole('button', { name: 'Choose fields…' });
+    await choose.focus();
+    await expect(choose).toBeFocused();
+    await page.keyboard.press('Enter');
+    const rename = dialog.getByLabel('New name for label');
+    await expect(rename).toBeVisible();
+    await rename.fill('title');
+    const skip = dialog.getByRole('checkbox', { name: 'n', exact: true });
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(skip).not.toBeChecked();
+    await rename.fill('');
+    await expect(dialog.getByRole('alert')).toContainText('not valid');
+    await expect(dialog.getByRole('button', { name: 'Export…' })).toBeDisabled();
+    await rename.fill('title');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${mappedFile}`);
+    const mapped = JSON.parse(readFileSync(mappedFile, 'utf8')) as Record<string, unknown>[];
+    expect(mapped[0]).toMatchObject({ title: 'item 0' });
+    expect(mapped[0]).not.toHaveProperty('n');
+    expect(mapped[0]).not.toHaveProperty('label');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    expect(readdirSync(dir).sort()).toEqual([
+      'extended.json',
+      'mapped.json',
+      'small.bson',
+      'small.csv',
+      'small.json',
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1942,6 +1991,28 @@ test('shows statistics, indexes and validation rules of a collection', async () 
   await expect(viewPanel.getByLabel('Pipeline')).toContainText('"$match"');
 });
 
+/** The most memory any data host has used, in KB, sampled until `work` ends. */
+async function peakDataHostMemory(work: () => Promise<void>): Promise<number> {
+  let peak = 0;
+  let finished = false;
+  const sampling = (async () => {
+    while (!finished) {
+      const used = await app.evaluate(({ app: main }) =>
+        main
+          .getAppMetrics()
+          .filter(({ name }) => name === 'Burrowly Data')
+          .reduce((most, { memory }) => Math.max(most, memory.workingSetSize), 0),
+      );
+      peak = Math.max(peak, used);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  })();
+  await work();
+  finished = true;
+  await sampling;
+  return peak;
+}
+
 test('stays fast with 100,000 documents, rendering only what is on screen', async () => {
   const TOTAL = 100_000;
   const seed = new MongoClient(mongod.getUri());
@@ -2012,6 +2083,27 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await panel.getByRole('button', { name: 'Next page' }).click();
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
+  }
+
+  // A whole export runs in a real data host, whose memory stays small.
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-big-'));
+  try {
+    const file = join(dir, 'big.json');
+    await answerSaveDialog(file);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export documents' });
+    const peak = await peakDataHostMemory(async () => {
+      await dialog.getByRole('button', { name: 'Export…' }).click();
+      await expect(dialog.getByRole('status')).toHaveText(`Exported 100,000 documents to ${file}`, {
+        timeout: 60_000,
+      });
+    });
+    console.info(`Data host peak while exporting: ${Math.round(peak / 1024)} MB`);
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(400 * 1024);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

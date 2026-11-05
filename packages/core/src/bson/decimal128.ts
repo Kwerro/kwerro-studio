@@ -36,3 +36,56 @@ export function decimal128Text(view: DataView, offset: number): string {
   const digits = coefficient > MAX_COEFFICIENT ? '0' : coefficient.toString();
   return `${sign}${decimalText(digits, biased - EXPONENT_BIAS)}`;
 }
+
+const DECIMAL_TEXT = /^([+-])?(\d*)\.?(\d*)(?:[eE]([+-]?\d+))?$/;
+const MAX_DIGITS = 34;
+const MIN_EXPONENT = -6176;
+const MAX_EXPONENT = 6111;
+const SIGN_BIT = 1n << 127n;
+const INFINITY_BITS = 0x78n << 120n;
+const NAN_BITS = 0x7cn << 120n;
+
+function bytesOf(bits: bigint): Uint8Array {
+  const bytes = new Uint8Array(16);
+  for (let at = 0; at < bytes.length; at++) {
+    bytes[at] = Number((bits >> BigInt(at * 8)) & 0xffn);
+  }
+  return bytes;
+}
+
+/**
+ * Decimal text as its 16 bytes; undefined when a Decimal128 cannot hold it
+ * exactly. Never rounds: what comes back as text is what went in.
+ */
+export function decimal128Bytes(text: string): Uint8Array | undefined {
+  if (/^[+-]?nan$/i.test(text)) return bytesOf(NAN_BITS);
+  if (/^[+-]?inf(?:inity)?$/i.test(text)) {
+    return bytesOf(INFINITY_BITS | (text.startsWith('-') ? SIGN_BIT : 0n));
+  }
+  const match = DECIMAL_TEXT.exec(text);
+  if (!match) return undefined;
+  const [, sign, whole = '', fraction = '', written = '0'] = match;
+  if (whole === '' && fraction === '') return undefined;
+
+  let digits = `${whole}${fraction}`.replace(/^0+(?=\d)/, '');
+  let exponent = Number(written) - fraction.length;
+  const zero = /^0+$/.test(digits);
+  if (zero) {
+    digits = '0';
+    exponent = Math.min(Math.max(exponent, MIN_EXPONENT), MAX_EXPONENT);
+  }
+  // Trailing zeros can go, or come, to bring the number into range: the value stays.
+  while ((digits.length > MAX_DIGITS || exponent < MIN_EXPONENT) && digits.endsWith('0')) {
+    digits = digits.slice(0, -1);
+    exponent += 1;
+  }
+  while (exponent > MAX_EXPONENT && digits.length < MAX_DIGITS) {
+    digits += '0';
+    exponent -= 1;
+  }
+  if (digits.length > MAX_DIGITS || exponent < MIN_EXPONENT || exponent > MAX_EXPONENT) {
+    return undefined;
+  }
+  const bits = (BigInt(exponent + EXPONENT_BIAS) << 113n) | BigInt(digits);
+  return bytesOf(sign === '-' ? bits | SIGN_BIT : bits);
+}

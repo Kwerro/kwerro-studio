@@ -12,6 +12,7 @@ import { ScriptRunner } from './script/script-runner';
 import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
+import { forkDataHost } from './transfer/fork-data-host';
 import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
@@ -188,6 +189,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     app.once('before-quit', () => jobs.cancelAll());
     const exporter = new Exporter({
+      fork: forkDataHost,
+      jobs,
       operations,
       logger,
       onProgress: (progress) => sendEvent('export:progress', progress),

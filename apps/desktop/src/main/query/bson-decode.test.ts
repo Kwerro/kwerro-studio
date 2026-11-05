@@ -13,7 +13,15 @@ import {
   Timestamp,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { decodeBsonDocument, parseJsonFileDocument, toExtendedJsonText } from '@burrowly/core';
+import {
+  type BsonDocument,
+  BsonEncodeError,
+  decimal128Bytes,
+  decodeBsonDocument,
+  encodeBsonDocument,
+  parseJsonFileDocument,
+  toExtendedJsonText,
+} from '@burrowly/core';
 import { toDriverValue } from './to-driver';
 
 /*
@@ -129,4 +137,155 @@ describe('against the driver', () => {
       );
     },
   );
+});
+
+describe('encodeBsonDocument', () => {
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+  const again = (bytes: Uint8Array) => encodeBsonDocument(decodeBsonDocument(bytes));
+
+  it('writes back the driver’s bytes for every type it can write', () => {
+    const written = BSON.serialize({
+      double: new BSON.Double(1),
+      negativeZero: new BSON.Double(-0),
+      nan: new BSON.Double(NaN),
+      infinity: new BSON.Double(-Infinity),
+      small: new BSON.Double(5e-324),
+      text: 'é😀',
+      nested: { z: 1, b: [1, 'two', { three: 3 }], empty: {}, none: [] },
+      binary: new BSON.Binary(Buffer.from('hi'), 5),
+      old: new BSON.Binary(Buffer.from('hi'), 2),
+      uuid: new BSON.UUID('07070707-0707-4707-8707-070707070707'),
+      empty: new BSON.Binary(Buffer.alloc(0), 0),
+      objectId: new BSON.ObjectId('507f1f77bcf86cd799439011'),
+      yes: true,
+      no: false,
+      date: new Date(-1000),
+      nothing: null,
+      regex: new BSON.BSONRegExp('a"b', 'im'),
+      code: new BSON.Code('x'),
+      scoped: new BSON.Code('x', { a: 1 }),
+      int32: new BSON.Int32(-2147483648),
+      int64: BSON.Long.fromString('-9223372036854775808'),
+      timestamp: new BSON.Timestamp({ t: 4294967295, i: 7 }),
+      min: new BSON.MinKey(),
+      max: new BSON.MaxKey(),
+    });
+    expect(hex(again(written))).toBe(hex(written));
+  });
+
+  it('writes back documents far larger than its first buffer, whatever they hold', () => {
+    const fields = Object.fromEntries(
+      Array.from({ length: 5_000 }, (_, n) => [
+        `field${n}`,
+        [n, new BSON.Double(n + 0.5), BSON.Long.fromNumber(n), new Date(n), String(n), n % 2 === 0][
+          n % 6
+        ],
+      ]),
+    );
+    const written = BSON.serialize({ ...fields, big: 'é'.repeat(3_000_000) });
+    expect(hex(again(written))).toBe(hex(written));
+  });
+
+  it('keeps the order of keys that look like numbers', () => {
+    const bytes = encodeBsonDocument({
+      type: 'document',
+      fields: [
+        ['z', { type: 'int32', value: '1' }],
+        ['2', { type: 'int32', value: '2' }],
+      ],
+    });
+    expect(decodeBsonDocument(bytes).fields.map(([key]) => key)).toEqual(['z', '2']);
+  });
+
+  it('writes the deprecated types the driver cannot', () => {
+    // {u: undefined, p: DBPointer("c", 507f…), s: Symbol("x")}
+    const pointer = Buffer.from(
+      '0675000c70000200000063' + '00' + '507f1f77bcf86cd799439011' + '0e73000200000078' + '00',
+      'hex',
+    );
+    const bytes = Buffer.alloc(pointer.length + 5);
+    bytes.writeInt32LE(bytes.length, 0);
+    pointer.copy(bytes, 4);
+    expect(hex(again(bytes))).toBe(hex(bytes));
+  });
+
+  it('writes the same decimals as the driver', () => {
+    for (const text of [
+      '0',
+      '-0',
+      '1.10',
+      '-1.10',
+      '12345678901234567890123456789012.34',
+      '9.999999999999999999999999999999999E+6144',
+      '1E-6176',
+      '0E+6111',
+      '0E-6176',
+      '1E+6111',
+      '1.5E+10',
+      'Infinity',
+      '-Infinity',
+      'NaN',
+    ]) {
+      const value = decimal128Bytes(text);
+      expect(value && Buffer.from(value).toString('hex'), text).toBe(
+        Buffer.from(BSON.Decimal128.fromString(text).bytes).toString('hex'),
+      );
+    }
+  });
+
+  it('reads every decimal back as the same text', () => {
+    for (const text of ['1.10', '-0.001', '1E+3', '1.23E-400']) {
+      const bytes = encodeBsonDocument({
+        type: 'document',
+        fields: [['d', { type: 'decimal128', value: text }]],
+      });
+      const [field] = decodeBsonDocument(bytes).fields;
+      expect(field?.[1]).toEqual({
+        type: 'decimal128',
+        value: BSON.Decimal128.fromString(text).toString(),
+      });
+    }
+  });
+
+  it('moves zeros to bring a decimal into range, and rounds nothing', () => {
+    expect(decimal128Bytes('1E+6144')).toBeDefined();
+    expect(decimal128Bytes('10E-6177')).toBeDefined();
+    expect(decimal128Bytes('1E-6177')).toBeUndefined();
+    expect(decimal128Bytes('1E+6146')).toBeUndefined();
+    expect(decimal128Bytes('1234567890123456789012345678901234.5')).toBeUndefined();
+    expect(decimal128Bytes('abc')).toBeUndefined();
+    expect(decimal128Bytes('.')).toBeUndefined();
+  });
+
+  const refused = (fields: BsonDocument['fields']) => {
+    try {
+      encodeBsonDocument({ type: 'document', fields });
+    } catch (error: unknown) {
+      if (error instanceof BsonEncodeError) return error.code;
+      throw error;
+    }
+    return 'written';
+  };
+
+  it('refuses what BSON cannot hold, and changes nothing', () => {
+    expect(refused([['a\0b', { type: 'null' }]])).toBe('bad-key');
+    expect(refused([['r', { type: 'regex', pattern: 'a\0', options: '' }]])).toBe('bad-value');
+    expect(refused([['n', { type: 'int32', value: '2147483648' }]])).toBe('bad-value');
+    expect(refused([['n', { type: 'int64', value: '9223372036854775808' }]])).toBe('bad-value');
+    expect(refused([['n', { type: 'int64', value: 'x' }]])).toBe('bad-value');
+    expect(refused([['d', { type: 'date', ms: '9223372036854775808' }]])).toBe('bad-value');
+    expect(refused([['o', { type: 'objectId', hex: 'abc' }]])).toBe('bad-value');
+    expect(refused([['d', { type: 'decimal128', value: '1E+9999' }]])).toBe('bad-value');
+    expect(refused([['b', { type: 'binary', base64: '', subType: 'zz' }]])).toBe('bad-value');
+  });
+
+  it('refuses a document over the server’s limit, while growing it', () => {
+    const big = 'x'.repeat(9 * 1024 * 1024);
+    const fields: BsonDocument['fields'] = [
+      ['a', { type: 'string', value: big }],
+      ['b', { type: 'string', value: big }],
+    ];
+    expect(refused(fields)).toBe('too-large');
+    expect(refused(fields.slice(0, 1))).toBe('written');
+  });
 });

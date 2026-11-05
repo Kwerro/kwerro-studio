@@ -167,7 +167,8 @@ export class JobRunner {
   private finish(job: Job, report: JobReport): void {
     job.report = report;
     job.info.finishedAt = this.now();
-    if (job.abort.signal.aborted) job.info.state = 'cancelled';
+    // A job's own channel can stop it too, as `export:cancel` does.
+    if (job.abort.signal.aborted || report.errorCode === 'CANCELLED') job.info.state = 'cancelled';
     else job.info.state = report.errorCode === null ? 'succeeded' : 'failed';
     const { written, skipped, failed, errorCode } = report;
     this.options.logger.info('jobs.finished', {

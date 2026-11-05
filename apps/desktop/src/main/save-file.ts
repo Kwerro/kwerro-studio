@@ -7,6 +7,7 @@ import { CODE_FILES, type CodeLanguage, type ExportFormat } from '@burrowly/shar
 const formats: Record<ExportFormat, { name: string; extension: string }> = {
   json: { name: 'JSON', extension: 'json' },
   csv: { name: 'CSV', extension: 'csv' },
+  bson: { name: 'BSON', extension: 'bson' },
 };
 
 /** A collection name as a file name: characters no file system allows become `_`. */

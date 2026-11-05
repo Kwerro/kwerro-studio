@@ -831,6 +831,20 @@ export const en = {
     'A JSON array, one document per line. Keeps every BSON type exactly, spelling out each one (mongoimport --jsonArray reads it).',
   'export.csvHint':
     'One column per field; nested fields become columns like address.city. Arrays and special types are written as Extended JSON. Types are lost: every other value becomes text, and null is written as the text null.',
+  'export.bsonHint':
+    'Keeps every document byte for byte, as a file mongorestore and Burrowly can read. Not readable as text.',
+  'export.bsonMappedHint':
+    'Renaming, skipping or reordering fields writes each document again. Every value keeps its type.',
+  'export.chooseFields': 'Choose fields…',
+  'export.fields': 'Fields',
+  'export.fieldsHint':
+    'From a sample of the collection. Fields it did not find are exported as they are. A dotted name builds nesting, and renamed fields come first.',
+  'export.fieldsLoading': 'Sampling the collection…',
+  'export.fieldsFailed': 'The fields could not be read: {message}',
+  'export.fieldsClash': 'Two fields have the same place, or a name is empty or not valid.',
+  'export.fieldName': 'New name for {field}',
+  'export.fieldUp': 'Move {field} up',
+  'export.fieldDown': 'Move {field} down',
   'export.formulaProtection': 'Protect against spreadsheet formulas',
   'export.formulaProtectionHint':
     'Text starting with =, +, - or @ gets a leading apostrophe, so a spreadsheet shows it instead of running it.',

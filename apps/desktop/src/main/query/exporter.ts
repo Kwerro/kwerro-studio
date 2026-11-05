@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { once } from 'node:events';
-import { createReadStream, createWriteStream, type WriteStream } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
 import type { FindCursor } from 'mongodb';
-import { BsonDecodeError, decodeBsonDocument, toExtendedJsonText } from '@burrowly/core';
+import { BatchPacker, checkFieldPaths } from '@burrowly/core';
 import {
+  ExportTaskSummarySchema,
   MAX_CSV_COLUMNS,
+  DOCUMENT_FAULT,
+  FILE_FAULT,
+  type ExportField,
   type ExportProgress,
   type ExportRequest,
   type ExportResponse,
@@ -18,8 +19,14 @@ import { pageSort } from '../browse/paging';
 import type { ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
-import { csvField, flattenDocument, protectFormula } from './export-format';
 import { findRead, findStatement } from '../script/find-statement';
+import {
+  DataHostError,
+  DataHostProcess,
+  type DataChild,
+  type DataHostOutcome,
+} from '../transfer/data-host-process';
+import { EMPTY_JOB_REPORT, type JobRunner } from '../transfer/job-runner';
 import { queryDocument } from './query-documents';
 
 /** An export may read for this long on the server before it gives up. */
@@ -27,79 +34,87 @@ const DEFAULT_MAX_TIME_MS = 10 * 60_000;
 /** Exports running at once; more are refused until one finishes. */
 const MAX_RUNNING = 2;
 const BATCH_SIZE = 1_000;
+/** The disk may still hold a file a killed host had open, for a moment, on Windows. */
+const REMOVE_RETRIES = 3;
 const PROGRESS_INTERVAL_MS = 250;
+
+type JobStarter = Pick<JobRunner, 'start'>;
 
 export interface ExporterOptions {
   operations: Pick<ReadOperations, 'run' | 'cancel'>;
   logger: Logger;
   onProgress: (progress: ExportProgress) => void;
+  /** Starts the data host that writes the file. */
+  fork: () => DataChild;
+  /** Lists exports among the jobs. */
+  jobs?: JobStarter;
   maxTimeMs?: number;
   now?: () => number;
 }
 
-/** An error writing the file, without the path (which may name the user). */
-class FileWriteError extends Error {
-  constructor(readonly code: string) {
-    super('file write failed');
+const asError = (error: unknown) => (error instanceof Error ? error : new Error('export failed'));
+
+const removeFile = (path: string) =>
+  rm(path, { force: true, maxRetries: REMOVE_RETRIES, retryDelay: 100 });
+
+/** Refuses a mapping before anything runs. The dialog checks too, so this is the last line. */
+function assertFields(fields: readonly ExportField[]): void {
+  const problems = [
+    ...checkFieldPaths(fields.map(({ source }) => source)),
+    ...checkFieldPaths(fields.map(({ target }) => target)),
+  ];
+  if (problems.length > 0) {
+    throw new UserFacingError('INVALID_REQUEST', 'Two fields clash, or a field name is not valid.');
   }
 }
 
-/** A file written in order, waiting whenever the disk falls behind, so memory stays small. */
-class FileOutput {
-  private readonly stream: WriteStream;
-  private failure: Error | undefined;
-
-  constructor(path: string) {
-    // Exported documents may hold personal data: readable by the user only.
-    this.stream = createWriteStream(path, { mode: 0o600 });
-    this.stream.on('error', (error: Error) => {
-      this.failure = error;
-    });
-  }
-
-  async write(text: string): Promise<void> {
-    if (this.failure) throw this.failure;
-    if (!this.stream.write(text)) await once(this.stream, 'drain');
-  }
-
-  async close(): Promise<void> {
-    if (this.failure) throw this.failure;
-    this.stream.end();
-    await once(this.stream, 'finish');
-  }
-
-  /**
-   * Stops writing and waits until the file is closed. The file opens
-   * asynchronously: without waiting, an export cancelled at once could
-   * create its file after the caller removed it.
-   */
-  async destroy(): Promise<void> {
-    if (this.stream.closed) return;
-    const closed = once(this.stream, 'close').catch(() => undefined);
-    this.stream.destroy();
-    await closed;
-  }
-}
-
-/** Wraps file-system errors so only their code is reported. */
-async function writing<T>(work: () => Promise<T>): Promise<T> {
+async function hostStarted(fork: () => DataChild, logger: Logger): Promise<DataHostProcess> {
   try {
-    return await work();
-  } catch (error: unknown) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (typeof code === 'string' && /^E[A-Z]+$/.test(code)) throw new FileWriteError(code);
-    throw error;
+    return await DataHostProcess.start({ fork, logger });
+  } catch {
+    throw new UserFacingError('UNAVAILABLE', 'The export could not start. Try again.');
   }
+}
+
+/** What a host's fault means to the user. It holds a code and numbers, never file contents. */
+function exportFailure(ended: Exclude<DataHostOutcome<unknown>, { kind: 'done' }>): Error {
+  if (ended.kind === 'ended') {
+    return new UserFacingError('INTERNAL', 'The export stopped unexpectedly. No file was written.');
+  }
+  const { code, position } = ended;
+  if (code.startsWith(FILE_FAULT)) {
+    const reason = code.slice(FILE_FAULT.length);
+    return new UserFacingError('INTERNAL', `The file could not be written (${reason}).`);
+  }
+  if (code.startsWith(DOCUMENT_FAULT)) {
+    const reason = code.slice(DOCUMENT_FAULT.length);
+    return new UserFacingError('INTERNAL', `A document could not be read (${reason}).`);
+  }
+  if (code === 'tooManyColumns') {
+    return new UserFacingError(
+      'INVALID_REQUEST',
+      `These documents have more than ${MAX_CSV_COLUMNS.toLocaleString('en')} different fields, too many for CSV. Export as JSON, or project fewer fields.`,
+    );
+  }
+  if (code === 'fieldClash') {
+    const document = position?.document ?? 0;
+    return new UserFacingError(
+      'INVALID_REQUEST',
+      `Document ${document.toLocaleString('en')} already has a field by one of the new names.`,
+    );
+  }
+  return new UserFacingError('INTERNAL', `The export failed (${code}).`);
 }
 
 /**
  * Writes what a query selects to a file: JSON (an array, one document per
- * line, as relaxed, extended or canonical Extended JSON) or CSV. Documents
- * are read as raw BSON and decoded here, so fields keep their order and
- * every value its type. They are streamed, never all held in memory. The
- * file is written next to the target as `.partial` and renamed when
- * complete, so a cancelled or failed export leaves nothing behind. Reads
- * only; never logs documents or paths.
+ * line, as relaxed, extended or canonical Extended JSON), CSV or BSON. Main
+ * holds the query and the cursor; a data host, one per export, does the
+ * decoding, the formatting and the writing, so a large export never slows
+ * main. Documents are read as raw BSON and streamed, never all held in
+ * memory. The file is written next to the target as `.partial` and renamed
+ * when complete, so a cancelled or failed export leaves nothing behind.
+ * Reads only; never logs documents or paths.
  */
 export class Exporter {
   private running = 0;
@@ -113,7 +128,50 @@ export class Exporter {
         'Two exports are already running. Wait for one to finish, or cancel it.',
       );
     }
+    assertFields(request.fields ?? []);
     this.running++;
+    try {
+      const { jobs } = this.options;
+      return jobs ? await this.asJob(jobs, request, path) : await this.write(request, path);
+    } finally {
+      this.running--;
+    }
+  }
+
+  cancel(exportId: string) {
+    return this.options.operations.cancel(exportId);
+  }
+
+  /** Shows the export among the jobs, where it can also be cancelled. */
+  private asJob(jobs: JobStarter, request: ExportRequest, path: string): Promise<ExportResponse> {
+    const { connectionId, database, collection, exportId } = request;
+    return new Promise((resolve, reject) => {
+      const spec = { kind: 'export', connectionId, database, collection } as const;
+      try {
+        jobs.start(spec, async (job) => {
+          job.signal.addEventListener('abort', () => this.cancel(exportId), { once: true });
+          try {
+            const response = await this.write(request, path, (documents) => {
+              job.progress({ documents, bytes: 0 });
+            });
+            resolve(response);
+            return { ...EMPTY_JOB_REPORT, written: response.documents };
+          } catch (error: unknown) {
+            reject(asError(error));
+            throw error;
+          }
+        });
+      } catch (error: unknown) {
+        reject(asError(error));
+      }
+    });
+  }
+
+  private async write(
+    request: ExportRequest,
+    path: string,
+    onDocuments?: (documents: number) => void,
+  ): Promise<ExportResponse> {
     const partial = `${path}.partial`;
     const rows = `${path}.rows.partial`;
     const { logger } = this.options;
@@ -150,22 +208,8 @@ export class Exporter {
               signal,
             });
           try {
-            return request.format === 'json'
-              ? await this.writeJson(cursor, request, partial)
-              : await this.writeCsv(cursor, request, partial, rows, signal);
+            return await this.throughHost(cursor, request, partial, rows, signal, onDocuments);
           } catch (error: unknown) {
-            if (error instanceof FileWriteError) {
-              throw new UserFacingError(
-                'INTERNAL',
-                `The file could not be written (${error.code}).`,
-              );
-            }
-            if (error instanceof BsonDecodeError) {
-              throw new UserFacingError(
-                'INTERNAL',
-                `A document could not be read (${error.code}).`,
-              );
-            }
             throw queryRejection(error) ?? error;
           } finally {
             await cursor.close().catch(() => undefined);
@@ -182,118 +226,66 @@ export class Exporter {
       logger.info('export.completed', { format: request.format, documents });
       return { path, documents };
     } catch (error: unknown) {
-      await rm(partial, { force: true });
+      await removeFile(partial);
       throw error;
     } finally {
-      await rm(rows, { force: true });
-      this.running--;
+      await removeFile(rows);
     }
   }
 
-  cancel(exportId: string) {
-    return this.options.operations.cancel(exportId);
-  }
-
-  private progress(exportId: string): (documents: number) => void {
+  private progress(exportId: string, onDocuments?: (documents: number) => void) {
     const now = this.options.now ?? Date.now;
     let last = now();
-    return (documents) => {
+    return (documents: number) => {
+      onDocuments?.(documents);
       if (now() - last < PROGRESS_INTERVAL_MS) return;
       last = now();
       this.options.onProgress({ exportId, documents });
     };
   }
 
-  private async writeJson(
+  /** Feeds the cursor to a host, as fast as the host takes it, and returns the count. */
+  private async throughHost(
     cursor: FindCursor<Uint8Array>,
-    { exportId, jsonMode }: ExportRequest,
-    path: string,
-  ): Promise<number> {
-    const out = new FileOutput(path);
-    const report = this.progress(exportId);
-    let count = 0;
-    try {
-      await writing(() => out.write('['));
-      for await (const bytes of cursor) {
-        const text = toExtendedJsonText(decodeBsonDocument(bytes), jsonMode);
-        await writing(() => out.write(`${count === 0 ? '\n' : ',\n'}${text}`));
-        report(++count);
-      }
-      await writing(() => out.write(count === 0 ? ']\n' : '\n]\n'));
-      await writing(() => out.close());
-      return count;
-    } catch (error: unknown) {
-      await out.destroy();
-      throw error;
-    }
-  }
-
-  /**
-   * CSV needs every column before the first row, and a document anywhere
-   * may add one. So the rows go to a temporary file first, as cells by
-   * column number, while the columns are collected; then the CSV is written
-   * from it. Memory holds the column names only.
-   */
-  private async writeCsv(
-    cursor: FindCursor<Uint8Array>,
-    { exportId, formulaProtection }: ExportRequest,
+    request: ExportRequest,
     path: string,
     rowsPath: string,
     signal: AbortSignal,
+    onDocuments?: (documents: number) => void,
   ): Promise<number> {
-    const report = this.progress(exportId);
-    const columns = new Map<string, number>();
-    let count = 0;
-
-    const rows = new FileOutput(rowsPath);
+    const { format, jsonMode, formulaProtection, fields = [], exportId } = request;
+    const { fork, logger } = this.options;
+    const host = await hostStarted(fork, logger);
+    const report = this.progress(exportId, onDocuments);
+    const outcome = host.run(
+      'export',
+      { path, rowsPath, format, jsonMode, formulaProtection, fields },
+      ExportTaskSummarySchema,
+      { onProgress: ({ documents }) => report(documents) },
+    );
+    const stop = () => host.cancel();
+    signal.addEventListener('abort', stop, { once: true });
     try {
+      const packer = new BatchPacker();
       for await (const bytes of cursor) {
-        const row: [number, string][] = [];
-        const document = decodeBsonDocument(bytes);
-        for (const [field, cell] of flattenDocument(document, formulaProtection)) {
-          let column = columns.get(field);
-          if (column === undefined) {
-            if (columns.size >= MAX_CSV_COLUMNS) {
-              throw new UserFacingError(
-                'INVALID_REQUEST',
-                `These documents have more than ${MAX_CSV_COLUMNS.toLocaleString('en')} different fields, too many for CSV. Export as JSON, or project fewer fields.`,
-              );
-            }
-            column = columns.size;
-            columns.set(field, column);
-          }
-          row.push([column, cell]);
-        }
-        await writing(() => rows.write(`${JSON.stringify(row)}\n`));
-        report(++count);
+        for (const batch of packer.add(bytes)) await host.send(batch);
       }
-      await writing(() => rows.close());
+      const last = packer.flush();
+      if (last) await host.send(last);
+      host.endBatches();
     } catch (error: unknown) {
-      await rows.destroy();
-      throw error;
-    }
-
-    const out = new FileOutput(path);
-    try {
-      const header = [...columns.keys()].map((name) =>
-        csvField(formulaProtection ? protectFormula(name) : name),
-      );
-      // No documents, no columns: an empty file rather than a blank line.
-      if (header.length > 0) await writing(() => out.write(`${header.join(',')}\r\n`));
-      const lines = createInterface({ input: createReadStream(rowsPath), crlfDelay: Infinity });
-      for await (const line of lines) {
-        signal.throwIfAborted();
-        const cells = new Array<string>(columns.size).fill('');
-        for (const [column, cell] of JSON.parse(line) as [number, string][]) {
-          cells[column] = csvField(cell);
-        }
-        await writing(() => out.write(`${cells.join(',')}\r\n`));
+      // A host that ended says why through its outcome. Anything else is the cursor's.
+      if (!(error instanceof DataHostError)) {
+        host.cancel();
+        await outcome;
+        throw error;
       }
-      await writing(() => out.close());
-      return count;
-    } catch (error: unknown) {
-      await out.destroy();
-      throw error;
+    } finally {
+      signal.removeEventListener('abort', stop);
     }
+    const ended = await outcome;
+    signal.throwIfAborted();
+    if (ended.kind === 'done') return ended.summary.documents;
+    throw exportFailure(ended);
   }
 }
