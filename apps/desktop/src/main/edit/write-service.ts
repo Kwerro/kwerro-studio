@@ -28,6 +28,7 @@ import {
   type CancelResponse,
   type CollectionRef,
   type CollectionType,
+  type DataBatch,
   type DeleteDocumentResponse,
   type InsertDocumentResponse,
   type EditTargetRequest,
@@ -59,6 +60,7 @@ import {
 } from '../script/aggregate-statement';
 import { position, queryDocument } from '../query/query-documents';
 import { parsedStatement } from '../script/script-values';
+import { writeBatch, type BatchOutcome, type BatchTarget } from './batch-write';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
@@ -666,6 +668,31 @@ export class WriteService {
       throw partial(error);
     } finally {
       this.runs.delete(requestId);
+    }
+  }
+
+  /**
+   * Writes one batch of an import or restore. Every batch checks the saved
+   * profile again, so turning on read-only stops a run at its next batch
+   * with nothing sent. `cancel(jobId)` kills the batch on the server.
+   */
+  async writeBatch(target: BatchTarget, batch: DataBatch): Promise<BatchOutcome> {
+    const { jobId, connectionId } = target;
+    const comment = `burrowly-import:${jobId}`;
+    this.runs.set(jobId, { connectionId, comment });
+    try {
+      return await this.write(
+        'write_batch',
+        connectionId,
+        (client) =>
+          writeBatch(client.db(target.database).collection(target.collection), target, batch, {
+            comment,
+            maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
+          }),
+        jobId,
+      );
+    } finally {
+      this.runs.delete(jobId);
     }
   }
 

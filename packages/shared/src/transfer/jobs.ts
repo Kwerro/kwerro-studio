@@ -43,7 +43,7 @@ export const JobReportSchema = z.object({
     .max(JOB_REPORT_MAX_FAILURES),
   /** Why the job as a whole stopped. */
   errorCode: z.string().max(64).nullable(),
-  /** The same for the user, when main has words for it. Never holds file contents. */
+  /** The same for the user, when main has words for it. May quote the server, so never logged. */
   message: z.string().max(1000).nullable(),
 });
 export type JobReport = z.infer<typeof JobReportSchema>;
@@ -64,3 +64,11 @@ export const JobResultResponseSchema = z.object({
   report: JobReportSchema.nullable(),
 });
 export type JobResultResponse = z.infer<typeof JobResultResponseSchema>;
+
+/**
+ * What an import or restore does with a document whose `_id` already exists.
+ * Stop ends the run; skip leaves the stored document; replace puts the new
+ * one in its place; merge sets the new one's fields and keeps the others.
+ */
+export const conflictModes = ['stop', 'skip', 'replace', 'merge'] as const;
+export type ConflictMode = (typeof conflictModes)[number];
