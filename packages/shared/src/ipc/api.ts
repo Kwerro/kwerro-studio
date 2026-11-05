@@ -58,6 +58,15 @@ import type {
   JobResultResponse,
 } from '../transfer/jobs';
 import type {
+  ImportChooseFileResponse,
+  ImportInspectRequest,
+  ImportInspectResponse,
+  ImportPreviewRequest,
+  ImportPreviewResponse,
+  ImportRunRequest,
+  ImportRunResponse,
+} from '../transfer/imports';
+import type {
   CollectionRef,
   HistoryDeleteRequest,
   HistoryListResponse,
@@ -225,6 +234,16 @@ export interface BurrowlyApi {
     cancel(request: ExportCancelRequest): Promise<CancelResponse>;
     /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
     onProgress(listener: (progress: ExportProgress) => void): () => void;
+  };
+  import: {
+    /** Shows the Open dialog in main. The renderer gets a source id, never the path. */
+    chooseFile(request: Record<string, never>): Promise<ImportChooseFileResponse>;
+    /** The chosen file's format, columns or fields, from its first documents. */
+    inspect(request: ImportInspectRequest): Promise<ImportInspectResponse>;
+    /** The first documents as they would be written. Refused on read-only connections. */
+    preview(request: ImportPreviewRequest): Promise<ImportPreviewResponse>;
+    /** Starts a previewed import, or a check of the whole file, as a job. */
+    run(request: ImportRunRequest): Promise<ImportRunResponse>;
   };
   jobs: {
     /** Jobs running and recently finished, so a reloaded window can find them again. */

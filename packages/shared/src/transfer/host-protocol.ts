@@ -35,15 +35,21 @@ export const DataPositionSchema = z.strictObject({
 });
 export type DataPosition = z.infer<typeof DataPositionSchema>;
 
+/** One thing wrong in a file: where, and a code. */
+export const DataFaultSchema = DataPositionSchema.extend({ code: CodeSchema });
+export type DataFault = z.infer<typeof DataFaultSchema>;
+
 const BatchSchema = z.strictObject({
   type: z.literal('batch'),
   /** Counts from 0: nothing may be lost or repeated. */
   seq: CountSchema,
   documents: PositiveSchema.max(DATA_BATCH_MAX_DOCUMENTS),
   bytes: z.instanceof(Uint8Array),
+  /** From a file: the first document's place in it. The others follow with no gap. */
+  first: PositiveSchema.optional(),
 });
 export type DataBatchMessage = z.infer<typeof BatchSchema>;
-export type DataBatch = Pick<DataBatchMessage, 'documents' | 'bytes'>;
+export type DataBatch = Pick<DataBatchMessage, 'documents' | 'bytes' | 'first'>;
 
 const EndBatchesSchema = z.strictObject({ type: z.literal('endBatches') });
 const CreditSchema = z.strictObject({

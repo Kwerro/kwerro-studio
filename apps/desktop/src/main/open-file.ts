@@ -5,6 +5,19 @@ import { join } from 'node:path';
 import type { OpenDialogOptions } from 'electron';
 import type { FilePurpose } from '@burrowly/shared';
 
+/** Options for the native Open dialog of an import. */
+export function importDialogOptions(): OpenDialogOptions {
+  return {
+    title: 'Import documents',
+    buttonLabel: 'Choose',
+    properties: ['openFile'],
+    filters: [
+      { name: 'JSON, CSV or BSON', extensions: ['json', 'jsonl', 'ndjson', 'csv', 'tsv', 'bson'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  };
+}
+
 /**
  * Options for the native Open dialog, per purpose. The renderer only names
  * the purpose; it never chooses the folder, title or filters.

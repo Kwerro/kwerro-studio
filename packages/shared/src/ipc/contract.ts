@@ -142,6 +142,16 @@ import {
   JobResultRequestSchema,
   JobResultResponseSchema,
 } from '../transfer/jobs';
+import {
+  ImportChooseFileRequestSchema,
+  ImportChooseFileResponseSchema,
+  ImportInspectRequestSchema,
+  ImportInspectResponseSchema,
+  ImportPreviewRequestSchema,
+  ImportPreviewResponseSchema,
+  ImportRunRequestSchema,
+  ImportRunResponseSchema,
+} from '../transfer/imports';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -340,6 +350,22 @@ export const ipcContract = {
   'export:cancel': {
     request: ExportCancelRequestSchema,
     response: CancelResponseSchema,
+  },
+  'import:choose-file': {
+    request: ImportChooseFileRequestSchema,
+    response: ImportChooseFileResponseSchema,
+  },
+  'import:inspect': {
+    request: ImportInspectRequestSchema,
+    response: ImportInspectResponseSchema,
+  },
+  'import:preview': {
+    request: ImportPreviewRequestSchema,
+    response: ImportPreviewResponseSchema,
+  },
+  'import:run': {
+    request: ImportRunRequestSchema,
+    response: ImportRunResponseSchema,
   },
   'jobs:list': {
     request: JobListRequestSchema,

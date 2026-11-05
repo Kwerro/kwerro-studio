@@ -264,6 +264,29 @@ describe('JsonDocumentSplitter', () => {
   });
 });
 
+describe('a fault after good documents in the same chunk', () => {
+  it('gives the JSON documents first, then the fault', () => {
+    const splitter = new JsonDocumentSplitter();
+    expect(splitter.push(encode('{"a":1}\n{"a":2}\nnot json'))).toHaveLength(2);
+    expect(() => splitter.finish()).toThrow(FileFormatError);
+    expect(() => splitter.push(encode('{"a":3}'))).toThrow(FileFormatError);
+  });
+
+  it('gives the BSON documents first, then the fault', () => {
+    const splitter = new BsonDocumentSplitter();
+    const good = [5, 0, 0, 0, 0];
+    expect(splitter.push(Uint8Array.from([...good, ...good, 1, 0, 0, 0, 0]))).toHaveLength(2);
+    expect(() => splitter.finish()).toThrow(FileFormatError);
+    expect(() => splitter.push(Uint8Array.from(good))).toThrow(FileFormatError);
+  });
+
+  it('throws at once when nothing came before', () => {
+    expect(() => new JsonDocumentSplitter().push(encode('not json'))).toThrow(FileFormatError);
+    const bad = Uint8Array.from([1, 0, 0, 0, 0]);
+    expect(() => new BsonDocumentSplitter().push(bad)).toThrow(FileFormatError);
+  });
+});
+
 describe('readJsonPiece', () => {
   it('reports a fault at its line and column in the file, leaving other documents', () => {
     const pieces = split(encode('[\n{"good":1},\n{\n  "a": 1,\n  "a": 2\n},\n{"good":2}\n]'));

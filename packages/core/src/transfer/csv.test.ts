@@ -178,6 +178,21 @@ describe('CsvRowSplitter', () => {
   });
 });
 
+describe('a fault after good rows in the same text', () => {
+  const limits = { maxCell: 4 };
+
+  it('gives the rows first, then the fault', () => {
+    const splitter = new CsvRowSplitter(',', { limits });
+    expect(splitter.push('a,b\nc,d\ntoo long,e\n')).toHaveLength(2);
+    expect(() => splitter.finish()).toThrow(FileFormatError);
+    expect(() => splitter.push('f,g\n')).toThrow(FileFormatError);
+  });
+
+  it('throws at once when nothing came before', () => {
+    expect(() => new CsvRowSplitter(',', { limits }).push('too long,e\n')).toThrow(FileFormatError);
+  });
+});
+
 describe('TextChunkDecoder and CsvRowReader', () => {
   const utf16 = (text: string, littleEndian: boolean) => {
     const bytes = new Uint8Array(2 + text.length * 2);

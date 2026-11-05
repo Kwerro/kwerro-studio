@@ -22,6 +22,7 @@ import type { WatchService } from '../script/watch-service';
 import type { PasswordPrompts } from '../shell/password-prompts';
 import type { ShellHistory } from '../shell/shell-history';
 import type { ShellService } from '../shell/shell-service';
+import type { ImportService } from '../transfer/import-service';
 import type { JobRunner } from '../transfer/job-runner';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
@@ -75,6 +76,7 @@ export function createHandlers(deps: {
   /** Shows the native Save dialog for an export; null when cancelled. */
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
+  imports: Pick<ImportService, 'chooseFile' | 'inspect' | 'preview' | 'run'>;
   jobs: Pick<JobRunner, 'list' | 'cancel' | 'result'>;
   scripts: Pick<ScriptRunner, 'run' | 'historyRef'>;
   watches: Pick<WatchService, 'start' | 'stop'>;
@@ -227,6 +229,10 @@ export function createHandlers(deps: {
     },
     'export:cancel': ({ exportId }) => deps.exporter.cancel(exportId),
     'jobs:list': () => ({ jobs: deps.jobs.list() }),
+    'import:choose-file': () => deps.imports.chooseFile(),
+    'import:inspect': (request) => deps.imports.inspect(request),
+    'import:preview': (request) => deps.imports.preview(request),
+    'import:run': (request) => deps.imports.run(request),
     'jobs:cancel': ({ jobId }) => deps.jobs.cancel(jobId),
     'jobs:result': ({ jobId }) => deps.jobs.result(jobId),
     'edit:target-info': (request) => deps.writes.targetInfo(request),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { csvValueTypes, type CsvValueType } from '@burrowly/shared';
 import type { BsonValue } from '../ejson/value';
 import {
   dateFromMs,
@@ -16,18 +17,7 @@ import { parseJsonFileValue } from './json-document';
  * type when no value would change on the way: `007` is a code, not 7.
  */
 
-export const csvValueTypes = [
-  'string',
-  'boolean',
-  'int32',
-  'int64',
-  'double',
-  'decimal128',
-  'objectId',
-  'date',
-  'json',
-] as const;
-export type CsvValueType = (typeof csvValueTypes)[number];
+export { csvValueTypes, type CsvValueType };
 
 /** Rows looked at to choose each column's type. */
 export const CSV_INFERENCE_ROWS = 1000;

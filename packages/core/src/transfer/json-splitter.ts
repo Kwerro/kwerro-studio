@@ -53,8 +53,9 @@ function joined(parts: Uint8Array[], length: number): Uint8Array {
  * only; `readJsonPiece` reads each document.
  *
  * A fault here means the document boundaries are lost, so `push` and
- * `finish` throw `FileFormatError` and the file cannot go on. Pieces may
- * share the memory of the chunk they came from.
+ * `finish` throw `FileFormatError` and the file cannot go on. Documents that
+ * came before it in the same chunk are returned first. Pieces may share the
+ * memory of the chunk they came from.
  */
 export class JsonDocumentSplitter {
   private place: Place = 'start';
@@ -71,11 +72,24 @@ export class JsonDocumentSplitter {
   private count = 0;
   private startLine = 1;
   private startColumn = 1;
+  private fault: FileFormatError | undefined;
 
   constructor(private readonly maxBytes = MAX_JSON_DOCUMENT_BYTES) {}
 
   push(chunk: Uint8Array): JsonPiece[] {
+    if (this.fault) throw this.fault;
     const pieces: JsonPiece[] = [];
+    try {
+      this.read(chunk, pieces);
+    } catch (error: unknown) {
+      // The documents before a fault are good: they go out now, and the fault with the next call.
+      if (pieces.length === 0 || !(error instanceof FileFormatError)) throw error;
+      this.fault = error;
+    }
+    return pieces;
+  }
+
+  private read(chunk: Uint8Array, pieces: JsonPiece[]): void {
     let from = 0;
     for (let at = 0; at < chunk.length; at++) {
       const byte = chunk[at] ?? 0;
@@ -105,11 +119,11 @@ export class JsonDocumentSplitter {
       this.held.push(rest);
     }
     this.seen += chunk.length;
-    return pieces;
   }
 
   /** The file has ended: it must not stop inside a document or an array. */
   finish(): void {
+    if (this.fault) throw this.fault;
     if (this.depth > 0) this.fail('unexpectedEnd', true);
     if (this.place.startsWith('array')) this.fail('unexpectedEnd');
   }

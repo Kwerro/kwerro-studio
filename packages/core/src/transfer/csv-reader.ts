@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { MAX_CSV_COLUMNS } from '@burrowly/shared';
+import { csvDelimiters, MAX_CSV_COLUMNS, type CsvDelimiter } from '@burrowly/shared';
 import { FileFormatError, type FileErrorCode } from './file-error';
 import { TextChunkDecoder } from './text-chunks';
 
@@ -9,8 +9,7 @@ export const MAX_CSV_CELL_LENGTH = 16 * 1024 * 1024;
 /** The most characters one row may hold, so that wide rows of large cells stay bounded. */
 export const MAX_CSV_ROW_LENGTH = 48 * 1024 * 1024;
 
-export const csvDelimiters = [',', ';', '\t', '|'] as const;
-export type CsvDelimiter = (typeof csvDelimiters)[number];
+export { csvDelimiters, type CsvDelimiter };
 
 const QUOTE = 0x22;
 const LINE_FEED = 0x0a;
@@ -42,6 +41,7 @@ type Place = 'cellStart' | 'plain' | 'quoted' | 'afterQuote';
  *
  * A limit passed, or a quote never closed, means the rows are lost, so
  * `push` and `finish` throw `FileFormatError` and the file cannot go on.
+ * Rows that came before it in the same text are returned first.
  */
 export class CsvRowSplitter {
   private readonly delimiter: number;
@@ -60,6 +60,7 @@ export class CsvRowSplitter {
   private line = 1;
   private startLine = 1;
   private next: number;
+  private fault: FileFormatError | undefined;
 
   constructor(
     delimiter: CsvDelimiter,
@@ -78,7 +79,19 @@ export class CsvRowSplitter {
   }
 
   push(text: string): CsvRow[] {
+    if (this.fault) throw this.fault;
     const rows: CsvRow[] = [];
+    try {
+      this.read(text, rows);
+    } catch (error: unknown) {
+      // The rows before a fault are good: they go out now, and the fault with the next call.
+      if (rows.length === 0 || !(error instanceof FileFormatError)) throw error;
+      this.fault = error;
+    }
+    return rows;
+  }
+
+  private read(text: string, rows: CsvRow[]): void {
     let at = 0;
     while (at < text.length) {
       if (this.skipLineFeed) {
@@ -109,11 +122,11 @@ export class CsvRowSplitter {
           break;
       }
     }
-    return rows;
   }
 
   /** The file has ended: a last row needs no line break, but a quote must be closed. */
   finish(): CsvRow[] {
+    if (this.fault) throw this.fault;
     if (this.place === 'quoted') this.fail('unterminatedString');
     const rows: CsvRow[] = [];
     this.endRow(rows);

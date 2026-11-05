@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
@@ -141,6 +151,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'dialog',
       'edit',
       'export',
+      'import',
       'jobs',
       'query',
       'script',
@@ -2103,6 +2114,97 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     expect(peak).toBeLessThan(400 * 1024);
     await dialog.getByRole('button', { name: 'Close' }).click();
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imports a large UTF-16 file in a data host, without holding it in memory', async () => {
+  const TOTAL = 300_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'large.json');
+  const pad = 'x'.repeat(320);
+  const out = openSync(file, 'w');
+  writeSync(out, Buffer.from('\ufeff', 'utf16le'));
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    const lines = Array.from(
+      { length: 10_000 },
+      (_, id) => `{"_id":${start + id},"who":"é😀","pad":"${pad}"}\n`,
+    );
+    writeSync(out, Buffer.from(lines.join(''), 'utf16le'));
+  }
+  closeSync(out);
+  const size = statSync(file).size;
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Imports', false);
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+  }, file);
+
+  const start = Date.now();
+  let result: Awaited<ReturnType<BurrowlyApi['jobs']['result']>> | undefined;
+  try {
+    const peak = await peakDataHostMemory(async () => {
+      result = await page.evaluate(async (connectionId) => {
+        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        await api.connections.connect({ id: connectionId });
+        const { source } = await api.import.chooseFile({});
+        if (!source) throw new Error('no file');
+        const inspected = await api.import.inspect({
+          sourceId: source.sourceId,
+          format: null,
+          delimiter: null,
+          header: true,
+          ownExport: false,
+        });
+        if (inspected.encoding !== 'utf-16le') throw new Error('not read as UTF-16');
+        const { previewId } = await api.import.preview({
+          connectionId,
+          database: 'imported',
+          collection: 'large',
+          sourceId: source.sourceId,
+          read: {
+            format: inspected.format,
+            delimiter: ',',
+            header: true,
+            ownExport: false,
+            columns: [],
+            fields: [],
+          },
+          mode: 'skip',
+          bypassValidation: false,
+        });
+        const { job } = await api.import.run({ previewId, confirmation: null, check: false });
+        for (;;) {
+          const done = await api.jobs.result({ jobId: job.jobId });
+          if (done.report) return done;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }, id);
+    });
+    const seconds = (Date.now() - start) / 1000;
+    console.info(
+      `Imported ${Math.round(size / 1024 / 1024)} MB in ${seconds.toFixed(1)} s; data host peak ${Math.round(peak / 1024)} MB`,
+    );
+    expect(result?.report).toMatchObject({ written: TOTAL, failed: 0, errorCode: null });
+    expect(result?.job).toMatchObject({ state: 'succeeded', documents: TOTAL, bytes: size });
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan((size * 0.8) / 1024);
+
+    const seed = new MongoClient(mongod.getUri());
+    try {
+      const large = seed.db('imported').collection<{ _id: number; who: string }>('large');
+      expect(await large.countDocuments()).toBe(TOTAL);
+      expect(await large.findOne({ _id: TOTAL - 1 })).toMatchObject({ who: 'é😀' });
+      await large.drop();
+    } finally {
+      await seed.close();
+    }
+  } finally {
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
     rmSync(dir, { recursive: true, force: true });
   }
 });

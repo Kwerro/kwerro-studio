@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
 import { DataPositionSchema } from './host-protocol';
 
-export const jobKinds = ['export', 'import', 'dump', 'restore'] as const;
+/** A check reads a whole file as an import would, and writes nothing. */
+export const jobKinds = ['export', 'import', 'check', 'dump', 'restore'] as const;
 export type JobKind = (typeof jobKinds)[number];
 
 export const jobStates = ['running', 'cancelling', 'succeeded', 'failed', 'cancelled'] as const;
@@ -41,6 +42,8 @@ export const JobReportSchema = z.object({
   failures: z
     .array(DataPositionSchema.extend({ code: z.string().max(64) }))
     .max(JOB_REPORT_MAX_FAILURES),
+  /** Documents with no `_id`: running the same file again would insert them again. */
+  withoutId: CountSchema,
   /** Why the job as a whole stopped. */
   errorCode: z.string().max(64).nullable(),
   /** The same for the user, when main has words for it. May quote the server, so never logged. */

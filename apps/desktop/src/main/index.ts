@@ -13,6 +13,7 @@ import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
 import { forkDataHost } from './transfer/fork-data-host';
+import { ImportService } from './transfer/import-service';
 import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
@@ -22,7 +23,7 @@ import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-stor
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
-import { openFileDialogOptions } from './open-file';
+import { importDialogOptions, openFileDialogOptions } from './open-file';
 import { codeDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { forkShellHost } from './shell/fork-shell-host';
@@ -196,6 +197,20 @@ if (!app.requestSingleInstanceLock()) {
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const imports = new ImportService({
+      writes,
+      jobs,
+      fork: forkDataHost,
+      logger,
+      chooseFile: async () => {
+        const options = importDialogOptions();
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+    });
     const watches = new WatchService({
       sessions,
       logger,
@@ -280,6 +295,7 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        imports,
         jobs,
         scripts,
         watches,

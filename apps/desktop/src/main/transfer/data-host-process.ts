@@ -281,11 +281,11 @@ export class DataHostProcess {
     }
     this.hostCredit -= 1;
     this.nextHostSeq += 1;
-    const { documents, bytes } = message;
+    const { documents, bytes, first } = message;
     this.batchLine = this.batchLine.then(async () => {
       if (this.ended || this.cancelling) return;
       try {
-        await onBatch({ documents, bytes });
+        await onBatch({ documents, bytes, ...(first !== undefined && { first }) });
       } catch (error: unknown) {
         const run = this.running;
         this.running = undefined;

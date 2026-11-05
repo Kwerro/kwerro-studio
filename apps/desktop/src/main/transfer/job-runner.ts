@@ -29,6 +29,7 @@ export const EMPTY_JOB_REPORT: JobReport = {
   skipped: 0,
   failed: 0,
   failures: [],
+  withoutId: 0,
   errorCode: null,
   message: null,
 };

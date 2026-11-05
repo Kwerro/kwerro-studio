@@ -697,6 +697,32 @@ export class WriteService {
   }
 
   /**
+   * What an import would write into. Refuses read-only connections before
+   * anything is read from the server, as the writes themselves will.
+   */
+  async importTarget({ connectionId, database, collection }: CollectionRef) {
+    await this.assertWritable(connectionId);
+    return this.options.operations.run('import_target', connectionId, async (client) => {
+      const entry = await this.collectionEntry(client, database, collection).catch(
+        (error: unknown) => {
+          if (error instanceof UserFacingError && error.code === 'NOT_FOUND') return undefined;
+          throw error;
+        },
+      );
+      const type = collectionType(entry?.['type']);
+      if (!entry || type === 'view') {
+        return { exists: entry !== undefined, type, documents: entry ? null : 0 };
+      }
+      const documents = await client
+        .db(database)
+        .collection(collection)
+        .estimatedDocumentCount({ maxTimeMS: this.maxTimeMs })
+        .catch(() => null);
+      return { exists: true, type, documents };
+    });
+  }
+
+  /**
    * What a pipeline ending in `$out` or `$merge` would do: where it writes,
    * whether that collection exists and how many documents it holds, and
    * how many documents the stages before the write output. Changes

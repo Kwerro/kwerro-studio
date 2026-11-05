@@ -26,7 +26,8 @@ const NO_BYTES = new Uint8Array(0);
  * document being read. Reads each document's length and nothing else, so
  * what is inside is still unchecked. A length outside the limits means the
  * rest of the file cannot be found: `push` and `finish` then throw
- * `FileFormatError`. Pieces may share the memory of their chunk.
+ * `FileFormatError`, after returning the documents before it in the same
+ * chunk. Pieces may share the memory of their chunk.
  */
 export class BsonDocumentSplitter {
   private readonly header = new Uint8Array(LENGTH_BYTES);
@@ -36,6 +37,7 @@ export class BsonDocumentSplitter {
   private seen = 0;
   private count = 0;
   private start = 0;
+  private fault: FileFormatError | undefined;
 
   constructor(
     private readonly maxBytes = MAX_BSON_DOCUMENT_BYTES,
@@ -43,7 +45,19 @@ export class BsonDocumentSplitter {
   ) {}
 
   push(chunk: Uint8Array): BsonPiece[] {
+    if (this.fault) throw this.fault;
     const pieces: BsonPiece[] = [];
+    try {
+      this.read(chunk, pieces);
+    } catch (error: unknown) {
+      // The documents before a fault are good: they go out now, and the fault with the next call.
+      if (pieces.length === 0 || !(error instanceof FileFormatError)) throw error;
+      this.fault = error;
+    }
+    return pieces;
+  }
+
+  private read(chunk: Uint8Array, pieces: BsonPiece[]): void {
     let at = 0;
     while (at < chunk.length) {
       if (this.current) {
@@ -86,11 +100,11 @@ export class BsonDocumentSplitter {
       this.filled = LENGTH_BYTES;
     }
     this.seen += chunk.length;
-    return pieces;
   }
 
   /** The file has ended: it must not stop inside a document. */
   finish(): void {
+    if (this.fault) throw this.fault;
     if (this.headerBytes > 0 || this.current) this.fail('truncated');
   }
 

@@ -121,6 +121,9 @@ function plan(
   return { writes, failures };
 }
 
+/** What of a batch could not be sent, as a run would find it. Nothing is written. */
+export const checkBatch = (batch: DataBatch): BatchFailure[] => plan(batch, 'skip').failures;
+
 /**
  * Whether a duplicate key is on `_id` and no other unique index. The driver
  * gives only the message, and the value it quotes comes from the file, so
