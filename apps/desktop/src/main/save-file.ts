@@ -2,7 +2,12 @@
 
 import { join } from 'node:path';
 import type { SaveDialogOptions } from 'electron';
-import { CODE_FILES, type CodeLanguage, type ExportFormat } from '@burrowly/shared';
+import {
+  CODE_FILES,
+  type CodeLanguage,
+  type DumpRequest,
+  type ExportFormat,
+} from '@burrowly/shared';
 
 const formats: Record<ExportFormat, { name: string; extension: string }> = {
   json: { name: 'JSON', extension: 'json' },
@@ -10,11 +15,16 @@ const formats: Record<ExportFormat, { name: string; extension: string }> = {
   bson: { name: 'BSON', extension: 'bson' },
 };
 
-/** A collection name as a file name: characters no file system allows become `_`. */
-export function exportFileName(collection: string, format: ExportFormat): string {
+/** A name as a file name: characters no file system allows become `_`. */
+function safeFileName(name: string): string {
   // eslint-disable-next-line no-control-regex
-  const safe = collection.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_');
-  return `${safe || 'export'}.${formats[format].extension}`;
+  const safe = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '_');
+  return safe || 'export';
+}
+
+/** A collection name as an export's file name. */
+export function exportFileName(collection: string, format: ExportFormat): string {
+  return `${safeFileName(collection)}.${formats[format].extension}`;
 }
 
 /**
@@ -32,6 +42,27 @@ export function exportDialogOptions(
     buttonLabel: 'Export',
     defaultPath: join(folder, exportFileName(collection, format)),
     filters: [{ name, extensions: [extension] }],
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  };
+}
+
+/** The name a dump is offered under: `shop.archive.gz`, or a folder `shop-dump`. */
+export function dumpFileName({
+  database,
+  collection,
+  form,
+  gzip,
+}: Pick<DumpRequest, 'database' | 'collection' | 'form' | 'gzip'>): string {
+  const name = safeFileName(collection === null ? database : `${database}.${collection}`);
+  return form === 'directory' ? `${name}-dump` : `${name}.archive${gzip ? '.gz' : ''}`;
+}
+
+/** Options for the native Save dialog of a dump. For a folder, the name is of a new one. */
+export function dumpDialogOptions(request: DumpRequest, folder: string): SaveDialogOptions {
+  return {
+    title: 'Dump',
+    buttonLabel: 'Dump',
+    defaultPath: join(folder, dumpFileName(request)),
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   };
 }

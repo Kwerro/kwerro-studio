@@ -3,32 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { JobInfo, JobReport } from '@burrowly/shared';
 import { isFinished } from './import-model';
+import { markSeen, seenJobs } from './seen-jobs';
 
 export interface ImportJobTarget {
   connectionId: string;
   database: string;
   collection: string;
-}
-
-const SEEN_KEY = 'burrowly.seenImportJobs';
-const SEEN_KEPT = 100;
-
-/** Jobs end with the app, so what was seen need only outlast a reload of the window. */
-function seenJobs(): string[] {
-  try {
-    const seen: unknown = JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? '[]');
-    return Array.isArray(seen) ? seen.filter((id) => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-function markSeen(jobId: string): void {
-  try {
-    sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seenJobs(), jobId].slice(-SEEN_KEPT)));
-  } catch {
-    // A job seen again after a reload does no harm.
-  }
 }
 
 /**

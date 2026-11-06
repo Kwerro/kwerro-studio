@@ -12,6 +12,7 @@ import { ScriptRunner } from './script/script-runner';
 import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
+import { DumpService } from './transfer/dump-service';
 import { forkDataHost } from './transfer/fork-data-host';
 import { ImportService } from './transfer/import-service';
 import { JobRunner } from './transfer/job-runner';
@@ -24,7 +25,7 @@ import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
 import { importDialogOptions, openFileDialogOptions } from './open-file';
-import { codeDialogOptions, exportDialogOptions } from './save-file';
+import { codeDialogOptions, dumpDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
@@ -197,6 +198,21 @@ if (!app.requestSingleInstanceLock()) {
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const dumps = new DumpService({
+      operations,
+      jobs,
+      chooseTarget: async (request) => {
+        const options = dumpDialogOptions(request, app.getPath('downloads'));
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showSaveDialog(parent, options)
+          : await dialog.showSaveDialog(options);
+        return result.canceled ? null : (result.filePath ?? null);
+      },
+      fork: forkDataHost,
+      toolVersion: `burrowly-${app.getVersion()}`,
+      logger,
+    });
     const imports = new ImportService({
       writes,
       jobs,
@@ -296,6 +312,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         exporter,
         imports,
+        dumps,
         jobs,
         scripts,
         watches,

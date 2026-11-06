@@ -2,10 +2,11 @@
 
 import {
   closeSync,
+  existsSync,
   mkdtempSync,
   openSync,
-  readdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -149,6 +150,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'browse',
       'connections',
       'dialog',
+      'dump',
       'edit',
       'export',
       'import',
@@ -2437,6 +2439,138 @@ test('stops an import, says what stayed, and finds a running one again after a r
     await expect(panel.getByRole('button', { name: 'Import…' })).toBeEnabled();
   } finally {
     await many.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dumps from the tree on a read-only connection, and finds a running dump after a reload', async () => {
+  const TOTAL = 200_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-dump-'));
+  const seed = new MongoClient(mongod.getUri());
+  const big = seed.db('dumps').collection<{ _id: number }>('big');
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    await big.insertMany(
+      Array.from({ length: 10_000 }, (_, at) => ({ _id: start + at, pad: 'x'.repeat(200) })),
+    );
+  }
+  await seed.db('dumps').createCollection('big_view', { viewOn: 'big', pipeline: [] });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Dump UI', true);
+  await page.reload();
+  try {
+    await openByKeyboard(page, /Dump UI/, 'dumps', 'big');
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const dialog = page.getByRole('dialog', { name: 'Dump' });
+    // Its name grows by the collection's size once that is known.
+    const bigRow = tree.getByRole('treeitem', { name: /^big( |$)/ });
+    const openDump = async (row: Locator) => {
+      await row.focus();
+      await expect(row).toBeFocused();
+      await page.keyboard.press('Shift+F10');
+      await press(page.getByRole('menuitem', { name: 'Dump…' }));
+      await expect(dialog).toBeVisible();
+    };
+
+    // Restore would refuse a system database, so a dump of one is not offered.
+    await tree.getByRole('treeitem', { name: /^admin/ }).focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toHaveCount(0);
+
+    // The whole database to a folder, read-only as it is: a dump only reads.
+    const folder = join(dir, 'whole-dump');
+    await answerSaveDialog(folder);
+    await openDump(tree.getByRole('treeitem', { name: /^dumps/ }));
+    await press(dialog.getByRole('radio', { name: 'Archive' }), 'ArrowRight');
+    await expect(dialog.getByRole('radio', { name: 'Folder' })).toBeChecked();
+    await press(dialog.getByRole('checkbox', { name: 'Compress with gzip' }), 'Space');
+    let peak = 0;
+    peak = await peakDataHostMemory(async () => {
+      await press(dialog.getByRole('button', { name: 'Dump…' }));
+      await expect(dialog.getByRole('status')).toHaveText(`Dumped 200,000 documents to ${folder}`, {
+        timeout: 60_000,
+      });
+    });
+    console.info(`Data host peak while dumping: ${Math.round(peak / 1024)} MB`);
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(400 * 1024);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(readdirSync(join(folder, 'dumps')).sort()).toEqual([
+      'big.bson',
+      'big.metadata.json',
+      'big_view.metadata.json',
+      'prelude.json',
+    ]);
+    expect(statSync(join(folder, 'dumps', 'big.bson')).size).toBeGreaterThan(TOTAL * 200);
+
+    // A file the user closes the dialog on is no dump at all.
+    await answerSaveDialog(null);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await expect(dialog.getByRole('button', { name: 'Dump…' })).toBeEnabled();
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(page.getByRole('list', { name: 'Dumps' })).toHaveCount(0);
+
+    // Stopped: nothing stays behind.
+    const stopped = join(dir, 'stopped.archive.gz');
+    await answerSaveDialog(stopped);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await press(dialog.getByRole('button', { name: 'Stop' }));
+    await expect(dialog.getByText('The dump was stopped. No files were kept.')).toBeVisible({
+      timeout: 30_000,
+    });
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(readdirSync(dir)).toEqual(['whole-dump']);
+
+    // Hidden, then the window reloads: the dump goes on, and the sidebar still has it.
+    const file = join(dir, 'kept.archive.gz');
+    await answerSaveDialog(file);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await press(dialog.getByRole('button', { name: 'Keep running and hide' }));
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+    await page.reload();
+    const jobs = page.getByRole('list', { name: 'Dumps' });
+    await press(jobs.getByRole('button', { name: 'Dump of big ended' }));
+    await expect(dialog.getByRole('status')).toHaveText('Dumped 200,000 documents.');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(jobs).toHaveCount(0);
+    expect(existsSync(file)).toBe(true);
+
+    // Its report was read: it does not come back after another reload.
+    await page.reload();
+    await expect(page.getByRole('tree', { name: 'Connections' })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+          return (await api.jobs.list({})).jobs.length;
+        }),
+      )
+      .toBeGreaterThan(0);
+    await expect(jobs).toHaveCount(0);
+  } finally {
+    await seed.db('dumps').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;

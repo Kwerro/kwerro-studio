@@ -66,6 +66,7 @@ import type {
   ImportRunRequest,
   ImportRunResponse,
 } from '../transfer/imports';
+import type { DumpRequest, DumpResponse } from '../transfer/dumps';
 import type {
   CollectionRef,
   HistoryDeleteRequest,
@@ -244,6 +245,10 @@ export interface BurrowlyApi {
     preview(request: ImportPreviewRequest): Promise<ImportPreviewResponse>;
     /** Starts a previewed import, or a check of the whole file, as a job. */
     run(request: ImportRunRequest): Promise<ImportRunResponse>;
+  };
+  dump: {
+    /** Asks where to write, and starts the dump as a job. Reads only. */
+    start(request: DumpRequest): Promise<DumpResponse>;
   };
   jobs: {
     /** Jobs running and recently finished, so a reloaded window can find them again. */

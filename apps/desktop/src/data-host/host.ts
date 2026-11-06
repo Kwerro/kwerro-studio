@@ -193,7 +193,11 @@ export function runDataHost({
           return;
         }
         nextInbound += 1;
-        inbox.add({ documents: message.documents, bytes: message.bytes });
+        inbox.add({
+          documents: message.documents,
+          bytes: message.bytes,
+          ...(message.section !== undefined && { section: message.section }),
+        });
         return;
       case 'endBatches':
         inbox.end();

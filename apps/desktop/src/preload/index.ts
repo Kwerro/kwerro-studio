@@ -92,6 +92,9 @@ const api: BurrowlyApi = {
     preview: (request) => invoke('import:preview', request),
     run: (request) => invoke('import:run', request),
   },
+  dump: {
+    start: (request) => invoke('dump:start', request),
+  },
   jobs: {
     list: (request) => invoke('jobs:list', request),
     cancel: (request) => invoke('jobs:cancel', request),

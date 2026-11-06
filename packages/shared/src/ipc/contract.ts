@@ -152,6 +152,7 @@ import {
   ImportRunRequestSchema,
   ImportRunResponseSchema,
 } from '../transfer/imports';
+import { DumpRequestSchema, DumpResponseSchema } from '../transfer/dumps';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -366,6 +367,10 @@ export const ipcContract = {
   'import:run': {
     request: ImportRunRequestSchema,
     response: ImportRunResponseSchema,
+  },
+  'dump:start': {
+    request: DumpRequestSchema,
+    response: DumpResponseSchema,
   },
   'jobs:list': {
     request: JobListRequestSchema,

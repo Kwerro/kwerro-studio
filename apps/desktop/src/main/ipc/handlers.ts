@@ -22,6 +22,7 @@ import type { WatchService } from '../script/watch-service';
 import type { PasswordPrompts } from '../shell/password-prompts';
 import type { ShellHistory } from '../shell/shell-history';
 import type { ShellService } from '../shell/shell-service';
+import type { DumpService } from '../transfer/dump-service';
 import type { ImportService } from '../transfer/import-service';
 import type { JobRunner } from '../transfer/job-runner';
 import type { Logger } from '../logger';
@@ -77,6 +78,7 @@ export function createHandlers(deps: {
   saveExportFile: (collection: string, format: ExportFormat) => Promise<string | null>;
   exporter: Pick<Exporter, 'export' | 'cancel'>;
   imports: Pick<ImportService, 'chooseFile' | 'inspect' | 'preview' | 'run'>;
+  dumps: Pick<DumpService, 'start'>;
   jobs: Pick<JobRunner, 'list' | 'cancel' | 'result'>;
   scripts: Pick<ScriptRunner, 'run' | 'historyRef'>;
   watches: Pick<WatchService, 'start' | 'stop'>;
@@ -228,6 +230,7 @@ export function createHandlers(deps: {
       return deps.exporter.export(request, path);
     },
     'export:cancel': ({ exportId }) => deps.exporter.cancel(exportId),
+    'dump:start': (request) => deps.dumps.start(request),
     'jobs:list': () => ({ jobs: deps.jobs.list() }),
     'import:choose-file': () => deps.imports.chooseFile(),
     'import:inspect': (request) => deps.imports.inspect(request),

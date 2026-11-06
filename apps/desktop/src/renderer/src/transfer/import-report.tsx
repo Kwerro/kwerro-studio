@@ -2,10 +2,16 @@
 
 import type { DataPosition, JobInfo, JobReport } from '@burrowly/shared';
 import { formatBytes, formatCount } from '../format';
-import { t } from '../i18n';
+import { t, type MessageKey } from '../i18n';
 import { faultWords, jobPercent, outcomeKey } from './import-model';
 
 type Fault = DataPosition & { code: string };
+
+const RUNNING: Partial<Record<JobInfo['kind'], MessageKey>> & Record<'import', MessageKey> = {
+  import: 'import.running',
+  check: 'import.checking',
+  dump: 'dump.running',
+};
 
 function place({ document, line }: Fault): string {
   return line === undefined
@@ -45,7 +51,7 @@ export function JobProgress({ job }: { job: JobInfo }) {
       <p role="status" className="text-sm">
         {job.state === 'cancelling'
           ? t('import.stopping')
-          : t(job.kind === 'check' ? 'import.checking' : 'import.running', {
+          : t(RUNNING[job.kind] ?? RUNNING.import, {
               count,
               read: formatBytes(job.bytes),
               total: formatBytes(job.totalBytes ?? 0),

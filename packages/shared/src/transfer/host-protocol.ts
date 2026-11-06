@@ -47,9 +47,11 @@ const BatchSchema = z.strictObject({
   bytes: z.instanceof(Uint8Array),
   /** From a file: the first document's place in it. The others follow with no gap. */
   first: PositiveSchema.optional(),
+  /** To a dump: which of its sections this is for. They come in order. */
+  section: CountSchema.optional(),
 });
 export type DataBatchMessage = z.infer<typeof BatchSchema>;
-export type DataBatch = Pick<DataBatchMessage, 'documents' | 'bytes' | 'first'>;
+export type DataBatch = Pick<DataBatchMessage, 'documents' | 'bytes' | 'first' | 'section'>;
 
 const EndBatchesSchema = z.strictObject({ type: z.literal('endBatches') });
 const CreditSchema = z.strictObject({
