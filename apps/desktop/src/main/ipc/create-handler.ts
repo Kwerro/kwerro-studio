@@ -26,6 +26,13 @@ export interface CreateHandlerOptions {
   isTrustedSender: (senderUrl: string | undefined, channel: IpcChannel) => boolean;
 }
 
+/** An error's code, such as `ENOENT` or a server's number, when it has one that says nothing more. */
+function errorCode(error: unknown): string | number | undefined {
+  const code: unknown = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'number' && Number.isInteger(code)) return code;
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,39}$/.test(code) ? code : undefined;
+}
+
 /**
  * Wraps a typed handler with the checks every IPC call must pass:
  * the sender must be our own renderer, the request must match the
@@ -63,9 +70,12 @@ export function createIpcHandler<C extends IpcChannel>(
         logger.warn('ipc.handler_refused', { channel, code: error.code });
         return ipcFail(error.code, error.message);
       }
+      // A message may quote a path, a document or the server's words: only its kind is logged.
+      const code = errorCode(error);
       logger.error('ipc.handler_failed', {
         channel,
-        error: error instanceof Error ? error.message : String(error),
+        error: error instanceof Error ? error.name : typeof error,
+        ...(code !== undefined && { code }),
       });
       return ipcFail('INTERNAL', 'Something went wrong. See the logs for details.');
     }

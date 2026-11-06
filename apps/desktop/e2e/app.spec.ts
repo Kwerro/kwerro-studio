@@ -2644,6 +2644,8 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     await expect(restoreItem).toBeDisabled();
     await expect(restoreItem).toContainText('Read-only connection');
     await page.keyboard.press('Escape');
+    // The menu gives focus back to its row as it closes: wait, so it takes no later focus.
+    await expect(readOnlyRow).toBeFocused();
     await press(readOnlyRow, 'ArrowLeft');
     await page.evaluate(async (connectionId) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
@@ -2654,10 +2656,12 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     if ((await connectionRow.getAttribute('aria-expanded')) !== 'true') {
       await press(connectionRow, 'ArrowRight');
     }
-    await openMenu(tree.getByRole('treeitem', { name: /^admin/ }));
+    const adminRow = tree.getByRole('treeitem', { name: /^admin/ });
+    await openMenu(adminRow);
     await expect(restoreItem).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(restoreItem).toHaveCount(0);
+    await expect(adminRow).toBeFocused();
 
     // A file that is no dump is refused when it is chosen.
     await openRestore(connectionRow);
@@ -2747,6 +2751,10 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     await press(dialog.getByRole('button', { name: 'Close' }));
     // The dump made above is still listed: only the restore's report was read.
     await expect(jobs.getByRole('button')).toHaveText(['Dump of restores_src ended']);
+    // Read it too, so that the list does not take the tree's room in later tests.
+    await press(jobs.getByRole('button', { name: 'Dump of restores_src ended' }));
+    await press(page.getByRole('dialog', { name: 'Dump' }).getByRole('button', { name: 'Close' }));
+    await expect(jobs).toHaveCount(0);
     expect(await people.countDocuments()).toBe(50);
     expect(await people.findOne({ _id: 0 })).toEqual({ _id: 0, name: 'p0' });
     expect(
