@@ -218,6 +218,13 @@ function actionFor(type: DumpCollectionType, target: CollectionType | null, repl
   return { action: clash || type === 'view' ? ('keep' as const) : ('add' as const), clash };
 }
 
+/** The databases of a dump a restore may read from: never a system one. */
+export function restorableDatabases(namespaces: readonly DumpNamespace[]): string[] {
+  return [...new Set(namespaces.map(({ database }) => database))].filter(
+    (name) => !SYSTEM_DATABASES.includes(name),
+  );
+}
+
 /**
  * Plans a restore of one database of a dump, or one collection of it, into
  * a database of the server. Refuses what cannot run at all; lists what is
@@ -251,7 +258,7 @@ export function planRestore(
       leave(`${namespace.database}.${namespace.collection}`, 'systemDatabase');
     }
   }
-  const restorable = databases.filter((name) => !SYSTEM_DATABASES.includes(name));
+  const restorable = restorableDatabases(namespaces);
   const sourceDatabase = request.sourceDatabase ?? (restorable.length === 1 ? restorable[0] : null);
   if (sourceDatabase === null || sourceDatabase === undefined) {
     throw new UserFacingError(

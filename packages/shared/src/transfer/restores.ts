@@ -76,6 +76,8 @@ export const RestoreChooseResponseSchema = z.object({
       /** The file or folder's name, without what holds it. */
       name: z.string().max(1_024),
       form: z.enum(restoreForms),
+      /** The databases it holds that can be restored, to choose from. */
+      databases: z.array(DumpNameSchema).max(MAX_RESTORE_COLLECTIONS),
     })
     .nullable(),
 });

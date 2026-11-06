@@ -275,7 +275,7 @@ describe('choosing a dump', () => {
   it('gives the renderer an id and a name, never the folder', async () => {
     chosen = file(archive([{ collection: 'a' }]), 'shop.archive');
     const { source } = await restores.choose({ form: 'archive' });
-    expect(source).toMatchObject({ name: 'shop.archive', form: 'archive' });
+    expect(source).toMatchObject({ name: 'shop.archive', form: 'archive', databases: [SOURCE] });
     expect(JSON.stringify(source)).not.toContain(dir);
   });
 
@@ -787,13 +787,17 @@ describe('choosing what to restore', () => {
     expect(await names(TARGET)).toEqual(['b']);
   });
 
-  it('asks which database when a dump holds more than one', async () => {
+  it('asks which database when a dump holds more than one, and never offers a system one', async () => {
     const path = file(
       archive([
         { collection: 'a', documents: many(1) },
+        { db: 'admin', collection: 'c', documents: many(1) },
         { db: 'other', collection: 'b', documents: many(1) },
       ]),
     );
+    chosen = path;
+    const { source } = await restores.choose({ form: 'archive' });
+    expect(source?.databases).toEqual([SOURCE, 'other']);
     await expect(previewOf(path, 'archive')).rejects.toThrow('more than one database');
     const { report } = await restored(path, 'archive', { sourceDatabase: 'other' });
     expect(report.written).toBe(1);

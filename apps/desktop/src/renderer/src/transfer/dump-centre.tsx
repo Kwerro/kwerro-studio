@@ -6,20 +6,77 @@ import { t } from '../i18n';
 import { DumpDialog } from './dump-dialog';
 import { useDumpUi } from './dump-store';
 import { isFinished, jobPercent } from './import-model';
+import { RestoreDialog } from './restore-dialog';
+import { useRestoreUi } from './restore-store';
 import { useDumpJobs } from './use-dump-jobs';
 
 function jobLabel(job: JobInfo): string {
   const name = job.collection ?? job.database ?? '';
-  if (isFinished(job)) return t('dump.jobEnded', { name });
+  const restore = job.kind === 'restore';
+  if (isFinished(job)) return t(restore ? 'restore.jobEnded' : 'dump.jobEnded', { name });
   const percent = jobPercent(job);
-  return t('dump.jobRunning', { name, percent: percent === null ? '' : ` ${percent}%` });
+  return t(restore ? 'restore.jobRunning' : 'dump.jobRunning', {
+    name,
+    percent: percent === null ? '' : ` ${percent}%`,
+  });
 }
 
-/** The dumps there are, at the foot of the sidebar, and the dialog that sets one up or shows it. */
+/**
+ * The dumps and restores there are, at the foot of the sidebar, and the
+ * dialog that sets one up or shows it.
+ */
 export function DumpCentre() {
   const { jobs, adopt, dismiss } = useDumpJobs();
   const { target, jobId, show, close } = useDumpUi();
+  const restoreTarget = useRestoreUi((ui) => ui.target);
+  const closeRestore = useRestoreUi((ui) => ui.close);
   const job = jobs.find((known) => known.jobId === jobId) ?? null;
+  const started = (begun: JobInfo) => {
+    adopt(begun);
+    closeRestore();
+    show(begun.jobId);
+  };
+  const closeAll = () => {
+    closeRestore();
+    close();
+  };
+
+  let dialog = null;
+  if (restoreTarget) {
+    dialog = (
+      <RestoreDialog
+        key="choices"
+        target={restoreTarget}
+        job={null}
+        onStarted={started}
+        onDismiss={dismiss}
+        onClose={closeAll}
+      />
+    );
+  } else if (job?.kind === 'restore') {
+    dialog = (
+      <RestoreDialog
+        key={job.jobId}
+        target={null}
+        job={job}
+        onStarted={started}
+        onDismiss={dismiss}
+        onClose={closeAll}
+      />
+    );
+  } else if (target || jobId) {
+    dialog = (
+      <DumpDialog
+        key={target ? 'choices' : jobId}
+        target={target}
+        job={job}
+        onStarted={started}
+        onDismiss={dismiss}
+        onClose={closeAll}
+      />
+    );
+  }
+
   return (
     <>
       {jobs.length > 0 && (
@@ -30,7 +87,10 @@ export function DumpCentre() {
                 size="sm"
                 variant="secondary"
                 className="w-full justify-start truncate"
-                onClick={() => show(known.jobId)}
+                onClick={() => {
+                  closeRestore();
+                  show(known.jobId);
+                }}
               >
                 {jobLabel(known)}
               </Button>
@@ -38,19 +98,7 @@ export function DumpCentre() {
           ))}
         </ul>
       )}
-      {(target || jobId) && (
-        <DumpDialog
-          key={target ? 'choices' : jobId}
-          target={target}
-          job={job}
-          onStarted={(started) => {
-            adopt(started);
-            show(started.jobId);
-          }}
-          onDismiss={dismiss}
-          onClose={close}
-        />
-      )}
+      {dialog}
     </>
   );
 }

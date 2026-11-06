@@ -32,6 +32,7 @@ import type { JobControl, JobRunner } from './job-runner';
 import {
   planRestore,
   previewedCollections,
+  restorableDatabases,
   type RestoreItem,
   type RestorePlan,
 } from './restore-plan';
@@ -133,18 +134,24 @@ export class RestoreService {
 
   constructor(private readonly options: RestoreServiceOptions) {}
 
-  /** Asks the user for an archive or a dump folder. Only main ever knows its path. */
+  /**
+   * Asks the user for an archive or a dump folder, and reads what it holds.
+   * Only main ever knows its path.
+   */
   async choose({ form }: RestoreChooseRequest): Promise<RestoreChooseResponse> {
     const path = await this.options.chooseSource(form);
     if (path === null) return { source: null };
     const source = await this.described(path, form);
+    // Read at once, so that a file that is no dump is refused before any choice is made.
+    source.inspection = await this.inspect(source);
     const sourceId = randomUUID();
     this.sources.set(sourceId, source);
     for (const id of this.sources.keys()) {
       if (this.sources.size <= MAX_SOURCES) break;
       this.forget(id);
     }
-    return { source: { sourceId, name: basename(path), form } };
+    const databases = restorableDatabases(source.inspection.namespaces);
+    return { source: { sourceId, name: basename(path), form, databases } };
   }
 
   /**

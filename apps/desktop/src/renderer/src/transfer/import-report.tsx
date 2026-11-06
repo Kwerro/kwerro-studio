@@ -3,7 +3,7 @@
 import type { DataPosition, JobInfo, JobReport } from '@burrowly/shared';
 import { formatBytes, formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
-import { faultWords, jobPercent, outcomeKey } from './import-model';
+import { faultWords, jobPercent, outcomeKey, place } from './import-model';
 
 type Fault = DataPosition & { code: string };
 
@@ -11,13 +11,8 @@ const RUNNING: Partial<Record<JobInfo['kind'], MessageKey>> & Record<'import', M
   import: 'import.running',
   check: 'import.checking',
   dump: 'dump.running',
+  restore: 'restore.running',
 };
-
-function place({ document, line }: Fault): string {
-  return line === undefined
-    ? t('import.fault.document', { document: formatCount(document) })
-    : t('import.fault.line', { document: formatCount(document), line: formatCount(line) });
-}
 
 /** Faults by their place in the file. Only positions and codes: never what the file holds. */
 export function FaultList({ faults }: { faults: readonly Fault[] }) {

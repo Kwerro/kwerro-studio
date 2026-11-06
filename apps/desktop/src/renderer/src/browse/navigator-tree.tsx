@@ -12,6 +12,7 @@ import { statusMessages } from '../connections/connection-text';
 import { StatusDot } from '../connections/status-indicator';
 import { useConnectionsUi } from '../connections/store';
 import { useDumpUi } from '../transfer/dump-store';
+import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
 import { openShell } from '../shell/shell-store';
@@ -38,7 +39,25 @@ function dumpItem(connectionId: string, database: string, collection: string | n
     label: t('dump.open'),
     disabled: off === true,
     ...(off && { hint: t('dump.off.system') }),
-    onSelect: () => useDumpUi.getState().open({ connectionId, database, collection }),
+    onSelect: () => {
+      useRestoreUi.getState().close();
+      useDumpUi.getState().open({ connectionId, database, collection });
+    },
+  };
+}
+
+/** Offers a restore, unless the connection is read-only or the target is a system one. */
+function restoreItem(target: RestoreTarget, readOnly: boolean): MenuItem {
+  const { database, collection } = target;
+  const system =
+    (database !== null && SYSTEM_DATABASES.includes(database)) ||
+    collection?.startsWith(SYSTEM_COLLECTION_PREFIX) === true;
+  const hint = readOnly ? t('edit.off.readOnly') : system ? t('restore.off.system') : null;
+  return {
+    label: t('restore.open'),
+    disabled: hint !== null,
+    ...(hint !== null && { hint }),
+    onSelect: () => useRestoreUi.getState().open(target),
   };
 }
 
@@ -67,6 +86,8 @@ export function NavigatorTree({
   const setExpanded = useBrowseUi((ui) => ui.setExpanded);
   const openTab = useBrowseUi((ui) => ui.openTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
+  const isReadOnly = (connectionId: string) =>
+    connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
 
   const setRowExpanded = (row: TreeRow, expand: boolean): void => {
     if (row.kind === 'folder') {
@@ -110,6 +131,10 @@ export function NavigatorTree({
             openShell({ connectionId: row.connectionId, database: row.database.name }),
         },
         dumpItem(row.connectionId, row.database.name, null),
+        restoreItem(
+          { connectionId: row.connectionId, database: row.database.name, collection: null },
+          isReadOnly(row.connectionId),
+        ),
       ];
     }
     if (row.kind === 'connection') {
@@ -125,6 +150,17 @@ export function NavigatorTree({
               database: DEFAULT_SHELL_DATABASE,
             }),
         },
+        connected
+          ? restoreItem(
+              { connectionId: row.connection.profile.id, database: null, collection: null },
+              row.connection.profile.readOnly,
+            )
+          : {
+              label: t('restore.open'),
+              disabled: true,
+              hint: t('restore.connectFirst'),
+              onSelect: () => undefined,
+            },
       ];
     }
     return row.kind === 'collection'
@@ -139,6 +175,14 @@ export function NavigatorTree({
             onSelect: () => openTab(target(row), { section: 'aggregation' }),
           },
           dumpItem(row.connectionId, row.database, row.collection.name),
+          restoreItem(
+            {
+              connectionId: row.connectionId,
+              database: row.database,
+              collection: row.collection.name,
+            },
+            isReadOnly(row.connectionId),
+          ),
         ]
       : undefined;
   };

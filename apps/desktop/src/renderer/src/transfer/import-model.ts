@@ -3,13 +3,15 @@
 import { checkFieldPaths } from '@burrowly/core';
 import type {
   CsvValueType,
+  DataPosition,
   ImportColumn,
   ImportInspectResponse,
   JobInfo,
   JobReport,
 } from '@burrowly/shared';
 import type { FieldRow } from '../browse/export-fields';
-import type { MessageKey } from '../i18n';
+import { formatCount } from '../format';
+import { t, type MessageKey } from '../i18n';
 
 /** One column of a CSV file in the import dialog, and what it becomes. */
 export interface ColumnRow {
@@ -96,4 +98,11 @@ export function outcomeKey({ kind, state }: JobInfo, report: JobReport): Message
   if (state === 'cancelled') return 'import.outcome.cancelled';
   if (state === 'failed') return 'import.outcome.failed';
   return report.failed > 0 ? 'import.outcome.partly' : 'import.outcome.done';
+}
+
+/** Where a fault is: a document's place, and its line when the file has lines. */
+export function place({ document, line }: DataPosition): string {
+  return line === undefined
+    ? t('import.fault.document', { document: formatCount(document) })
+    : t('import.fault.line', { document: formatCount(document), line: formatCount(line) });
 }

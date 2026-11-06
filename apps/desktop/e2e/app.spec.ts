@@ -2582,6 +2582,197 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
   }
 });
 
+test('restores a dump by the keyboard: a new database, Replace with its name typed, and leftovers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-restore-'));
+  const archive = join(dir, 'shop.archive.gz');
+  const notADump = join(dir, 'notes.txt');
+  writeFileSync(notADump, 'not a dump\n');
+  const seed = new MongoClient(mongod.getUri());
+  const source = seed.db('restores_src');
+  const people = source.collection<{ _id: number; name: string }>('people');
+  await people.insertMany(Array.from({ length: 50 }, (_, at) => ({ _id: at, name: `p${at}` })));
+  await people.createIndex({ name: 1 }, { name: 'by_name' });
+  await source.createCollection('people_view', { viewOn: 'people', pipeline: [] });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Restore UI', false);
+  const readOnlyId = await saveTestConnection('Restore read-only', true);
+  await page.reload();
+  try {
+    // The dump to restore, made through the API: the dump UI has its own test.
+    await answerSaveDialog(archive);
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.connect({ id: connectionId });
+      const { job } = await api.dump.start({
+        connectionId,
+        database: 'restores_src',
+        collection: null,
+        form: 'archive',
+        gzip: true,
+      });
+      if (!job) throw new Error('no dump started');
+      for (;;) {
+        const { report } = await api.jobs.result({ jobId: job.jobId });
+        if (report) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }, id);
+    expect(existsSync(archive)).toBe(true);
+
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const dialog = page.getByRole('dialog', { name: 'Restore' });
+    const restoreItem = page.getByRole('menuitem', { name: /^Restore…/ });
+    const openMenu = async (row: Locator) => {
+      await row.focus();
+      await expect(row).toBeFocused();
+      await page.keyboard.press('Shift+F10');
+      await expect(restoreItem).toBeVisible();
+    };
+    const openRestore = async (row: Locator) => {
+      await openMenu(row);
+      await press(restoreItem);
+      await expect(dialog).toBeVisible();
+    };
+    const runButton = dialog.getByRole('button', { name: 'Restore', exact: true });
+
+    // A read-only connection, and a system database, are never offered a restore.
+    const readOnlyRow = tree.getByRole('treeitem', { name: /Restore read-only/ });
+    await press(readOnlyRow, 'ArrowRight');
+    await expect(readOnlyRow).toHaveAttribute('aria-expanded', 'true');
+    await expect(tree.getByRole('treeitem', { name: /^restores_src/ })).toBeVisible();
+    await openMenu(readOnlyRow);
+    await expect(restoreItem).toBeDisabled();
+    await expect(restoreItem).toContainText('Read-only connection');
+    await page.keyboard.press('Escape');
+    await press(readOnlyRow, 'ArrowLeft');
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+    }, readOnlyId);
+
+    const connectionRow = tree.getByRole('treeitem', { name: /Restore UI/ });
+    if ((await connectionRow.getAttribute('aria-expanded')) !== 'true') {
+      await press(connectionRow, 'ArrowRight');
+    }
+    await openMenu(tree.getByRole('treeitem', { name: /^admin/ }));
+    await expect(restoreItem).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(restoreItem).toHaveCount(0);
+
+    // A file that is no dump is refused when it is chosen.
+    await openRestore(connectionRow);
+    await answerOpenDialog(notADump);
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByRole('alert')).toHaveText('This file is not a dump archive.');
+    await expect(dialog.getByRole('button', { name: 'Preview' })).toHaveCount(0);
+
+    // From the connection, into a new database: nothing stored changes, so no name is asked.
+    await answerOpenDialog(archive);
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByText('shop.archive.gz')).toBeVisible();
+    const into = dialog.getByRole('textbox', { name: 'Restore into the database' });
+    await expect(into).toHaveValue('restores_src');
+    await into.focus();
+    await expect(into).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('restores_new');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    const planned = dialog.getByTestId('restore-collection');
+    await expect(planned).toHaveCount(2);
+    await expect(planned.filter({ hasText: /^people:/ })).toContainText('people: created');
+    await expect(planned.filter({ hasText: /^people_view/ })).toContainText('(view): created');
+    await expect(dialog.getByRole('textbox', { name: /^Type / })).toHaveCount(0);
+    await press(runButton);
+    await expect(dialog.getByRole('status')).toHaveText(
+      'The restore finished: 50 documents written.',
+      { timeout: 30_000 },
+    );
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+    const restored = seed.db('restores_new');
+    expect(await restored.collection('people').countDocuments()).toBe(50);
+    expect((await restored.collection('people').indexes()).map(({ name }) => name)).toContain(
+      'by_name',
+    );
+    expect((await restored.listCollections({ name: 'people_view' }).toArray())[0]?.type).toBe(
+      'view',
+    );
+
+    // Into the database it came from, replacing: the name must be typed, and an
+    // unfinished restore's leftover can go too.
+    await people.updateOne({ _id: 0 }, { $set: { name: 'changed' } });
+    await people.insertOne({ _id: 1_000, name: 'added later' });
+    await source.createCollection('burrowly-restore-0123abcd-0');
+    await openRestore(tree.getByRole('treeitem', { name: /^restores_src/ }));
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByRole('textbox', { name: 'Restore into the database' })).toHaveCount(0);
+    await press(dialog.getByRole('checkbox', { name: /^Replace collections that exist/ }), 'Space');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    await expect(planned.filter({ hasText: /^people:/ })).toContainText('people: replaced');
+    const leftovers = dialog.getByRole('checkbox', { name: /^Remove 1 unfinished collections/ });
+    await press(leftovers, 'Space');
+    await expect(leftovers).toBeChecked();
+    const typed = dialog.getByRole('textbox', {
+      name: 'Type restores_src to confirm changing stored data',
+    });
+    await expect(runButton).toBeDisabled();
+    await typed.focus();
+    await expect(typed).toBeFocused();
+    await page.keyboard.type('restores_sr');
+    await expect(runButton).toBeDisabled();
+    await page.keyboard.type('c');
+    await expect(runButton).toBeEnabled();
+    // Started, then the window reloads: the restore goes on, and the sidebar finds it.
+    await press(runButton);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+    const jobs = page.getByRole('list', { name: 'Dumps and restores' });
+    await press(jobs.getByRole('button', { name: 'Restore into restores_src ended' }));
+    await expect(dialog.getByRole('status')).toHaveText(
+      'The restore finished: 50 documents written.',
+    );
+    await expect(
+      dialog.getByTestId('restored-collection').filter({ hasText: /^people:/ }),
+    ).toHaveText('people: restored · 50 written, 0 skipped, 0 failed');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    // The dump made above is still listed: only the restore's report was read.
+    await expect(jobs.getByRole('button')).toHaveText(['Dump of restores_src ended']);
+    expect(await people.countDocuments()).toBe(50);
+    expect(await people.findOne({ _id: 0 })).toEqual({ _id: 0, name: 'p0' });
+    expect(
+      (await source.listCollections({}, { nameOnly: true }).toArray())
+        .map(({ name }) => name)
+        .filter((name) => !name.startsWith('system.'))
+        .sort(),
+    ).toEqual(['people', 'people_view']);
+  } finally {
+    await seed.db('restores_src').dropDatabase();
+    await seed.db('restores_new').dropDatabase();
+    await seed.close();
+    await page.evaluate(
+      async (ids) => {
+        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        for (const connectionId of ids) {
+          await api.connections.disconnect({ id: connectionId });
+          await api.connections.delete({ id: connectionId });
+        }
+      },
+      [id, readOnlyId],
+    );
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('says why a tab cannot change data: read-only connections and views', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {

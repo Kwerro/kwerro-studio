@@ -4,11 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import type { JobInfo } from '@burrowly/shared';
 import { markSeen, seenJobs } from './seen-jobs';
 
-const isOwn = (job: JobInfo) => job.kind === 'dump' && !seenJobs().includes(job.jobId);
+/** Dumps and restores belong to no tab: the sidebar keeps them. */
+const SIDEBAR_KINDS: readonly JobInfo['kind'][] = ['dump', 'restore'];
+
+const isOwn = (job: JobInfo) => SIDEBAR_KINDS.includes(job.kind) && !seenJobs().includes(job.jobId);
 
 /**
- * Dumps running, or whose report is still to be read. A dump belongs to no
- * tab, and main keeps it through a reload, so the sidebar asks for them.
+ * Dumps and restores running, or whose report is still to be read. They
+ * belong to no tab, and main keeps them through a reload, so the sidebar
+ * asks for them.
  */
 export function useDumpJobs() {
   const [jobs, setJobs] = useState<JobInfo[]>([]);
