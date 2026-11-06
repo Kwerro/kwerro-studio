@@ -2245,6 +2245,208 @@ async function saveTestConnection(
   );
 }
 
+/** Makes main's Open dialog answer with this file, as a user would. */
+async function answerOpenDialog(path: string): Promise<void> {
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
+  }, path);
+}
+
+/** Presses a button with the keyboard, wherever the window has scrolled it. */
+async function press(button: Locator, key = 'Enter'): Promise<void> {
+  await button.focus();
+  await expect(button).toBeFocused();
+  await button.press(key);
+}
+
+/** Connects by the keyboard and opens `database.collection` in a tab. */
+async function openByKeyboard(page: Page, connection: RegExp, database: string, name: string) {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const row = tree.getByRole('treeitem', { name: connection });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await press(row, 'ArrowRight');
+  const item = tree.getByRole('treeitem', { name: new RegExp(`^${database}`) });
+  await expect(item).toBeVisible();
+  if ((await item.getAttribute('aria-expanded')) !== 'true') await press(item, 'ArrowRight');
+  await press(tree.getByRole('treeitem', { name, exact: true }));
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { name: `${database}.${name}` })).toBeVisible();
+  return panel;
+}
+
+test('imports a CSV file by the keyboard: mapping, preview, check, and a report by position', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'people.csv');
+  writeFileSync(file, 'id,name,age,notes\n1,New,30,x\n2,Ann,41,y\n3,Bob,old,z\n');
+  const seed = new MongoClient(mongod.getUri());
+  const people = seed.db('imports').collection<{ _id: number; name?: string }>('people');
+  await people.insertOne({ _id: 1, name: 'stored' });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Import UI/, 'imports', 'people');
+    await answerOpenDialog(file);
+    await press(panel.getByRole('button', { name: 'Import…' }));
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+
+    // Read as CSV, with types suggested, and Skip chosen before anyone touches it.
+    await expect(dialog.getByRole('radio', { name: 'CSV' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Skip' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Type of id' })).toHaveValue('int32');
+    await expect(dialog.getByRole('combobox', { name: 'Type of age' })).toHaveValue('string');
+
+    // Two columns on one name cannot be previewed, and the alert says why.
+    const name = dialog.getByRole('textbox', { name: 'Field name for id' });
+    await name.fill('name');
+    await expect(dialog.getByRole('alert')).toContainText('same place');
+    await expect(dialog.getByRole('button', { name: 'Preview' })).toBeDisabled();
+
+    await name.fill('_id');
+    await dialog.getByRole('combobox', { name: 'Type of age' }).selectOption('int32');
+    await press(dialog.getByRole('checkbox', { name: 'notes' }), 'Space');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+
+    // What would be written, before anything is.
+    await expect(dialog.getByText('The collection holds about 1 documents.')).toBeVisible();
+    await expect(dialog.getByText('"name":"Ann"')).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'Documents with a problem' })).toContainText(
+      'Document 3, line 4: a value does not fit its column’s type',
+    );
+
+    // The whole file, with nothing written, and back to the same preview.
+    await press(dialog.getByRole('button', { name: 'Check whole file' }));
+    await expect(dialog.getByText('Checked 3 documents, and 1 cannot be imported.')).toBeVisible();
+    expect(await people.countDocuments()).toBe(1);
+    await press(dialog.getByRole('button', { name: 'Back to preview' }));
+
+    await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    await expect(dialog.getByTestId('import-written')).toHaveText('1');
+    await expect(dialog.getByTestId('import-skipped')).toHaveText('1');
+    await expect(dialog.getByTestId('import-failed')).toHaveText('1');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+
+    // The tab shows what came in, and the toolbar is back to its usual self.
+    await expect(panel.getByTestId('page-range')).toContainText('1–2 of');
+    await expect(panel.getByRole('button', { name: 'Import…' })).toBeFocused();
+    expect(await people.find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 1, name: 'stored' },
+      { _id: 2, name: 'Ann', age: 41 },
+    ]);
+
+    // Replace changes stored documents, so it takes the collection's name.
+    await press(panel.getByRole('button', { name: 'Import…' }));
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+    await expect(dialog.getByRole('radio', { name: 'CSV' })).toBeChecked();
+    await dialog.getByRole('textbox', { name: 'Field name for id' }).fill('_id');
+    await press(dialog.getByRole('radio', { name: 'Skip' }), 'ArrowRight');
+    await expect(dialog.getByRole('radio', { name: 'Replace' })).toBeChecked();
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    const run = dialog.getByRole('button', { name: 'Import', exact: true });
+    await expect(run).toBeDisabled();
+    const confirm = dialog.getByRole('textbox', { name: /^Type the collection name/ });
+    await confirm.fill('People');
+    await expect(run).toBeDisabled();
+    await confirm.fill('people');
+    await press(run);
+    await expect(dialog.getByTestId('import-written')).toHaveText('3');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(await people.findOne({ _id: 1 })).toMatchObject({ name: 'New', age: '30' });
+  } finally {
+    await people.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('stops an import, says what stayed, and finds a running one again after a reload', async () => {
+  const TOTAL = 600_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'many.json');
+  const out = openSync(file, 'w');
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    const lines = Array.from({ length: 10_000 }, (_, at) => `{"_id":${start + at}}\n`);
+    writeSync(out, lines.join(''));
+  }
+  closeSync(out);
+  const seed = new MongoClient(mongod.getUri());
+  const many = seed.db('imports').collection<{ _id: number }>('many');
+  await many.insertOne({ _id: 0 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import jobs', false);
+  await page.reload();
+  try {
+    let panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await answerOpenDialog(file);
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    const startRun = async () => {
+      await press(panel.getByRole('button', { name: 'Import…' }));
+      await press(dialog.getByRole('button', { name: 'Choose file…' }));
+      await expect(dialog.getByRole('radio', { name: 'JSON' })).toBeChecked();
+      await press(dialog.getByRole('button', { name: 'Preview' }));
+      await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    };
+
+    await startRun();
+    await press(dialog.getByRole('button', { name: 'Stop' }));
+    await expect(dialog.getByText('The import was stopped.')).toBeVisible({ timeout: 30_000 });
+    await expect(
+      dialog.getByText('What was written stays in the collection.', { exact: false }),
+    ).toBeVisible();
+    const written = Number(
+      (await dialog.getByTestId('import-written').textContent())?.replaceAll(',', ''),
+    );
+    expect(written).toBeLessThan(TOTAL);
+    expect(await many.countDocuments()).toBe(written + 1);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+
+    // Skip finishes what was stopped, and the job does not depend on the window.
+    await startRun();
+    await press(dialog.getByRole('button', { name: 'Keep running and hide' }));
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+
+    // It ended with no window listening, and only asking main can find it.
+    await page.reload();
+    panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await press(panel.getByRole('button', { name: 'Import finished' }));
+    await expect(dialog.getByText('The import finished.')).toBeVisible({ timeout: 60_000 });
+    expect(await many.countDocuments()).toBe(TOTAL);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+
+    // Its report was read: it does not come back after another reload.
+    await page.reload();
+    panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await expect(panel.getByRole('button', { name: 'Import…' })).toBeEnabled();
+  } finally {
+    await many.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('says why a tab cannot change data: read-only connections and views', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {
@@ -2277,6 +2479,7 @@ test('says why a tab cannot change data: read-only connections and views', async
   await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();
 
   // A write from a script is refused before anything is sent.
   const bar = page.getByRole('tabpanel').getByRole('search', { name: 'Query' });
@@ -2304,9 +2507,11 @@ test('says why a tab cannot change data: read-only connections and views', async
   await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
   await openCollection('items_view', 'items_view View');
   await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.view');
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();
   await openCollection('items');
   await expect(page.getByRole('treeitem', { name: /^name first/ })).toBeVisible();
   await expect(notice).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeEnabled();
 });
 
 test('edits a whole document, keeping its types, and never overwrites changes made meanwhile', async () => {
