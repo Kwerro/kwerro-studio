@@ -62,14 +62,30 @@ export class ArchiveReader {
   private markBytes = 0;
   private current: Section | undefined;
 
-  constructor(maxBytes = MAX_BSON_DOCUMENT_BYTES) {
+  /**
+   * `listOnly` reads the collections an archive names and nothing past them,
+   * so that a fault further on is found by the reading that needs it.
+   */
+  constructor(
+    maxBytes = MAX_BSON_DOCUMENT_BYTES,
+    private readonly listOnly = false,
+  ) {
     this.splitter = new BsonDocumentSplitter(maxBytes, true);
+  }
+
+  /** Every collection the archive holds has been named: what follows is documents. */
+  get listed(): boolean {
+    return this.place !== 'mark' && this.place !== 'prelude' && this.place !== 'collections';
   }
 
   push(chunk: Uint8Array): ArchiveEvent[] {
     const body = this.place === 'mark' ? this.afterMark(chunk) : chunk;
     const events: ArchiveEvent[] = [];
-    for (const piece of this.splitter.push(body)) this.read(piece, events);
+    if (this.listOnly && this.listed) return events;
+    for (const piece of this.splitter.push(body)) {
+      if (this.listOnly && this.listed) break;
+      this.read(piece, events);
+    }
     return events;
   }
 

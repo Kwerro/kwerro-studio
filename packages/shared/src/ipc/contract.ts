@@ -153,6 +153,14 @@ import {
   ImportRunResponseSchema,
 } from '../transfer/imports';
 import { DumpRequestSchema, DumpResponseSchema } from '../transfer/dumps';
+import {
+  RestoreChooseRequestSchema,
+  RestoreChooseResponseSchema,
+  RestorePreviewRequestSchema,
+  RestorePreviewResponseSchema,
+  RestoreRunRequestSchema,
+  RestoreRunResponseSchema,
+} from '../transfer/restores';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -371,6 +379,18 @@ export const ipcContract = {
   'dump:start': {
     request: DumpRequestSchema,
     response: DumpResponseSchema,
+  },
+  'restore:choose': {
+    request: RestoreChooseRequestSchema,
+    response: RestoreChooseResponseSchema,
+  },
+  'restore:preview': {
+    request: RestorePreviewRequestSchema,
+    response: RestorePreviewResponseSchema,
+  },
+  'restore:run': {
+    request: RestoreRunRequestSchema,
+    response: RestoreRunResponseSchema,
   },
   'jobs:list': {
     request: JobListRequestSchema,

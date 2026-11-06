@@ -47,6 +47,8 @@ export interface BatchTarget {
   mode: ConflictMode;
   /** Needs the `bypassDocumentValidation` privilege on the server. */
   bypassValidation: boolean;
+  /** A restore writes a time-series collection's buckets, the one system collection it may. */
+  buckets?: boolean;
 }
 
 /** One document that was not written: by its place in the batch, from 0, and a code. */

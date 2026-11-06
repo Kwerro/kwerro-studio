@@ -4,3 +4,4 @@ export * from './dumps';
 export * from './host-protocol';
 export * from './imports';
 export * from './jobs';
+export * from './restores';

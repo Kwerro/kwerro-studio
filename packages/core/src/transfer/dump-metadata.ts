@@ -31,12 +31,8 @@ function optionalText(document: BsonDocument, name: string): string | undefined 
 const asDocument = (value: BsonValue): BsonDocument =>
   value.type === 'document' ? value : fault();
 
-/** Reads a `.metadata.json` file, or the metadata text of an archive. */
-export function parseDumpMetadata(text: string): DumpMetadata {
-  const parsed = parseJsonFileDocument(text);
-  if (!parsed.ok) return fault();
-  const document = parsed.value;
-
+/** Reads a dump's metadata once it is a document: from a file's text, or from BSON. */
+export function readDumpMetadata(document: BsonDocument): DumpMetadata {
   const options = fieldOf(document, 'options') ?? EMPTY;
   const indexes = fieldOf(document, 'indexes') ?? { type: 'array', items: [] };
   if (indexes.type !== 'array') return fault();
@@ -52,14 +48,21 @@ export function parseDumpMetadata(text: string): DumpMetadata {
   };
 }
 
-/** Writes the metadata text of one collection. Canonical, so that every type survives. */
-export function dumpMetadataText({
+/** Reads a `.metadata.json` file, or the metadata text of an archive. */
+export function parseDumpMetadata(text: string): DumpMetadata {
+  const parsed = parseJsonFileDocument(text);
+  if (!parsed.ok) return fault();
+  return readDumpMetadata(parsed.value);
+}
+
+/** The metadata of one collection as a document, in the order mongodump writes it. */
+export function dumpMetadataDocument({
   options,
   indexes,
   uuid,
   collectionName,
   type,
-}: DumpMetadata): string {
+}: DumpMetadata): BsonDocument {
   const fields: [string, BsonValue][] = [
     ['options', options],
     ['indexes', { type: 'array', items: indexes }],
@@ -69,7 +72,12 @@ export function dumpMetadataText({
     fields.push(['collectionName', { type: 'string', value: collectionName }]);
   }
   if (type !== undefined) fields.push(['type', { type: 'string', value: type }]);
-  return toExtendedJsonText({ type: 'document', fields }, 'canonical');
+  return { type: 'document', fields };
+}
+
+/** Writes the metadata text of one collection. Canonical, so that every type survives. */
+export function dumpMetadataText(metadata: DumpMetadata): string {
+  return toExtendedJsonText(dumpMetadataDocument(metadata), 'canonical');
 }
 
 /** The `prelude.json` of a dump directory. */

@@ -22,6 +22,7 @@ import {
 } from '@burrowly/core';
 import {
   BULK_SAMPLE_SIZE,
+  SYSTEM_COLLECTION_PREFIX,
   type BulkKind,
   type BulkPreviewResponse,
   type BulkRunResponse,
@@ -61,6 +62,12 @@ import {
 import { position, queryDocument } from '../query/query-documents';
 import { parsedStatement } from '../script/script-values';
 import { writeBatch, type BatchOutcome, type BatchTarget } from './batch-write';
+import {
+  assertRestoreStep,
+  runRestoreStep,
+  type RestoreStep,
+  type RestoreTargetListing,
+} from './restore-writes';
 import { bulkUpdate } from './bulk-plan';
 import { driverValue, holdsIntegerLikeNames, planUpdate, unverifiable } from './update-plan';
 import { UndoJournal, type ChangePlace, type UndoEntry } from './undo-journal';
@@ -677,7 +684,11 @@ export class WriteService {
    * with nothing sent. `cancel(jobId)` kills the batch on the server.
    */
   async writeBatch(target: BatchTarget, batch: DataBatch): Promise<BatchOutcome> {
-    const { jobId, connectionId } = target;
+    const { jobId, connectionId, collection } = target;
+    const buckets = target.buckets === true && collection.startsWith(BUCKETS_PREFIX);
+    if (collection.startsWith(SYSTEM_COLLECTION_PREFIX) && !buckets) {
+      throw new UserFacingError('INVALID_REQUEST', 'System collections cannot be written to.');
+    }
     const comment = `burrowly-import:${jobId}`;
     this.runs.set(jobId, { connectionId, comment });
     try {
@@ -689,6 +700,66 @@ export class WriteService {
             comment,
             maxTimeMS: this.options.bulkMaxTimeMs ?? BULK_MAX_TIME_MS,
           }),
+        jobId,
+      );
+    } finally {
+      this.runs.delete(jobId);
+    }
+  }
+
+  /**
+   * The collections of the database a restore writes into, by kind. Refuses
+   * read-only connections before anything is read, as the writes will.
+   */
+  async restoreTarget({
+    connectionId,
+    database,
+  }: {
+    connectionId: string;
+    database: string;
+  }): Promise<RestoreTargetListing> {
+    await this.assertWritable(connectionId);
+    return this.options.operations.run('restore_target', connectionId, async (client) => {
+      const hello = await client.db('admin').command({ hello: 1 }, { timeoutMS: this.maxTimeMs });
+      const db = client.db(database);
+      let entries: Document[];
+      try {
+        entries = await db.listCollections({}, { nameOnly: true }).toArray();
+      } catch (error: unknown) {
+        if (toBrowseError(error).code !== 'UNAUTHORIZED') throw error;
+        entries = await db
+          .listCollections({}, { nameOnly: true, authorizedCollections: true })
+          .toArray();
+      }
+      return {
+        collections: entries.map((entry) => ({
+          name: String(entry['name']),
+          type: collectionType(entry['type']),
+        })),
+        sharded: hello['msg'] === 'isdbgrid',
+      };
+    });
+  }
+
+  /**
+   * One of a restore's changes besides its documents: a collection or view
+   * created, an index built, a staged collection swapped in, a drop. Checks
+   * the profile each time, as batches do, and `cancel(jobId)` kills it.
+   */
+  async restoreStep(
+    jobId: string,
+    connectionId: string,
+    database: string,
+    step: RestoreStep,
+  ): Promise<void> {
+    assertRestoreStep(database, step);
+    const comment = `burrowly-import:${jobId}`;
+    this.runs.set(jobId, { connectionId, comment });
+    try {
+      await this.write(
+        `restore_${step.kind}`,
+        connectionId,
+        (client) => runRestoreStep(client, database, step, comment),
         jobId,
       );
     } finally {

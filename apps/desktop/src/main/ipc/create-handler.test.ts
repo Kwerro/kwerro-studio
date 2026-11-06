@@ -60,6 +60,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     saveExportFile: vi.fn(),
     imports: { chooseFile: vi.fn(), inspect: vi.fn(), preview: vi.fn(), run: vi.fn() },
     dumps: { start: vi.fn() },
+    restores: { choose: vi.fn(), preview: vi.fn(), run: vi.fn() },
     exporter: { export: vi.fn(), cancel: vi.fn() },
     jobs: { list: vi.fn(), cancel: vi.fn(), result: vi.fn() },
     scripts: { run: vi.fn(), historyRef: vi.fn() },

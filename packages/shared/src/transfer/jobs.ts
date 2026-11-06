@@ -16,6 +16,29 @@ export const JOB_REPORT_MAX_FAILURES = 20;
 
 const CountSchema = z.number().int().nonnegative();
 
+/** Collections a report lists one by one. */
+export const JOB_REPORT_MAX_COLLECTIONS = 10_000;
+
+/**
+ * Where one collection of a restore ended. `restored`: its documents are in
+ * place. `notSwapped`: it was staged, and the collection it would have
+ * replaced is as it was. `failed`: the run stopped while it was written.
+ * `kept`: it was left as it was, as the preview said.
+ */
+export const restoredStates = ['restored', 'notSwapped', 'failed', 'kept'] as const;
+export type RestoredState = (typeof restoredStates)[number];
+
+export const RestoredCollectionSchema = z.object({
+  name: z.string().max(1024),
+  state: z.enum(restoredStates),
+  written: CountSchema,
+  skipped: CountSchema,
+  failed: CountSchema,
+  /** Indexes the server would not build. */
+  indexesFailed: CountSchema,
+});
+export type RestoredCollection = z.infer<typeof RestoredCollectionSchema>;
+
 /** A long-running operation, as the UI shows it. Holds no paths and no document values. */
 export const JobInfoSchema = z.object({
   jobId: z.uuid(),
@@ -38,9 +61,14 @@ export const JobReportSchema = z.object({
   written: CountSchema,
   skipped: CountSchema,
   failed: CountSchema,
-  /** The first faults, each by position and code. */
+  /** The first faults, each by position and code, and by collection in a restore. */
   failures: z
-    .array(DataPositionSchema.extend({ code: z.string().max(64) }))
+    .array(
+      DataPositionSchema.extend({
+        code: z.string().max(64),
+        collection: z.string().max(1024).optional(),
+      }),
+    )
     .max(JOB_REPORT_MAX_FAILURES),
   /** Documents with no `_id`: running the same file again would insert them again. */
   withoutId: CountSchema,
@@ -48,6 +76,8 @@ export const JobReportSchema = z.object({
   errorCode: z.string().max(64).nullable(),
   /** The same for the user, when main has words for it. May quote the server, so never logged. */
   message: z.string().max(1000).nullable(),
+  /** A restore's collections: what each one came to. */
+  collections: z.array(RestoredCollectionSchema).max(JOB_REPORT_MAX_COLLECTIONS).optional(),
 });
 export type JobReport = z.infer<typeof JobReportSchema>;
 

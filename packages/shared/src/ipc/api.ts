@@ -68,6 +68,14 @@ import type {
 } from '../transfer/imports';
 import type { DumpRequest, DumpResponse } from '../transfer/dumps';
 import type {
+  RestoreChooseRequest,
+  RestoreChooseResponse,
+  RestorePreviewRequest,
+  RestorePreviewResponse,
+  RestoreRunRequest,
+  RestoreRunResponse,
+} from '../transfer/restores';
+import type {
   CollectionRef,
   HistoryDeleteRequest,
   HistoryListResponse,
@@ -249,6 +257,14 @@ export interface BurrowlyApi {
   dump: {
     /** Asks where to write, and starts the dump as a job. Reads only. */
     start(request: DumpRequest): Promise<DumpResponse>;
+  };
+  restore: {
+    /** Shows the Open dialog for an archive or a dump folder; main keeps the path. */
+    choose(request: RestoreChooseRequest): Promise<RestoreChooseResponse>;
+    /** What a restore would do to each collection. Writes nothing. */
+    preview(request: RestorePreviewRequest): Promise<RestorePreviewResponse>;
+    /** Starts a previewed restore as a job. */
+    run(request: RestoreRunRequest): Promise<RestoreRunResponse>;
   };
   jobs: {
     /** Jobs running and recently finished, so a reloaded window can find them again. */
