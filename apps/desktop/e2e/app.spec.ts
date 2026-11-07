@@ -2197,7 +2197,8 @@ test('imports a large UTF-16 file in a data host, without holding it in memory',
     expect(result?.report).toMatchObject({ written: TOTAL, failed: 0, errorCode: null });
     expect(result?.job).toMatchObject({ state: 'succeeded', documents: TOTAL, bytes: size });
     expect(peak).toBeGreaterThan(0);
-    expect(peak).toBeLessThan((size * 0.8) / 1024);
+    // Holding the file would take its size on top of the process's own; Windows runs near 140 MB.
+    expect(peak).toBeLessThan(size / 1024);
 
     const seed = new MongoClient(mongod.getUri());
     try {
