@@ -86,6 +86,8 @@ export default defineConfig({
           // The shell host (a utility process) and its worker thread (Milestone 7).
           'shell-host': resolve(__dirname, 'src/shell-host/index.ts'),
           'shell-worker': resolve(__dirname, 'src/shell-host/worker.ts'),
+          // The data host (a utility process): one per job (Milestone 8).
+          'data-host': resolve(__dirname, 'src/data-host/index.ts'),
         },
         external: NATIVE_MODULES,
       },

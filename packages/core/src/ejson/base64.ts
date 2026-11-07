@@ -25,14 +25,14 @@ export function base64ToBytes(base64: string): number[] {
   return bytes;
 }
 
-export function bytesToBase64(bytes: number[]): string {
+export function bytesToBase64(bytes: ArrayLike<number>): string {
   let out = '';
   for (let i = 0; i < bytes.length; i += 3) {
-    const [a = 0, b = 0, c = 0] = bytes.slice(i, i + 3);
-    const chunk = (a << 16) | (b << 8) | c;
-    const chars = [18, 12, 6, 0].map((shift) => ALPHABET[(chunk >> shift) & 63]);
-    const kept = Math.min(4, Math.ceil(((bytes.length - i) * 8) / 6));
-    out += chars.slice(0, kept).join('') + '='.repeat(4 - kept);
+    const left = bytes.length - i;
+    const chunk = ((bytes[i] ?? 0) << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += ALPHABET.charAt((chunk >> 18) & 63) + ALPHABET.charAt((chunk >> 12) & 63);
+    out += left > 1 ? ALPHABET.charAt((chunk >> 6) & 63) : '=';
+    out += left > 2 ? ALPHABET.charAt(chunk & 63) : '=';
   }
   return out;
 }

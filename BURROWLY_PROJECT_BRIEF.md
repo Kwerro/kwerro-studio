@@ -740,9 +740,79 @@ The Shell's user and role commands, left out of Milestone 7 because they handle 
 >   - When main takes an input out of history at run time, the tab's Up-arrow list keeps it in memory until the tab closes. It never reaches disk.
 >   - The prompt window is not verified by hand on Windows and Linux; see the manual checklist.
 
-### Milestone 8: Data movement
-- [ ] Import/export: JSON(Extended, Relaxed, Canonical), CSV, BSON with field mapping and progress
-- [ ] Dump and restore for collections and databases
+### Milestone 8: Data movement ✅ (completed 2026-11-07)
+Import, export, dump and restore, with Burrowly's own readers and writers on the driver. No MongoDB tool is shipped or run, and dumps stay compatible with `mongodump` and `mongorestore` in both directions.
+
+- [x] **The data host:** file work runs in an Electron `utilityProcess`, one per job, with no driver, network or credentials. Main keeps the driver and treats the host as untrusted, checking every message with Zod. Documents cross as BSON bytes in batches of at most 1,000 documents or 4 MiB, under a credit window of 4, so memory does not grow with the file.
+- [x] **Jobs:** exports, imports, checks, dumps and restores run as jobs that outlive a window reload. The UI finds them again through `jobs:list`; quitting cancels them. Progress arrives at most every 250 ms. A host silent for 30 s is killed, counted in timer ticks, so waking from sleep does not look like a stall.
+- [x] **Export:** JSON in three modes (Relaxed; Extended, which keeps every type while staying plain where it can; Canonical), CSV and BSON, the last byte for byte. Fields can be renamed, skipped and reordered for every format. Field order and Int64s above 2^53 are now kept exactly, because exports decode raw BSON in `packages/core`.
+- [x] **Import:** JSON (an array or one document per line), CSV and TSV (UTF-8 or UTF-16 with a mark, delimiter detected), and BSON. A preview shows the first documents as they would be written. CSV columns get types inferred so no value changes, and can be renamed, skipped, reordered and typed. A check reads the whole file and writes nothing. Conflicts on `_id` can stop, skip (the default), replace or merge; replace and merge need the collection's name typed. A report gives counts and up to 20 problems, each with its place in the file.
+- [x] **Dump:** a database or a collection, as a folder or one archive, gzip or not, with indexes, options and views, in forms `mongorestore` reads. The folder must be new, and a stopped or failed dump leaves no files.
+- [x] **Restore:** archives (gzip or not) and folders made by Burrowly or `mongodump`, into a connection, a database or a collection. A preview lists each collection's action (created, added to, replaced, kept), notes on what changes, and what is never restored. Replacing stored data needs the name typed. Replace writes each collection beside the one it replaces and swaps it in with `renameCollection` only once its documents and indexes are in.
+- [x] **Writes:** every import and restore batch goes through `WriteService.writeBatch`, which reads the saved profile again, so turning on read-only stops a run at its next batch with nothing sent. Validation stays on, with a switch to bypass it.
+- [x] **A leak suite** proving no document value, field name, path, file name, collection name or server message reaches the logs, the console or progress events.
+
+> **Notes (2026-11-07):**
+> - **Decisions.**
+>   - Dump and restore are Burrowly's own, on the driver, compatible with the tools' folder, gzip and archive forms. Shipping the tools would add Go binaries per platform, and they could not use Burrowly's SOCKS5 tunnels or saved credentials without passing them on.
+>   - A failure leaves written batches in place. There is no saved resume: the report says to fix the cause and run the file again with Skip.
+>   - A clash on a unique index other than `_id` is a failure, never a skip. The check compares the whole start of the server's message, so a value in the file cannot pass for an `_id` clash.
+>   - "Extended" JSON is Burrowly's lossless readable form (approved during planning): Int32 and fractions plain, Int64 always `$numberLong`, whole doubles wrapped, dates as ISO text while in range.
+>   - Undefined and DBPointer cannot be written by the driver, so imports and restores count them as failed.
+> - **New dependencies:** none. The approved `bson` 7.3.3 was not added. A small encoder in `packages/core` (`encodeBsonDocument`) writes BSON from Burrowly's exact value model, keeps deprecated types and refuses what BSON cannot hold. This also avoids a second copy of `bson` beside the one `mongodb` brings.
+> - **New IPC:**
+>   - Channels: `import:choose-file`, `import:inspect`, `import:preview`, `import:run`, `dump:start`, `restore:choose`, `restore:preview`, `restore:run`, `jobs:list`, `jobs:cancel` and `jobs:result`.
+>   - Push event: `jobs:progress`.
+>   - `export:start` gains BSON, the Extended mode and field mapping, all optional.
+>   - `restore:choose` also returns the dump's restorable databases. This was added in slice 12, so a dump of several databases can be chosen from.
+>   - No change to the CSP or credential handling.
+> - **A logging fix in the IPC layer:** the leak suite found that `createIpcHandler` logged an unexpected error's message, which can quote a path, a document or the server. It now logs the error's name and a code (`ENOENT`-style or an integer) only.
+> - **The host:**
+>   - Its environment is exactly `{ BURROWLY_DATA_HOST: '1' }`, and its stdio is ignored. Electron reads an empty `env` as not given, and the child then inherits all of main's environment; a unit test checks this.
+>   - ESLint forbids `mongodb` and `net` in `apps/desktop/src/data-host`.
+>   - Faults cross as codes and places, never as text from a file. A batch without credit, out of order, with wrong lengths or too large ends the job.
+>   - Measured on macOS arm64: the host's peak was about 110 to 120 MB exporting 100,000 documents, dumping 200,000, and importing a 203 MB UTF-16 file of 300,000 documents (2.1 s).
+> - **File facts.**
+>   - JSON and BSON depth is limited to 200. A JSON document may be 48 MiB of text, and a CSV row 48 Mi characters; field paths are at most 1,024 characters.
+>   - Inference is stricter than types chosen by hand: zoneless times, codes like `007`, doubles that would lose digits and `NaN` stay text.
+>   - Exports to CSV protect against spreadsheet formulas. Importing with "This file is a Burrowly export" takes the apostrophe off again.
+> - **Dump facts** (worked out from what `mongodump` 100.x writes, probed against `mongorestore`):
+>   - An archive needs an empty section for each view, or `mongorestore` fails. A folder holds only metadata for a view.
+>   - Escaped file names follow the tools, and Windows device names escape a letter. A folder cannot hold names too long for a file or names that differ only by case, so those dumps are refused and an archive is suggested; `mongodump`'s hashed short names are read back but not written.
+>   - `system.*` collections are left out and counted. `admin`, `config` and `local` are refused.
+>   - A dump is not a snapshot and has no `--oplog` equivalent; the dialog says so.
+> - **Restore facts.**
+>   - System databases and collections are never written, except a time-series collection's own buckets. What is left out, `oplog.bson` included, is listed in the preview.
+>   - Collection options and index fields pass an allowlist. TTL indexes, JavaScript in validators and views, and options left out are noted before anything runs.
+>   - Staging collections are named `burrowly-restore-<job>-<n>`. A failure, a bad checksum, a refused index or a cancel leaves the target as it was and drops the staging. Staging left by a crash is listed and can be removed on the next run.
+>   - The server refuses a rename onto a view or a time-series collection (code 48), so those are dropped first, and the preview says so.
+>   - Folders are listed, not followed: links are skipped, and paths are checked again in the host before opening.
+> - **Built differently from the plan:**
+>   - One host per job rather than one shared host: a crash ends one job, and there is no idle management.
+>   - A new job kind, `check`, reads a whole import and writes nothing.
+>   - Batches carry their place in the file, so a document the server refuses is reported by its place.
+>   - Job reports gained per-collection outcomes for restores.
+>   - Replace is refused on sharded clusters, where the plan said to drop and then write.
+>   - At most 4 jobs run at once, 2 dumps and 1 restore among them.
+> - **Tests.**
+>   - Unit tests for the BSON decoder and encoder, the JSON, BSON and CSV readers, field mapping, archives, CRC-64, dump names, the host protocol, the job runner, the dump and restore plans, and the dialogs' models.
+>   - Integration tests against real servers: every import format, conflict mode and fault, read-only stops, cancel with the operation gone from the server, dumps and restores in each form, staged Replace and its failures, and the real `mongodump` and `mongorestore` in both directions (CI installs them on Linux, pinned by checksum, and never ships them).
+>   - The leak suite searches the debug log, the console, events, IPC results, reports and the files left behind for markers in values, field names, paths, file names, collection names and a server's refusal, matched as text and as hex, Base64 and bytes. A canary proves the recorders work, and 11 leaks injected by hand were all caught.
+>   - E2E, with the real utility process:
+>     - export to JSON and CSV;
+>     - a large UTF-16 import;
+>     - a CSV import by the keyboard, with mapping, preview, a check and a report by place;
+>     - an import stopped, then found again after a reload;
+>     - a dump from a read-only connection, found again after a reload;
+>     - a restore by the keyboard: a new database, Replace with its name typed, and leftovers.
+>   - Manual checklist: [docs/manual-testing/data-movement.md](docs/manual-testing/data-movement.md).
+> - **Known limitations:**
+>   - Import writes only into the tab's collection. There is no field for a new collection's name yet, so a new one needs the Shell first.
+>   - In Add mode, an archive section's documents are written before its checksum is checked at the end of the section.
+>   - A folder dump's files changed after it was chosen are not detected; only the folder's own modification time is checked.
+>   - Bytes that do not decode as UTF-16 or CSV fail the whole 256 KiB chunk. The report gives the first document not reached.
+>   - Memory is bounded by design, not by a cap: Electron's heap flags do not limit a utility process.
+>   - Not verified by hand on Windows and Linux, nor against sharded clusters or Atlas; see the manual checklist.
 
 ### Milestone 9: Analysis and ops
 - [ ] Visual **explain plan** viewer (Milestone 6.5 has a minimal one: stage tree, totals and raw output)

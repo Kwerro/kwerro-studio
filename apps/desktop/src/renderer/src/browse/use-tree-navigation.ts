@@ -71,6 +71,8 @@ export function useTreeNavigation<Row extends NavigableRow>({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    // A row's context menu is in a portal, but its keys still bubble here through React.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const index = rows.findIndex((row) => row.key === tabbableKey);
     const row = rows[index];
     if (!row) return;

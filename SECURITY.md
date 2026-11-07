@@ -33,7 +33,10 @@ Examples of issues we especially want to hear about:
 - ways for renderer content to reach Node.js, Electron internals or arbitrary IPC channels,
 - bypasses of the Content-Security-Policy, navigation or `window.open` restrictions,
 - credentials, connection strings or document contents written to logs or disk in plain text,
-- remote code execution through crafted documents, imports or plugin manifests,
+- remote code execution through crafted documents, imports, dumps or plugin manifests,
+- ways for a crafted import file or dump to reach outside the data host, make main read or
+  write a file the user did not choose, write to a system collection, or write on a read-only
+  connection,
 - ways for code run in the Shell to leave its sandbox: to reach Node.js, Electron, the file
   system, the network or credentials, to send a database operation main does not list, to
   write on a read-only connection, or to skip a confirmation.
@@ -166,4 +169,31 @@ impact, should be reported to those projects.
     - Reading `admin.system.users` returns the stored SCRAM hashes to a user allowed to read
       it. Burrowly does not filter them, as the server does not.
     - Changing your own password does not update the password saved on the connection.
+- **Imports, exports, dumps and restores.** Files are read and written by a data host:
+  - It is a separate Electron utility process, one per job, with no driver, network or
+    credentials; a lint rule keeps `mongodb` and `net` out of its code. Its environment holds
+    one variable of Burrowly's, none of main's, and its output is discarded.
+  - Main keeps the driver and treats the host as untrusted. Every message is checked with
+    Zod, and a batch that is too large, out of order, of the wrong length or sent without
+    credit ends the job. A host that crashes or goes silent ends only its own job.
+  - Files are chosen in dialogs main shows, and the renderer never names a path. For a file
+    to import or a dump to restore, it gets only an id and the name, never the folder. For an
+    export or dump it is told the path the user chose, to say where it went. Dumps go only
+    into a new folder or file, and a stopped or failed dump or export leaves nothing behind.
+  - File contents are untrusted. The JSON reader takes no comments, helpers or shell syntax,
+    and refuses values BSON cannot hold rather than changing them. Every BSON length is
+    checked before use, and depth and sizes are limited. In dump folders, links are skipped,
+    and paths are checked again in the host before opening.
+  - Every import and restore batch goes through the write service, which reads the saved
+    profile again for each batch, so read-only connections are refused with nothing sent.
+    `_id`s from a file reach filters only through `$eq`, and merged fields through `$literal`,
+    so a file cannot inject an operator.
+  - Restore never writes to `admin`, `config`, `local` or a `system.*` collection, except a
+    time-series collection's own buckets. Collection options and index fields pass an
+    allowlist, and JavaScript in validators and views is shown in the preview before
+    anything runs. Replacing stored data needs its name typed.
+  - Document values, field names, file and folder names, collection names and server
+    messages are never logged or sent in progress events; only operation names, error codes
+    and counts are. Problems are reported by code and place in the file. A leak suite checks
+    this for every job.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.

@@ -27,6 +27,7 @@ import {
   defaultConnectionForm,
   type ConnectionProfile,
   type ExportProgress,
+  type JobInfo,
   type ExportRequest,
 } from '@burrowly/shared';
 import { ReadOperations } from '../browse/read-operations';
@@ -34,6 +35,9 @@ import { ConnectionService } from '../connections/connection-service';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import type { Logger } from '../logger';
 import { startMongod } from '../test-mongod';
+import type { DataChild } from '../transfer/data-host-process';
+import { JobRunner } from '../transfer/job-runner';
+import { forkTestDataHost } from '../transfer/test-data-host';
 import { Exporter } from './exporter';
 
 /*
@@ -84,6 +88,22 @@ beforeAll(async () => {
   seed = new MongoClient(server.getUri());
   const db = seed.db('export');
   await db.collection('types').insertOne(typed);
+  await db.collection('order').insertOne(
+    new Map<string, unknown>([
+      ['_id', new Int32(1)],
+      ['z', new Int32(1)],
+      ['2', new Int32(2)],
+      [
+        'b',
+        new Map([
+          ['inner', 1],
+          ['10', 2],
+          ['1', 3],
+        ]),
+      ],
+      ['big', [Long.fromString('9007199254740993')]],
+    ]),
+  );
   await db.collection<Document & { _id: Int32 }>('people').insertMany([
     { _id: new Int32(1), name: 'Ada', email: SECRET, age: new Int32(36) },
     { _id: new Int32(2), name: 'Grace', age: new Int32(85), address: { city: 'Arlington' } },
@@ -145,6 +165,7 @@ function exporter(
   return new Exporter({
     operations: new ReadOperations({ sessions: options.sessions ?? connections, logger }),
     logger,
+    fork: forkTestDataHost,
     onProgress: options.onProgress ?? (() => undefined),
     ...(options.maxTimeMs !== undefined && { maxTimeMs: options.maxTimeMs }),
   });
@@ -214,8 +235,78 @@ describe('JSON export', () => {
 
   it('writes relaxed Extended JSON when asked', async () => {
     const { text } = await exportTo('types.json', ['types', { jsonMode: 'relaxed' }]);
-    expect(text).toBe(`[\n${BSON.EJSON.stringify(typed, { relaxed: true })}\n]\n`);
+    // The driver's own relaxed text rounds this Int64 to …992; it must stay exact.
+    const driverText = BSON.EJSON.stringify(typed, { relaxed: true });
+    const exact = driverText.replace(
+      '"int64":9007199254740992',
+      '"int64":{"$numberLong":"9007199254740993"}',
+    );
+    expect(exact).not.toBe(driverText);
+    expect(text).toBe(`[\n${exact}\n]\n`);
     expect(text).toContain('"int32":7');
+  });
+
+  it('writes the extended form, plain where that keeps the type', async () => {
+    const { text } = await exportTo('types.json', ['types', { jsonMode: 'extended' }]);
+    const [document] = JSON.parse(text) as Document[];
+    expect(document).toMatchObject({
+      int32: 7,
+      int64: { $numberLong: '9007199254740993' },
+      double: { $numberDouble: '1.0' },
+      negativeZero: { $numberDouble: '-0.0' },
+      before1970: { $date: { $numberLong: '-2147483648000' } },
+      farFuture: { $date: '9999-12-31T23:59:59.999Z' },
+    });
+    const canonical = await exportTo('canonical.json', ['types']);
+    const types = (source: string): unknown => BSON.EJSON.parse(source, { relaxed: false });
+    expect(types(text)).toEqual(types(canonical.text));
+  });
+
+  it.each(['relaxed', 'extended', 'canonical'] as const)(
+    'keeps fields in stored order, even integer-like ones, in %s',
+    async (jsonMode) => {
+      const { text } = await exportTo('order.json', ['order', { jsonMode }]);
+      const at = (key: string) => text.indexOf(`"${key}":`);
+      expect(at('z')).toBeLessThan(at('2'));
+      expect(at('2')).toBeLessThan(at('b'));
+      expect(at('inner')).toBeLessThan(at('10'));
+      expect(at('10')).toBeLessThan(at('1'));
+    },
+  );
+
+  it('fails with a code, and no file, on a document it cannot read', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'bad.json');
+    const bad = {
+      run: (_name: string, _id: string, work: (c: unknown, s: AbortSignal) => Promise<number>) =>
+        work(
+          {
+            db: () => ({
+              collection: () => ({
+                find: () => ({
+                  close: () => Promise.resolve(),
+                  // A length that runs past the end of the document.
+                  [Symbol.asyncIterator]: async function* () {
+                    yield await Promise.resolve(Uint8Array.of(9, 0, 0, 0, 0));
+                  },
+                }),
+              }),
+            }),
+          },
+          new AbortController().signal,
+        ),
+      cancel: () => false,
+    } as unknown as ConstructorParameters<typeof Exporter>[0]['operations'];
+    const service = new Exporter({
+      operations: bad,
+      logger: makeLogger(),
+      fork: forkTestDataHost,
+      onProgress: () => undefined,
+    });
+    await expect(service.export(request('people'), path)).rejects.toThrow(
+      'A document could not be read (bad-length).',
+    );
+    expect(await readdir(dir)).toEqual([]);
   });
 
   it('exports what the query selects, in its order', async () => {
@@ -297,6 +388,13 @@ describe('CSV export', () => {
       isNull: 'null',
       flag: 'false',
     });
+  });
+
+  it('keeps columns in field order and large integers exact inside arrays', async () => {
+    const { text } = await exportTo('order.csv', ['order', { format: 'csv' }]);
+    const [header, row] = parseCsv(text);
+    expect(header).toEqual(['_id', 'z', '2', 'b.inner', 'b.10', 'b.1', 'big']);
+    expect(row?.at(-1)).toBe('[{"$numberLong":"9007199254740993"}]');
   });
 
   it('has a column for every field of any document, empty where one is missing', async () => {
@@ -451,6 +549,240 @@ describe('large exports', () => {
     },
     120_000,
   );
+});
+
+describe('BSON export', () => {
+  it('writes the documents byte for byte, in the order asked', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'people.bson');
+    const result = await exporter().export(request('types', { format: 'bson' }), path);
+    const raw = await seed
+      .db('export')
+      .collection('types')
+      .find<Uint8Array>({}, { raw: true, sort: { _id: 1 } })
+      .toArray();
+    expect(result.documents).toBe(raw.length);
+    expect((await readFile(path)).equals(Buffer.concat(raw))).toBe(true);
+    expect(await readdir(dir)).toEqual(['people.bson']);
+  });
+
+  it('writes nothing for no documents, as an empty file', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'none.bson');
+    const query = { ...request('people').query, filter: '{ nobody: true }' };
+    const result = await exporter().export(request('people', { format: 'bson', query }), path);
+    expect(result.documents).toBe(0);
+    expect((await stat(path)).size).toBe(0);
+  });
+});
+
+describe('export field mapping', () => {
+  const fields = [
+    { source: 'name', target: 'person.name' },
+    { source: 'email', target: null },
+  ];
+
+  it('renames and skips in JSON, CSV and BSON alike', async () => {
+    const dir = await tempDir();
+    const document = (await seed.db('export').collection('people').findOne({})) as Document;
+    expect(document).toHaveProperty('name');
+
+    const jsonPath = join(dir, 'mapped.json');
+    await exporter().export(request('people', { format: 'json', fields }), jsonPath);
+    const [json] = JSON.parse(await readFile(jsonPath, 'utf8')) as Document[];
+    expect(json).toMatchObject({ person: { name: document['name'] as string } });
+    expect(json).not.toHaveProperty('email');
+    expect(json).not.toHaveProperty('name');
+
+    const csvPath = join(dir, 'mapped.csv');
+    await exporter().export(request('people', { format: 'csv', fields }), csvPath);
+    const header = (await readFile(csvPath, 'utf8')).split('\r\n')[0] ?? '';
+    expect(header.split(',')).toContain('person.name');
+    expect(header.split(',')).not.toContain('email');
+
+    const bsonPath = join(dir, 'mapped.bson');
+    await exporter().export(request('people', { format: 'bson', fields }), bsonPath);
+    const bytes = await readFile(bsonPath);
+    const first = BSON.deserialize(bytes.subarray(0, bytes.readInt32LE(0)));
+    expect(first).toMatchObject({ person: { name: document['name'] as string } });
+    expect(first).not.toHaveProperty('email');
+  });
+
+  it('keeps every other value exact when BSON is mapped', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'types.bson');
+    const moved = [{ source: 'nosuchfield', target: 'x' }];
+    await exporter().export(request('types', { format: 'bson', fields: moved }), path);
+    const raw = await seed
+      .db('export')
+      .collection('types')
+      .find<Uint8Array>({}, { raw: true, sort: { _id: 1 } })
+      .toArray();
+    expect((await readFile(path)).equals(Buffer.concat(raw))).toBe(true);
+  });
+
+  it('refuses a mapping whose names clash, before anything runs', async () => {
+    const dir = await tempDir();
+    const clashing = [
+      { source: 'name', target: 'x' },
+      { source: 'email', target: 'x' },
+    ];
+    await expect(
+      exporter().export(request('people', { fields: clashing }), join(dir, 'x.json')),
+    ).rejects.toThrow('Two fields clash');
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('fails with the document’s number, and no file, when a target already exists', async () => {
+    const dir = await tempDir();
+    const onto = [{ source: 'name', target: 'email' }];
+    await expect(
+      exporter().export(request('people', { fields: onto }), join(dir, 'x.json')),
+    ).rejects.toThrow('Document 1 already has a field');
+    expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+describe('the data host', () => {
+  /** A host whose every message passes through `watch`, which can end it. */
+  function watched(watch: (message: unknown, kill: () => void) => void): () => DataChild {
+    return () => {
+      const child = forkTestDataHost();
+      let exit: (code: number) => void = () => undefined;
+      return {
+        ...child,
+        onExit: (listener) => {
+          exit = listener;
+        },
+        onMessage: (listener) => {
+          child.onMessage((message) => {
+            listener(message);
+            watch(message, () => {
+              child.kill();
+              exit(5);
+            });
+          });
+        },
+      };
+    };
+  }
+
+  const withFork = (fork: () => DataChild) =>
+    new Exporter({
+      operations: new ReadOperations({ sessions: connections, logger: makeLogger() }),
+      logger: makeLogger(),
+      onProgress: () => undefined,
+      fork,
+    });
+
+  it('leaves no file when the host crashes halfway', async () => {
+    const dir = await tempDir();
+    const crashing = watched((message, kill) => {
+      if ((message as { type: string }).type === 'credit') kill();
+    });
+    await expect(withFork(crashing).export(request('many'), join(dir, 'x.json'))).rejects.toThrow(
+      'The export stopped unexpectedly',
+    );
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('reports a host that never starts', async () => {
+    const dir = await tempDir();
+    const never: DataChild = {
+      postMessage: () => undefined,
+      onMessage: () => undefined,
+      onExit: (listener) => {
+        setImmediate(() => {
+          listener(1);
+        });
+      },
+      kill: () => undefined,
+    };
+    await expect(
+      withFork(() => never).export(request('people'), join(dir, 'x.json')),
+    ).rejects.toThrow('The export could not start');
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('stops on cancel, with no file, and closes the server’s cursor', async () => {
+    const dir = await tempDir();
+    const exportId = randomUUID();
+    const service: Exporter = withFork(
+      watched((message) => {
+        if ((message as { type: string }).type === 'credit') service.cancel(exportId);
+      }),
+    );
+    await expect(
+      service.export(request('many', { exportId }), join(dir, 'x.json')),
+    ).rejects.toThrow('cancelled');
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('stops on cancel even while waiting for a host that takes nothing', async () => {
+    const dir = await tempDir();
+    const exportId = randomUUID();
+    const child = forkTestDataHost();
+    const silent: DataChild = {
+      ...child,
+      onMessage: (listener) => {
+        child.onMessage((message) => {
+          if ((message as { type: string }).type !== 'credit') listener(message);
+        });
+      },
+    };
+    let started = false;
+    const service = withFork(() => ({
+      ...silent,
+      postMessage: (message) => {
+        started ||= message.type === 'start';
+        silent.postMessage(message);
+      },
+    }));
+    const running = service.export(request('many', { exportId }), join(dir, 'x.json'));
+    await vi.waitFor(() => {
+      expect(started).toBe(true);
+    });
+    // Long enough for the first batch to fill and wait for credit that never comes.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(service.cancel(exportId)).toEqual({ cancelled: true });
+    await expect(running).rejects.toThrow('cancelled');
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('tells a file error by the system’s code, without the path', async () => {
+    const dir = await tempDir();
+    const path = join(dir, 'no-such-folder', 'x.json');
+    const failure = await exporter()
+      .export(request('people'), path)
+      .catch((error: unknown) => error as Error);
+    expect((failure as Error).message).toBe('The file could not be written (ENOENT).');
+  });
+
+  it('shows up among the jobs, with its count, and cancels from there', async () => {
+    const dir = await tempDir();
+    const sent: JobInfo[] = [];
+    const jobs = new JobRunner({ logger: makeLogger(), send: (job) => sent.push(job) });
+    const service = new Exporter({
+      operations: new ReadOperations({ sessions: connections, logger: makeLogger() }),
+      logger: makeLogger(),
+      onProgress: () => undefined,
+      fork: forkTestDataHost,
+      jobs,
+    });
+    await service.export(request('people'), join(dir, 'ok.json'));
+    expect(sent.at(-1)).toMatchObject({ kind: 'export', state: 'succeeded', collection: 'people' });
+    const { jobId } = sent.at(-1) as JobInfo;
+    expect(jobs.result(jobId).report?.written).toBeGreaterThan(0);
+
+    const running = service.export(request('many'), join(dir, 'many.json'));
+    const started = sent.at(-1) as JobInfo;
+    jobs.cancel(started.jobId);
+    await expect(running).rejects.toThrow('cancelled');
+    await vi.waitFor(() => {
+      expect(jobs.result(started.jobId).job.state).toBe('cancelled');
+    });
+    expect(await readdir(dir)).toEqual(['ok.json']);
+  });
 });
 
 describe('read-only and private', () => {

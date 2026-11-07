@@ -86,6 +86,26 @@ const api: BurrowlyApi = {
     cancel: (request) => invoke('export:cancel', request),
     onProgress: (listener) => subscribe('export:progress', listener),
   },
+  import: {
+    chooseFile: (request) => invoke('import:choose-file', request),
+    inspect: (request) => invoke('import:inspect', request),
+    preview: (request) => invoke('import:preview', request),
+    run: (request) => invoke('import:run', request),
+  },
+  dump: {
+    start: (request) => invoke('dump:start', request),
+  },
+  restore: {
+    choose: (request) => invoke('restore:choose', request),
+    preview: (request) => invoke('restore:preview', request),
+    run: (request) => invoke('restore:run', request),
+  },
+  jobs: {
+    list: (request) => invoke('jobs:list', request),
+    cancel: (request) => invoke('jobs:cancel', request),
+    result: (request) => invoke('jobs:result', request),
+    onProgress: (listener) => subscribe('jobs:progress', listener),
+  },
   edit: {
     targetInfo: (request) => invoke('edit:target-info', request),
     updateDocument: (request) => invoke('edit:update-document', request),

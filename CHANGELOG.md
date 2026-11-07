@@ -8,6 +8,38 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 8: Data movement.** Import, export, dump and restore, with Burrowly's own
+  readers and writers. No MongoDB tool is needed, and dumps work with `mongodump` and
+  `mongorestore` both ways.
+  - **Export:** JSON in Relaxed, Extended (every type kept, plain where it can be) or
+    Canonical mode, CSV, and BSON byte for byte. Fields can be renamed, skipped and reordered.
+  - **Import:** JSON (an array or one document per line), CSV and TSV (UTF-8 or UTF-16), and
+    BSON, into the open collection.
+    - A preview shows the first documents as they would be written.
+    - CSV columns get types that change no value, and can be renamed, skipped, reordered and
+      retyped.
+    - "Check whole file" reads it all and writes nothing.
+    - When an `_id` exists, the import stops, skips (the default), replaces or merges.
+      Replacing and merging need the collection's name typed.
+    - The report counts what was written, skipped and failed, and says where in the file each
+      problem is.
+  - **Dump:** a database or a collection, from the tree, as a folder or one archive, with gzip
+    or without, including indexes, options and views.
+  - **Restore:** an archive or folder from Burrowly or `mongodump`, into a connection, a
+    database or a collection.
+    - A preview says what happens to each collection and what is never restored, such as
+      system collections and the oplog.
+    - Replace builds each collection beside the old one and swaps it in only when it is
+      complete, so a failure or Stop leaves the old one as it was. Replacing needs the name
+      typed.
+  - **Jobs:** each runs in a separate process that reads and writes files, with no network
+    or credentials, and memory that stays flat however large the file. Jobs keep running
+    through a window reload and can be found again, stopped or hidden. Dumps and restores are
+    listed at the foot of the sidebar.
+  - Read-only connections can export and dump, never import or restore; turning read-only on
+    stops a running import at its next batch.
+  - A manual test checklist: [docs/manual-testing/data-movement.md](docs/manual-testing/data-movement.md).
+
 - **Milestone 7.5: Shell user and role management.** The Shell manages users and roles, and
   a password never passes through its text, output or history.
   - **`passwordPrompt()`:** asks in a window of its own. The shell gets a stand-in that prints
@@ -253,6 +285,11 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Fixed
 
+- Exports keep fields in their stored order, even keys that look like numbers. Relaxed JSON
+  and CSV array cells no longer round Int64 values above 2^53.
+- An IPC handler that failed unexpectedly logged the error's message, which could quote a file
+  path, a document value or the server's words. It now logs only the error's kind and code.
+- Pressing Enter on an item of a sidebar row's menu also collapsed the row.
 - The Shell runs `await (x)` and `await (x)()`, which it read as a call of a function named
   `await`.
 - The Shell's time limit is reported reliably when an input is waiting on main.

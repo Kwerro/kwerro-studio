@@ -255,6 +255,44 @@ export default tseslint.config(
     },
   },
   {
+    // The data host parses files from anyone. It reads and writes files, and
+    // reaches the database only through main, with no connection of its own.
+    files: ['apps/desktop/src/data-host/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    languageOptions: { globals: globals.node },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'mongodb', message: 'The data host reaches the database through main.' },
+            {
+              name: 'electron',
+              allowTypeImports: true,
+              message: 'The data host uses only its parent port.',
+            },
+          ],
+          patterns: [
+            {
+              group: [
+                'node:child_process',
+                'node:cluster',
+                'node:dgram',
+                'node:dns',
+                'node:http',
+                'node:http2',
+                'node:https',
+                'node:net',
+                'node:tls',
+              ],
+              message: 'The data host opens no connection or process; database calls go to main.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The shell prelude runs inside QuickJS, where no Node.js or Electron API exists.
     files: ['packages/shell/src/**/*.ts'],
     ignores: ['**/*.test.ts'],

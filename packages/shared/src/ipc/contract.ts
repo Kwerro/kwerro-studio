@@ -134,6 +134,33 @@ import {
   TestConnectionRequestSchema,
   TestConnectionResultSchema,
 } from '../connections/status';
+import {
+  JobCancelRequestSchema,
+  JobInfoSchema,
+  JobListRequestSchema,
+  JobListResponseSchema,
+  JobResultRequestSchema,
+  JobResultResponseSchema,
+} from '../transfer/jobs';
+import {
+  ImportChooseFileRequestSchema,
+  ImportChooseFileResponseSchema,
+  ImportInspectRequestSchema,
+  ImportInspectResponseSchema,
+  ImportPreviewRequestSchema,
+  ImportPreviewResponseSchema,
+  ImportRunRequestSchema,
+  ImportRunResponseSchema,
+} from '../transfer/imports';
+import { DumpRequestSchema, DumpResponseSchema } from '../transfer/dumps';
+import {
+  RestoreChooseRequestSchema,
+  RestoreChooseResponseSchema,
+  RestorePreviewRequestSchema,
+  RestorePreviewResponseSchema,
+  RestoreRunRequestSchema,
+  RestoreRunResponseSchema,
+} from '../transfer/restores';
 
 /**
  * The typed IPC contract: the single source of truth for every message that
@@ -333,6 +360,50 @@ export const ipcContract = {
     request: ExportCancelRequestSchema,
     response: CancelResponseSchema,
   },
+  'import:choose-file': {
+    request: ImportChooseFileRequestSchema,
+    response: ImportChooseFileResponseSchema,
+  },
+  'import:inspect': {
+    request: ImportInspectRequestSchema,
+    response: ImportInspectResponseSchema,
+  },
+  'import:preview': {
+    request: ImportPreviewRequestSchema,
+    response: ImportPreviewResponseSchema,
+  },
+  'import:run': {
+    request: ImportRunRequestSchema,
+    response: ImportRunResponseSchema,
+  },
+  'dump:start': {
+    request: DumpRequestSchema,
+    response: DumpResponseSchema,
+  },
+  'restore:choose': {
+    request: RestoreChooseRequestSchema,
+    response: RestoreChooseResponseSchema,
+  },
+  'restore:preview': {
+    request: RestorePreviewRequestSchema,
+    response: RestorePreviewResponseSchema,
+  },
+  'restore:run': {
+    request: RestoreRunRequestSchema,
+    response: RestoreRunResponseSchema,
+  },
+  'jobs:list': {
+    request: JobListRequestSchema,
+    response: JobListResponseSchema,
+  },
+  'jobs:cancel': {
+    request: JobCancelRequestSchema,
+    response: CancelResponseSchema,
+  },
+  'jobs:result': {
+    request: JobResultRequestSchema,
+    response: JobResultResponseSchema,
+  },
   'edit:target-info': {
     request: EditTargetRequestSchema,
     response: EditTargetResponseSchema,
@@ -488,6 +559,7 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
 export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
+  'jobs:progress': JobInfoSchema,
   'script:watch-events': WatchEventsSchema,
   'shell:output': ShellOutputSchema,
   'shell:status': ShellStatusEventSchema,

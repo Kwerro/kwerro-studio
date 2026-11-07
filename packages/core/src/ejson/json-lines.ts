@@ -29,9 +29,9 @@ const number = (text: string): Node => ({ kind: 'number', text });
 /** A type wrapper, printed on one line: `{ "$oid": "…" }`. */
 const wrap = (entries: [string, Node][]): Node => ({ kind: 'object', entries, inline: true });
 
-const MAX_SAFE = 2n ** 53n - 1n;
+export const MAX_SAFE = 2n ** 53n - 1n;
 /** Relaxed EJSON shows dates as ISO strings only from 1970 through 9999. */
-const MAX_RELAXED_DATE_MS = 253_402_300_799_999;
+export const MAX_RELAXED_DATE_MS = 253_402_300_799_999;
 
 function isFinite(text: string): boolean {
   return text !== 'NaN' && text !== 'Infinity' && text !== '-Infinity';

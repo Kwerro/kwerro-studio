@@ -1,0 +1,1 @@
+{"options":{"viewOn":"many","pipeline":[{"$limit":{"$numberInt":"1"}}]},"indexes":[],"collectionName":"view","type":"view"}

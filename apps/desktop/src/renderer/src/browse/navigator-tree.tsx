@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useRef, type CSSProperties } from 'react';
-import type { StoredConnection } from '@burrowly/shared';
+import {
+  SYSTEM_COLLECTION_PREFIX,
+  SYSTEM_DATABASES,
+  type StoredConnection,
+} from '@burrowly/shared';
 import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { colorSwatches } from '../connections/colors';
 import { statusMessages } from '../connections/connection-text';
 import { StatusDot } from '../connections/status-indicator';
 import { useConnectionsUi } from '../connections/store';
+import { useDumpUi } from '../transfer/dump-store';
+import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
 import { openShell } from '../shell/shell-store';
@@ -24,6 +30,36 @@ function isExpanded(row: TreeRow): boolean {
 
 /** The database a shell opened on a connection starts in, as in mongosh. */
 const DEFAULT_SHELL_DATABASE = 'test';
+
+/** Offers a dump, unless Restore could never bring it back. */
+function dumpItem(connectionId: string, database: string, collection: string | null): MenuItem {
+  const off =
+    SYSTEM_DATABASES.includes(database) || collection?.startsWith(SYSTEM_COLLECTION_PREFIX);
+  return {
+    label: t('dump.open'),
+    disabled: off === true,
+    ...(off && { hint: t('dump.off.system') }),
+    onSelect: () => {
+      useRestoreUi.getState().close();
+      useDumpUi.getState().open({ connectionId, database, collection });
+    },
+  };
+}
+
+/** Offers a restore, unless the connection is read-only or the target is a system one. */
+function restoreItem(target: RestoreTarget, readOnly: boolean): MenuItem {
+  const { database, collection } = target;
+  const system =
+    (database !== null && SYSTEM_DATABASES.includes(database)) ||
+    collection?.startsWith(SYSTEM_COLLECTION_PREFIX) === true;
+  const hint = readOnly ? t('edit.off.readOnly') : system ? t('restore.off.system') : null;
+  return {
+    label: t('restore.open'),
+    disabled: hint !== null,
+    ...(hint !== null && { hint }),
+    onSelect: () => useRestoreUi.getState().open(target),
+  };
+}
 
 function connect(id: string): void {
   // Failures show as the connection's state; the details view explains them.
@@ -50,6 +86,8 @@ export function NavigatorTree({
   const setExpanded = useBrowseUi((ui) => ui.setExpanded);
   const openTab = useBrowseUi((ui) => ui.openTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
+  const isReadOnly = (connectionId: string) =>
+    connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
 
   const setRowExpanded = (row: TreeRow, expand: boolean): void => {
     if (row.kind === 'folder') {
@@ -92,6 +130,11 @@ export function NavigatorTree({
           onSelect: () =>
             openShell({ connectionId: row.connectionId, database: row.database.name }),
         },
+        dumpItem(row.connectionId, row.database.name, null),
+        restoreItem(
+          { connectionId: row.connectionId, database: row.database.name, collection: null },
+          isReadOnly(row.connectionId),
+        ),
       ];
     }
     if (row.kind === 'connection') {
@@ -107,6 +150,17 @@ export function NavigatorTree({
               database: DEFAULT_SHELL_DATABASE,
             }),
         },
+        connected
+          ? restoreItem(
+              { connectionId: row.connection.profile.id, database: null, collection: null },
+              row.connection.profile.readOnly,
+            )
+          : {
+              label: t('restore.open'),
+              disabled: true,
+              hint: t('restore.connectFirst'),
+              onSelect: () => undefined,
+            },
       ];
     }
     return row.kind === 'collection'
@@ -120,6 +174,15 @@ export function NavigatorTree({
             label: t('tree.openAggregation'),
             onSelect: () => openTab(target(row), { section: 'aggregation' }),
           },
+          dumpItem(row.connectionId, row.database, row.collection.name),
+          restoreItem(
+            {
+              connectionId: row.connectionId,
+              database: row.database,
+              collection: row.collection.name,
+            },
+            isReadOnly(row.connectionId),
+          ),
         ]
       : undefined;
   };

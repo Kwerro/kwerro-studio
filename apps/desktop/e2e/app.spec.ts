@@ -1,10 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { Double, Long, MongoClient } from 'mongodb';
+import { BSON, Double, Long, MongoClient } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -139,9 +150,13 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'browse',
       'connections',
       'dialog',
+      'dump',
       'edit',
       'export',
+      'import',
+      'jobs',
       'query',
+      'restore',
       'script',
       'shell',
       'system',
@@ -1442,6 +1457,19 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
       [1, 'item 1'],
       [2, 'item 2'],
     ]);
+    await expect(dialog).toContainText('number types are lost');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // JSON, extended: every type kept, plain where it can be.
+    const extendedFile = join(dir, 'extended.json');
+    await answerSaveDialog(extendedFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('Extended', { exact: true }).click();
+    await expect(dialog).toContainText('Keeps every BSON type exactly');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${extendedFile}`);
+    expect(readFileSync(extendedFile, 'utf8')).toContain('{"_id":0,"n":0,"label":"item 0"}');
     await dialog.getByRole('button', { name: 'Close' }).click();
     await expect(dialog).toBeHidden();
 
@@ -1460,7 +1488,56 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
     expect(header?.split(',')).toEqual(expect.arrayContaining(['_id', 'n', 'label']));
     expect(rows).toHaveLength(3);
     await dialog.getByRole('button', { name: 'Close' }).click();
-    expect(readdirSync(dir).sort()).toEqual(['small.csv', 'small.json']);
+
+    // BSON: the server's bytes, through a real data host.
+    const bsonFile = join(dir, 'small.bson');
+    await answerSaveDialog(bsonFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('BSON', { exact: true }).click();
+    await expect(dialog).toContainText('byte for byte');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${bsonFile}`);
+    const bson = readFileSync(bsonFile);
+    expect(BSON.deserialize(bson.subarray(0, bson.readInt32LE(0)))).toMatchObject({ n: 0 });
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Fields renamed and skipped, by keyboard.
+    const mappedFile = join(dir, 'mapped.json');
+    await answerSaveDialog(mappedFile);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    await dialog.getByText('JSON', { exact: true }).click();
+    const choose = dialog.getByRole('button', { name: 'Choose fields…' });
+    await choose.focus();
+    await expect(choose).toBeFocused();
+    await page.keyboard.press('Enter');
+    const rename = dialog.getByLabel('New name for label');
+    await expect(rename).toBeVisible();
+    await rename.fill('title');
+    const skip = dialog.getByRole('checkbox', { name: 'n', exact: true });
+    await skip.focus();
+    await expect(skip).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(skip).not.toBeChecked();
+    await rename.fill('');
+    await expect(dialog.getByRole('alert')).toContainText('not valid');
+    await expect(dialog.getByRole('button', { name: 'Export…' })).toBeDisabled();
+    await rename.fill('title');
+    await dialog.getByRole('button', { name: 'Export…' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Exported 3 documents to ${mappedFile}`);
+    const mapped = JSON.parse(readFileSync(mappedFile, 'utf8')) as Record<string, unknown>[];
+    expect(mapped[0]).toMatchObject({ title: 'item 0' });
+    expect(mapped[0]).not.toHaveProperty('n');
+    expect(mapped[0]).not.toHaveProperty('label');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    expect(readdirSync(dir).sort()).toEqual([
+      'extended.json',
+      'mapped.json',
+      'small.bson',
+      'small.csv',
+      'small.json',
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -1928,6 +2005,28 @@ test('shows statistics, indexes and validation rules of a collection', async () 
   await expect(viewPanel.getByLabel('Pipeline')).toContainText('"$match"');
 });
 
+/** The most memory any data host has used, in KB, sampled until `work` ends. */
+async function peakDataHostMemory(work: () => Promise<void>): Promise<number> {
+  let peak = 0;
+  let finished = false;
+  const sampling = (async () => {
+    while (!finished) {
+      const used = await app.evaluate(({ app: main }) =>
+        main
+          .getAppMetrics()
+          .filter(({ name }) => name === 'Burrowly Data')
+          .reduce((most, { memory }) => Math.max(most, memory.workingSetSize), 0),
+      );
+      peak = Math.max(peak, used);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  })();
+  await work();
+  finished = true;
+  await sampling;
+  return peak;
+}
+
 test('stays fast with 100,000 documents, rendering only what is on screen', async () => {
   const TOTAL = 100_000;
   const seed = new MongoClient(mongod.getUri());
@@ -1999,6 +2098,118 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
     await expect(range).toHaveText(`${expected} of about 100,000`);
     expect(Date.now() - started).toBeLessThan(3_000);
   }
+
+  // A whole export runs in a real data host, whose memory stays small.
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-big-'));
+  try {
+    const file = join(dir, 'big.json');
+    await answerSaveDialog(file);
+    await panel.getByRole('button', { name: 'Export…' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export documents' });
+    const peak = await peakDataHostMemory(async () => {
+      await dialog.getByRole('button', { name: 'Export…' }).click();
+      await expect(dialog.getByRole('status')).toHaveText(`Exported 100,000 documents to ${file}`, {
+        timeout: 60_000,
+      });
+    });
+    console.info(`Data host peak while exporting: ${Math.round(peak / 1024)} MB`);
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(400 * 1024);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imports a large UTF-16 file in a data host, without holding it in memory', async () => {
+  const TOTAL = 300_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'large.json');
+  const pad = 'x'.repeat(320);
+  const out = openSync(file, 'w');
+  writeSync(out, Buffer.from('\ufeff', 'utf16le'));
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    const lines = Array.from(
+      { length: 10_000 },
+      (_, id) => `{"_id":${start + id},"who":"é😀","pad":"${pad}"}\n`,
+    );
+    writeSync(out, Buffer.from(lines.join(''), 'utf16le'));
+  }
+  closeSync(out);
+  const size = statSync(file).size;
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Imports', false);
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] });
+  }, file);
+
+  const start = Date.now();
+  let result: Awaited<ReturnType<BurrowlyApi['jobs']['result']>> | undefined;
+  try {
+    const peak = await peakDataHostMemory(async () => {
+      result = await page.evaluate(async (connectionId) => {
+        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        await api.connections.connect({ id: connectionId });
+        const { source } = await api.import.chooseFile({});
+        if (!source) throw new Error('no file');
+        const inspected = await api.import.inspect({
+          sourceId: source.sourceId,
+          format: null,
+          delimiter: null,
+          header: true,
+          ownExport: false,
+        });
+        if (inspected.encoding !== 'utf-16le') throw new Error('not read as UTF-16');
+        const { previewId } = await api.import.preview({
+          connectionId,
+          database: 'imported',
+          collection: 'large',
+          sourceId: source.sourceId,
+          read: {
+            format: inspected.format,
+            delimiter: ',',
+            header: true,
+            ownExport: false,
+            columns: [],
+            fields: [],
+          },
+          mode: 'skip',
+          bypassValidation: false,
+        });
+        const { job } = await api.import.run({ previewId, confirmation: null, check: false });
+        for (;;) {
+          const done = await api.jobs.result({ jobId: job.jobId });
+          if (done.report) return done;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      }, id);
+    });
+    const seconds = (Date.now() - start) / 1000;
+    console.info(
+      `Imported ${Math.round(size / 1024 / 1024)} MB in ${seconds.toFixed(1)} s; data host peak ${Math.round(peak / 1024)} MB`,
+    );
+    expect(result?.report).toMatchObject({ written: TOTAL, failed: 0, errorCode: null });
+    expect(result?.job).toMatchObject({ state: 'succeeded', documents: TOTAL, bytes: size });
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan((size * 0.8) / 1024);
+
+    const seed = new MongoClient(mongod.getUri());
+    try {
+      const large = seed.db('imported').collection<{ _id: number; who: string }>('large');
+      expect(await large.countDocuments()).toBe(TOTAL);
+      expect(await large.findOne({ _id: TOTAL - 1 })).toMatchObject({ who: 'é😀' });
+      await large.drop();
+    } finally {
+      await seed.close();
+    }
+  } finally {
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** Saves a connection to the test server through the API; returns its id. */
@@ -2037,6 +2248,539 @@ async function saveTestConnection(
   );
 }
 
+/** Makes main's Open dialog answer with this file, as a user would. */
+async function answerOpenDialog(path: string): Promise<void> {
+  await app.evaluate(({ dialog }, filePath) => {
+    dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [filePath] });
+  }, path);
+}
+
+/** Presses a button with the keyboard, wherever the window has scrolled it. */
+async function press(button: Locator, key = 'Enter'): Promise<void> {
+  await button.focus();
+  await expect(button).toBeFocused();
+  await button.press(key);
+}
+
+/** Connects by the keyboard and opens `database.collection` in a tab. */
+async function openByKeyboard(page: Page, connection: RegExp, database: string, name: string) {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const row = tree.getByRole('treeitem', { name: connection });
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await press(row, 'ArrowRight');
+  const item = tree.getByRole('treeitem', { name: new RegExp(`^${database}`) });
+  await expect(item).toBeVisible();
+  if ((await item.getAttribute('aria-expanded')) !== 'true') await press(item, 'ArrowRight');
+  await press(tree.getByRole('treeitem', { name, exact: true }));
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { name: `${database}.${name}` })).toBeVisible();
+  return panel;
+}
+
+test('imports a CSV file by the keyboard: mapping, preview, check, and a report by position', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'people.csv');
+  writeFileSync(file, 'id,name,age,notes\n1,New,30,x\n2,Ann,41,y\n3,Bob,old,z\n');
+  const seed = new MongoClient(mongod.getUri());
+  const people = seed.db('imports').collection<{ _id: number; name?: string }>('people');
+  await people.insertOne({ _id: 1, name: 'stored' });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Import UI/, 'imports', 'people');
+    await answerOpenDialog(file);
+    await press(panel.getByRole('button', { name: 'Import…' }));
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+
+    // Read as CSV, with types suggested, and Skip chosen before anyone touches it.
+    await expect(dialog.getByRole('radio', { name: 'CSV' })).toBeChecked();
+    await expect(dialog.getByRole('radio', { name: 'Skip' })).toBeChecked();
+    await expect(dialog.getByRole('combobox', { name: 'Type of id' })).toHaveValue('int32');
+    await expect(dialog.getByRole('combobox', { name: 'Type of age' })).toHaveValue('string');
+
+    // Two columns on one name cannot be previewed, and the alert says why.
+    const name = dialog.getByRole('textbox', { name: 'Field name for id' });
+    await name.fill('name');
+    await expect(dialog.getByRole('alert')).toContainText('same place');
+    await expect(dialog.getByRole('button', { name: 'Preview' })).toBeDisabled();
+
+    await name.fill('_id');
+    await dialog.getByRole('combobox', { name: 'Type of age' }).selectOption('int32');
+    await press(dialog.getByRole('checkbox', { name: 'notes' }), 'Space');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+
+    // What would be written, before anything is.
+    await expect(dialog.getByText('The collection holds about 1 documents.')).toBeVisible();
+    await expect(dialog.getByText('"name":"Ann"')).toBeVisible();
+    await expect(dialog.getByRole('list', { name: 'Documents with a problem' })).toContainText(
+      'Document 3, line 4: a value does not fit its column’s type',
+    );
+
+    // The whole file, with nothing written, and back to the same preview.
+    await press(dialog.getByRole('button', { name: 'Check whole file' }));
+    await expect(dialog.getByText('Checked 3 documents, and 1 cannot be imported.')).toBeVisible();
+    expect(await people.countDocuments()).toBe(1);
+    await press(dialog.getByRole('button', { name: 'Back to preview' }));
+
+    await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    await expect(dialog.getByTestId('import-written')).toHaveText('1');
+    await expect(dialog.getByTestId('import-skipped')).toHaveText('1');
+    await expect(dialog.getByTestId('import-failed')).toHaveText('1');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+
+    // The tab shows what came in, and the toolbar is back to its usual self.
+    await expect(panel.getByTestId('page-range')).toContainText('1–2 of');
+    await expect(panel.getByRole('button', { name: 'Import…' })).toBeFocused();
+    expect(await people.find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 1, name: 'stored' },
+      { _id: 2, name: 'Ann', age: 41 },
+    ]);
+
+    // Replace changes stored documents, so it takes the collection's name.
+    await press(panel.getByRole('button', { name: 'Import…' }));
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+    await expect(dialog.getByRole('radio', { name: 'CSV' })).toBeChecked();
+    await dialog.getByRole('textbox', { name: 'Field name for id' }).fill('_id');
+    await press(dialog.getByRole('radio', { name: 'Skip' }), 'ArrowRight');
+    await expect(dialog.getByRole('radio', { name: 'Replace' })).toBeChecked();
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    const run = dialog.getByRole('button', { name: 'Import', exact: true });
+    await expect(run).toBeDisabled();
+    const confirm = dialog.getByRole('textbox', { name: /^Type the collection name/ });
+    await confirm.fill('People');
+    await expect(run).toBeDisabled();
+    await confirm.fill('people');
+    await press(run);
+    await expect(dialog.getByTestId('import-written')).toHaveText('3');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(await people.findOne({ _id: 1 })).toMatchObject({ name: 'New', age: '30' });
+  } finally {
+    await people.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('stops an import, says what stayed, and finds a running one again after a reload', async () => {
+  const TOTAL = 600_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const file = join(dir, 'many.json');
+  const out = openSync(file, 'w');
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    const lines = Array.from({ length: 10_000 }, (_, at) => `{"_id":${start + at}}\n`);
+    writeSync(out, lines.join(''));
+  }
+  closeSync(out);
+  const seed = new MongoClient(mongod.getUri());
+  const many = seed.db('imports').collection<{ _id: number }>('many');
+  await many.insertOne({ _id: 0 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import jobs', false);
+  await page.reload();
+  try {
+    let panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await answerOpenDialog(file);
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    const startRun = async () => {
+      await press(panel.getByRole('button', { name: 'Import…' }));
+      await press(dialog.getByRole('button', { name: 'Choose file…' }));
+      await expect(dialog.getByRole('radio', { name: 'JSON' })).toBeChecked();
+      await press(dialog.getByRole('button', { name: 'Preview' }));
+      await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    };
+
+    await startRun();
+    await press(dialog.getByRole('button', { name: 'Stop' }));
+    await expect(dialog.getByText('The import was stopped.')).toBeVisible({ timeout: 30_000 });
+    await expect(
+      dialog.getByText('What was written stays in the collection.', { exact: false }),
+    ).toBeVisible();
+    const written = Number(
+      (await dialog.getByTestId('import-written').textContent())?.replaceAll(',', ''),
+    );
+    expect(written).toBeLessThan(TOTAL);
+    expect(await many.countDocuments()).toBe(written + 1);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+
+    // Skip finishes what was stopped, and the job does not depend on the window.
+    await startRun();
+    await press(dialog.getByRole('button', { name: 'Keep running and hide' }));
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+
+    // It ended with no window listening, and only asking main can find it.
+    await page.reload();
+    panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await press(panel.getByRole('button', { name: 'Import finished' }));
+    await expect(dialog.getByText('The import finished.')).toBeVisible({ timeout: 60_000 });
+    expect(await many.countDocuments()).toBe(TOTAL);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+
+    // Its report was read: it does not come back after another reload.
+    await page.reload();
+    panel = await openByKeyboard(page, /Import jobs/, 'imports', 'many');
+    await expect(panel.getByRole('button', { name: 'Import…' })).toBeEnabled();
+  } finally {
+    await many.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('dumps from the tree on a read-only connection, and finds a running dump after a reload', async () => {
+  const TOTAL = 200_000;
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-dump-'));
+  const seed = new MongoClient(mongod.getUri());
+  const big = seed.db('dumps').collection<{ _id: number }>('big');
+  for (let start = 0; start < TOTAL; start += 10_000) {
+    await big.insertMany(
+      Array.from({ length: 10_000 }, (_, at) => ({ _id: start + at, pad: 'x'.repeat(200) })),
+    );
+  }
+  await seed.db('dumps').createCollection('big_view', { viewOn: 'big', pipeline: [] });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Dump UI', true);
+  await page.reload();
+  try {
+    await openByKeyboard(page, /Dump UI/, 'dumps', 'big');
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const dialog = page.getByRole('dialog', { name: 'Dump' });
+    // Its name grows by the collection's size once that is known.
+    const bigRow = tree.getByRole('treeitem', { name: /^big( |$)/ });
+    const openDump = async (row: Locator) => {
+      await row.focus();
+      await expect(row).toBeFocused();
+      await page.keyboard.press('Shift+F10');
+      await press(page.getByRole('menuitem', { name: 'Dump…' }));
+      await expect(dialog).toBeVisible();
+    };
+
+    // Restore would refuse a system database, so a dump of one is not offered.
+    await tree.getByRole('treeitem', { name: /^admin/ }).focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toHaveCount(0);
+
+    // The whole database to a folder, read-only as it is: a dump only reads.
+    const folder = join(dir, 'whole-dump');
+    await answerSaveDialog(folder);
+    await openDump(tree.getByRole('treeitem', { name: /^dumps/ }));
+    await press(dialog.getByRole('radio', { name: 'Archive' }), 'ArrowRight');
+    await expect(dialog.getByRole('radio', { name: 'Folder' })).toBeChecked();
+    await press(dialog.getByRole('checkbox', { name: 'Compress with gzip' }), 'Space');
+    let peak = 0;
+    peak = await peakDataHostMemory(async () => {
+      await press(dialog.getByRole('button', { name: 'Dump…' }));
+      await expect(dialog.getByRole('status')).toHaveText(`Dumped 200,000 documents to ${folder}`, {
+        timeout: 60_000,
+      });
+    });
+    console.info(`Data host peak while dumping: ${Math.round(peak / 1024)} MB`);
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(400 * 1024);
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(readdirSync(join(folder, 'dumps')).sort()).toEqual([
+      'big.bson',
+      'big.metadata.json',
+      'big_view.metadata.json',
+      'prelude.json',
+    ]);
+    expect(statSync(join(folder, 'dumps', 'big.bson')).size).toBeGreaterThan(TOTAL * 200);
+
+    // A file the user closes the dialog on is no dump at all.
+    await answerSaveDialog(null);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await expect(dialog.getByRole('button', { name: 'Dump…' })).toBeEnabled();
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(page.getByRole('list', { name: 'Dumps' })).toHaveCount(0);
+
+    // Stopped: nothing stays behind.
+    const stopped = join(dir, 'stopped.archive.gz');
+    await answerSaveDialog(stopped);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await press(dialog.getByRole('button', { name: 'Stop' }));
+    await expect(dialog.getByText('The dump was stopped. No files were kept.')).toBeVisible({
+      timeout: 30_000,
+    });
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    expect(readdirSync(dir)).toEqual(['whole-dump']);
+
+    // Hidden, then the window reloads: the dump goes on, and the sidebar still has it.
+    const file = join(dir, 'kept.archive.gz');
+    await answerSaveDialog(file);
+    await openDump(bigRow);
+    await press(dialog.getByRole('button', { name: 'Dump…' }));
+    await press(dialog.getByRole('button', { name: 'Keep running and hide' }));
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+    await page.reload();
+    const jobs = page.getByRole('list', { name: 'Dumps' });
+    await press(jobs.getByRole('button', { name: 'Dump of big ended' }));
+    await expect(dialog.getByRole('status')).toHaveText('Dumped 200,000 documents.');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(jobs).toHaveCount(0);
+    expect(existsSync(file)).toBe(true);
+
+    // Its report was read: it does not come back after another reload.
+    await page.reload();
+    await expect(page.getByRole('tree', { name: 'Connections' })).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+          return (await api.jobs.list({})).jobs.length;
+        }),
+      )
+      .toBeGreaterThan(0);
+    await expect(jobs).toHaveCount(0);
+  } finally {
+    await seed.db('dumps').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('restores a dump by the keyboard: a new database, Replace with its name typed, and leftovers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-restore-'));
+  const archive = join(dir, 'shop.archive.gz');
+  const notADump = join(dir, 'notes.txt');
+  writeFileSync(notADump, 'not a dump\n');
+  const seed = new MongoClient(mongod.getUri());
+  const source = seed.db('restores_src');
+  const people = source.collection<{ _id: number; name: string }>('people');
+  await people.insertMany(Array.from({ length: 50 }, (_, at) => ({ _id: at, name: `p${at}` })));
+  await people.createIndex({ name: 1 }, { name: 'by_name' });
+  await source.createCollection('people_view', { viewOn: 'people', pipeline: [] });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Restore UI', false);
+  const readOnlyId = await saveTestConnection('Restore read-only', true);
+  await page.reload();
+  try {
+    // The dump to restore, made through the API: the dump UI has its own test.
+    await answerSaveDialog(archive);
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.connect({ id: connectionId });
+      const { job } = await api.dump.start({
+        connectionId,
+        database: 'restores_src',
+        collection: null,
+        form: 'archive',
+        gzip: true,
+      });
+      if (!job) throw new Error('no dump started');
+      for (;;) {
+        const { report } = await api.jobs.result({ jobId: job.jobId });
+        if (report) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }, id);
+    expect(existsSync(archive)).toBe(true);
+
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const dialog = page.getByRole('dialog', { name: 'Restore' });
+    const restoreItem = page.getByRole('menuitem', { name: /^Restore…/ });
+    const openMenu = async (row: Locator) => {
+      await row.focus();
+      await expect(row).toBeFocused();
+      await page.keyboard.press('Shift+F10');
+      await expect(restoreItem).toBeVisible();
+    };
+    const openRestore = async (row: Locator) => {
+      await openMenu(row);
+      await press(restoreItem);
+      await expect(dialog).toBeVisible();
+    };
+    const runButton = dialog.getByRole('button', { name: 'Restore', exact: true });
+
+    // A read-only connection, and a system database, are never offered a restore.
+    const readOnlyRow = tree.getByRole('treeitem', { name: /Restore read-only/ });
+    await press(readOnlyRow, 'ArrowRight');
+    await expect(readOnlyRow).toHaveAttribute('aria-expanded', 'true');
+    await expect(tree.getByRole('treeitem', { name: /^restores_src/ })).toBeVisible();
+    await openMenu(readOnlyRow);
+    await expect(restoreItem).toBeDisabled();
+    await expect(restoreItem).toContainText('Read-only connection');
+    await page.keyboard.press('Escape');
+    // The menu gives focus back to its row as it closes: wait, so it takes no later focus.
+    await expect(readOnlyRow).toBeFocused();
+    await press(readOnlyRow, 'ArrowLeft');
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+    }, readOnlyId);
+
+    const connectionRow = tree.getByRole('treeitem', { name: /Restore UI/ });
+    if ((await connectionRow.getAttribute('aria-expanded')) !== 'true') {
+      await press(connectionRow, 'ArrowRight');
+    }
+    const adminRow = tree.getByRole('treeitem', { name: /^admin/ });
+    await openMenu(adminRow);
+    await expect(restoreItem).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(restoreItem).toHaveCount(0);
+    await expect(adminRow).toBeFocused();
+
+    // A file that is no dump is refused when it is chosen.
+    await openRestore(connectionRow);
+    await answerOpenDialog(notADump);
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByRole('alert')).toHaveText('This file is not a dump archive.');
+    await expect(dialog.getByRole('button', { name: 'Preview' })).toHaveCount(0);
+
+    // From the connection, into a new database: nothing stored changes, so no name is asked.
+    await answerOpenDialog(archive);
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByText('shop.archive.gz')).toBeVisible();
+    const into = dialog.getByRole('textbox', { name: 'Restore into the database' });
+    await expect(into).toHaveValue('restores_src');
+    await into.focus();
+    await expect(into).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('restores_new');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    const planned = dialog.getByTestId('restore-collection');
+    await expect(planned).toHaveCount(2);
+    await expect(planned.filter({ hasText: /^people:/ })).toContainText('people: created');
+    await expect(planned.filter({ hasText: /^people_view/ })).toContainText('(view): created');
+    await expect(dialog.getByRole('textbox', { name: /^Type / })).toHaveCount(0);
+    await press(runButton);
+    await expect(dialog.getByRole('status')).toHaveText(
+      'The restore finished: 50 documents written.',
+      { timeout: 30_000 },
+    );
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+    const restored = seed.db('restores_new');
+    expect(await restored.collection('people').countDocuments()).toBe(50);
+    expect((await restored.collection('people').indexes()).map(({ name }) => name)).toContain(
+      'by_name',
+    );
+    expect((await restored.listCollections({ name: 'people_view' }).toArray())[0]?.type).toBe(
+      'view',
+    );
+
+    // Into the database it came from, replacing: the name must be typed, and an
+    // unfinished restore's leftover can go too.
+    await people.updateOne({ _id: 0 }, { $set: { name: 'changed' } });
+    await people.insertOne({ _id: 1_000, name: 'added later' });
+    await source.createCollection('burrowly-restore-0123abcd-0');
+    await openRestore(tree.getByRole('treeitem', { name: /^restores_src/ }));
+    await press(dialog.getByRole('button', { name: 'Choose dump…' }));
+    await expect(dialog.getByRole('textbox', { name: 'Restore into the database' })).toHaveCount(0);
+    await press(dialog.getByRole('checkbox', { name: /^Replace collections that exist/ }), 'Space');
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    await expect(planned.filter({ hasText: /^people:/ })).toContainText('people: replaced');
+    const leftovers = dialog.getByRole('checkbox', { name: /^Remove 1 unfinished collections/ });
+    await press(leftovers, 'Space');
+    await expect(leftovers).toBeChecked();
+    const typed = dialog.getByRole('textbox', {
+      name: 'Type restores_src to confirm changing stored data',
+    });
+    await expect(runButton).toBeDisabled();
+    await typed.focus();
+    await expect(typed).toBeFocused();
+    await page.keyboard.type('restores_sr');
+    await expect(runButton).toBeDisabled();
+    await page.keyboard.type('c');
+    await expect(runButton).toBeEnabled();
+    // Started, then the window reloads: the restore goes on, and the sidebar finds it.
+    await press(runButton);
+    await page.reload();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const { jobs } = await api.jobs.list({});
+            return jobs.filter(({ state }) => state === 'running').length;
+          }),
+        { timeout: 60_000 },
+      )
+      .toBe(0);
+    const jobs = page.getByRole('list', { name: 'Dumps and restores' });
+    await press(jobs.getByRole('button', { name: 'Restore into restores_src ended' }));
+    await expect(dialog.getByRole('status')).toHaveText(
+      'The restore finished: 50 documents written.',
+    );
+    await expect(
+      dialog.getByTestId('restored-collection').filter({ hasText: /^people:/ }),
+    ).toHaveText('people: restored · 50 written, 0 skipped, 0 failed');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    // The dump made above is still listed: only the restore's report was read.
+    await expect(jobs.getByRole('button')).toHaveText(['Dump of restores_src ended']);
+    // Read it too, so that the list does not take the tree's room in later tests.
+    await press(jobs.getByRole('button', { name: 'Dump of restores_src ended' }));
+    await press(page.getByRole('dialog', { name: 'Dump' }).getByRole('button', { name: 'Close' }));
+    await expect(jobs).toHaveCount(0);
+    expect(await people.countDocuments()).toBe(50);
+    expect(await people.findOne({ _id: 0 })).toEqual({ _id: 0, name: 'p0' });
+    expect(
+      (await source.listCollections({}, { nameOnly: true }).toArray())
+        .map(({ name }) => name)
+        .filter((name) => !name.startsWith('system.'))
+        .sort(),
+    ).toEqual(['people', 'people_view']);
+  } finally {
+    await seed.db('restores_src').dropDatabase();
+    await seed.db('restores_new').dropDatabase();
+    await seed.close();
+    await page.evaluate(
+      async (ids) => {
+        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        for (const connectionId of ids) {
+          await api.connections.disconnect({ id: connectionId });
+          await api.connections.delete({ id: connectionId });
+        }
+      },
+      [id, readOnlyId],
+    );
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('says why a tab cannot change data: read-only connections and views', async () => {
   const seed = new MongoClient(mongod.getUri());
   try {
@@ -2069,6 +2813,7 @@ test('says why a tab cannot change data: read-only connections and views', async
   await expect(page.getByRole('menuitem')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();
 
   // A write from a script is refused before anything is sent.
   const bar = page.getByRole('tabpanel').getByRole('search', { name: 'Query' });
@@ -2096,9 +2841,11 @@ test('says why a tab cannot change data: read-only connections and views', async
   await tree.getByRole('treeitem', { name: /Edit E2E/ }).dblclick();
   await openCollection('items_view', 'items_view View');
   await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.view');
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();
   await openCollection('items');
   await expect(page.getByRole('treeitem', { name: /^name first/ })).toBeVisible();
   await expect(notice).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Import…' })).toBeEnabled();
 });
 
 test('edits a whole document, keeping its types, and never overwrites changes made meanwhile', async () => {

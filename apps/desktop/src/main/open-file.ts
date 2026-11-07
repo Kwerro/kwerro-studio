@@ -3,7 +3,36 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { OpenDialogOptions } from 'electron';
-import type { FilePurpose } from '@burrowly/shared';
+import type { FilePurpose, RestoreForm } from '@burrowly/shared';
+
+/** Options for the native Open dialog of an import. */
+export function importDialogOptions(): OpenDialogOptions {
+  return {
+    title: 'Import documents',
+    buttonLabel: 'Choose',
+    properties: ['openFile'],
+    filters: [
+      { name: 'JSON, CSV or BSON', extensions: ['json', 'jsonl', 'ndjson', 'csv', 'tsv', 'bson'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  };
+}
+
+/** Options for the native Open dialog of a restore: an archive file, or a dump folder. */
+export function restoreDialogOptions(form: RestoreForm): OpenDialogOptions {
+  if (form === 'directory') {
+    return { title: 'Restore a dump folder', buttonLabel: 'Choose', properties: ['openDirectory'] };
+  }
+  return {
+    title: 'Restore a dump archive',
+    buttonLabel: 'Choose',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Dump archives', extensions: ['archive', 'gz', 'agz'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  };
+}
 
 /**
  * Options for the native Open dialog, per purpose. The renderer only names

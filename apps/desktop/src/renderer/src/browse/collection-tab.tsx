@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fieldOf, inlineLiteralText, type BsonValue } from '@burrowly/core';
 import { pageSizes, type Sort } from '@burrowly/shared';
@@ -60,6 +60,10 @@ import { InsertDocumentDialog } from '../edit/insert-document-dialog';
 import { samePlace, useInlineEditing, type InlineEditing } from '../edit/inline-editing';
 import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
 import { ExportDialog } from './export-dialog';
+import { ImportDialog } from '../transfer/import-dialog';
+import { ImportButton } from '../transfer/import-button';
+import { isFinished } from '../transfer/import-model';
+import { useImportJob } from '../transfer/use-import-job';
 import { DocumentTreeView, type TreeEditing } from './document-tree-view';
 import { JsonView } from './json-view';
 import {
@@ -233,6 +237,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
   );
 
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<BsonValue | null>(null);
   /** What the last change did, with the id that undoes it when it can be. */
   const [editNotice, setEditNotice] = useState<{ key: MessageKey; undoId?: string } | null>(null);
@@ -271,6 +276,15 @@ function Documents({ tab }: { tab: CollectionTab }) {
     }
     void queryClient.invalidateQueries({ queryKey: undoListKey(tab.connectionId) });
   };
+  const importJob = useImportJob(writeTarget);
+  const importedId =
+    importJob.job?.kind === 'import' && isFinished(importJob.job) ? importJob.job.jobId : null;
+  const refreshedImport = useRef<string | null>(null);
+  useEffect(() => {
+    if (!importedId || refreshedImport.current === importedId) return;
+    refreshedImport.current = importedId;
+    refreshAfterWrite();
+  });
   const undo = async (undoId: string) => {
     setWriteError(null);
     try {
@@ -539,6 +553,11 @@ function Documents({ tab }: { tab: CollectionTab }) {
                   ]}
                 />
               )}
+              <ImportButton
+                job={importJob.job}
+                off={editable.insert}
+                onOpen={() => setImporting(true)}
+              />
               <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
                 {t('export.open')}
               </Button>
@@ -637,6 +656,16 @@ function Documents({ tab }: { tab: CollectionTab }) {
               filtered={filtered || tab.applied.limit > 0}
               jsonMode={tab.jsonMode}
               onClose={() => setExporting(false)}
+            />
+          )}
+          {importing && (
+            <ImportDialog
+              target={writeTarget}
+              job={importJob.job}
+              report={importJob.report}
+              onStarted={importJob.adopt}
+              onDismiss={importJob.dismiss}
+              onClose={() => setImporting(false)}
             />
           )}
           <div className="min-h-0 flex-1">

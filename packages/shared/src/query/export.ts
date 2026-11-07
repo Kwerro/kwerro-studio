@@ -5,11 +5,25 @@ import { RequestIdSchema, SortSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
 import { QuerySchema, ScriptTextSchema } from './query';
 
-export const exportFormats = ['json', 'csv'] as const;
+export const exportFormats = ['json', 'csv', 'bson'] as const;
 export type ExportFormat = (typeof exportFormats)[number];
+
+/**
+ * How JSON files spell types. Relaxed is the most readable but loses number
+ * types; extended and canonical keep every type, and extended stays plainer.
+ */
+export const exportJsonModes = ['relaxed', 'extended', 'canonical'] as const;
+export type ExportJsonMode = (typeof exportJsonModes)[number];
 
 /** Columns a CSV export may have: one per distinct field path. */
 export const MAX_CSV_COLUMNS = 10_000;
+
+/** One field to move on the way out: to another name, or out when `target` is null. */
+export const ExportFieldSchema = z.strictObject({
+  source: z.string().min(1).max(4_096),
+  target: z.string().max(1_024).nullable(),
+});
+export type ExportField = z.infer<typeof ExportFieldSchema>;
 
 /**
  * Exports what a query selects to a file the user picks. The renderer never
@@ -26,10 +40,15 @@ export const ExportRequestSchema = z.strictObject({
   }),
   sort: SortSchema,
   format: z.enum(exportFormats),
-  /** JSON only: relaxed (readable) or canonical (keeps every BSON type) Extended JSON. */
-  jsonMode: z.enum(['relaxed', 'canonical']),
+  /** JSON only: how Extended JSON spells types. */
+  jsonMode: z.enum(exportJsonModes),
   /** CSV only: cells a spreadsheet would read as a formula start with an apostrophe. */
   formulaProtection: z.boolean(),
+  /**
+   * Fields to rename, skip or put first; the rest follow as they are. BSON
+   * with no fields here is written byte for byte.
+   */
+  fields: z.array(ExportFieldSchema).max(MAX_CSV_COLUMNS).optional(),
 });
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
@@ -39,6 +58,26 @@ export const ExportResponseSchema = z.object({
   documents: z.number().int().nonnegative(),
 });
 export type ExportResponse = z.infer<typeof ExportResponseSchema>;
+
+/** What main asks a data host to do for an export. The paths are main's, from the Save dialog. */
+export const ExportTaskInputSchema = z.strictObject({
+  path: z.string().min(1).max(4_096),
+  rowsPath: z.string().min(1).max(4_096),
+  format: z.enum(exportFormats),
+  jsonMode: z.enum(exportJsonModes),
+  formulaProtection: z.boolean(),
+  fields: z.array(ExportFieldSchema).max(MAX_CSV_COLUMNS),
+});
+export type ExportTaskInput = z.infer<typeof ExportTaskInputSchema>;
+
+export const ExportTaskSummarySchema = z.strictObject({
+  documents: z.number().int().nonnegative(),
+});
+export type ExportTaskSummary = z.infer<typeof ExportTaskSummarySchema>;
+
+/** A host's fault codes end with the system's code for a file, or the decoder's for a document. */
+export const FILE_FAULT = 'file-';
+export const DOCUMENT_FAULT = 'document-';
 
 export const ExportCancelRequestSchema = z.strictObject({ exportId: RequestIdSchema });
 export type ExportCancelRequest = z.infer<typeof ExportCancelRequestSchema>;

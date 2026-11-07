@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import type { EJsonMode } from '@burrowly/core';
-import type { ExportFormat, ExportRequest } from '@burrowly/shared';
-import { Button, Checkbox, Dialog, RadioGroup } from '@burrowly/ui';
+import { checkFieldPaths, type EJsonMode } from '@burrowly/core';
+import type { ExportFormat, ExportJsonMode, ExportRequest } from '@burrowly/shared';
+import { Button, Checkbox, Dialog, Input, RadioGroup } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { exportFields, fieldRows, moved, type FieldRow } from './export-fields';
 
 /** What to export: a collection of the tab's database and the query shown. */
 export type ExportSource = Pick<
@@ -23,6 +24,20 @@ export interface ExportDialogProps {
   onClose: () => void;
 }
 
+/** What each mode keeps, so a lossy choice is known before the export runs. */
+const JSON_HINTS = {
+  relaxed: 'export.relaxedHint',
+  extended: 'export.extendedHint',
+  canonical: 'export.canonicalHint',
+} as const;
+
+/** The fields offered, as sampled, and the rows as the user has changed them. */
+type FieldChoice =
+  | { step: 'closed' }
+  | { step: 'loading' }
+  | { step: 'failed'; message: string }
+  | { step: 'open'; original: FieldRow[]; rows: FieldRow[] };
+
 type ExportStatus =
   | { step: 'choosing'; cancelled?: boolean }
   | { step: 'running'; exportId: string; documents: number }
@@ -36,9 +51,10 @@ type ExportStatus =
  */
 export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>('json');
-  const [mode, setMode] = useState<EJsonMode>(jsonMode);
+  const [mode, setMode] = useState<ExportJsonMode>(jsonMode);
   const [formulaProtection, setFormulaProtection] = useState(true);
   const [status, setStatus] = useState<ExportStatus>({ step: 'choosing' });
+  const [choice, setChoice] = useState<FieldChoice>({ step: 'closed' });
   const runningId = status.step === 'running' ? status.exportId : null;
   // Errors cross IPC as messages only, so a cancel is known by having asked for it.
   const cancelling = useRef<string | null>(null);
@@ -55,6 +71,39 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
     });
   }, [runningId]);
 
+  const fields = choice.step === 'open' ? exportFields(choice.rows, choice.original) : undefined;
+  const fieldProblem =
+    choice.step === 'open' &&
+    checkFieldPaths(choice.rows.map(({ target, included }) => (included ? target : null))).length >
+      0;
+
+  const chooseFields = async () => {
+    setChoice({ step: 'loading' });
+    try {
+      const { connectionId, database, collection } = source;
+      const schema = await window.burrowly.query.sampleSchema({
+        requestId: crypto.randomUUID(),
+        connectionId,
+        database,
+        collection,
+      });
+      const rows = fieldRows(schema.fields);
+      setChoice({ step: 'open', original: rows, rows });
+    } catch (error: unknown) {
+      setChoice({ step: 'failed', message: errorMessage(error) });
+    }
+  };
+
+  const changeRows = (change: (rows: FieldRow[]) => FieldRow[]) => {
+    setChoice((current) =>
+      current.step === 'open' ? { ...current, rows: change(current.rows) } : current,
+    );
+  };
+
+  const changeRow = (source: string, change: Partial<FieldRow>) => {
+    changeRows((rows) => rows.map((row) => (row.source === source ? { ...row, ...change } : row)));
+  };
+
   const start = async () => {
     const exportId = crypto.randomUUID();
     setStatus({ step: 'running', exportId, documents: 0 });
@@ -65,6 +114,7 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
         format,
         jsonMode: mode,
         formulaProtection,
+        ...(fields && { fields }),
       });
       setStatus(
         result.path === null
@@ -111,7 +161,9 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
           </Button>
         ) : (
           <>
-            <Button onClick={() => void start()}>{t('export.start')}</Button>
+            <Button disabled={fieldProblem} onClick={() => void start()}>
+              {t('export.start')}
+            </Button>
             <Button variant="secondary" onClick={onClose}>
               {t('export.close')}
             </Button>
@@ -127,6 +179,7 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
           options={[
             { value: 'json', label: 'JSON', disabled: running },
             { value: 'csv', label: 'CSV', disabled: running },
+            { value: 'bson', label: 'BSON', disabled: running },
           ]}
         />
         {format === 'json' ? (
@@ -136,10 +189,11 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
             onChange={setMode}
             options={[
               { value: 'relaxed', label: t('export.relaxed'), disabled: running },
+              { value: 'extended', label: t('export.extended'), disabled: running },
               { value: 'canonical', label: t('export.canonical'), disabled: running },
             ]}
           />
-        ) : (
+        ) : format === 'bson' ? null : (
           <Checkbox
             label={t('export.formulaProtection')}
             hint={t('export.formulaProtectionHint')}
@@ -149,8 +203,77 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
           />
         )}
         <p className="text-xs text-muted">
-          {t(format === 'json' ? 'export.jsonHint' : 'export.csvHint')}
+          {t(
+            format === 'json'
+              ? JSON_HINTS[mode]
+              : format === 'csv'
+                ? 'export.csvHint'
+                : fields
+                  ? 'export.bsonMappedHint'
+                  : 'export.bsonHint',
+          )}
         </p>
+        {choice.step === 'closed' ? (
+          <div>
+            <Button variant="secondary" disabled={running} onClick={() => void chooseFields()}>
+              {t('export.chooseFields')}
+            </Button>
+          </div>
+        ) : choice.step === 'loading' ? (
+          <p role="status" className="text-sm text-muted">
+            {t('export.fieldsLoading')}
+          </p>
+        ) : choice.step === 'failed' ? (
+          <p role="alert" className="text-sm text-danger">
+            {t('export.fieldsFailed', { message: choice.message })}
+          </p>
+        ) : (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="text-sm font-medium">{t('export.fields')}</legend>
+            <p className="text-xs text-muted">{t('export.fieldsHint')}</p>
+            <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+              {choice.rows.map(({ source: path, target, included }, at) => (
+                <li key={path} className="flex items-center gap-2">
+                  <Checkbox
+                    label={path}
+                    className="min-w-0 flex-1 break-all"
+                    checked={included}
+                    disabled={running}
+                    onChange={(event) => changeRow(path, { included: event.target.checked })}
+                  />
+                  <Input
+                    aria-label={t('export.fieldName', { field: path })}
+                    className="w-40"
+                    value={target}
+                    disabled={running || !included}
+                    onChange={(event) => changeRow(path, { target: event.target.value })}
+                  />
+                  <Button
+                    variant="secondary"
+                    aria-label={t('export.fieldUp', { field: path })}
+                    disabled={running || at === 0}
+                    onClick={() => changeRows((rows) => moved(rows, at, -1))}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    aria-label={t('export.fieldDown', { field: path })}
+                    disabled={running || at === choice.rows.length - 1}
+                    onClick={() => changeRows((rows) => moved(rows, at, 1))}
+                  >
+                    ↓
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {fieldProblem && (
+              <p role="alert" className="text-sm text-danger">
+                {t('export.fieldsClash')}
+              </p>
+            )}
+          </fieldset>
+        )}
         {status.step === 'choosing' && status.cancelled && (
           <p role="status" className="text-sm text-muted">
             {t('export.cancelled')}

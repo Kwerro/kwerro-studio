@@ -8,8 +8,8 @@ restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) fo
 forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
-> (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods) and
-> 7 (shell) and 7.5 (shell users and roles) are complete. You can save, test and open
+> (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
+> 7 (shell), 7.5 (shell users and roles) and 8 (data movement) are complete. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -25,7 +25,9 @@ forever.
 > mongosh: variables, loops, cursors, writes, change streams, transactions and help, with
 > completion as you type, sandboxed in its own process and asking before anything destructive.
 > It manages users and roles too, taking passwords in a window of their own, so they stay out
-> of the shell's text and history.
+> of the shell's text and history. You can import JSON, CSV and BSON files with field mapping,
+> a preview and a check, export to JSON, CSV or BSON, and dump and restore databases and
+> collections in forms `mongodump` and `mongorestore` read, with no MongoDB tools installed.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
@@ -98,13 +100,15 @@ apps/desktop/          Electron app
   src/main/            main process: windows, IPC handlers, security, logging
     connections/       saved connections, encrypted secrets, MongoDB sessions, SSH tunnels
     shell/             the shell's processes, and its reads, writes and commands in main
+    transfer/          import, dump and restore jobs, and the data hosts that run them
   src/shell-host/      the shell's sandbox: a utility process running QuickJS in a worker
+  src/data-host/       reads and writes files for jobs, in a utility process per job
   src/preload/         contextBridge API (window.burrowly)
   src/renderer/        React UI
   e2e/                 Playwright tests against the built app
 packages/
   shared/              IPC contract (Zod schemas), shared types
-  core/                pure TypeScript: connection-string conversion, secrets, log redaction
+  core/                pure TypeScript: connection strings, secrets, redaction, BSON, file formats
   plugin-api/          public plugin interfaces and manifest schema
   shell/               the shell's API inside QuickJS (db, cursors, BSON values, help)
   ui/                  shared React components and design tokens
@@ -142,6 +146,11 @@ docs/manual-testing/   checklists for what CI cannot test
   operations, checked there like a renderer request. Reads, writes and commands then follow
   the same rules as Script mode: an allowlist of commands, read-only enforced in main, writes
   through `WriteService`, destructive ones confirmed by the user.
+- **Imports, exports, dumps and restores** run as jobs. A **data host**, a utility process per
+  job with no driver, network or credentials, reads and writes the files. Main keeps the driver
+  and exchanges documents with the host as checked batches of BSON, so memory stays flat
+  whatever the file's size. Every batch written goes through `WriteService`, and jobs go on
+  through a window reload.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 

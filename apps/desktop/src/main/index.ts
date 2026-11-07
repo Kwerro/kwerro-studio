@@ -12,6 +12,11 @@ import { ScriptRunner } from './script/script-runner';
 import { WatchService } from './script/watch-service';
 import { WriteService } from './edit/write-service';
 import { Exporter } from './query/exporter';
+import { DumpService } from './transfer/dump-service';
+import { forkDataHost } from './transfer/fork-data-host';
+import { ImportService } from './transfer/import-service';
+import { RestoreService } from './transfer/restore-service';
+import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
@@ -20,8 +25,8 @@ import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-stor
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
-import { openFileDialogOptions } from './open-file';
-import { codeDialogOptions, exportDialogOptions } from './save-file';
+import { importDialogOptions, openFileDialogOptions, restoreDialogOptions } from './open-file';
+import { codeDialogOptions, dumpDialogOptions, exportDialogOptions } from './save-file';
 import { createLogger } from './logger';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
@@ -181,12 +186,62 @@ if (!app.requestSingleInstanceLock()) {
       logger,
       remembersHistory: async (id) => (await connections.profile(id))?.rememberHistory ?? false,
     });
+    const jobs = new JobRunner({
+      logger,
+      send: (job) => sendEvent('jobs:progress', job),
+    });
+    app.once('before-quit', () => jobs.cancelAll());
     const exporter = new Exporter({
+      fork: forkDataHost,
+      jobs,
       operations,
       logger,
       onProgress: (progress) => sendEvent('export:progress', progress),
     });
     const writes = new WriteService({ profiles: connections, operations, logger });
+    const dumps = new DumpService({
+      operations,
+      jobs,
+      chooseTarget: async (request) => {
+        const options = dumpDialogOptions(request, app.getPath('downloads'));
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showSaveDialog(parent, options)
+          : await dialog.showSaveDialog(options);
+        return result.canceled ? null : (result.filePath ?? null);
+      },
+      fork: forkDataHost,
+      toolVersion: `burrowly-${app.getVersion()}`,
+      logger,
+    });
+    const imports = new ImportService({
+      writes,
+      jobs,
+      fork: forkDataHost,
+      logger,
+      chooseFile: async () => {
+        const options = importDialogOptions();
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+    });
+    const restores = new RestoreService({
+      writes,
+      jobs,
+      fork: forkDataHost,
+      logger,
+      chooseSource: async (form) => {
+        const options = restoreDialogOptions(form);
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+    });
     const watches = new WatchService({
       sessions,
       logger,
@@ -271,6 +326,10 @@ if (!app.requestSingleInstanceLock()) {
           return result.canceled ? null : (result.filePath ?? null);
         },
         exporter,
+        imports,
+        dumps,
+        restores,
+        jobs,
         scripts,
         watches,
         writes,

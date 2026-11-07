@@ -51,6 +51,31 @@ import type {
   ExportResponse,
 } from '../query/export';
 import type {
+  JobCancelRequest,
+  JobInfo,
+  JobListResponse,
+  JobResultRequest,
+  JobResultResponse,
+} from '../transfer/jobs';
+import type {
+  ImportChooseFileResponse,
+  ImportInspectRequest,
+  ImportInspectResponse,
+  ImportPreviewRequest,
+  ImportPreviewResponse,
+  ImportRunRequest,
+  ImportRunResponse,
+} from '../transfer/imports';
+import type { DumpRequest, DumpResponse } from '../transfer/dumps';
+import type {
+  RestoreChooseRequest,
+  RestoreChooseResponse,
+  RestorePreviewRequest,
+  RestorePreviewResponse,
+  RestoreRunRequest,
+  RestoreRunResponse,
+} from '../transfer/restores';
+import type {
   CollectionRef,
   HistoryDeleteRequest,
   HistoryListResponse,
@@ -218,6 +243,37 @@ export interface BurrowlyApi {
     cancel(request: ExportCancelRequest): Promise<CancelResponse>;
     /** Subscribes to progress of running exports. Returns a function that unsubscribes. */
     onProgress(listener: (progress: ExportProgress) => void): () => void;
+  };
+  import: {
+    /** Shows the Open dialog in main. The renderer gets a source id, never the path. */
+    chooseFile(request: Record<string, never>): Promise<ImportChooseFileResponse>;
+    /** The chosen file's format, columns or fields, from its first documents. */
+    inspect(request: ImportInspectRequest): Promise<ImportInspectResponse>;
+    /** The first documents as they would be written. Refused on read-only connections. */
+    preview(request: ImportPreviewRequest): Promise<ImportPreviewResponse>;
+    /** Starts a previewed import, or a check of the whole file, as a job. */
+    run(request: ImportRunRequest): Promise<ImportRunResponse>;
+  };
+  dump: {
+    /** Asks where to write, and starts the dump as a job. Reads only. */
+    start(request: DumpRequest): Promise<DumpResponse>;
+  };
+  restore: {
+    /** Shows the Open dialog for an archive or a dump folder; main keeps the path. */
+    choose(request: RestoreChooseRequest): Promise<RestoreChooseResponse>;
+    /** What a restore would do to each collection. Writes nothing. */
+    preview(request: RestorePreviewRequest): Promise<RestorePreviewResponse>;
+    /** Starts a previewed restore as a job. */
+    run(request: RestoreRunRequest): Promise<RestoreRunResponse>;
+  };
+  jobs: {
+    /** Jobs running and recently finished, so a reloaded window can find them again. */
+    list(request: Record<string, never>): Promise<JobListResponse>;
+    cancel(request: JobCancelRequest): Promise<CancelResponse>;
+    /** What a job did, once it has ended. */
+    result(request: JobResultRequest): Promise<JobResultResponse>;
+    /** Subscribes to changes in jobs. Returns a function that unsubscribes. */
+    onProgress(listener: (job: JobInfo) => void): () => void;
   };
   edit: {
     /** What the server allows on a collection: its kind, capped, shard key, in-place edits. */
