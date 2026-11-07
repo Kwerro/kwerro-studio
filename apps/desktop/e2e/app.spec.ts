@@ -43,6 +43,10 @@ async function choose(scope: Locator, name: string): Promise<void> {
   await expect(radio).toBeChecked();
 }
 
+// Tests build on what earlier ones saved and seeded, so a retry runs the file again from the
+// start, with a new app and server, instead of one test alone in a worker that has neither.
+test.describe.configure({ mode: 'serial' });
+
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
 const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
@@ -2031,10 +2035,12 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
   const TOTAL = 100_000;
   const seed = new MongoClient(mongod.getUri());
   try {
-    const big = seed.db('perf').collection('big');
+    const big = seed.db('perf').collection<{ _id: number; n: number; name: string }>('big');
     for (let start = 0; start < TOTAL; start += 10_000) {
       await big.insertMany(
+        // Numbered ids: generated ObjectIds can wrap their counter part way and sort out of order.
         Array.from({ length: 10_000 }, (_, i) => ({
+          _id: start + i,
           n: start + i,
           name: `user ${start + i}`,
           tags: ['a', 'b', 'c'],
@@ -2257,6 +2263,8 @@ async function answerOpenDialog(path: string): Promise<void> {
 
 /** Presses a button with the keyboard, wherever the window has scrolled it. */
 async function press(button: Locator, key = 'Enter'): Promise<void> {
+  // A disabled control cannot take focus: Import, for one, waits for the connection's profile.
+  await expect(button).toBeEnabled();
   await button.focus();
   await expect(button).toBeFocused();
   await button.press(key);
