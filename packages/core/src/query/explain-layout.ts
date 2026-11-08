@@ -108,3 +108,22 @@ export function layoutPlan(root: PlanNode, options: LayoutOptions): PlanLayout {
     height: (deepest + 1) * options.nodeHeight + deepest * options.gapY,
   };
 }
+
+export type PlanMove = 'up' | 'down' | 'previous' | 'next' | 'top';
+
+/**
+ * Where a key moves from a placed node: up to the stage it feeds, down to its
+ * first input, to the previous or next input of the same stage, or to the top.
+ * Undefined when there is nowhere to go.
+ */
+export function planNeighbour(layout: PlanLayout, id: string, move: PlanMove): string | undefined {
+  const node = layout.nodes.find((placed) => placed.id === id);
+  if (!node) return undefined;
+  if (move === 'top') return layout.nodes[0]?.id;
+  if (move === 'up') return node.parentId;
+  if (move === 'down') return layout.nodes.find((placed) => placed.parentId === id)?.id;
+  if (node.parentId === undefined) return undefined;
+  const siblings = layout.nodes.filter((placed) => placed.parentId === node.parentId);
+  const at = siblings.findIndex((placed) => placed.id === id);
+  return siblings[move === 'previous' ? at - 1 : at + 1]?.id;
+}

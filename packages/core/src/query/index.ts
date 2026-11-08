@@ -41,10 +41,3 @@ export {
   type ScriptCall,
 } from './completion';
 export { fieldTypeOf, schemaOfDocuments } from './page-schema';
-export {
-  explainSummary,
-  type ExplainSummary,
-  type ExplainTotals,
-  type PipelineStageSummary,
-  type PlanStage,
-} from './explain';

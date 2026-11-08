@@ -1332,6 +1332,21 @@ test('explains a query in a plan view, with the raw output a click away', async 
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(view.getByTestId('plan-stage').first()).toBeVisible();
 
+  // The graph is walked by the keyboard, and the details follow the focus.
+  const stages = view.getByRole('tree', { name: 'Winning plan' }).getByRole('treeitem');
+  const details = view.getByTestId('explain-stage-details').getByRole('heading');
+  const top = (await stages.first().getByTestId('plan-stage').textContent()) ?? '';
+  await stages.first().focus();
+  await expect(stages.first()).toBeFocused();
+  await expect(details).toHaveText(top);
+  await page.keyboard.press('ArrowDown');
+  await expect(stages.nth(1)).toBeFocused();
+  await expect(stages.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(details).not.toHaveText(top);
+  await page.keyboard.press('ArrowUp');
+  await expect(stages.first()).toBeFocused();
+  await expect(details).toHaveText(top);
+
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
 });

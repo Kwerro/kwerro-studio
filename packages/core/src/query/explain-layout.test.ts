@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { layoutPlan, type LayoutOptions } from './explain-layout';
+import { layoutPlan, planNeighbour, type LayoutOptions } from './explain-layout';
 import type { PlanNode } from './explain-plan';
 
 const OPTIONS: LayoutOptions = {
@@ -70,5 +70,39 @@ describe('layoutPlan', () => {
     const expanded = layoutPlan(many, { ...OPTIONS, expanded: new Set(['0']) });
     expect(expanded.nodes).toHaveLength(6);
     expect(expanded.nodes.some(({ node }) => node === null)).toBe(false);
+  });
+});
+
+describe('planNeighbour', () => {
+  const layout = layoutPlan(
+    plan('0', [plan('0.0', [plan('0.0.0')]), plan('0.1'), plan('0.2')]),
+    OPTIONS,
+  );
+
+  it('moves up to the stage fed, and down to the first input', () => {
+    expect(planNeighbour(layout, '0.0.0', 'up')).toBe('0.0');
+    expect(planNeighbour(layout, '0', 'up')).toBeUndefined();
+    expect(planNeighbour(layout, '0', 'down')).toBe('0.0');
+    expect(planNeighbour(layout, '0.1', 'down')).toBeUndefined();
+  });
+
+  it('moves between inputs of one stage, never across stages, and to the top', () => {
+    expect(planNeighbour(layout, '0.0', 'next')).toBe('0.1');
+    expect(planNeighbour(layout, '0.2', 'next')).toBeUndefined();
+    expect(planNeighbour(layout, '0.1', 'previous')).toBe('0.0');
+    expect(planNeighbour(layout, '0.0.0', 'next')).toBeUndefined();
+    expect(planNeighbour(layout, '0', 'previous')).toBeUndefined();
+    expect(planNeighbour(layout, '0.0.0', 'top')).toBe('0');
+  });
+
+  it('reaches a folded box like any input', () => {
+    const many = layoutPlan(
+      plan(
+        '0',
+        Array.from({ length: 5 }, (_, index) => plan(`0.${index}`)),
+      ),
+      OPTIONS,
+    );
+    expect(planNeighbour(many, '0.2', 'next')).toBe('0+more');
   });
 });
