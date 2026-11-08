@@ -16,6 +16,8 @@ import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { collectionQueryKey } from './document-queries';
+import { useIndexBuilds } from './index-build-queries';
+import { BuildProgress } from './index-builds';
 import type { CollectionTab } from './store';
 
 /*
@@ -198,6 +200,12 @@ export function CreateIndexDialog({
   const [language, setLanguage] = useState('');
   const change = useIndexChange(tab, (result) => onClose(result));
   const { step } = change;
+  // While it builds, its progress, found by the request id in its comment.
+  const builds = useIndexBuilds(tab, step.state === 'running');
+  const building =
+    step.state === 'running'
+      ? builds.data?.find((build) => build.requestId === step.requestId)
+      : undefined;
 
   const spec = useMemo((): IndexSpec => {
     const ttlSeconds = Number(ttl);
@@ -500,6 +508,7 @@ export function CreateIndexDialog({
         ) : (
           <Statement text={statement} />
         )}
+        {building && <BuildProgress build={building} />}
         <StepMessage step={step} />
       </div>
     </Dialog>

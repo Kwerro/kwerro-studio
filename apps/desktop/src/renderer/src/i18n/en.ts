@@ -932,6 +932,15 @@ export const en = {
 
   'indexes.new': 'New index…',
   'indexes.cancel': 'Cancel',
+  'indexes.build.label': 'Being built',
+  'indexes.build.starting': 'starting',
+  'indexes.build.progress': 'Progress of {names}',
+  'indexes.build.done': '{done} of {total} ({percent}%)',
+  'indexes.build.stop': 'Stop building {names}',
+  'indexes.build.serverFinishing': 'The server is finishing it.',
+  'indexes.build.stopTitle': 'Stop building {names}?',
+  'indexes.build.stopWhat':
+    'This build was started elsewhere. Stopping it kills the command that waits for it; the build is then aborted and leaves no index.',
   'indexes.actions': 'Actions for {name}',
   'indexes.actionsHeading': 'Actions',
   'indexes.action.hide': 'Hide from the planner',

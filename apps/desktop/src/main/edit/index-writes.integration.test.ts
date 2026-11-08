@@ -4,9 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { Int32, Long, MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { indexBuilds } from '@burrowly/core';
 import type { IndexChange, IndexSpec } from '@burrowly/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
+import { OpsService } from '../ops/ops-service';
 import { startMongod } from '../test-mongod';
 import { WriteService, type WriteServiceOptions } from './write-service';
 
@@ -263,6 +265,49 @@ describe('index changes: create', () => {
         return building === undefined;
       })
       .toBe(true);
+    expect((await indexes()).map((index) => String(index['name']))).not.toContain('held_1');
+  });
+});
+
+describe('index changes: build progress', () => {
+  it('finds its own build among current operations, by its request id, and stops it there', async () => {
+    const admin = client.db('admin');
+    const logger = makeLogger();
+    const ops = new OpsService({
+      operations: new ReadOperations({ sessions: { client: () => client }, logger }),
+      logger,
+    });
+    const builds = async () =>
+      indexBuilds(
+        (
+          await ops.current({
+            requestId: randomUUID(),
+            connectionId: CONNECTION_ID,
+            filter: { indexBuildsOn: { database: 'ix', collection: 'people' } },
+          })
+        ).operations,
+      );
+    await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'alwaysOn' });
+    const { service } = writes();
+    const requestId = randomUUID();
+    try {
+      const shown = await preview(service, {
+        kind: 'create',
+        spec: { keys: [{ field: 'held', kind: '1' }] },
+      });
+      const stopped = expect(
+        service.indexRun({ previewId: shown.previewId, requestId }),
+      ).rejects.toMatchObject({ code: 'CANCELLED' });
+      await expect.poll(async () => (await builds()).length).toBe(1);
+      const [build] = await builds();
+      expect(build).toMatchObject({ names: ['held_1'], requestId });
+      // What the UI's Stop sends for its own build.
+      await service.cancel(requestId);
+      await stopped;
+    } finally {
+      await admin.command({ configureFailPoint: 'hangAfterStartingIndexBuild', mode: 'off' });
+    }
+    await expect.poll(async () => (await builds()).length).toBe(0);
     expect((await indexes()).map((index) => String(index['name']))).not.toContain('held_1');
   });
 });

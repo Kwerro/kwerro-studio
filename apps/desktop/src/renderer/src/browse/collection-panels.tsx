@@ -10,6 +10,7 @@ import { formatBytes, formatCount, formatDuration } from '../format';
 import { useReadOnly } from '../edit/edit-queries';
 import { t, type MessageKey } from '../i18n';
 import { useSchema } from '../query/schema-queries';
+import { IndexBuildsList } from './index-builds';
 import { CreateIndexDialog, IndexChangeDialog } from './index-dialogs';
 import { useCollectionOptions, useCollectionStats, useIndexes } from './info-queries';
 import { tokenClasses } from './json-tokens';
@@ -346,6 +347,7 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
               </p>
             )}
           </div>
+          <IndexBuildsList tab={tab} readOnly={readOnly} />
           <table className="w-full text-left text-sm" aria-label={t('indexes.label')}>
             <thead className="text-xs text-muted">
               <tr>
