@@ -24,6 +24,12 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  CurrentOpsRequest,
+  CurrentOpsResponse,
+  KillOpRequest,
+  KillOpResponse,
+} from '../ops/current-ops';
+import type {
   IndexPreviewRequest,
   IndexPreviewResponse,
   IndexRunRequest,
@@ -320,12 +326,25 @@ export interface BurrowlyApi {
     indexPreview(request: IndexPreviewRequest): Promise<IndexPreviewResponse>;
     /** Runs a previewed index change, once. Stop a build with `cancel`. */
     indexRun(request: IndexRunRequest): Promise<IndexRunResponse>;
+    /**
+     * Ends one running operation with killOp, after reading it again: refused
+     * when it ended or changed, and on read-only connections.
+     */
+    killOp(request: KillOpRequest): Promise<KillOpResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */
     undoList(request: UndoListRequest): Promise<UndoListResponse>;
     /** Takes back one change, unless the document changed since. */
     undo(request: UndoRequest): Promise<UndoResponse>;
+  };
+  ops: {
+    /**
+     * Operations running on the server ($currentOp), filtered; never at the
+     * same time as a command holding a password. Commands of user commands
+     * are left out. Cancel with `browse.cancel`.
+     */
+    current(request: CurrentOpsRequest): Promise<CurrentOpsResponse>;
   };
   aggregate: {
     /**

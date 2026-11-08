@@ -18,6 +18,7 @@ import { ImportService } from './transfer/import-service';
 import { RestoreService } from './transfer/restore-service';
 import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
+import { OpsService } from './ops/ops-service';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
@@ -181,6 +182,7 @@ if (!app.requestSingleInstanceLock()) {
     const operations = new ReadOperations({ sessions, logger });
     const browse = new BrowseService({ sessions, logger, operations });
     const schema = new SchemaSampler({ operations, logger });
+    const ops = new OpsService({ operations, logger });
     const queries = new QueryStore({
       file: join(userData, 'queries.json'),
       logger,
@@ -316,6 +318,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         browse,
         schema,
+        ops,
         queries,
         saveExportFile: async (collection, format) => {
           const options = exportDialogOptions(collection, format, app.getPath('downloads'));

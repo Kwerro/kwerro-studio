@@ -47,6 +47,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       collectionOptions: vi.fn(),
     },
     schema: { sample: vi.fn() },
+    ops: { current: vi.fn() },
     queries: {
       record: vi.fn(() => Promise.resolve()),
       listHistory: vi.fn(),
@@ -78,6 +79,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       scriptRun: vi.fn(),
       indexPreview: vi.fn(),
       indexRun: vi.fn(),
+      killOp: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),

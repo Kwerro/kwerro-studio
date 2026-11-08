@@ -12,3 +12,4 @@ export * from './shell';
 export * from './shell/ipc';
 export * from './shell/sensitive-input';
 export * from './transfer';
+export * from './ops';

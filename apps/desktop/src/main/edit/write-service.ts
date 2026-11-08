@@ -44,6 +44,8 @@ import {
   type UpdateDocumentResponse,
   type UpdateOutcome,
   type IndexPreviewRequest,
+  type KillOpRequest,
+  type KillOpResponse,
   type IndexPreviewResponse,
   type IndexRunRequest,
   type IndexRunResponse,
@@ -1164,6 +1166,55 @@ export class WriteService {
     } finally {
       this.runs.delete(requestId);
     }
+  }
+
+  /**
+   * Ends one operation with killOp. It is read again first, through the
+   * password gate: an operation that ended is refused as gone, and one that
+   * is no longer what the user saw (another kind or namespace under the
+   * same id) is refused rather than killed. What it was is never logged.
+   */
+  async killOp({ connectionId, opid, expected }: KillOpRequest): Promise<KillOpResponse> {
+    const response = await this.write('kill_op', connectionId, async (client) => {
+      const admin = client.db('admin');
+      const find = (allUsers: boolean) =>
+        this.options.operations.passwordGate.readingOperations(() =>
+          admin
+            .aggregate(
+              [
+                { $currentOp: { allUsers, idleConnections: true, idleSessions: true } },
+                { $match: { opid } },
+                { $project: { op: 1, ns: 1 } },
+              ],
+              { maxTimeMS: this.maxTimeMs },
+            )
+            .toArray(),
+        );
+      let found: Document[];
+      try {
+        found = await find(true);
+      } catch (error: unknown) {
+        // Without the right to see others' operations, a user may still end their own.
+        if (toBrowseError(error).code !== 'UNAUTHORIZED') throw error;
+        found = await find(false);
+      }
+      const [operation] = found;
+      if (!operation) {
+        throw new UserFacingError('NOT_FOUND', 'This operation has already ended.');
+      }
+      const namespace =
+        typeof operation['ns'] === 'string' && operation['ns'] ? operation['ns'] : null;
+      if (String(operation['op']) !== expected.kind || namespace !== expected.namespace) {
+        throw new UserFacingError(
+          'CONFLICT',
+          'This operation is no longer the one shown. Refresh the list and try again.',
+        );
+      }
+      await admin.command({ killOp: 1, op: opid });
+      return { killed: true } as const;
+    });
+    this.options.logger.info('edit.kill_op_done');
+    return response;
   }
 
   /**

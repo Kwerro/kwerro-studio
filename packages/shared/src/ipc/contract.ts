@@ -64,6 +64,12 @@ import {
 } from '../edit/bulk';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import {
+  CurrentOpsRequestSchema,
+  CurrentOpsResponseSchema,
+  KillOpRequestSchema,
+  KillOpResponseSchema,
+} from '../ops/current-ops';
+import {
   IndexPreviewRequestSchema,
   IndexPreviewResponseSchema,
   IndexRunRequestSchema,
@@ -458,6 +464,10 @@ export const ipcContract = {
     request: IndexRunRequestSchema,
     response: IndexRunResponseSchema,
   },
+  'edit:kill-op': {
+    request: KillOpRequestSchema,
+    response: KillOpResponseSchema,
+  },
   'edit:cancel': {
     request: EditCancelRequestSchema,
     response: CancelResponseSchema,
@@ -469,6 +479,10 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'ops:current': {
+    request: CurrentOpsRequestSchema,
+    response: CurrentOpsResponseSchema,
   },
   'aggregate:preview': {
     request: PipelinePreviewRequestSchema,

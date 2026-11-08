@@ -119,6 +119,7 @@ const api: BurrowlyApi = {
     scriptRun: (request) => invoke('edit:script-run', request),
     indexPreview: (request) => invoke('edit:index-preview', request),
     indexRun: (request) => invoke('edit:index-run', request),
+    killOp: (request) => invoke('edit:kill-op', request),
     cancel: (request) => invoke('edit:cancel', request),
     undoList: (request) => invoke('edit:undo-list', request),
     undo: (request) => invoke('edit:undo', request),
@@ -128,6 +129,9 @@ const api: BurrowlyApi = {
     watchStart: (request) => invoke('script:watch-start', request),
     watchStop: (request) => invoke('script:watch-stop', request),
     onWatchEvents: (listener) => subscribe('script:watch-events', listener),
+  },
+  ops: {
+    current: (request) => invoke('ops:current', request),
   },
   aggregate: {
     preview: (request) => invoke('aggregate:preview', request),

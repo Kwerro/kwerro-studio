@@ -16,6 +16,7 @@ import type { ConnectionStore } from '../connections/connection-store';
 import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
+import type { OpsService } from '../ops/ops-service';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
 import type { WatchService } from '../script/watch-service';
@@ -64,6 +65,7 @@ export function createHandlers(deps: {
     | 'collectionOptions'
   >;
   schema: Pick<SchemaSampler, 'sample'>;
+  ops: Pick<OpsService, 'current'>;
   queries: Pick<
     QueryStore,
     | 'record'
@@ -98,6 +100,7 @@ export function createHandlers(deps: {
     | 'scriptRun'
     | 'indexPreview'
     | 'indexRun'
+    | 'killOp'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -192,6 +195,7 @@ export function createHandlers(deps: {
     'browse:list-indexes': (request) => deps.browse.listIndexes(request),
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
+    'ops:current': (request) => deps.ops.current(request),
     'query:history-list': (request) => deps.queries.listHistory(request),
     'query:history-delete': (request) => deps.queries.deleteHistory(request),
     'query:saved-list': (request) => deps.queries.listSaved(request),
@@ -253,6 +257,7 @@ export function createHandlers(deps: {
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
     'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
     'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
+    'edit:kill-op': (request) => deps.writes.killOp(request),
     'edit:index-preview': (request) => deps.writes.indexPreview(request),
     'edit:index-run': (request) => deps.writes.indexRun(request),
     'edit:script-preview': (request) => deps.writes.scriptPreview(request),
