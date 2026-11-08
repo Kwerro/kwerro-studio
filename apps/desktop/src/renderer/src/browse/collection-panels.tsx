@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { linesToText, parseCanonical, toJsonLines } from '@burrowly/core';
 import type { IndexInfo, StorageStats } from '@burrowly/shared';
-import { Button } from '@burrowly/ui';
+import { Button, Menu, type MenuItem } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount, formatDuration } from '../format';
+import { useReadOnly } from '../edit/edit-queries';
 import { t, type MessageKey } from '../i18n';
+import { useSchema } from '../query/schema-queries';
+import { CreateIndexDialog, IndexChangeDialog } from './index-dialogs';
 import { useCollectionOptions, useCollectionStats, useIndexes } from './info-queries';
 import { tokenClasses } from './json-tokens';
-import type { CollectionTab } from './store';
+import { useBrowseUi, type CollectionTab } from './store';
 
 /** Pretty, coloured Extended JSON (relaxed) for small server documents such as validators. */
 function JsonBlock({ text, label }: { text: string; label: string }) {
@@ -189,7 +192,48 @@ function Badge({ children }: { children: ReactNode }) {
   );
 }
 
-function IndexRow({ index, size }: { index: IndexInfo; size: number | undefined }) {
+type IndexAction =
+  | { kind: 'drop' | 'hide' | 'unhide'; name: string }
+  | { kind: 'ttl'; name: string; seconds: number | undefined };
+
+function IndexRow({
+  index,
+  size,
+  readOnly,
+  onAction,
+}: {
+  index: IndexInfo;
+  size: number | undefined;
+  readOnly: boolean;
+  onAction: (action: IndexAction) => void;
+}) {
+  const offHint = readOnly ? t('edit.off.readOnly') : undefined;
+  const items: MenuItem[] = [
+    {
+      label: t(index.hidden ? 'indexes.action.unhide' : 'indexes.action.hide'),
+      onSelect: () => onAction({ kind: index.hidden ? 'unhide' : 'hide', name: index.name }),
+      disabled: readOnly,
+      ...(offHint && { hint: offHint }),
+    },
+    ...(index.key.length === 1
+      ? [
+          {
+            label: t('indexes.action.ttl'),
+            onSelect: () =>
+              onAction({ kind: 'ttl', name: index.name, seconds: index.expireAfterSeconds }),
+            disabled: readOnly,
+            ...(offHint && { hint: offHint }),
+          },
+        ]
+      : []),
+    {
+      label: t('indexes.action.drop'),
+      onSelect: () => onAction({ kind: 'drop', name: index.name }),
+      destructive: true,
+      disabled: readOnly,
+      ...(offHint && { hint: offHint }),
+    },
+  ];
   return (
     <tr className="border-t border-border align-top">
       <td className="py-2 pr-4 font-mono text-xs">
@@ -236,6 +280,22 @@ function IndexRow({ index, size }: { index: IndexInfo; size: number | undefined 
             since: new Date(index.usage.since).toLocaleDateString('en'),
           })}
       </td>
+      <td className="py-2 text-right">
+        {index.name !== '_id_' && (
+          <Menu
+            items={items}
+            trigger={
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={t('indexes.actions', { name: index.name })}
+              >
+                ⋯
+              </Button>
+            }
+          />
+        )}
+      </td>
     </tr>
   );
 }
@@ -249,10 +309,43 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
   const indexes = useIndexes(tab, true);
   // Sizes come from the statistics; the table shows without them if those fail.
   const stats = useCollectionStats(tab, true);
+  const readOnly = useReadOnly(tab.connectionId);
+  const [creating, setCreating] = useState(false);
+  const [action, setAction] = useState<IndexAction | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Field names for the new index's keys, sampled once the dialog opens.
+  const schema = useSchema(tab, creating);
+  const updateTab = useBrowseUi((ui) => ui.updateTab);
+  const openInScript = (statement: string) => {
+    setCreating(false);
+    updateTab(tab.id, (query) => ({
+      editorMode: 'script',
+      script: query.script.trim() ? `${query.script.trimEnd()}\n\n${statement}` : statement,
+      section: 'documents',
+    }));
+  };
   return (
     <Loaded query={indexes}>
       {({ indexes: list, usageAvailable }) => (
         <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <Button
+              size="sm"
+              disabled={readOnly}
+              title={readOnly ? t('edit.off.readOnly') : undefined}
+              onClick={() => {
+                setNotice(null);
+                setCreating(true);
+              }}
+            >
+              {t('indexes.new')}
+            </Button>
+            {notice && (
+              <p role="status" className="text-xs text-muted">
+                {notice}
+              </p>
+            )}
+          </div>
           <table className="w-full text-left text-sm" aria-label={t('indexes.label')}>
             <thead className="text-xs text-muted">
               <tr>
@@ -260,7 +353,10 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
                 <th className="py-1 pr-4 font-medium">{t('indexes.keys')}</th>
                 <th className="py-1 pr-4 font-medium">{t('indexes.properties')}</th>
                 <th className="py-1 pr-4 font-medium">{t('indexes.size')}</th>
-                <th className="py-1 font-medium">{t('indexes.usageHeading')}</th>
+                <th className="py-1 pr-4 font-medium">{t('indexes.usageHeading')}</th>
+                <th className="py-1 font-medium">
+                  <span className="sr-only">{t('indexes.actionsHeading')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -269,11 +365,37 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
                   key={index.name}
                   index={index}
                   size={stats.data?.stats.indexSizes[index.name]}
+                  readOnly={readOnly}
+                  onAction={(chosen) => {
+                    setNotice(null);
+                    setAction(chosen);
+                  }}
                 />
               ))}
             </tbody>
           </table>
           {!usageAvailable && <Note>{t('indexes.usageUnavailable')}</Note>}
+          {creating && (
+            <CreateIndexDialog
+              tab={tab}
+              fields={schema.data?.fields.map((field) => field.path) ?? []}
+              onOpenInScript={openInScript}
+              onClose={(result) => {
+                setCreating(false);
+                if (result) setNotice(t(`indexes.done.${result.change}`, { name: result.name }));
+              }}
+            />
+          )}
+          {action && (
+            <IndexChangeDialog
+              tab={tab}
+              change={action}
+              onClose={(result) => {
+                setAction(null);
+                if (result) setNotice(t(`indexes.done.${result.change}`, { name: result.name }));
+              }}
+            />
+          )}
         </div>
       )}
     </Loaded>

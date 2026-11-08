@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { BSON, Double, Long, MongoClient } from 'mongodb';
+import { BSON, Double, Long, MongoClient, type Document } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -2453,6 +2453,91 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
       await api.connections.delete({ id: connectionId });
     }, id);
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');
+  await items.insertMany(
+    Array.from({ length: 20 }, (_, i) => ({ _id: i, sku: `s${i}`, at: new Date() })),
+  );
+  await items.createIndex({ at: 1 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Index UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Index UI/, 'indexing', 'items');
+    const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+    await press(sections.getByRole('tab', { name: 'Indexes' }));
+    const table = panel.getByRole('table', { name: 'Indexes' });
+    await expect(table.getByRole('row', { name: /at_1/ })).toBeVisible();
+
+    // A new unique index: checked as typed, written out as Script mode would, reviewed, built.
+    await press(panel.getByRole('button', { name: 'New index…' }));
+    const dialog = page.getByRole('dialog', { name: 'New index on items' });
+    await dialog.getByRole('combobox', { name: 'Field 1', exact: true }).fill('sku');
+    await press(dialog.getByRole('checkbox', { name: /^Unique/ }), 'Space');
+    await expect(dialog.getByTestId('index-statement')).toHaveText(
+      'db.items.createIndex({ sku: 1 }, { unique: true })',
+    );
+    const kind = dialog.getByRole('combobox', { name: 'How field 1 is indexed' });
+    await kind.selectOption('hashed');
+    await expect(dialog.getByTestId('index-problems')).toContainText(
+      'A hashed index cannot be unique.',
+    );
+    await expect(dialog.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await kind.selectOption('1');
+    await press(dialog.getByRole('button', { name: 'Review' }));
+    await expect(dialog.getByTestId('index-preview')).toContainText('about 20 documents');
+    await press(dialog.getByRole('button', { name: 'Build index' }));
+    await expect(dialog).toBeHidden();
+    await expect(panel.getByText('Index sku_1 was built.')).toBeVisible();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toContainText('Unique');
+
+    // Hidden from the planner, through the row's actions.
+    await press(table.getByRole('button', { name: 'Actions for sku_1' }));
+    await press(page.getByRole('menuitem', { name: 'Hide from the planner' }));
+    const hide = page.getByRole('dialog', { name: 'Hide index sku_1' });
+    await expect(hide.getByTestId('index-statement')).toHaveText('db.items.hideIndex("sku_1")');
+    await press(hide.getByRole('button', { name: 'Hide index' }));
+    await expect(hide).toBeHidden();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toContainText('Hidden');
+
+    // A plain index made to expire documents.
+    await press(table.getByRole('button', { name: 'Actions for at_1' }));
+    await press(page.getByRole('menuitem', { name: 'Expire documents…' }));
+    const ttl = page.getByRole('dialog', { name: 'Expire documents with at_1' });
+    await ttl.getByRole('textbox', { name: 'Seconds after the date' }).fill('86400');
+    await press(ttl.getByRole('button', { name: 'Review' }));
+    await expect(ttl.getByTestId('index-preview')).toContainText('does not expire documents yet');
+    await press(ttl.getByRole('button', { name: 'Change' }));
+    await expect(ttl).toBeHidden();
+    await expect(table.getByRole('row', { name: /at_1/ })).toContainText('Expires after');
+
+    // Dropping asks for the index's name typed.
+    await press(table.getByRole('button', { name: 'Actions for sku_1' }));
+    await press(page.getByRole('menuitem', { name: 'Drop…' }));
+    const drop = page.getByRole('dialog', { name: 'Drop index sku_1' });
+    await expect(drop.getByTestId('index-preview')).toContainText('cannot be undone');
+    const run = drop.getByRole('button', { name: 'Drop index' });
+    await expect(run).toBeDisabled();
+    await drop.getByRole('textbox', { name: 'Type sku_1 to confirm' }).fill('sku_');
+    await expect(run).toBeDisabled();
+    await drop.getByRole('textbox', { name: 'Type sku_1 to confirm' }).fill('sku_1');
+    await press(run);
+    await expect(drop).toBeHidden();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toHaveCount(0);
+    const left = (await items.listIndexes().toArray()) as Document[];
+    expect(left.map((index) => String(index['name']))).toEqual(['_id_', 'at_1']);
+  } finally {
+    await seed.db('indexing').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
   }
 });
 
