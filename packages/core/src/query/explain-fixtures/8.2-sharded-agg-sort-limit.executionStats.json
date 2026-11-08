@@ -1,0 +1,486 @@
+{
+  "mergeType": "router",
+  "splitPipeline": {
+    "shardsPart": [
+      {
+        "$match": {
+          "b": {
+            "$eq": {
+              "$numberInt": "2"
+            }
+          }
+        }
+      },
+      {
+        "$sort": {
+          "sortKey": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "limit": {
+            "$numberInt": "20"
+          }
+        }
+      }
+    ],
+    "mergerPart": [
+      {
+        "$mergeCursors": {
+          "lsid": {
+            "id": {
+              "$binary": {
+                "base64": "Lebu88Z4TEig3Q9tWxS73Q==",
+                "subType": "04"
+              }
+            },
+            "uid": {
+              "$binary": {
+                "base64": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+                "subType": "00"
+              }
+            }
+          },
+          "sort": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "compareWholeSortKey": false,
+          "tailableMode": "normal",
+          "nss": "probe.orders",
+          "allowPartialResults": false,
+          "recordRemoteOpWaitTime": false,
+          "requestQueryStatsFromRemotes": false
+        }
+      },
+      {
+        "$limit": {
+          "$numberInt": "20"
+        }
+      },
+      {
+        "$addFields": {
+          "z": {
+            "$const": {
+              "$numberInt": "1"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "shards": {
+    "s2": {
+      "explainVersion": "1",
+      "queryPlanner": {
+        "namespace": "probe.orders",
+        "parsedQuery": {
+          "b": {
+            "$eq": {
+              "$numberInt": "2"
+            }
+          }
+        },
+        "indexFilterSet": false,
+        "queryHash": "010E5E1F",
+        "planCacheShapeHash": "010E5E1F",
+        "planCacheKey": "7145CADC",
+        "optimizationTimeMillis": {
+          "$numberInt": "0"
+        },
+        "optimizedPipeline": true,
+        "maxIndexedOrSolutionsReached": false,
+        "maxIndexedAndSolutionsReached": false,
+        "maxScansToExplodeReached": false,
+        "prunedSimilarIndexes": false,
+        "winningPlan": {
+          "isCached": false,
+          "stage": "SORT",
+          "sortPattern": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "memLimit": {
+            "$numberInt": "104857600"
+          },
+          "limitAmount": {
+            "$numberInt": "20"
+          },
+          "type": "simple",
+          "inputStage": {
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "b": {
+                  "$eq": {
+                    "$numberInt": "2"
+                  }
+                }
+              },
+              "direction": "forward"
+            }
+          }
+        },
+        "rejectedPlans": []
+      },
+      "executionStats": {
+        "executionSuccess": true,
+        "nReturned": {
+          "$numberInt": "20"
+        },
+        "executionTimeMillis": {
+          "$numberInt": "3"
+        },
+        "totalKeysExamined": {
+          "$numberInt": "0"
+        },
+        "totalDocsExamined": {
+          "$numberInt": "9860"
+        },
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": {
+            "$numberInt": "20"
+          },
+          "executionTimeMillisEstimate": {
+            "$numberInt": "0"
+          },
+          "works": {
+            "$numberInt": "9882"
+          },
+          "advanced": {
+            "$numberInt": "20"
+          },
+          "needTime": {
+            "$numberInt": "9861"
+          },
+          "needYield": {
+            "$numberInt": "0"
+          },
+          "saveState": {
+            "$numberInt": "0"
+          },
+          "restoreState": {
+            "$numberInt": "0"
+          },
+          "isEOF": {
+            "$numberInt": "1"
+          },
+          "sortPattern": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "memLimit": {
+            "$numberInt": "104857600"
+          },
+          "limitAmount": {
+            "$numberInt": "20"
+          },
+          "type": "simple",
+          "totalDataSizeSorted": {
+            "$numberInt": "1600"
+          },
+          "usedDisk": false,
+          "spills": {
+            "$numberInt": "0"
+          },
+          "spilledRecords": {
+            "$numberInt": "0"
+          },
+          "spilledBytes": {
+            "$numberInt": "0"
+          },
+          "spilledDataStorageSize": {
+            "$numberInt": "0"
+          },
+          "inputStage": {
+            "stage": "SHARDING_FILTER",
+            "nReturned": {
+              "$numberInt": "1412"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "9861"
+            },
+            "advanced": {
+              "$numberInt": "1412"
+            },
+            "needTime": {
+              "$numberInt": "8448"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "0"
+            },
+            "restoreState": {
+              "$numberInt": "0"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "chunkSkips": {
+              "$numberInt": "0"
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "b": {
+                  "$eq": {
+                    "$numberInt": "2"
+                  }
+                }
+              },
+              "nReturned": {
+                "$numberInt": "1412"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "9861"
+              },
+              "advanced": {
+                "$numberInt": "1412"
+              },
+              "needTime": {
+                "$numberInt": "8448"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "direction": "forward",
+              "docsExamined": {
+                "$numberInt": "9860"
+              }
+            }
+          }
+        }
+      }
+    },
+    "s1": {
+      "explainVersion": "1",
+      "queryPlanner": {
+        "namespace": "probe.orders",
+        "parsedQuery": {
+          "b": {
+            "$eq": {
+              "$numberInt": "2"
+            }
+          }
+        },
+        "indexFilterSet": false,
+        "queryHash": "010E5E1F",
+        "planCacheShapeHash": "010E5E1F",
+        "planCacheKey": "7145CADC",
+        "optimizationTimeMillis": {
+          "$numberInt": "0"
+        },
+        "optimizedPipeline": true,
+        "maxIndexedOrSolutionsReached": false,
+        "maxIndexedAndSolutionsReached": false,
+        "maxScansToExplodeReached": false,
+        "prunedSimilarIndexes": false,
+        "winningPlan": {
+          "isCached": false,
+          "stage": "SORT",
+          "sortPattern": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "memLimit": {
+            "$numberInt": "104857600"
+          },
+          "limitAmount": {
+            "$numberInt": "20"
+          },
+          "type": "simple",
+          "inputStage": {
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "b": {
+                  "$eq": {
+                    "$numberInt": "2"
+                  }
+                }
+              },
+              "direction": "forward"
+            }
+          }
+        },
+        "rejectedPlans": []
+      },
+      "executionStats": {
+        "executionSuccess": true,
+        "nReturned": {
+          "$numberInt": "20"
+        },
+        "executionTimeMillis": {
+          "$numberInt": "3"
+        },
+        "totalKeysExamined": {
+          "$numberInt": "0"
+        },
+        "totalDocsExamined": {
+          "$numberInt": "10140"
+        },
+        "executionStages": {
+          "isCached": false,
+          "stage": "SORT",
+          "nReturned": {
+            "$numberInt": "20"
+          },
+          "executionTimeMillisEstimate": {
+            "$numberInt": "0"
+          },
+          "works": {
+            "$numberInt": "10162"
+          },
+          "advanced": {
+            "$numberInt": "20"
+          },
+          "needTime": {
+            "$numberInt": "10141"
+          },
+          "needYield": {
+            "$numberInt": "0"
+          },
+          "saveState": {
+            "$numberInt": "0"
+          },
+          "restoreState": {
+            "$numberInt": "0"
+          },
+          "isEOF": {
+            "$numberInt": "1"
+          },
+          "sortPattern": {
+            "c": {
+              "$numberInt": "1"
+            }
+          },
+          "memLimit": {
+            "$numberInt": "104857600"
+          },
+          "limitAmount": {
+            "$numberInt": "20"
+          },
+          "type": "simple",
+          "totalDataSizeSorted": {
+            "$numberInt": "1600"
+          },
+          "usedDisk": false,
+          "spills": {
+            "$numberInt": "0"
+          },
+          "spilledRecords": {
+            "$numberInt": "0"
+          },
+          "spilledBytes": {
+            "$numberInt": "0"
+          },
+          "spilledDataStorageSize": {
+            "$numberInt": "0"
+          },
+          "inputStage": {
+            "stage": "SHARDING_FILTER",
+            "nReturned": {
+              "$numberInt": "1445"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "10141"
+            },
+            "advanced": {
+              "$numberInt": "1445"
+            },
+            "needTime": {
+              "$numberInt": "8695"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "0"
+            },
+            "restoreState": {
+              "$numberInt": "0"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "chunkSkips": {
+              "$numberInt": "0"
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "b": {
+                  "$eq": {
+                    "$numberInt": "2"
+                  }
+                }
+              },
+              "nReturned": {
+                "$numberInt": "1445"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "10141"
+              },
+              "advanced": {
+                "$numberInt": "1445"
+              },
+              "needTime": {
+                "$numberInt": "8695"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "direction": "forward",
+              "docsExamined": {
+                "$numberInt": "10140"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

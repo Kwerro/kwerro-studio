@@ -1,0 +1,91 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "probe.orders",
+    "parsedQuery": {
+      "c": {
+        "$eq": "s3"
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "7FF9F16E",
+    "planCacheShapeHash": "7FF9F16E",
+    "planCacheKey": "DD7A256D",
+    "optimizationTimeMillis": {
+      "$numberInt": "0"
+    },
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "COLLSCAN",
+      "filter": {
+        "c": {
+          "$eq": "s3"
+        }
+      },
+      "direction": "forward"
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": {
+      "$numberInt": "400"
+    },
+    "executionTimeMillis": {
+      "$numberInt": "2"
+    },
+    "totalKeysExamined": {
+      "$numberInt": "0"
+    },
+    "totalDocsExamined": {
+      "$numberInt": "20000"
+    },
+    "executionStages": {
+      "isCached": false,
+      "stage": "COLLSCAN",
+      "filter": {
+        "c": {
+          "$eq": "s3"
+        }
+      },
+      "nReturned": {
+        "$numberInt": "400"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      },
+      "works": {
+        "$numberInt": "20001"
+      },
+      "advanced": {
+        "$numberInt": "400"
+      },
+      "needTime": {
+        "$numberInt": "19600"
+      },
+      "needYield": {
+        "$numberInt": "0"
+      },
+      "saveState": {
+        "$numberInt": "0"
+      },
+      "restoreState": {
+        "$numberInt": "0"
+      },
+      "isEOF": {
+        "$numberInt": "1"
+      },
+      "direction": "forward",
+      "docsExamined": {
+        "$numberInt": "20000"
+      }
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

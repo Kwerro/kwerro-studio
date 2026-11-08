@@ -1,0 +1,122 @@
+{
+  "explainVersion": "2",
+  "queryPlanner": {
+    "namespace": "probe.orders",
+    "parsedQuery": {
+      "a": {
+        "$lt": {
+          "$numberInt": "10"
+        }
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "4C581D2E",
+    "planCacheShapeHash": "4C581D2E",
+    "planCacheKey": "C64EDF24",
+    "optimizationTimeMillis": {
+      "$numberInt": "1"
+    },
+    "optimizedPipeline": true,
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "queryPlan": {
+        "stage": "GROUP",
+        "planNodeId": {
+          "$numberInt": "3"
+        },
+        "inputStage": {
+          "stage": "PROJECTION_COVERED",
+          "planNodeId": {
+            "$numberInt": "2"
+          },
+          "transformBy": {
+            "b": true,
+            "_id": false
+          },
+          "inputStage": {
+            "stage": "IXSCAN",
+            "planNodeId": {
+              "$numberInt": "1"
+            },
+            "keyPattern": {
+              "a": {
+                "$numberInt": "1"
+              },
+              "b": {
+                "$numberInt": "1"
+              }
+            },
+            "indexName": "a_1_b_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "a": [],
+              "b": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": {
+              "$numberInt": "2"
+            },
+            "direction": "forward",
+            "indexBounds": {
+              "a": ["[-inf, 10)"],
+              "b": ["[MinKey, MaxKey]"]
+            }
+          }
+        }
+      },
+      "slotBasedPlan": {
+        "slots": "$$RESULT=s7 env: {  }",
+        "stages": "[3] project [s7 = newBsonObj(\"_id\", s4, \"n\", s6)] \n[3] project [s6 = (convert ( s5, int32) ?: s5)] \n[3] group [s4] [s5 = count()] spillSlots[s3] mergingExprs[sum(s3)] \n[3] project [s4 = (s2 ?: null)] \n[1] ixseek KS(1F00000000000000000A01) KS(2B140A01) none s1 none none [s2 = 1] @\"77aef981-0559-41f3-9bd6-d15cc03b0f27\" @\"a_1_b_1\" true "
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "PROJECTION_SIMPLE",
+        "transformBy": {
+          "b": {
+            "$numberInt": "1"
+          },
+          "_id": {
+            "$numberInt": "0"
+          }
+        },
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "a": {
+                "$numberInt": "1"
+              }
+            },
+            "indexName": "a_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "a": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": {
+              "$numberInt": "2"
+            },
+            "direction": "forward",
+            "indexBounds": {
+              "a": ["[-inf, 10)"]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

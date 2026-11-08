@@ -1,0 +1,312 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "probe.orders",
+    "parsedQuery": {
+      "a": {
+        "$gt": {
+          "$numberInt": "50"
+        }
+      }
+    },
+    "indexFilterSet": false,
+    "queryHash": "D517E34F",
+    "planCacheShapeHash": "D517E34F",
+    "planCacheKey": "C00D17D5",
+    "optimizationTimeMillis": {
+      "$numberInt": "0"
+    },
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "limitAmount": {
+        "$numberInt": "10"
+      },
+      "inputStage": {
+        "stage": "FETCH",
+        "filter": {
+          "a": {
+            "$gt": {
+              "$numberInt": "50"
+            }
+          }
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "b": {
+              "$numberInt": "1"
+            }
+          },
+          "indexName": "b_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "b": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": {
+            "$numberInt": "2"
+          },
+          "direction": "forward",
+          "indexBounds": {
+            "b": ["[MinKey, MaxKey]"]
+          }
+        }
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "FETCH",
+        "inputStage": {
+          "stage": "SORT",
+          "sortPattern": {
+            "b": {
+              "$numberInt": "1"
+            }
+          },
+          "memLimit": {
+            "$numberInt": "104857600"
+          },
+          "limitAmount": {
+            "$numberInt": "10"
+          },
+          "type": "default",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "a": {
+                "$numberInt": "1"
+              },
+              "b": {
+                "$numberInt": "1"
+              }
+            },
+            "indexName": "a_1_b_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "a": [],
+              "b": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": {
+              "$numberInt": "2"
+            },
+            "direction": "forward",
+            "indexBounds": {
+              "a": ["(50, inf]"],
+              "b": ["[MinKey, MaxKey]"]
+            }
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "SORT",
+        "sortPattern": {
+          "b": {
+            "$numberInt": "1"
+          }
+        },
+        "memLimit": {
+          "$numberInt": "104857600"
+        },
+        "limitAmount": {
+          "$numberInt": "10"
+        },
+        "type": "simple",
+        "inputStage": {
+          "stage": "FETCH",
+          "inputStage": {
+            "stage": "IXSCAN",
+            "keyPattern": {
+              "a": {
+                "$numberInt": "1"
+              }
+            },
+            "indexName": "a_1",
+            "isMultiKey": false,
+            "multiKeyPaths": {
+              "a": []
+            },
+            "isUnique": false,
+            "isSparse": false,
+            "isPartial": false,
+            "indexVersion": {
+              "$numberInt": "2"
+            },
+            "direction": "forward",
+            "indexBounds": {
+              "a": ["(50, inf]"]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": {
+      "$numberInt": "10"
+    },
+    "executionTimeMillis": {
+      "$numberInt": "0"
+    },
+    "totalKeysExamined": {
+      "$numberInt": "25"
+    },
+    "totalDocsExamined": {
+      "$numberInt": "25"
+    },
+    "executionStages": {
+      "isCached": false,
+      "stage": "LIMIT",
+      "nReturned": {
+        "$numberInt": "10"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      },
+      "works": {
+        "$numberInt": "26"
+      },
+      "advanced": {
+        "$numberInt": "10"
+      },
+      "needTime": {
+        "$numberInt": "15"
+      },
+      "needYield": {
+        "$numberInt": "0"
+      },
+      "saveState": {
+        "$numberInt": "0"
+      },
+      "restoreState": {
+        "$numberInt": "0"
+      },
+      "isEOF": {
+        "$numberInt": "1"
+      },
+      "limitAmount": {
+        "$numberInt": "10"
+      },
+      "inputStage": {
+        "stage": "FETCH",
+        "filter": {
+          "a": {
+            "$gt": {
+              "$numberInt": "50"
+            }
+          }
+        },
+        "nReturned": {
+          "$numberInt": "10"
+        },
+        "executionTimeMillisEstimate": {
+          "$numberInt": "0"
+        },
+        "works": {
+          "$numberInt": "25"
+        },
+        "advanced": {
+          "$numberInt": "10"
+        },
+        "needTime": {
+          "$numberInt": "15"
+        },
+        "needYield": {
+          "$numberInt": "0"
+        },
+        "saveState": {
+          "$numberInt": "0"
+        },
+        "restoreState": {
+          "$numberInt": "0"
+        },
+        "isEOF": {
+          "$numberInt": "0"
+        },
+        "docsExamined": {
+          "$numberInt": "25"
+        },
+        "alreadyHasObj": {
+          "$numberInt": "0"
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "nReturned": {
+            "$numberInt": "25"
+          },
+          "executionTimeMillisEstimate": {
+            "$numberInt": "0"
+          },
+          "works": {
+            "$numberInt": "25"
+          },
+          "advanced": {
+            "$numberInt": "25"
+          },
+          "needTime": {
+            "$numberInt": "0"
+          },
+          "needYield": {
+            "$numberInt": "0"
+          },
+          "saveState": {
+            "$numberInt": "0"
+          },
+          "restoreState": {
+            "$numberInt": "0"
+          },
+          "isEOF": {
+            "$numberInt": "0"
+          },
+          "keyPattern": {
+            "b": {
+              "$numberInt": "1"
+            }
+          },
+          "indexName": "b_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "b": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": {
+            "$numberInt": "2"
+          },
+          "direction": "forward",
+          "indexBounds": {
+            "b": ["[MinKey, MaxKey]"]
+          },
+          "keysExamined": {
+            "$numberInt": "25"
+          },
+          "seeks": {
+            "$numberInt": "1"
+          },
+          "dupsTested": {
+            "$numberInt": "0"
+          },
+          "dupsDropped": {
+            "$numberInt": "0"
+          }
+        }
+      }
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

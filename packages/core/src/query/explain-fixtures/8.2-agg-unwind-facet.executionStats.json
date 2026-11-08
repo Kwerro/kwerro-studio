@@ -1,0 +1,224 @@
+{
+  "explainVersion": "1",
+  "stages": [
+    {
+      "$cursor": {
+        "queryPlanner": {
+          "namespace": "probe.orders",
+          "parsedQuery": {},
+          "indexFilterSet": false,
+          "queryHash": "8A27EC0A",
+          "planCacheShapeHash": "8A27EC0A",
+          "planCacheKey": "540991A5",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "PROJECTION_SIMPLE",
+            "transformBy": {
+              "tags": {
+                "$numberInt": "1"
+              },
+              "_id": {
+                "$numberInt": "0"
+              }
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "direction": "forward"
+            }
+          },
+          "rejectedPlans": []
+        },
+        "executionStats": {
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "20000"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "13"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "0"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "20000"
+          },
+          "executionStages": {
+            "isCached": false,
+            "stage": "PROJECTION_SIMPLE",
+            "nReturned": {
+              "$numberInt": "20000"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "20001"
+            },
+            "advanced": {
+              "$numberInt": "20000"
+            },
+            "needTime": {
+              "$numberInt": "0"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "11"
+            },
+            "restoreState": {
+              "$numberInt": "10"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "transformBy": {
+              "tags": {
+                "$numberInt": "1"
+              },
+              "_id": {
+                "$numberInt": "0"
+              }
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "nReturned": {
+                "$numberInt": "20000"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "20001"
+              },
+              "advanced": {
+                "$numberInt": "20000"
+              },
+              "needTime": {
+                "$numberInt": "0"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "11"
+              },
+              "restoreState": {
+                "$numberInt": "10"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "direction": "forward",
+              "docsExamined": {
+                "$numberInt": "20000"
+              }
+            }
+          }
+        }
+      },
+      "nReturned": {
+        "$numberInt": "20000"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "8"
+      }
+    },
+    {
+      "$unwind": {
+        "path": "$tags"
+      },
+      "nReturned": {
+        "$numberInt": "40000"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "8"
+      }
+    },
+    {
+      "$facet": {
+        "x": [
+          {
+            "$internalFacetTeeConsumer": {},
+            "nReturned": {
+              "$numberInt": "40000"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "13"
+            }
+          },
+          {
+            "$group": {
+              "_id": {
+                "$const": null
+              },
+              "n": {
+                "$sum": {
+                  "$const": {
+                    "$numberInt": "1"
+                  }
+                }
+              },
+              "$willBeMerged": false
+            },
+            "maxAccumulatorMemoryUsageBytes": {
+              "n": {
+                "$numberInt": "184"
+              }
+            },
+            "totalOutputDataSizeBytes": {
+              "$numberInt": "237"
+            },
+            "usedDisk": false,
+            "spills": {
+              "$numberInt": "0"
+            },
+            "spilledDataStorageSize": {
+              "$numberInt": "0"
+            },
+            "spilledBytes": {
+              "$numberInt": "0"
+            },
+            "spilledRecords": {
+              "$numberInt": "0"
+            },
+            "nReturned": {
+              "$numberInt": "1"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "13"
+            }
+          },
+          {
+            "$project": {
+              "n": true,
+              "_id": false
+            },
+            "nReturned": {
+              "$numberInt": "1"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "13"
+            }
+          }
+        ]
+      },
+      "nReturned": {
+        "$numberInt": "1"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "13"
+      }
+    }
+  ],
+  "ok": {
+    "$numberInt": "1"
+  }
+}

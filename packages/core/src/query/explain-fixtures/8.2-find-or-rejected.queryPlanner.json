@@ -1,0 +1,140 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "probe.orders",
+    "parsedQuery": {
+      "$and": [
+        {
+          "a": {
+            "$eq": {
+              "$numberInt": "5"
+            }
+          }
+        },
+        {
+          "b": {
+            "$eq": {
+              "$numberInt": "3"
+            }
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "BBC007A6",
+    "planCacheShapeHash": "BBC007A6",
+    "planCacheKey": "D1D4D4A6",
+    "optimizationTimeMillis": {
+      "$numberInt": "0"
+    },
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "FETCH",
+      "inputStage": {
+        "stage": "IXSCAN",
+        "keyPattern": {
+          "a": {
+            "$numberInt": "1"
+          },
+          "b": {
+            "$numberInt": "1"
+          }
+        },
+        "indexName": "a_1_b_1",
+        "isMultiKey": false,
+        "multiKeyPaths": {
+          "a": [],
+          "b": []
+        },
+        "isUnique": false,
+        "isSparse": false,
+        "isPartial": false,
+        "indexVersion": {
+          "$numberInt": "2"
+        },
+        "direction": "forward",
+        "indexBounds": {
+          "a": ["[5, 5]"],
+          "b": ["[3, 3]"]
+        }
+      }
+    },
+    "rejectedPlans": [
+      {
+        "isCached": false,
+        "stage": "FETCH",
+        "filter": {
+          "a": {
+            "$eq": {
+              "$numberInt": "5"
+            }
+          }
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "b": {
+              "$numberInt": "1"
+            }
+          },
+          "indexName": "b_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "b": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": {
+            "$numberInt": "2"
+          },
+          "direction": "forward",
+          "indexBounds": {
+            "b": ["[3, 3]"]
+          }
+        }
+      },
+      {
+        "isCached": false,
+        "stage": "FETCH",
+        "filter": {
+          "b": {
+            "$eq": {
+              "$numberInt": "3"
+            }
+          }
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "a": {
+              "$numberInt": "1"
+            }
+          },
+          "indexName": "a_1",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "a": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": {
+            "$numberInt": "2"
+          },
+          "direction": "forward",
+          "indexBounds": {
+            "a": ["[5, 5]"]
+          }
+        }
+      }
+    ]
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

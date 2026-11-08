@@ -1,0 +1,107 @@
+{
+  "queryPlanner": {
+    "winningPlan": {
+      "stage": "SINGLE_SHARD",
+      "shards": [
+        {
+          "explainVersion": "1",
+          "shardName": "s2",
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "_id": {
+              "$eq": {
+                "$numberInt": "5"
+              }
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "B774D27B",
+          "planCacheShapeHash": "B774D27B",
+          "planCacheKey": "A6F73AFD",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "EXPRESS_IXSCAN",
+            "keyPattern": "{ _id: 1 }",
+            "indexName": "_id_"
+          },
+          "rejectedPlans": []
+        }
+      ]
+    }
+  },
+  "executionStats": {
+    "nReturned": {
+      "$numberInt": "1"
+    },
+    "executionTimeMillis": {
+      "$numberInt": "0"
+    },
+    "totalKeysExamined": {
+      "$numberInt": "1"
+    },
+    "totalDocsExamined": {
+      "$numberInt": "1"
+    },
+    "executionStages": {
+      "stage": "SINGLE_SHARD",
+      "nReturned": {
+        "$numberInt": "1"
+      },
+      "executionTimeMillis": {
+        "$numberInt": "0"
+      },
+      "totalKeysExamined": {
+        "$numberInt": "1"
+      },
+      "totalDocsExamined": {
+        "$numberInt": "1"
+      },
+      "totalChildMillis": {
+        "$numberInt": "0"
+      },
+      "shards": [
+        {
+          "shardName": "s2",
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "1"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "0"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "1"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "1"
+          },
+          "executionStages": {
+            "isCached": false,
+            "stage": "EXPRESS_IXSCAN",
+            "keyPattern": "{ _id: 1 }",
+            "indexName": "_id_",
+            "keysExamined": {
+              "$numberInt": "1"
+            },
+            "docsExamined": {
+              "$numberInt": "1"
+            },
+            "nReturned": {
+              "$numberInt": "1"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

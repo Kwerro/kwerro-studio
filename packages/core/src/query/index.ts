@@ -25,6 +25,8 @@ export {
   type ScriptValue,
 } from './script';
 export * from './script-methods';
+export * from './explain-plan';
+export * from './explain-layout';
 export {
   completionSpot,
   hoverTarget,

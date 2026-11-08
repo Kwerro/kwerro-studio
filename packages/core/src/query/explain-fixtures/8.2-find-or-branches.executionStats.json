@@ -1,0 +1,341 @@
+{
+  "explainVersion": "1",
+  "queryPlanner": {
+    "namespace": "probe.orders",
+    "parsedQuery": {
+      "$or": [
+        {
+          "a": {
+            "$eq": {
+              "$numberInt": "5"
+            }
+          }
+        },
+        {
+          "b": {
+            "$eq": {
+              "$numberInt": "3"
+            }
+          }
+        }
+      ]
+    },
+    "indexFilterSet": false,
+    "queryHash": "F015150A",
+    "planCacheShapeHash": "F015150A",
+    "planCacheKey": "8A5EDC44",
+    "optimizationTimeMillis": {
+      "$numberInt": "0"
+    },
+    "maxIndexedOrSolutionsReached": false,
+    "maxIndexedAndSolutionsReached": false,
+    "maxScansToExplodeReached": false,
+    "prunedSimilarIndexes": false,
+    "winningPlan": {
+      "isCached": false,
+      "stage": "SUBPLAN",
+      "inputStage": {
+        "stage": "FETCH",
+        "inputStage": {
+          "stage": "OR",
+          "inputStages": [
+            {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "a": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "a_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "a": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "a": ["[5, 5]"]
+              }
+            },
+            {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "b": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "b_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "b": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "b": ["[3, 3]"]
+              }
+            }
+          ]
+        }
+      }
+    },
+    "rejectedPlans": []
+  },
+  "executionStats": {
+    "executionSuccess": true,
+    "nReturned": {
+      "$numberInt": "3029"
+    },
+    "executionTimeMillis": {
+      "$numberInt": "1"
+    },
+    "totalKeysExamined": {
+      "$numberInt": "3057"
+    },
+    "totalDocsExamined": {
+      "$numberInt": "3029"
+    },
+    "executionStages": {
+      "isCached": false,
+      "stage": "SUBPLAN",
+      "nReturned": {
+        "$numberInt": "3029"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      },
+      "works": {
+        "$numberInt": "3059"
+      },
+      "advanced": {
+        "$numberInt": "3029"
+      },
+      "needTime": {
+        "$numberInt": "29"
+      },
+      "needYield": {
+        "$numberInt": "0"
+      },
+      "saveState": {
+        "$numberInt": "0"
+      },
+      "restoreState": {
+        "$numberInt": "0"
+      },
+      "isEOF": {
+        "$numberInt": "1"
+      },
+      "inputStage": {
+        "stage": "FETCH",
+        "nReturned": {
+          "$numberInt": "3029"
+        },
+        "executionTimeMillisEstimate": {
+          "$numberInt": "0"
+        },
+        "works": {
+          "$numberInt": "3059"
+        },
+        "advanced": {
+          "$numberInt": "3029"
+        },
+        "needTime": {
+          "$numberInt": "29"
+        },
+        "needYield": {
+          "$numberInt": "0"
+        },
+        "saveState": {
+          "$numberInt": "0"
+        },
+        "restoreState": {
+          "$numberInt": "0"
+        },
+        "isEOF": {
+          "$numberInt": "1"
+        },
+        "docsExamined": {
+          "$numberInt": "3029"
+        },
+        "alreadyHasObj": {
+          "$numberInt": "0"
+        },
+        "inputStage": {
+          "stage": "OR",
+          "nReturned": {
+            "$numberInt": "3029"
+          },
+          "executionTimeMillisEstimate": {
+            "$numberInt": "0"
+          },
+          "works": {
+            "$numberInt": "3059"
+          },
+          "advanced": {
+            "$numberInt": "3029"
+          },
+          "needTime": {
+            "$numberInt": "29"
+          },
+          "needYield": {
+            "$numberInt": "0"
+          },
+          "saveState": {
+            "$numberInt": "0"
+          },
+          "restoreState": {
+            "$numberInt": "0"
+          },
+          "isEOF": {
+            "$numberInt": "1"
+          },
+          "dupsTested": {
+            "$numberInt": "3057"
+          },
+          "dupsDropped": {
+            "$numberInt": "28"
+          },
+          "inputStages": [
+            {
+              "stage": "IXSCAN",
+              "nReturned": {
+                "$numberInt": "200"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "201"
+              },
+              "advanced": {
+                "$numberInt": "200"
+              },
+              "needTime": {
+                "$numberInt": "0"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "keyPattern": {
+                "a": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "a_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "a": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "a": ["[5, 5]"]
+              },
+              "keysExamined": {
+                "$numberInt": "200"
+              },
+              "seeks": {
+                "$numberInt": "1"
+              },
+              "dupsTested": {
+                "$numberInt": "0"
+              },
+              "dupsDropped": {
+                "$numberInt": "0"
+              }
+            },
+            {
+              "stage": "IXSCAN",
+              "nReturned": {
+                "$numberInt": "2857"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "2858"
+              },
+              "advanced": {
+                "$numberInt": "2857"
+              },
+              "needTime": {
+                "$numberInt": "0"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "keyPattern": {
+                "b": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "b_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "b": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "b": ["[3, 3]"]
+              },
+              "keysExamined": {
+                "$numberInt": "2857"
+              },
+              "seeks": {
+                "$numberInt": "1"
+              },
+              "dupsTested": {
+                "$numberInt": "0"
+              },
+              "dupsDropped": {
+                "$numberInt": "0"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}
