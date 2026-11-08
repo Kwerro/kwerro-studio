@@ -18,6 +18,7 @@ import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { AccessService } from '../ops/access-service';
 import type { OpsService } from '../ops/ops-service';
+import type { SchemaAnalysisService } from '../query/schema-analysis';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
 import type { WatchService } from '../script/watch-service';
@@ -66,6 +67,7 @@ export function createHandlers(deps: {
     | 'collectionOptions'
   >;
   schema: Pick<SchemaSampler, 'sample'>;
+  schemaAnalysis: Pick<SchemaAnalysisService, 'analyze'>;
   ops: Pick<OpsService, 'current' | 'serverStatus'>;
   access: Pick<AccessService, 'users' | 'roles'>;
   queries: Pick<
@@ -197,6 +199,7 @@ export function createHandlers(deps: {
     'browse:list-indexes': (request) => deps.browse.listIndexes(request),
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
+    'schema:analyze': (request) => deps.schemaAnalysis.analyze(request),
     'ops:current': (request) => deps.ops.current(request),
     'access:users': (request) => deps.access.users(request),
     'access:roles': (request) => deps.access.roles(request),

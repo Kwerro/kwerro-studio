@@ -88,7 +88,12 @@ import {
   UndoRequestSchema,
   UndoResponseSchema,
 } from '../edit/undo';
-import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
+import {
+  SampleSchemaRequestSchema,
+  SampleSchemaResponseSchema,
+  SchemaAnalysisRequestSchema,
+  SchemaAnalysisResponseSchema,
+} from '../query/schema';
 import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
 import {
   PipelineWritePreviewRequestSchema,
@@ -338,6 +343,10 @@ export const ipcContract = {
   'query:sample-schema': {
     request: SampleSchemaRequestSchema,
     response: SampleSchemaResponseSchema,
+  },
+  'schema:analyze': {
+    request: SchemaAnalysisRequestSchema,
+    response: SchemaAnalysisResponseSchema,
   },
   'query:history-list': {
     request: CollectionRefSchema,

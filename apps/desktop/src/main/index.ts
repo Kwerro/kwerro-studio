@@ -20,6 +20,7 @@ import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
 import { AccessService } from './ops/access-service';
 import { OpsService } from './ops/ops-service';
+import { SchemaAnalysisService } from './query/schema-analysis';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
@@ -183,6 +184,7 @@ if (!app.requestSingleInstanceLock()) {
     const operations = new ReadOperations({ sessions, logger });
     const browse = new BrowseService({ sessions, logger, operations });
     const schema = new SchemaSampler({ operations, logger });
+    const schemaAnalysis = new SchemaAnalysisService({ operations, logger });
     const ops = new OpsService({ operations, logger });
     const access = new AccessService({ operations, logger });
     const queries = new QueryStore({
@@ -320,6 +322,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         browse,
         schema,
+        schemaAnalysis,
         ops,
         access,
         queries,

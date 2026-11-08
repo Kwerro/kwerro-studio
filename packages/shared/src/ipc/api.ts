@@ -144,7 +144,12 @@ import type {
   PipelineExportCodeRequest,
   PipelineExportCodeResponse,
 } from '../aggregate/export-code';
-import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
+import type {
+  SampleSchemaRequest,
+  SampleSchemaResponse,
+  SchemaAnalysisRequest,
+  SchemaAnalysisResponse,
+} from '../query/schema';
 import type { ScriptRunRequest, ScriptRunResponse } from '../query/script';
 import type {
   WatchEvents,
@@ -224,6 +229,12 @@ export interface BurrowlyApi {
      * autocomplete. Never returns values. Cancel it with `browse.cancel`.
      */
     sampleSchema(request: SampleSchemaRequest): Promise<SampleSchemaResponse>;
+    /**
+     * Schema analysis of a sample: types, how often each path appears, and its
+     * values (most common, distinct, ranges, lengths). Values are never logged.
+     * Cancel it with `browse.cancel`.
+     */
+    analyzeSchema(request: SchemaAnalysisRequest): Promise<SchemaAnalysisResponse>;
     /** The queries run on a collection, newest first. */
     historyList(request: CollectionRef): Promise<HistoryListResponse>;
     /** Deletes one history entry, or the collection's whole history. */

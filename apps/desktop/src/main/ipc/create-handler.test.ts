@@ -47,6 +47,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       collectionOptions: vi.fn(),
     },
     schema: { sample: vi.fn() },
+    schemaAnalysis: { analyze: vi.fn() },
     ops: { current: vi.fn(), serverStatus: vi.fn() },
     access: { users: vi.fn(), roles: vi.fn() },
     queries: {
