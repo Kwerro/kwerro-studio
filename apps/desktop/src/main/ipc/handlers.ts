@@ -96,6 +96,8 @@ export function createHandlers(deps: {
     | 'pipelineRun'
     | 'scriptPreview'
     | 'scriptRun'
+    | 'indexPreview'
+    | 'indexRun'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -251,6 +253,8 @@ export function createHandlers(deps: {
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
     'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
     'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
+    'edit:index-preview': (request) => deps.writes.indexPreview(request),
+    'edit:index-run': (request) => deps.writes.indexRun(request),
     'edit:script-preview': (request) => deps.writes.scriptPreview(request),
     'edit:script-run': async (request) => {
       const { response, history } = await deps.writes.scriptRun(request);

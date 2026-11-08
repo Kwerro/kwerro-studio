@@ -76,6 +76,8 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       pipelineRun: vi.fn(),
       scriptPreview: vi.fn(),
       scriptRun: vi.fn(),
+      indexPreview: vi.fn(),
+      indexRun: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),

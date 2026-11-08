@@ -43,6 +43,10 @@ import {
   type UndoOutcome,
   type UpdateDocumentResponse,
   type UpdateOutcome,
+  type IndexPreviewRequest,
+  type IndexPreviewResponse,
+  type IndexRunRequest,
+  type IndexRunResponse,
 } from '@burrowly/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
@@ -77,6 +81,7 @@ import {
   scriptWritePartial,
   type ScriptWritePlan,
 } from './script-writes';
+import { previewIndexChange, runIndexChange, toIndexError, type IndexPlan } from './index-writes';
 import { toUserCommandError, toWriteError } from './write-errors';
 import { writePipeline, type WritePipeline } from './write-pipeline';
 
@@ -89,6 +94,8 @@ const DOCUMENT_EDITS_MIN_WIRE_VERSION = 13;
 const BUCKETS_PREFIX = 'system.buckets.';
 
 const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit' };
+/** Index changes: the server's reason for refusing one is shown, as it is about the index. */
+const INDEX_ERRORS: OperationErrors = { toError: toIndexError, logPrefix: 'edit' };
 /** Previews read with the user's filter: the server's refusal of the filter is shown. */
 const PREVIEW_ERRORS: OperationErrors = {
   toError: (error) => queryRejection(error) ?? toBrowseError(error),
@@ -290,6 +297,11 @@ export class WriteService {
   private readonly previews = new Map<string, BulkPreview>();
   private readonly pipelinePreviews = new Map<string, PipelinePreview>();
   private readonly scriptPreviews = new Map<string, ScriptPreview>();
+  /** Index changes previewed and not yet run, by preview id. */
+  private readonly indexPreviews = new Map<
+    string,
+    IndexPlan & { connectionId: string; expiresAt: number }
+  >();
   /** Running bulk changes and pipelines by request id: where they run and the comment that finds them. */
   private readonly runs = new Map<string, { connectionId: string; comment: string }>();
 
@@ -1070,6 +1082,85 @@ export class WriteService {
       };
     } catch (error: unknown) {
       throw scriptWritePartial(error, preview);
+    } finally {
+      this.runs.delete(requestId);
+    }
+  }
+
+  /**
+   * What an index change from the index dialog would do, and how it must be
+   * confirmed. Read-only connections are refused before anything is sent.
+   */
+  async indexPreview(request: IndexPreviewRequest): Promise<IndexPreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const previewed = await this.options.operations.run(
+      `index_preview_${request.change.kind}`,
+      request.connectionId,
+      (client) =>
+        previewIndexChange({
+          client,
+          database: request.database,
+          collection: request.collection,
+          change: request.change,
+          maxTimeMS: this.maxTimeMs,
+        }),
+      undefined,
+      INDEX_ERRORS,
+    );
+    const now = this.now();
+    for (const [id, preview] of this.indexPreviews)
+      if (preview.expiresAt <= now) this.indexPreviews.delete(id);
+    const previewId = randomUUID();
+    this.indexPreviews.set(previewId, {
+      ...previewed.plan,
+      connectionId: request.connectionId,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, ...previewed.response };
+  }
+
+  /**
+   * Runs a previewed index change, once. A drop needs the index's name typed.
+   * A build can be stopped with `cancel`, which kills it on the server and
+   * leaves no index.
+   */
+  async indexRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IndexRunRequest): Promise<IndexRunResponse> {
+    const preview = this.indexPreviews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.indexPreviews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Open the change again to see what it does.',
+      );
+    }
+    if (preview.confirm.by === 'name' && confirmation !== preview.confirm.name) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the index's name, ${preview.confirm.name}, to confirm.`,
+      );
+    }
+    this.indexPreviews.delete(previewId);
+    const { connectionId, change } = preview;
+    const comment = `burrowly-index:${requestId}`;
+    this.runs.set(requestId, { connectionId, comment });
+    try {
+      const response = await this.write(
+        `index_${change.kind}`,
+        connectionId,
+        (client) =>
+          runIndexChange(preview, client, comment, {
+            build: this.options.indexMaxTimeMs ?? INDEX_MAX_TIME_MS,
+            single: this.maxTimeMs,
+          }),
+        requestId,
+        INDEX_ERRORS,
+      );
+      this.options.logger.info('edit.index_done', { operation: change.kind });
+      return response;
     } finally {
       this.runs.delete(requestId);
     }

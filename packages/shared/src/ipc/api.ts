@@ -24,6 +24,12 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  IndexPreviewRequest,
+  IndexPreviewResponse,
+  IndexRunRequest,
+  IndexRunResponse,
+} from '../edit/indexes';
+import type {
   ShellCloseResponse,
   ShellCompleteRequest,
   ShellCompleteResponse,
@@ -307,6 +313,13 @@ export interface BurrowlyApi {
     scriptPreview(request: ScriptWritePreviewRequest): Promise<ScriptWritePreviewResponse>;
     /** Runs a previewed Script-mode write, once. Stop it with `cancel`. */
     scriptRun(request: ScriptWriteRunRequest): Promise<ScriptWriteRunResponse>;
+    /**
+     * What an index change (create, drop, hide, unhide, TTL) would do, and how
+     * it must be confirmed. Changes nothing; refused on read-only connections.
+     */
+    indexPreview(request: IndexPreviewRequest): Promise<IndexPreviewResponse>;
+    /** Runs a previewed index change, once. Stop a build with `cancel`. */
+    indexRun(request: IndexRunRequest): Promise<IndexRunResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */

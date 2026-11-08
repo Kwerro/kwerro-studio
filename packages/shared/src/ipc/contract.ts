@@ -64,6 +64,12 @@ import {
 } from '../edit/bulk';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import {
+  IndexPreviewRequestSchema,
+  IndexPreviewResponseSchema,
+  IndexRunRequestSchema,
+  IndexRunResponseSchema,
+} from '../edit/indexes';
+import {
   UndoListRequestSchema,
   UndoListResponseSchema,
   UndoRequestSchema,
@@ -443,6 +449,14 @@ export const ipcContract = {
   'edit:script-run': {
     request: ScriptWriteRunRequestSchema,
     response: ScriptWriteRunResponseSchema,
+  },
+  'edit:index-preview': {
+    request: IndexPreviewRequestSchema,
+    response: IndexPreviewResponseSchema,
+  },
+  'edit:index-run': {
+    request: IndexRunRequestSchema,
+    response: IndexRunResponseSchema,
   },
   'edit:cancel': {
     request: EditCancelRequestSchema,
