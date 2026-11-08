@@ -29,6 +29,7 @@ import type {
   KillOpRequest,
   KillOpResponse,
 } from '../ops/current-ops';
+import type { ServerStatusRequest, ServerStatusResponse } from '../ops/server-status';
 import type {
   IndexPreviewRequest,
   IndexPreviewResponse,
@@ -345,6 +346,8 @@ export interface BurrowlyApi {
      * are left out. Cancel with `browse.cancel`.
      */
     current(request: CurrentOpsRequest): Promise<CurrentOpsResponse>;
+    /** serverStatus of the server the connection reaches; cancel with `browse.cancel`. */
+    serverStatus(request: ServerStatusRequest): Promise<ServerStatusResponse>;
   };
   aggregate: {
     /**

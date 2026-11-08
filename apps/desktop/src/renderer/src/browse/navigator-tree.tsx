@@ -15,7 +15,7 @@ import { useDumpUi } from '../transfer/dump-store';
 import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
-import { openShell } from '../shell/shell-store';
+import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -27,9 +27,6 @@ const INDENT_PX = 14;
 function isExpanded(row: TreeRow): boolean {
   return 'expanded' in row && row.expanded;
 }
-
-/** The database a shell opened on a connection starts in, as in mongosh. */
-const DEFAULT_SHELL_DATABASE = 'test';
 
 /** Offers a dump, unless Restore could never bring it back. */
 function dumpItem(connectionId: string, database: string, collection: string | null): MenuItem {
@@ -85,6 +82,7 @@ export function NavigatorTree({
   const selectedId = useConnectionsUi((ui) => ui.selectedId);
   const setExpanded = useBrowseUi((ui) => ui.setExpanded);
   const openTab = useBrowseUi((ui) => ui.openTab);
+  const openServerTab = useBrowseUi((ui) => ui.openServerTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
   const isReadOnly = (connectionId: string) =>
     connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
@@ -150,6 +148,12 @@ export function NavigatorTree({
               database: DEFAULT_SHELL_DATABASE,
             }),
         },
+        ...(['status', 'operations'] as const).map((section) => ({
+          label: t(`tree.server.${section}`),
+          disabled: !connected,
+          ...(!connected && { hint: t('shell.connectFirst') }),
+          onSelect: () => openServerTab(row.connection.profile.id, section),
+        })),
         connected
           ? restoreItem(
               { connectionId: row.connection.profile.id, database: null, collection: null },

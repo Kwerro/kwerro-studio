@@ -132,6 +132,7 @@ const api: BurrowlyApi = {
   },
   ops: {
     current: (request) => invoke('ops:current', request),
+    serverStatus: (request) => invoke('ops:server-status', request),
   },
   aggregate: {
     preview: (request) => invoke('aggregate:preview', request),

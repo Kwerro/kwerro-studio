@@ -2542,6 +2542,79 @@ test('manages indexes by the keyboard: builds, hides, expires and drops one by n
   }
 });
 
+test('shows server status and current operations, and kills one by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const slow = seed.db('serverops').collection<{ _id: number }>('slow');
+  await slow.insertMany(Array.from({ length: 300 }, (_, i) => ({ _id: i })));
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Server UI', false);
+  await page.reload();
+  // A query that takes about 30 s, from another client: ended by Kill below.
+  const ended = slow
+    .find({ $where: 'sleep(100) || true' })
+    .toArray()
+    .then(
+      () => 'finished',
+      (error: unknown) => error,
+    );
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const row = tree.getByRole('treeitem', { name: /Server UI/ });
+    await press(row, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: /^serverops/ })).toBeVisible();
+    await press(row, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Server status' }));
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'Server UI: server' })).toBeVisible();
+    await expect(panel.getByTestId('server-identity')).toContainText('MongoDB');
+    await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Open');
+    await expect(panel.getByRole('combobox', { name: 'Refresh' })).toHaveValue('5');
+
+    // Operations: found by namespace, its command shown without values until asked.
+    const sections = panel.getByRole('tablist', { name: 'Server sections' });
+    await press(sections.getByRole('tab', { name: 'Operations' }));
+    await panel.getByRole('textbox', { name: 'Database or collection' }).fill('serverops.slow');
+    await press(panel.getByRole('button', { name: 'Refresh', exact: true }));
+    const operation = panel.getByRole('button', { name: 'Show query on serverops.slow' });
+    await press(operation);
+    const details = panel.getByRole('region', { name: 'Operation details' });
+    await expect(details.getByTestId('operation-command')).toContainText(
+      'filter: { $where: string }',
+    );
+    await expect(details).not.toContainText('sleep(100)');
+    await press(details.getByRole('button', { name: 'Show values' }));
+    await expect(details).toContainText('sleep(100)');
+
+    // Kill asks first, then ends it on the server.
+    await press(details.getByRole('button', { name: 'Kill operation' }));
+    const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    await expect(confirm).toContainText('This ends the query on serverops.slow now.');
+    await press(confirm.getByRole('button', { name: 'Kill operation' }));
+    await expect(panel.getByText(/^Operation .+ was killed\.$/)).toBeVisible();
+    expect(await ended).toMatchObject({ code: 11601 });
+    await press(panel.getByRole('button', { name: 'Refresh', exact: true }));
+    await expect(panel.getByTestId('server-ops-count')).toHaveText('0 operations.');
+  } finally {
+    // A query left running would hold the drop (and the server's stop) until it ends.
+    const left = await seed
+      .db('admin')
+      .aggregate<{ opid: number }>([
+        { $currentOp: { allUsers: true } },
+        { $match: { ns: 'serverops.slow' } },
+      ])
+      .toArray();
+    for (const { opid } of left) await seed.db('admin').command({ killOp: 1, op: opid });
+    await ended;
+    await seed.db('serverops').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
 test('stops an import, says what stayed, and finds a running one again after a reload', async () => {
   const TOTAL = 600_000;
   const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));

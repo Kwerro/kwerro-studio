@@ -229,6 +229,26 @@ describe('current operations', () => {
   });
 });
 
+describe('server status', () => {
+  it('returns serverStatus without the cluster time, readable as one document', async () => {
+    const { ops, logger } = services(root);
+    const { status, at } = await ops.serverStatus({
+      requestId: randomUUID(),
+      connectionId: CONNECTION_ID,
+    });
+    const parsed = JSON.parse(status) as Document;
+    expect(parsed).toMatchObject({
+      process: expect.stringMatching(/^mongod/) as unknown,
+      ok: { $numberDouble: '1.0' },
+    });
+    expect(parsed['$clusterTime']).toBeUndefined();
+    expect(parsed['operationTime']).toBeUndefined();
+    expect(new Date(at).getTime()).not.toBeNaN();
+    const logged = JSON.stringify(vi.mocked(logger.debug).mock.calls);
+    expect(logged).not.toContain(String(parsed['host']));
+  });
+});
+
 describe('killOp', () => {
   it('ends an operation, which then leaves the server', async () => {
     const other = new MongoClient(uri(ROOT, ROOT_PASSWORD));

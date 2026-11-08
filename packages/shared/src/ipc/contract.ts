@@ -69,6 +69,7 @@ import {
   KillOpRequestSchema,
   KillOpResponseSchema,
 } from '../ops/current-ops';
+import { ServerStatusRequestSchema, ServerStatusResponseSchema } from '../ops/server-status';
 import {
   IndexPreviewRequestSchema,
   IndexPreviewResponseSchema,
@@ -479,6 +480,10 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'ops:server-status': {
+    request: ServerStatusRequestSchema,
+    response: ServerStatusResponseSchema,
   },
   'ops:current': {
     request: CurrentOpsRequestSchema,

@@ -9,3 +9,4 @@ export * from './transfer';
 export * from './query';
 export * from './edit';
 export * from './aggregate';
+export * from './ops';

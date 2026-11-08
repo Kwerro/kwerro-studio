@@ -7,6 +7,8 @@ import {
   type CurrentOpsFilter,
   type CurrentOpsRequest,
   type CurrentOpsResponse,
+  type ServerStatusRequest,
+  type ServerStatusResponse,
   type Operation,
 } from '@burrowly/shared';
 import { aggregateRead } from '../aggregate/read-pipeline';
@@ -34,6 +36,8 @@ import type { Logger } from '../logger';
 /** The server's code for a user who may not see other users' operations. */
 const UNAUTHORIZED = 13;
 const MAX_TIME_MS = 5_000;
+/** serverStatus takes no maxTimeMS; the driver gives up after this. */
+const STATUS_TIMEOUT_MS = 10_000;
 const MAX_DEPTH = 50;
 /** Commands that carry passwords. Their whole command is left out. */
 const PASSWORD_COMMANDS = new Set(['createUser', 'updateUser', 'changeUserPassword']);
@@ -171,6 +175,34 @@ export function toOperation(document: Document, me: ReadonlySet<string> | null):
 
 export class OpsService {
   constructor(private readonly options: { operations: ReadOperations; logger: Logger }) {}
+
+  /**
+   * serverStatus of the server the connection reaches, every section the
+   * server gives by default, without the cluster's time fields. Shown, never
+   * logged; the renderer summarises it.
+   */
+  serverStatus({ requestId, connectionId }: ServerStatusRequest): Promise<ServerStatusResponse> {
+    return this.options.operations.run(
+      'server_status',
+      connectionId,
+      async (client, signal) => {
+        const reply = await client
+          .db('admin')
+          .command(
+            { serverStatus: 1 },
+            { ...PRESERVE_TYPES, signal, timeoutMS: STATUS_TIMEOUT_MS },
+          );
+        const copy = { ...reply };
+        delete copy['$clusterTime'];
+        delete copy['operationTime'];
+        return {
+          status: BSON.EJSON.stringify(copy, { relaxed: false }),
+          at: new Date().toISOString(),
+        };
+      },
+      requestId,
+    );
+  }
 
   /** Operations running now, as the filter selects them; cancel through `browse:cancel`. */
   current({ requestId, connectionId, filter }: CurrentOpsRequest): Promise<CurrentOpsResponse> {

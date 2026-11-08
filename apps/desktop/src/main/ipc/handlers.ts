@@ -65,7 +65,7 @@ export function createHandlers(deps: {
     | 'collectionOptions'
   >;
   schema: Pick<SchemaSampler, 'sample'>;
-  ops: Pick<OpsService, 'current'>;
+  ops: Pick<OpsService, 'current' | 'serverStatus'>;
   queries: Pick<
     QueryStore,
     | 'record'
@@ -196,6 +196,7 @@ export function createHandlers(deps: {
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
     'ops:current': (request) => deps.ops.current(request),
+    'ops:server-status': (request) => deps.ops.serverStatus(request),
     'query:history-list': (request) => deps.queries.listHistory(request),
     'query:history-delete': (request) => deps.queries.deleteHistory(request),
     'query:saved-list': (request) => deps.queries.listSaved(request),
