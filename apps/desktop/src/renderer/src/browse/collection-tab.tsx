@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fieldOf, inlineLiteralText, type BsonValue } from '@burrowly/core';
-import { pageSizes, type Sort } from '@burrowly/shared';
+import { pageSizes, type ExplainVerbosity, type Sort } from '@burrowly/shared';
 import {
   Button,
   ConfirmDialog,
@@ -30,6 +30,7 @@ import {
   queryToSave,
   resetQuery,
   writeResult,
+  explainQuery,
   runQuery,
   selectResult,
   switchEditorMode,
@@ -325,6 +326,15 @@ function Documents({ tab }: { tab: CollectionTab }) {
     else update(() => result.update);
     return null;
   };
+  const explain = (target: RunTarget, verbosity: ExplainVerbosity): string | null => {
+    const result = explainQuery(tab, tab.collection, target, verbosity, typeOf);
+    if (!result.ok) {
+      if (result.openOptions) update(() => ({ optionsOpen: true }));
+      return result.notice;
+    }
+    update(() => result.update);
+    return null;
+  };
   const stop = () => {
     for (const target of readTargets(tab)) {
       for (const queryKey of resultsQueryKeys(target)) {
@@ -352,6 +362,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
         }}
         onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
         onRun={run}
+        onExplain={explain}
         onStop={stop}
         onReset={() => update((query) => resetQuery(query, tab.collection))}
         fields={sampled?.fields ?? pageFields}
@@ -413,6 +424,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
           error={scriptResult?.error}
           onRetry={() => void scriptResult?.refetch()}
           onStop={stop}
+          label={shownView?.label ?? ''}
+          explains={tab.results.flatMap((view, index) => {
+            const data = scriptResults[index]?.data;
+            return data?.kind === 'explain' && index !== tab.activeResult
+              ? [{ key: `${tab.runId}:${index}`, label: view.label, plan: data.plan }]
+              : [];
+          })}
         />
       ) : aggregateShown ? (
         <ScriptPipelineResults

@@ -1351,6 +1351,70 @@ test('explains a query in a plan view, with the raw output a click away', async 
   await expect(results).toHaveCount(0);
 });
 
+test('explains from Fields mode by the keyboard, compares two plans, and explains a pipeline', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const view = panel.getByTestId('explain-view');
+
+  // Fields mode, by the keyboard: the find and its plan open side by side.
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: 5 }');
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await expect(results.getByRole('tab')).toHaveCount(2);
+  await expect(view).toContainText('Query plan with execution statistics');
+  await expect(view.getByTestId('explain-finding').first()).toContainText('reads every document');
+  // The find is a click away.
+  await results.getByRole('tab').first().click();
+  await expect(panel.getByTestId('page-range')).toHaveText('1–1 of 1');
+
+  // Script mode: the same find explained twice, then compared.
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, 'db.paged.find({ n: 5 })');
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await expect(view).toBeVisible();
+  await script.click();
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  const compareWith = view.getByLabel('Compare with');
+  await compareWith.selectOption({ index: 1 });
+  const compared = view.getByTestId('explain-compare');
+  await expect(compared).toContainText('Documents examined');
+  await expect(compared).toContainText('Both plans have the same stages.');
+  await compareWith.selectOption({ index: 0 });
+  await expect(compared).toBeHidden();
+
+  // Only a find or an aggregate takes .explain(); anything else says how.
+  await typeQuery(script, 'db.paged.countDocuments({})');
+  await bar.getByRole('button', { name: 'Explain' }).click();
+  await expect(bar).toContainText('Only a find or an aggregate can be explained from here.');
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+
+  // The Aggregation section explains the whole pipeline where its results show.
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const pipelineModes = panel.getByRole('group', { name: 'Pipeline editor' });
+  await pipelineModes.getByRole('button', { name: 'Raw' }).click();
+  const raw = await queryEditor(panel, 'Pipeline');
+  await typeQuery(raw, '[{ $match: { n: { $lt: 3 } } }, { $sort: { label: 1 } }]');
+  await panel.getByRole('button', { name: 'Explain' }).click();
+  const planned = panel.getByRole('region', { name: 'Plan of the pipeline' });
+  await expect(planned.getByTestId('explain-view')).toBeVisible();
+  await expect(planned.getByTestId('explain-finding').first()).toBeVisible();
+  await planned.getByRole('button', { name: 'Close plan' }).click();
+  await expect(planned).toBeHidden();
+
+  // Leave the section as later tests expect it: an empty builder, on Documents.
+  await typeQuery(raw, '[]');
+  await pipelineModes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
 test('keeps a history of queries run, and saved queries, per collection', async () => {
   const page = await app.firstWindow();
   await page.getByRole('tab', { name: 'paged' }).click();

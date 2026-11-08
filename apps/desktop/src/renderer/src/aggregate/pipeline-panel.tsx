@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { parseCanonical, scriptCollectionText, type BsonValue } from '@burrowly/core';
+import type { ExplainVerbosity } from '@burrowly/shared';
 import { Button, Checkbox, cn } from '@burrowly/ui';
 import { browseKey } from '../browse/queries';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
+import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { ExplainButton } from '../query/explain-button';
+import { ExplainView } from '../query/explain-view';
 import { PipelineCodeDialog } from './code-dialog';
 import { PipelineBuilder } from './pipeline-builder';
 import { PipelineLibrary } from './pipeline-library';
@@ -24,6 +29,12 @@ import {
 import { RawPipeline } from './raw-pipeline';
 import { PipelineWriteDialog } from './write-dialog';
 
+/** The pipeline's plan, shown in place of its results until it runs again. */
+type Explained =
+  | { state: 'running'; requestId: string }
+  | { state: 'done'; plan: BsonValue; verbosity: ExplainVerbosity }
+  | { state: 'failed'; message: string };
+
 /**
  * The Aggregation section of a collection tab: its pipeline, built stage by
  * stage or written as raw text. Switching to the builder reads the text, and
@@ -39,6 +50,16 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
   const [writing, setWriting] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const queryClient = useQueryClient();
+  const [verbosity, setVerbosity] = useState<ExplainVerbosity>('executionStats');
+  const [explained, setExplained] = useState<Explained | null>(null);
+  // The explain still running when the section closes is stopped on the server.
+  const running = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (running.current) void window.burrowly.browse.cancel({ requestId: running.current });
+    },
+    [],
+  );
 
   const switchMode = (next: PipelineEditorMode) => {
     if (next === mode) return;
@@ -83,7 +104,60 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
       return;
     }
     setNotice(undefined);
+    stopExplain();
     updateTab(tab.id, (current) => ({ pipeline: startRun(current.pipeline, runnable.pipeline) }));
+  };
+
+  /**
+   * Explains the whole pipeline as it is now, through Script mode's
+   * `.explain(…)`: main reads it again and refuses a pipeline that writes,
+   * so nothing is ever written. The plan shows where the results would.
+   */
+  const explain = async () => {
+    const runnable = runnablePipeline(tab.pipeline);
+    if (!runnable.ok) {
+      setNotice({
+        text: t(mode === 'raw' ? 'aggregate.cannotRunRaw' : 'aggregate.cannotRun'),
+        error: true,
+      });
+      return;
+    }
+    if (runnable.writes) {
+      setNotice({ text: t('explain.aggregateWrites'), error: true });
+      return;
+    }
+    setNotice(undefined);
+    stopExplain();
+    const requestId = crypto.randomUUID();
+    running.current = requestId;
+    setExplained({ state: 'running', requestId });
+    const statement = `${scriptCollectionText(tab.collection)}.aggregate(${runnable.pipeline})\n  .explain(${JSON.stringify(verbosity)})`;
+    let next: Explained;
+    try {
+      const result = await window.burrowly.script.run({
+        requestId,
+        connectionId: tab.connectionId,
+        database: tab.database,
+        collection: tab.collection,
+        statement,
+      });
+      next =
+        result.kind === 'explain'
+          ? { state: 'done', plan: parseCanonical(result.plan), verbosity: result.verbosity }
+          : { state: 'failed', message: t('explain.noPlan') };
+    } catch (error: unknown) {
+      next = { state: 'failed', message: errorMessage(error) };
+    }
+    if (running.current !== requestId) return;
+    running.current = null;
+    setExplained(next);
+  };
+
+  /** Stops an explain still running, and puts the results back. */
+  const stopExplain = () => {
+    if (running.current) void window.burrowly.browse.cancel({ requestId: running.current });
+    running.current = null;
+    setExplained(null);
   };
 
   const intro =
@@ -150,6 +224,11 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
           >
             {t('aggregate.exportCode')}
           </Button>
+          <ExplainButton
+            verbosity={verbosity}
+            onVerbosityChange={setVerbosity}
+            onExplain={() => void explain()}
+          />
           <Button size="sm" title={t('aggregate.runHint')} onClick={run}>
             {t('aggregate.run')}
           </Button>
@@ -163,12 +242,41 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
           </p>
         )}
         {mode === 'raw' ? (
-          <RawPipeline tab={tab} onRun={run} />
+          <RawPipeline tab={tab} onRun={run} onExplain={() => void explain()} />
         ) : (
-          <PipelineBuilder tab={tab} onRun={run} />
+          <PipelineBuilder tab={tab} onRun={run} onExplain={() => void explain()} />
         )}
       </div>
-      <PipelineResults tab={tab} />
+      {explained ? (
+        <section
+          aria-label={t('explain.aggregateTitle')}
+          className="flex min-h-0 flex-1 flex-col border-t border-border"
+        >
+          <div className="flex shrink-0 items-center gap-2 px-4 py-1 text-xs">
+            <span className="font-semibold">{t('explain.aggregateTitle')}</span>
+            {explained.state === 'running' && (
+              <span role="status" className="text-muted">
+                {t('script.running')}
+              </span>
+            )}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={stopExplain}>
+              {explained.state === 'running' ? t('aggregate.stop') : t('explain.close')}
+            </Button>
+          </div>
+          {explained.state === 'failed' && (
+            <p role="alert" className="px-4 py-2 text-xs text-danger">
+              {explained.message}
+            </p>
+          )}
+          {explained.state === 'done' && (
+            <div className="min-h-0 flex-1">
+              <ExplainView plan={explained.plan} verbosity={explained.verbosity} />
+            </div>
+          )}
+        </section>
+      ) : (
+        <PipelineResults tab={tab} />
+      )}
       {exporting && <PipelineCodeDialog tab={tab} onClose={() => setExporting(false)} />}
       {writing !== null && (
         <PipelineWriteDialog

@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import type { CollectionRef, Query, QueryText, SchemaField } from '@burrowly/shared';
+import type {
+  CollectionRef,
+  ExplainVerbosity,
+  Query,
+  QueryText,
+  SchemaField,
+} from '@burrowly/shared';
 import { Button, Input, cn } from '@burrowly/ui';
 import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from './completion-registry';
+import { ExplainButton } from './explain-button';
 import { QueryLibrary } from './query-library';
 import { QueryEditor, type TextRange } from './query-editor';
 import {
@@ -33,6 +40,8 @@ export interface QueryBarProps {
   onOptionsOpenChange: (open: boolean) => void;
   /** Runs what the target selects; returns why nothing ran, or null. */
   onRun: (target: RunTarget) => string | null;
+  /** Explains what the target selects instead of running it; returns why not, or null. */
+  onExplain: (target: RunTarget, verbosity: ExplainVerbosity) => string | null;
   onStop: () => void;
   onReset: () => void;
   /** Known fields for autocomplete, and how many documents they were sampled from (0: the page). */
@@ -77,6 +86,7 @@ export function QueryBar({
   onModeChange,
   onOptionsOpenChange,
   onRun,
+  onExplain,
   onStop,
   onReset,
   fields,
@@ -122,6 +132,8 @@ export function QueryBar({
   };
 
   const run = (target: RunTarget) => setNotice(onRun(target));
+  const [verbosity, setVerbosity] = useState<ExplainVerbosity>('executionStats');
+  const explain = (target: RunTarget) => setNotice(onExplain(target, verbosity));
 
   const change = (update: Partial<Query>) => {
     setNotice(null);
@@ -135,6 +147,7 @@ export function QueryBar({
   const inUse = optionsInUse(draft);
   const label = 'mt-1 w-20 shrink-0 text-xs font-medium text-muted';
   const fieldRun = () => run({ start: 0, end: 0 });
+  const fieldExplain = () => explain({ start: 0, end: 0 });
 
   return (
     <div
@@ -156,6 +169,7 @@ export function QueryBar({
               value={draft.filter}
               onChange={(filter) => change({ filter })}
               onRun={fieldRun}
+              onExplain={fieldExplain}
               problems={markersFor('filter')}
             />
           </>
@@ -174,6 +188,7 @@ export function QueryBar({
             }}
             onRun={run}
             onRunAll={() => run('all')}
+            onExplain={explain}
             onSelectionChange={setSelection}
             problems={problems}
             highlight={highlight}
@@ -197,6 +212,13 @@ export function QueryBar({
             <Button size="sm" variant="secondary" onClick={() => run('all')}>
               {t('query.runAll')}
             </Button>
+          )}
+          {!running && (
+            <ExplainButton
+              verbosity={verbosity}
+              onVerbosityChange={setVerbosity}
+              onExplain={() => (mode === 'script' ? explain(selection) : fieldExplain())}
+            />
           )}
           <Button size="sm" variant="ghost" onClick={onReset}>
             {t('query.reset')}
@@ -263,6 +285,7 @@ export function QueryBar({
             value={draft.projection}
             onChange={(projection) => change({ projection })}
             onRun={fieldRun}
+            onExplain={fieldExplain}
             problems={markersFor('projection')}
             maxLines={5}
           />
@@ -277,6 +300,7 @@ export function QueryBar({
             value={draft.sort}
             onChange={(sort) => change({ sort })}
             onRun={fieldRun}
+            onExplain={fieldExplain}
             problems={markersFor('sort')}
             maxLines={5}
           />

@@ -13,6 +13,7 @@ export {
   parseQueryScripts,
   parseScriptStatement,
   queryScriptText,
+  scriptCollectionText,
   statementsAt,
   withScriptSort,
   type QueryScript,
@@ -27,6 +28,7 @@ export {
 export * from './script-methods';
 export * from './explain-plan';
 export * from './explain-layout';
+export * from './explain-compare';
 export {
   completionSpot,
   hoverTarget,

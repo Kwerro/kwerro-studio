@@ -25,6 +25,8 @@ export interface QueryEditorProps {
   onRun: (selection: TextRange) => void;
   /** Ctrl/Cmd+Shift+Enter; without it the keys run like Ctrl/Cmd+Enter. */
   onRunAll?: () => void;
+  /** Ctrl/Cmd+Shift+E, with what is selected (or where the cursor is): explain instead of run. */
+  onExplain?: ((selection: TextRange) => void) | undefined;
   /**
    * Bound to Ctrl/Cmd+S when given at mount, e.g. to save a document being
    * edited. Gets the text as the editor holds it, which can be ahead of the
@@ -66,6 +68,7 @@ export function QueryEditor({
   onChange,
   onRun,
   onRunAll,
+  onExplain,
   onSave,
   onSelectionChange,
   onFocus,
@@ -95,6 +98,7 @@ export function QueryEditor({
     onChange,
     onRun,
     onRunAll,
+    onExplain,
     onSave,
     onSelectionChange,
     onFocus,
@@ -106,6 +110,7 @@ export function QueryEditor({
       onChange,
       onRun,
       onRunAll,
+      onExplain,
       onSave,
       onSelectionChange,
       onFocus,
@@ -180,6 +185,12 @@ export function QueryEditor({
           if (runAll) runAll();
           else runOne(selection());
         },
+      });
+      editor.addAction({
+        id: 'burrowly.explain',
+        label: 'Explain query',
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyE],
+        run: () => latest.current.onExplain?.(selection()),
       });
       if (latest.current.onSave) {
         editor.addAction({

@@ -13,7 +13,15 @@ import { cn } from '@burrowly/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { formatCount } from '../format';
 import { t } from '../i18n';
+import { ExplainCompare } from './explain-compare-view';
 import { PlanGraph } from './plan-graph';
+
+/** Another explain of the same tab, which this one can be compared with. */
+export interface ExplainOther {
+  key: string;
+  label: string;
+  plan: BsonValue;
+}
 
 /**
  * The explain plan viewer: the plan as a graph of stages with what each
@@ -22,9 +30,26 @@ import { PlanGraph } from './plan-graph';
  * plans the server tried, and the raw output. Used by Script mode's result
  * tabs, Query and Aggregation's Explain, and the Shell.
  */
-export function ExplainView({ plan, verbosity }: { plan: BsonValue; verbosity: ExplainVerbosity }) {
+export function ExplainView({
+  plan,
+  verbosity,
+  label = '',
+  compareWith = [],
+}: {
+  plan: BsonValue;
+  verbosity: ExplainVerbosity;
+  label?: string;
+  compareWith?: ExplainOther[];
+}) {
   const [shown, setShown] = useState<'plan' | 'other' | 'raw'>('plan');
+  const [comparedKey, setComparedKey] = useState('');
   const read = useMemo(() => readExplain(plan), [plan]);
+  const compared = compareWith.find((other) => other.key === comparedKey);
+  const comparedPlan = compared?.plan;
+  const comparedRead = useMemo(
+    () => (comparedPlan ? readExplain(comparedPlan) : undefined),
+    [comparedPlan],
+  );
   const others = read.candidates.length > 0 ? read.candidates.length : read.rejected.length;
   const tabs = [
     ['plan', t('explain.plan')],
@@ -43,10 +68,30 @@ export function ExplainView({ plan, verbosity }: { plan: BsonValue; verbosity: E
             {t('explain.shards', { count: String(read.shards.length) })}
           </span>
         )}
+        {compareWith.length > 0 && (
+          <label className="ml-auto flex items-center gap-1 text-muted">
+            {t('explain.compareWith')}
+            <select
+              value={compared ? comparedKey : ''}
+              onChange={(event) => setComparedKey(event.target.value)}
+              className="max-w-48 rounded-md border border-border bg-surface px-1 py-0.5 font-mono text-text focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <option value="">{t('explain.compareNone')}</option>
+              {compareWith.map((other) => (
+                <option key={other.key} value={other.key}>
+                  {other.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div
           role="group"
           aria-label={t('explain.show')}
-          className="ml-auto flex rounded-md border border-border"
+          className={cn(
+            'flex rounded-md border border-border',
+            compareWith.length === 0 && 'ml-auto',
+          )}
         >
           {tabs.map(([option, label]) => (
             <button
@@ -64,7 +109,14 @@ export function ExplainView({ plan, verbosity }: { plan: BsonValue; verbosity: E
           ))}
         </div>
       </div>
-      {shown === 'raw' ? (
+      {compared && comparedRead ? (
+        <ExplainCompare
+          before={comparedRead}
+          after={read}
+          beforeLabel={compared.label}
+          afterLabel={label}
+        />
+      ) : shown === 'raw' ? (
         <div className="min-h-0 flex-1">
           <DocumentTreeView documents={[plan]} firstNumber={1} />
         </div>

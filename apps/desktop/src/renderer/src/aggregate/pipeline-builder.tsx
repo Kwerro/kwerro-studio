@@ -36,7 +36,15 @@ const NO_SOURCE: CompletionSource = {
  * stage previews what the pipeline outputs up to it, once typing pauses;
  * previews that are no longer wanted are cancelled.
  */
-export function PipelineBuilder({ tab, onRun }: { tab: CollectionTab; onRun: () => void }) {
+export function PipelineBuilder({
+  tab,
+  onRun,
+  onExplain,
+}: {
+  tab: CollectionTab;
+  onRun: () => void;
+  onExplain: () => void;
+}) {
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const { pipeline } = tab;
   const setPipeline = useCallback(
@@ -138,6 +146,7 @@ export function PipelineBuilder({ tab, onRun }: { tab: CollectionTab; onRun: () 
               onAddAfter={() => add(index)}
               onRemove={() => remove(stage.id, index)}
               onRun={onRun}
+              onExplain={onExplain}
             />
           </li>
         ))}

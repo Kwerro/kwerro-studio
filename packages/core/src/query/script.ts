@@ -936,10 +936,15 @@ function statementEnd(statement: { end: number }): number {
 const BARE_COLLECTION = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
 
 /** The Script-mode text for a query typed in Fields mode. */
-export function queryScriptText(query: Query, collection: string): string {
-  const target = BARE_COLLECTION.test(collection)
+/** A collection as a script names it: `db.orders`, or `db.getCollection("odd name")`. */
+export function scriptCollectionText(collection: string): string {
+  return BARE_COLLECTION.test(collection)
     ? `db.${collection}`
     : `db.getCollection(${JSON.stringify(collection)})`;
+}
+
+export function queryScriptText(query: Query, collection: string): string {
+  const target = scriptCollectionText(collection);
   const filter = query.filter.trim() || '{}';
   const projection = query.projection.trim();
   const lines = [`${target}.find(${projection ? `${filter}, ${projection}` : filter})`];
