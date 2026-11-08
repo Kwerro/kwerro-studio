@@ -29,9 +29,27 @@ export interface TestSshServer {
   close(): Promise<void>;
 }
 
+/** The length an ed25519 public key's blob gives its key: `string "ssh-ed25519"`, then the key. */
+function publicKeyLength(publicKey: string): number {
+  return Buffer.from(publicKey.split(' ')[1] ?? '', 'base64').readUInt32BE(
+    4 + 'ssh-ed25519'.length,
+  );
+}
+
+/**
+ * ssh2 1.17 strips every leading zero byte of a new ed25519 public key, not only the bit
+ * string's padding, so 1 key in 256 comes out short and cannot be parsed. Those are made again.
+ */
+function ed25519KeyPair(options?: utils.KeyPairOptions): utils.KeyPairReturn {
+  for (;;) {
+    const pair = utils.generateKeyPairSync('ed25519', options);
+    if (publicKeyLength(pair.public) === 32) return pair;
+  }
+}
+
 export async function startTestSshServer(): Promise<TestSshServer> {
-  const hostKey = utils.generateKeyPairSync('ed25519');
-  const clientKey = utils.generateKeyPairSync('ed25519', {
+  const hostKey = ed25519KeyPair();
+  const clientKey = ed25519KeyPair({
     passphrase: SSH_KEY_PASSPHRASE,
     cipher: 'aes256-ctr',
     rounds: 4,
