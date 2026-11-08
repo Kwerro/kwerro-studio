@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, inject, it } from 'vitest';
 import type { ShellHostMessage, ShellHostRequest } from '@burrowly/shared/shell';
-import { runShellHost } from './host';
+import { runShellHost, WORKER_STACK_MB } from './host';
 
 /*
  * The host relay with the real, bundled worker in a worker thread (built by
@@ -82,6 +84,47 @@ async function result(host: Harness): Promise<Extract<ShellHostMessage, { type: 
   return (await host.next('result')) as Extract<ShellHostMessage, { type: 'result' }>;
 }
 
+/*
+ * Runs one input in the bundled worker inside a separate Node process started
+ * with `--no-liftoff`, so V8 runs the engine optimized from the start, as it
+ * does after a while under load: the case that takes the most stack. V8 flags
+ * cannot be given to a worker, nor changed while this process runs.
+ */
+const OPTIMIZED_WORKER = `
+const { Worker } = require('node:worker_threads');
+const [workerPath, wasmPath, stackMb, code] = process.argv.slice(1);
+const worker = new Worker(workerPath, {
+  workerData: { wasmPath, stopFlag: new SharedArrayBuffer(4) },
+  resourceLimits: { stackSizeMb: Number(stackMb) },
+});
+worker.on('error', (error) => { console.log(JSON.stringify({ crashed: error.name })); process.exit(0); });
+worker.on('message', (message) => {
+  if (message.type === 'ready') {
+    worker.postMessage({ type: 'evaluate', evaluationId: 'e', code, timeLimitMs: 30000, database: 'test' });
+  } else if (message.type === 'result') {
+    console.log(JSON.stringify(message.outcome));
+    process.exit(0);
+  }
+});
+`;
+
+async function runOptimized(code: string, stackMb: number): Promise<unknown> {
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      '--no-liftoff',
+      '-e',
+      OPTIMIZED_WORKER,
+      inject('shellWorkerPath'),
+      inject('quickjsWasmPath'),
+      String(stackMb),
+      code,
+    ],
+    { timeout: 60_000 },
+  );
+  return JSON.parse(stdout.trim().split('\n').at(-1) ?? 'null');
+}
+
 afterEach(async () => {
   await Promise.all(harnesses.splice(0).map((harness) => harness.terminate()));
 });
@@ -145,6 +188,12 @@ describe('shell host', () => {
       kind: 'value',
       display: { type: 'data', shape: 'value', ejson: '"still here"' },
     });
+  });
+
+  it("turns runaway recursion into an error on the worker's stack, with optimized code", async () => {
+    expect(
+      await runOptimized('function down(n) { return down(n + 1) + 1 }\ndown(0)', WORKER_STACK_MB),
+    ).toMatchObject({ kind: 'error', error: { name: 'InternalError', message: 'stack overflow' } });
   });
 
   it('inspects between inputs, and answers with nothing while one runs', async () => {

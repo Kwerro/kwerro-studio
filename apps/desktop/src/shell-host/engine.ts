@@ -55,8 +55,13 @@ export const DEFAULT_MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 const WASM_PAGE_BYTES = 64 * 1024;
 /** The memory a session starts with; it grows up to the limit. */
 const INITIAL_MEMORY_BYTES = 16 * 1024 * 1024;
-/** Above about 512 KB the host thread's stack overflows before QuickJS notices. */
-const MAX_STACK_BYTES = 256 * 1024;
+/**
+ * QuickJS's own stack limit. It must overflow before the thread's: once V8
+ * has optimized the engine, 256 KB of it takes 1.5 to 2 MB of the thread's
+ * stack (measured with `--no-liftoff`), so the worker gets 8 MB (host.ts).
+ * A thread overflow instead ends the worker, which main reports as a crash.
+ */
+export const DEFAULT_MAX_STACK_BYTES = 256 * 1024;
 const FILENAME = 'input.js';
 /** The most random bytes the prelude may ask for at once (ids need 5, UUIDs 16). */
 const MAX_RANDOM_BYTES = 64;
@@ -74,6 +79,8 @@ export interface ShellEngineOptions {
   /** Shared with the host thread: non-zero asks the running evaluation to stop. */
   stopFlag: Int32Array;
   memoryLimitBytes?: number;
+  /** QuickJS's stack limit; tests on a thread with a smaller stack lower it. */
+  maxStackBytes?: number;
   now?: () => number;
 }
 
@@ -216,7 +223,7 @@ export class ShellEngine {
       newVariant(releaseAsyncify, { wasmModule: this.wasmModule, wasmMemory }),
     );
     const runtime = module.newRuntime();
-    runtime.setMaxStackSize(MAX_STACK_BYTES);
+    runtime.setMaxStackSize(this.options.maxStackBytes ?? DEFAULT_MAX_STACK_BYTES);
     runtime.setInterruptHandler(() => {
       if (Atomics.load(this.options.stopFlag, 0) !== 0) this.interrupted = 'stop';
       else if (this.now() > this.deadline) this.interrupted = 'timeLimit';

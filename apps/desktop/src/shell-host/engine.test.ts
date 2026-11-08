@@ -20,7 +20,13 @@ describe('ShellEngine', () => {
     printed = [];
     main = () =>
       Promise.resolve({ ok: false, error: { name: 'BurrowlyError', message: 'No main.' } });
-    engine = await ShellEngine.create({ wasm, stopFlag, memoryLimitBytes: 64 * 1024 * 1024 });
+    engine = await ShellEngine.create({
+      wasm,
+      stopFlag,
+      memoryLimitBytes: 64 * 1024 * 1024,
+      // Vitest's thread has V8's default stack (about 1 MB), not the worker's 8 MB.
+      maxStackBytes: 64 * 1024,
+    });
   });
 
   const run = (code: string, timeLimitMs = 5_000): Promise<EvaluationReport> =>

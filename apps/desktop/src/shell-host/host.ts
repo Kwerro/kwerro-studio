@@ -26,6 +26,13 @@ export interface ShellHostOptions {
   createWorker?: (path: string, options: WorkerOptions) => Worker;
 }
 
+/**
+ * The worker's stack, set rather than left to Node's default: QuickJS's stack
+ * limit must be reached first, and optimized code needs up to 2 MB for it
+ * (see DEFAULT_MAX_STACK_BYTES in engine.ts).
+ */
+export const WORKER_STACK_MB = 8;
+
 export function runShellHost(options: ShellHostOptions): void {
   const { port, workerPath, wasmPath, onFatal } = options;
   const stopFlag = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
@@ -33,7 +40,7 @@ export function runShellHost(options: ShellHostOptions): void {
   const workerData: ShellWorkerData = { wasmPath, stopFlag };
   const worker = (
     options.createWorker ?? ((path, workerOptions) => new Worker(path, workerOptions))
-  )(workerPath, { workerData });
+  )(workerPath, { workerData, resourceLimits: { stackSizeMb: WORKER_STACK_MB } });
   let running: string | undefined;
 
   worker.on('message', (message: ShellHostMessage) => {
