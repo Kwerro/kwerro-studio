@@ -39,6 +39,7 @@ import { useReadOnly } from '../edit/edit-queries';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount, formatDuration } from '../format';
 import { t } from '../i18n';
+import { UsersSection } from './users-section';
 
 /*
  * A connection's server tab: its status, polled at a safe interval, and the
@@ -52,7 +53,7 @@ interface PolledStatus {
   previous?: ServerStatusResponse;
 }
 
-const SHOWN_SECTIONS: readonly ServerSection[] = ['status', 'operations'];
+const SHOWN_SECTIONS: readonly ServerSection[] = ['status', 'operations', 'users'];
 
 export function ServerTabView({ tab }: { tab: ServerTab }) {
   const setSection = useBrowseUi((ui) => ui.setServerSection);
@@ -83,6 +84,9 @@ export function ServerTabView({ tab }: { tab: ServerTab }) {
         </TabsContent>
         <TabsContent value="operations" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
           <OperationsSection connectionId={tab.connectionId} />
+        </TabsContent>
+        <TabsContent value="users" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+          <UsersSection tab={tab} />
         </TabsContent>
       </Tabs>
     </section>

@@ -128,6 +128,10 @@ export function NavigatorTree({
           onSelect: () =>
             openShell({ connectionId: row.connectionId, database: row.database.name }),
         },
+        {
+          label: t('tree.server.users'),
+          onSelect: () => openServerTab(row.connectionId, 'users', row.database.name),
+        },
         dumpItem(row.connectionId, row.database.name, null),
         restoreItem(
           { connectionId: row.connectionId, database: row.database.name, collection: null },
@@ -148,7 +152,7 @@ export function NavigatorTree({
               database: DEFAULT_SHELL_DATABASE,
             }),
         },
-        ...(['status', 'operations'] as const).map((section) => ({
+        ...(['status', 'operations', 'users'] as const).map((section) => ({
           label: t(`tree.server.${section}`),
           disabled: !connected,
           ...(!connected && { hint: t('shell.connectFirst') }),

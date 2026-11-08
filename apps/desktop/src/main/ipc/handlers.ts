@@ -16,6 +16,7 @@ import type { ConnectionStore } from '../connections/connection-store';
 import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
+import type { AccessService } from '../ops/access-service';
 import type { OpsService } from '../ops/ops-service';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
@@ -66,6 +67,7 @@ export function createHandlers(deps: {
   >;
   schema: Pick<SchemaSampler, 'sample'>;
   ops: Pick<OpsService, 'current' | 'serverStatus'>;
+  access: Pick<AccessService, 'users' | 'roles'>;
   queries: Pick<
     QueryStore,
     | 'record'
@@ -196,6 +198,8 @@ export function createHandlers(deps: {
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
     'ops:current': (request) => deps.ops.current(request),
+    'access:users': (request) => deps.access.users(request),
+    'access:roles': (request) => deps.access.roles(request),
     'ops:server-status': (request) => deps.ops.serverStatus(request),
     'query:history-list': (request) => deps.queries.listHistory(request),
     'query:history-delete': (request) => deps.queries.deleteHistory(request),

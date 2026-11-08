@@ -130,6 +130,10 @@ const api: BurrowlyApi = {
     watchStop: (request) => invoke('script:watch-stop', request),
     onWatchEvents: (listener) => subscribe('script:watch-events', listener),
   },
+  access: {
+    users: (request) => invoke('access:users', request),
+    roles: (request) => invoke('access:roles', request),
+  },
   ops: {
     current: (request) => invoke('ops:current', request),
     serverStatus: (request) => invoke('ops:server-status', request),

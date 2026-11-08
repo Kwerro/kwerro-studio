@@ -30,6 +30,7 @@ import type {
   KillOpResponse,
 } from '../ops/current-ops';
 import type { ServerStatusRequest, ServerStatusResponse } from '../ops/server-status';
+import type { RolesRequest, RolesResponse, UsersRequest, UsersResponse } from '../ops/access';
 import type {
   IndexPreviewRequest,
   IndexPreviewResponse,
@@ -338,6 +339,15 @@ export interface BurrowlyApi {
     undoList(request: UndoListRequest): Promise<UndoListResponse>;
     /** Takes back one change, unless the document changed since. */
     undo(request: UndoRequest): Promise<UndoResponse>;
+  };
+  access: {
+    /**
+     * Users of one database or the whole deployment, or one user with
+     * inherited roles and privileges. Never credentials or custom data.
+     */
+    users(request: UsersRequest): Promise<UsersResponse>;
+    /** Roles of a database, built-in ones if asked, with privileges and what they inherit. */
+    roles(request: RolesRequest): Promise<RolesResponse>;
   };
   ops: {
     /**

@@ -149,6 +149,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     process: 'undefined',
     ipcRenderer: 'undefined',
     apiKeys: [
+      'access',
       'aggregate',
       'app',
       'browse',
@@ -2606,6 +2607,60 @@ test('shows server status and current operations, and kills one by the keyboard'
     for (const { opid } of left) await seed.db('admin').command({ killOp: 1, op: opid });
     await ended;
     await seed.db('serverops').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('shows a database’s users and roles from its menu, built-in roles marked', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('accessdb');
+  await db.collection('reports').insertOne({ n: 1 });
+  await db.command({
+    createRole: 'viewer',
+    privileges: [{ resource: { db: 'accessdb', collection: 'reports' }, actions: ['find'] }],
+    roles: [{ role: 'read', db: 'accessdb' }],
+  });
+  await db.command({
+    createUser: 'reporter',
+    pwd: 'reporter-password',
+    roles: [{ role: 'viewer', db: 'accessdb' }],
+  });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Access UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /Access UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^accessdb/ });
+    await press(database, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Users and roles' }));
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('combobox', { name: 'Database' })).toHaveValue('accessdb');
+
+    const users = panel.getByRole('table', { name: 'Users' });
+    await expect(users.getByRole('row', { name: /reporter@accessdb/ })).toContainText(
+      'viewer@accessdb',
+    );
+    await press(users.getByRole('button', { name: 'reporter@accessdb' }));
+    const details = panel.getByTestId('user-details');
+    await expect(details).toContainText('read@accessdb');
+    await expect(details.getByRole('table', { name: /Every privilege/ })).toContainText(
+      'accessdb.reports',
+    );
+    await expect(page.getByTestId('server-users')).not.toContainText('reporter-password');
+
+    const roles = panel.getByRole('table', { name: 'Roles' });
+    await expect(roles.getByRole('row', { name: /viewer@accessdb/ })).not.toContainText('built-in');
+    await press(panel.getByRole('checkbox', { name: 'Built-in roles too' }), 'Space');
+    await expect(roles.getByRole('row', { name: /^read@accessdb/ })).toContainText('built-in');
+  } finally {
+    await db.command({ dropUser: 'reporter' });
+    await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;

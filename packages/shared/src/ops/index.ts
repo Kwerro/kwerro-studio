@@ -2,3 +2,4 @@
 
 export * from './current-ops';
 export * from './server-status';
+export * from './access';

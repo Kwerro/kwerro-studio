@@ -71,6 +71,12 @@ import {
 } from '../ops/current-ops';
 import { ServerStatusRequestSchema, ServerStatusResponseSchema } from '../ops/server-status';
 import {
+  RolesRequestSchema,
+  RolesResponseSchema,
+  UsersRequestSchema,
+  UsersResponseSchema,
+} from '../ops/access';
+import {
   IndexPreviewRequestSchema,
   IndexPreviewResponseSchema,
   IndexRunRequestSchema,
@@ -480,6 +486,14 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'access:users': {
+    request: UsersRequestSchema,
+    response: UsersResponseSchema,
+  },
+  'access:roles': {
+    request: RolesRequestSchema,
+    response: RolesResponseSchema,
   },
   'ops:server-status': {
     request: ServerStatusRequestSchema,
