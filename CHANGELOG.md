@@ -285,6 +285,14 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Fixed
 
+- The Shell's process inherited main's whole environment, which may hold secrets such as a
+  `MONGODB_URI` or AWS keys, because Electron reads an empty `env` as none given. It now gets
+  only a marker variable, as the data host does.
+- The Shell's worker thread now has an explicit 8 MB stack. QuickJS's own 256 KB limit needs
+  up to 2 MB of it once V8 has optimized the engine, so runaway recursion is always reported
+  as a `stack overflow` error rather than relying on Node's default. The unit test that failed
+  under load ran on a thread with about 1 MB and now uses a smaller limit; a new integration
+  test checks the real worker with optimized code.
 - Exports keep fields in their stored order, even keys that look like numbers. Relaxed JSON
   and CSV array cells no longer round Int64 values above 2^53.
 - An IPC handler that failed unexpectedly logged the error's message, which could quote a file

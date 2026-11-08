@@ -128,10 +128,11 @@ impact, should be reported to those projects.
   - It has no Node.js, `require`, file system, network or timers, only the shell's own
     functions. Its memory is capped at 256 MB by a bounded WebAssembly memory, and each input
     stops after 10 minutes; Stop interrupts busy code from another thread.
-  - The process holds no connection and no credential. Every database call goes to main as one
-    of a fixed list of operations; main treats the process as untrusted, checks every message
-    with Zod, and ends the process for one that does not fit. Nothing is looked up by a name
-    the shell sends.
+  - The process holds no connection and no credential. Its environment holds one variable of
+    Burrowly's, none of main's, and its output is discarded. Every database call goes to main
+    as one of a fixed list of operations; main treats the process as untrusted, checks every
+    message with Zod, and ends the process for one that does not fit. Nothing is looked up by
+    a name the shell sends.
   - Main runs the calls with the same rules as Script mode. Commands go through the shell's
     command table, which checks each command's name and every field. Read-only connections get
     only reads, refused before anything is sent, and commands not in the table are refused on

@@ -5,15 +5,16 @@ import { utilityProcess } from 'electron';
 import type { ShellChild } from './shell-process';
 
 /**
- * Starts a shell host as an Electron utility process. It gets an empty
- * environment, because main's may hold secrets (a `MONGODB_URI`, AWS keys),
- * and no output streams. It never receives credentials; in later slices its
- * database calls come back to main.
+ * Starts a shell host as an Electron utility process, with no output streams
+ * and none of main's environment, which may hold secrets (a `MONGODB_URI`,
+ * AWS keys). The variable matters: Electron reads an empty `env` as "not
+ * given", and the child then inherits everything. The host never receives
+ * credentials; its database calls come back to main.
  */
 export function forkShellHost(): ShellChild {
   const child = utilityProcess.fork(join(__dirname, 'shell-host.js'), [], {
     serviceName: 'Burrowly Shell',
-    env: {},
+    env: { BURROWLY_SHELL_HOST: '1' },
     stdio: 'ignore',
   });
   return {
