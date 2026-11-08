@@ -113,6 +113,16 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   compare-and-set on the old values, over replacing documents.
 - The renderer never names a file to write: main shows the Save or Open dialog and works only
   with the path the user chose there.
+- Explain output is read by `readExplain` in `packages/core/src/query/explain-plan.ts`, tested
+  on fixtures recorded from real servers in `explain-fixtures/` (loaded as text with `?raw`).
+  A new shape gets a recorded fixture, with `serverInfo`, `serverParameters`, `command`,
+  `host` and the cluster's time removed, never a hand-written one alone.
+- Anything that reads `$currentOp` goes through `ReadOperations.passwordGate`, and anything
+  that shows an operation's command goes through `toOperation` in
+  `apps/desktop/src/main/ops/ops-service.ts`, which drops commands that may hold a password.
+- GridFS bytes cross the data host only as `{ n, data }` pieces (`gridfs-pieces.ts` in core);
+  chunks are checked in main. Changes there run the leak suite and the manual checklist
+  [docs/manual-testing/analysis-ops.md](docs/manual-testing/analysis-ops.md).
 
 ## Dependencies
 

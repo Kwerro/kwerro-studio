@@ -520,7 +520,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 > - **Explain.**
 >   - `find` and `aggregate` are explained through the cursor's `explain` with the verbosity and the time limit. `count` and `distinct` use the `explain` command, written out in the code.
 >   - Explaining a pipeline that writes is refused, never run, and never sent to the write dialog.
->   - `explainSummary` in `packages/core` reads the plans of the classic engine, the slot-based engine (`explainVersion` "2"), sharded clusters and pipelines with a `$cursor` stage. The viewer shows the stage tree with counts and times, the totals, a warning on a collection scan and the rejected plans, with the raw output a click away. Milestone 9's visual viewer replaces it.
+>   - `explainSummary` in `packages/core` reads the plans of the classic engine, the slot-based engine (`explainVersion` "2"), sharded clusters and pipelines with a `$cursor` stage. The viewer shows the stage tree with counts and times, the totals, a warning on a collection scan and the rejected plans, with the raw output a click away. Milestone 9's visual viewer replaced it, with `readExplain`.
 > - **Change streams.**
 >   - A `WatchService` in main opens `watch(…)` and `db.watch(…)` and pushes events in batches through `script:watch-events`, at most every 250 ms and at most 4 MB each. Its limits:
 >     - 4 streams per connection
@@ -654,7 +654,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - Checklist for what CI cannot cover: [docs/manual-testing/script-methods.md](docs/manual-testing/script-methods.md).
 > - **Known limitations:**
 >   - Script writes cannot be undone; single-document undo stays with the document editor.
->   - Index builds show no progress; Milestone 9's index management may add it.
+>   - Index builds show no progress here; Milestone 9's Indexes section shows it.
 >   - Atlas Search index writes, writes on sharded clusters and servers before 6.0 are not covered by CI; see the manual checklist.
 >   - A `comment` on writes, which Stop relies on, needs MongoDB 4.4 or later.
 >   - `killOp` of another user's operation needs the right to see and kill it; otherwise the preview cannot describe it and the server refuses.
@@ -814,11 +814,58 @@ Import, export, dump and restore, with Burrowly's own readers and writers on the
 >   - Memory is bounded by design, not by a cap: Electron's heap flags do not limit a utility process.
 >   - Not verified by hand on Windows and Linux, nor against sharded clusters or Atlas; see the manual checklist.
 
-### Milestone 9: Analysis and ops
-- [ ] Visual **explain plan** viewer (Milestone 6.5 has a minimal one: stage tree, totals and raw output)
-- [ ] Index management (create, drop, hide, TTL, partial)
-- [ ] Schema analysis (field types, frequency, value distribution)
-- [ ] GridFS browser; users and roles viewer; server status and current ops
+### Milestone 9: Analysis and ops ✅ (completed 2026-11-09)
+Explain plans, index management, schema analysis, a server tab and a GridFS browser, all free (§4). The research and the shapes servers write are in [docs/research/analysis-ops.md](docs/research/analysis-ops.md).
+
+- [x] **Visual explain plan viewer:** a graph of stages, top down, each with what it returned, read and took, walked by the keyboard, with a details pane; collection scans, many read per document returned, sorts in memory, spills and hot stages marked; the plans set aside, or every plan tried with its trial numbers; two plans compared. Classic and slot-based plans (with numbers per stage), pipelines, sharded finds and pipelines. Opened from Query, Aggregation, Script mode and the Shell.
+- [x] **Index management:** create (single, compound, multikey, text, 2dsphere, 2d, hashed, wildcard; unique, sparse, partial, TTL, collation, hidden), drop with the name typed, hide, show, add or change a TTL; builds with progress and Stop.
+- [x] **Schema analysis:** a sample described path by path: presence, types, most common values, distinct counts, ranges with histograms, and lengths.
+- [x] **GridFS browser; users and roles viewer; server status and current ops:** a Files section for buckets (preview, save, upload, delete); a server tab with status, current operations (and Kill) and users and roles.
+
+> **Notes (2026-11-09):**
+> - **Decisions** (all approved in the plan).
+>   - No layout or chart library: plans are trees, drawn by a tidy layout in core (`layoutPlan`) as HTML boxes over SVG edges; schema bars and histograms are CSS.
+>   - Image previews use `data:` URLs, which the Content-Security-Policy already allowed, for PNG, JPEG, GIF and WebP known by their first bytes, never SVG. The CSP is unchanged.
+>   - Dropping an index needs its name typed, more than Script mode's click, because a click in a list misfires more easily than a written statement.
+>   - Current operations keep their commands' values (masked in the UI until shown, never logged); any command that may hold a password is dropped whole in main.
+>   - The shell host's environment leak and the flaky recursion test were fixed first, on their own branch (PR #34).
+> - **New dependencies:** none.
+> - **New IPC:**
+>   - `edit:index-preview` and `edit:index-run` (index changes; Stop is `edit:cancel`), `edit:kill-op`, `edit:gridfs-delete`.
+>   - `ops:current`, `ops:server-status`, `access:users`, `access:roles`, `schema:analyze` (`query.analyzeSchema` in the preload).
+>   - `gridfs:choose-file`, `gridfs:upload`, `gridfs:download`, `gridfs:preview`. New job kinds `gridfsUpload` and `gridfsDownload` on the existing `jobs:progress`; no new push event.
+>   - Explain from Query and Aggregation uses the existing `script:run`.
+>   - No change to the CSP or credential handling.
+> - **Explain.**
+>   - `readExplain` (core) replaces `explainSummary`. It reads classic plans, slot-based plans joined to the engine's own stages by `planNodeId` (found by probing 8.2; not documented), pipelines, sharded finds (`SHARD_MERGE` over each shard) and sharded pipelines (each shard's explain under the merge, then the merging part).
+>   - "Many read per document returned" is judged per query plan, below grouping and counting stages, which read many by design; a stage is hot when its own time is at least 5 ms and a quarter of the whole.
+>   - Fixtures are recorded from real 7.0.30 and 8.2.6 servers and an 8.2.6 cluster of two shards, without host names, and load as text: as JSON modules they made the type check take minutes.
+> - **Indexes.**
+>   - Specs are typed (`IndexSpecSchema`); their documents are literal text parsed again in main; `checkIndexSpec` refuses what no server builds. Keys go as a Map, so fields keep their order. TTL changes use `collMod` (adding one needs MongoDB 5.1). Index refusals show the server's reason.
+>   - On 8.2.6 a build shows in `$currentOp` as the client's waiting command and the server's own build (`IndexBuildsCoordinatorMongod-N`), which copies the command and its comment and reports `progress` and a phase. `indexBuilds` joins them; Stop on Burrowly's own uses its request id, on another client's kills the waiting command after a confirmation.
+> - **Server tab.**
+>   - Status polls by hand or every 2 to 30 s, never while hidden; rates come from two polls of the same server, none across a restart. `process` is the binary's name, so mongos is recognised by its prefix.
+>   - Operations come from `$currentOp` with `allUsers`, falling back to the user's own when refused; killOp reads the operation again and refuses one that ended or changed.
+>   - `usersInfo` refuses privileges and authentication restrictions when listing many users, so those come one user at a time, in the details. Custom data is not asked for.
+> - **Schema analysis** runs in main: 1,000 paths, 200 values counted and 1,000 told apart per path, 1,000 numbers kept per path for its histogram, values cut at 100 characters, and a 32 MB budget after which only types are counted. Measured: 10,000 documents of 100 fields of unique strings took about 13 MB of heap. `$sample`'s repeats are counted once.
+> - **GridFS.** Chunks cross the data host as `{ n, data }` BSON pieces in a fixed layout; the host protocol is unchanged. Downloads check every chunk in main and write a `.partial` file renamed only once whole; uploads write chunks batch by batch, then the file's document, with the spec's two indexes first, and remove what they wrote if they fail or are stopped. Deleting several files needs the bucket's name typed.
+> - **Built differently from the plan:**
+>   - Users' authentication restrictions are shown in the details only (the server's limit above).
+>   - Errors of damaged GridFS files use the existing `INVALID_RESPONSE` code rather than a new one, so the IPC error codes are unchanged.
+>   - Cleaning up a failed upload's chunks is the one write not refused on a connection that turned read-only: it only takes back what the upload wrote.
+> - **Tests.**
+>   - Unit tests for the explain reader, layout, keyboard moves and comparison; index specs; build grouping; server status summaries and rates; masked commands; the schema analyzer; GridFS pieces; operation summaries and password detection.
+>   - Integration tests against real servers (with users, and with test commands for failpoints): every index change, a held build stopped and found by request id, current operations with filters and a user who sees only their own, another client's `updateUser` caught and its password in no response, the gate, killOp, server status, users and roles without credentials, schema analysis, GridFS byte for byte (also files the driver wrote), damaged files, Stop and read-only leaving nothing, previews and deletes, and the leak suite.
+>   - Break proofs: every safety guard was broken once and failed a test, after a passing baseline; three GridFS breaks first passed unnoticed and got tests of their own.
+>   - E2E: explaining by the keyboard and comparing, a pipeline's plan, building, hiding, expiring and dropping an index, the server tab with a slow query killed, users and roles from a database's menu, a schema analysis, and a GridFS bucket by the keyboard.
+>   - Checklist for what CI cannot cover: [docs/manual-testing/analysis-ops.md](docs/manual-testing/analysis-ops.md).
+> - **Known limitations:**
+>   - The status of each shard behind mongos needs a connection to that shard.
+>   - A build's progress needs the right to list operations; without it, builds by others are not seen.
+>   - Schema analysis describes a sample, not every document; `$sample` on a view or with a filter reads the matching documents in full first.
+>   - GridFS files are not renamed and their metadata is not edited from the Files section (the documents can be edited in `<bucket>.files`); a bucket is not created empty.
+>   - Image previews are limited to 4 MB, text previews to the first 256 KiB.
+>   - Not verified by hand on Windows and Linux, nor on Atlas or a sharded cluster through the app; see the manual checklist.
 
 ### Milestone 10: Polish and release
 - [ ] Themes (light, dark, system), keyboard shortcuts, command palette

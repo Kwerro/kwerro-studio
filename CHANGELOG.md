@@ -8,6 +8,32 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 9: Analysis and ops.**
+  - **Explain plans** drawn as a graph of stages, top down, each with what it returned, read
+    and took, walked by the keyboard, with a details pane. Collection scans, many documents
+    read per document returned, sorts in memory, spills to disk and hot stages are marked.
+    "Other plans" shows the plans the server set aside, or every plan tried with its trial
+    numbers. Two explains of a tab can be compared. Reads classic and slot-based plans (with
+    numbers per stage), pipelines, sharded finds and sharded pipelines. Explain is now a
+    button (and Ctrl/Cmd+Shift+E) in the query bar and the Aggregation section, as well as in
+    Script mode and the Shell.
+  - **Index management** in the Indexes section: new indexes of every kind (ascending,
+    descending, text, 2dsphere, 2d, hashed, wildcard; compound, multikey) with unique, sparse,
+    hidden, TTL, partial filter, collation, wildcard projection and text options, checked as
+    typed and shown as Script mode writes them; hide, show, add or change a TTL, and drop with
+    the name typed. Builds show their phase and progress, Burrowly's and other clients', with
+    Stop.
+  - **Schema analysis** in a new Schema section: a sample of 100, 1,000 or 10,000 documents
+    (or of what the query's filter matches) described path by path: presence, types, the most
+    common values, distinct counts, number and date ranges with histograms, and string and
+    array lengths.
+  - **A server tab** per connection: server status (readable, polled at a chosen interval,
+    with rates per second and the raw reply), current operations (filtered, with values
+    masked until shown, and Kill after a confirmation), and users and roles (across databases
+    or one, with inherited roles and privileges, built-in roles marked, never credentials).
+  - **A GridFS browser** in a new Files section of `<bucket>.files`: list, filter and page
+    files; preview text and images; save and upload as jobs with progress and Stop, leaving
+    no partial file on disk or in the bucket; delete, several with the bucket's name typed.
 - **Milestone 8: Data movement.** Import, export, dump and restore, with Burrowly's own
   readers and writers. No MongoDB tool is needed, and dumps work with `mongodump` and
   `mongorestore` both ways.

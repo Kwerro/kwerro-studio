@@ -1,8 +1,7 @@
 # Analysis and ops (Milestone 9): research
 
-Status: **plan approved 2026-11-08**. This note records what the plan rests on: what servers
-write, measured where it could be, and what each decision costs. Sections are filled as the
-slices that need them are built.
+Status: **built 2026-11-09** (Milestone 9). This note records what the plan rested on: what
+servers write, measured where it could be, and what each decision costs.
 
 Date: 2026-11-08. MongoDB 7.0.30 and 8.2.6 (standalone), and an 8.2.6 sharded cluster of two
 one-node shards; `mongodb` driver 7.8, Electron 45.
@@ -100,6 +99,54 @@ browser, and drawn as SVG. The candidates considered and not needed:
 - `elkjs` (EPL-2.0), not on the license allowlist.
 
 A plan is cut at 2,000 nodes (an `$or` with very many branches) and says so.
+
+## 2. Indexes
+
+- **Builds in `$currentOp`** (8.2.6, a build of 1,000,000 documents polled every 25 ms): two
+  operations on the collection's namespace.
+  - The client's `createIndexes` command, which waits.
+  - The server's own build: `desc` `IndexBuildsCoordinatorMongod-<n>`, no client, a copy of
+    the command with its index names and comment, `progress: { done, total }`, and a `msg`
+    naming the phase with its count repeated, such as `Index Build: scanning collection Index
+Build: scanning collection: 300/1000 30%`.
+  - Killing the waiting command aborts the build and leaves no index (as Milestone 6.5 found
+    with a failpoint).
+- **TTL:** `collMod` with `index: { name, expireAfterSeconds }` changes a TTL, and from MongoDB
+  5.1 adds one to a plain one-field index
+  ([TTL indexes](https://www.mongodb.com/docs/manual/core/index-ttl/)).
+- **Views** have no indexes: `listIndexes` on one fails with code 166.
+
+## 3. Current operations, server status, users and roles
+
+- **Passwords:** Milestone 7.5 found that `$currentOp` shows `pwd` in plain text while the
+  server hashes it. An integration test here runs another client's `updateUser` in a loop and
+  catches it running in every run; its command is dropped whole in main.
+- **Scope:** `$currentOp` with `allUsers: true` needs the right to see others' operations; a
+  user without it gets code 13 and is shown their own (`allUsers: false`). Through mongos,
+  operations carry their shard and an opid `shard:<n>`.
+- **serverStatus** answers about 100 KB on 8.2.6. Its `process` is the binary's name
+  (`mongod-arm64-darwin-8.2.6` under the test server), so mongos is recognised by prefix.
+- **usersInfo** refuses `showPrivileges` and `showAuthenticationRestrictions` when it lists
+  more than one user; both are read for one user at a time.
+
+## 4. Schema analysis
+
+- `$sample` may return a document twice; repeats are counted once
+  ([`$sample`](https://www.mongodb.com/docs/manual/reference/operator/aggregation/sample/)).
+- Measured on macOS arm64: 10,000 documents of 100 fields of unique 80-character strings took
+  about 13 MB of heap, with a response of about 120 KB; the per-path caps bind before the
+  32 MB budget.
+
+## 5. GridFS
+
+- A bucket is `<name>.files` and `<name>.chunks`; chunks `{ files_id, n, data }`, numbered from
+  0, each the file's `chunkSize` but the last. The spec's indexes are `{ filename: 1,
+uploadDate: 1 }` and a unique `{ files_id: 1, n: 1 }`. A file's document is written last and
+  deleted first, so a listed file always has its bytes.
+- Files the driver's own `GridFSBucket` writes are read byte for byte, and Burrowly's are read
+  by it (integration tests both ways).
+- Previews: the CSP has allowed `img-src 'self' data:` since Milestone 0, so images are shown
+  as data URLs with no change to it. SVG is never treated as an image.
 
 ## Appendix: reproducing the explain fixtures
 
