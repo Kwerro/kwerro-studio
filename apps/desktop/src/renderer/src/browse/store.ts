@@ -31,6 +31,7 @@ export const collectionSections = [
   'indexes',
   'schema',
   'validation',
+  'files',
 ] as const;
 export type CollectionSection = (typeof collectionSections)[number];
 

@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { BSON, Double, Long, MongoClient, type Document } from 'mongodb';
+import { BSON, Double, GridFSBucket, Long, MongoClient, type Document } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -2723,6 +2723,80 @@ test('analyses a collection’s schema by the keyboard: types, presence and valu
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
+  }
+});
+
+test('browses a GridFS bucket by the keyboard: preview, save, upload and delete', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-gridfs-'));
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('gridfsdb');
+  const stored = new GridFSBucket(db);
+  const notes = 'first line\nsecond line\n';
+  await new Promise<void>((resolve, reject) => {
+    const upload = stored.openUploadStream('notes.txt');
+    upload.once('finish', () => resolve());
+    upload.once('error', reject);
+    upload.end(Buffer.from(notes));
+  });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('GridFS UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /GridFS UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^gridfsdb/ });
+    await expect(database).toBeVisible();
+    await press(database, 'ArrowRight');
+    await press(tree.getByRole('treeitem', { name: /^fs\.chunks/ }), 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Open as GridFS bucket' }));
+    const files = page.getByTestId('files-panel');
+    const table = files.getByRole('table', { name: 'Files' });
+    await expect(table.getByRole('row', { name: /notes\.txt/ })).toContainText('23 byte');
+
+    // Preview shows its text; Save writes it to the place chosen.
+    await press(table.getByRole('button', { name: 'Preview notes.txt' }));
+    const preview = page.getByRole('dialog', { name: 'Preview of notes.txt' });
+    await expect(preview.getByTestId('file-preview')).toContainText('second line');
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+    const saved = join(dir, 'saved.txt');
+    await answerSaveDialog(saved);
+    await press(table.getByRole('button', { name: 'Save notes.txt' }));
+    const job = files.getByTestId('file-job').first();
+    await expect(job.getByTestId('file-job-state')).toHaveText('Done');
+    expect(readFileSync(saved, 'utf8')).toBe(notes);
+
+    // Upload a file, named in the bucket as typed.
+    const local = join(dir, 'report.bin');
+    writeFileSync(local, Buffer.alloc(300 * 1024, 7));
+    await answerOpenDialog(local);
+    await press(files.getByRole('button', { name: 'Upload…' }));
+    const upload = page.getByRole('dialog', { name: 'Upload a file' });
+    await upload.getByRole('textbox', { name: 'Name in the bucket' }).fill('report-2026.bin');
+    await press(upload.getByRole('button', { name: 'Upload…' }));
+    await expect(upload).toBeHidden();
+    await expect(table.getByRole('row', { name: /report-2026\.bin/ })).toContainText('300 kB');
+    expect(await db.collection('fs.chunks').countDocuments()).toBe(3);
+
+    // Deleting one asks first, then takes its document and chunks.
+    await press(table.getByRole('button', { name: 'Delete report-2026.bin' }));
+    await press(
+      page
+        .getByRole('alertdialog')
+        .or(page.getByRole('dialog'))
+        .getByRole('button', { name: 'Delete' }),
+    );
+    await expect(table.getByRole('row', { name: /report-2026\.bin/ })).toHaveCount(0);
+    expect(await db.collection('fs.chunks').countDocuments()).toBe(1);
+  } finally {
+    await db.dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

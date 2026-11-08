@@ -16,6 +16,7 @@ import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
+import { bucketOfEither } from './gridfs-buckets';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -182,6 +183,22 @@ export function NavigatorTree({
             label: t('tree.openAggregation'),
             onSelect: () => openTab(target(row), { section: 'aggregation' }),
           },
+          ...(bucketOfEither(row.collection.name) !== null
+            ? [
+                {
+                  label: t('tree.openBucket'),
+                  onSelect: () =>
+                    openTab(
+                      {
+                        ...target(row),
+                        collection: `${bucketOfEither(row.collection.name) ?? ''}.files`,
+                        type: 'collection' as const,
+                      },
+                      { section: 'files' },
+                    ),
+                },
+              ]
+            : []),
           dumpItem(row.connectionId, row.database, row.collection.name),
           restoreItem(
             {

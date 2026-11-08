@@ -48,6 +48,8 @@ import {
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
 import { SchemaPanel } from './schema-panel';
+import { FilesPanel } from './files-panel';
+import { bucketOf } from './gridfs-buckets';
 import { AddValueDialog } from '../edit/add-value-dialog';
 import { EditDocumentDialog } from '../edit/edit-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
@@ -146,11 +148,13 @@ function Sections({ tab }: { tab: CollectionTab }) {
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4">
         <TabsList aria-label={t('section.label')} className="flex-1 border-b-0!">
-          {collectionSections.map((section) => (
-            <TabsTrigger key={section} value={section}>
-              {t(`section.${section}`)}
-            </TabsTrigger>
-          ))}
+          {collectionSections
+            .filter((section) => section !== 'files' || bucketOf(tab.collection) !== null)
+            .map((section) => (
+              <TabsTrigger key={section} value={section}>
+                {t(`section.${section}`)}
+              </TabsTrigger>
+            ))}
         </TabsList>
         <Button
           size="sm"
@@ -179,6 +183,9 @@ function Sections({ tab }: { tab: CollectionTab }) {
       </TabsContent>
       <TabsContent value="schema" className={panelClass}>
         <SchemaPanel tab={tab} />
+      </TabsContent>
+      <TabsContent value="files" className={panelClass}>
+        <FilesPanel tab={tab} />
       </TabsContent>
       <TabsContent value="validation" className={panelClass}>
         <ValidationPanel tab={tab} />
