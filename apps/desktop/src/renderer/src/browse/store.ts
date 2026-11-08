@@ -29,6 +29,7 @@ export const collectionSections = [
   'aggregation',
   'stats',
   'indexes',
+  'schema',
   'validation',
 ] as const;
 export type CollectionSection = (typeof collectionSections)[number];

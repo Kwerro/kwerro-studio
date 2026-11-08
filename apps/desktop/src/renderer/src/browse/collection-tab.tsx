@@ -47,6 +47,7 @@ import {
   type DocumentPage,
 } from './document-queries';
 import { IndexesPanel, StatsPanel, ValidationPanel } from './collection-panels';
+import { SchemaPanel } from './schema-panel';
 import { AddValueDialog } from '../edit/add-value-dialog';
 import { EditDocumentDialog } from '../edit/edit-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
@@ -175,6 +176,9 @@ function Sections({ tab }: { tab: CollectionTab }) {
       </TabsContent>
       <TabsContent value="indexes" className={panelClass}>
         <IndexesPanel tab={tab} />
+      </TabsContent>
+      <TabsContent value="schema" className={panelClass}>
+        <SchemaPanel tab={tab} />
       </TabsContent>
       <TabsContent value="validation" className={panelClass}>
         <ValidationPanel tab={tab} />

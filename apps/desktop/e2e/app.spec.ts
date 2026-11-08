@@ -2670,6 +2670,61 @@ test('shows a database’s users and roles from its menu, built-in roles marked'
   }
 });
 
+test('analyses a collection’s schema by the keyboard: types, presence and values', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const people = seed.db('schemadb').collection<{ _id: number }>('people');
+  await people.insertMany(
+    Array.from({ length: 50 }, (_, i) => ({
+      _id: i,
+      status: i % 5 === 0 ? 'paused' : 'active',
+      age: i % 10 === 0 ? 'unknown' : 20 + i,
+      ...(i % 2 === 0 && { nickname: `n${i}` }),
+    })),
+  );
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Schema UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Schema UI/, 'schemadb', 'people');
+    const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+    await press(sections.getByRole('tab', { name: 'Schema' }));
+    const schema = panel.getByTestId('schema-panel');
+    await schema.getByRole('combobox', { name: 'Sample' }).selectOption('100');
+    await press(schema.getByRole('button', { name: 'Analyze' }));
+    await expect(schema.getByTestId('schema-summary')).toHaveText(
+      '50 documents sampled; 4 fields.',
+    );
+    await expect(schema).toContainText('fewer documents than the sample size');
+
+    const fields = schema.getByTestId('schema-field');
+    const age = fields.filter({ has: page.getByRole('button', { name: 'age', exact: true }) });
+    await expect(age).toContainText('int 90%');
+    await expect(age).toContainText('string 10%');
+    await expect(
+      fields.filter({ has: page.getByRole('button', { name: 'nickname', exact: true }) }),
+    ).toContainText('50%');
+
+    const status = fields.filter({
+      has: page.getByRole('button', { name: 'status', exact: true }),
+    });
+    await press(status.getByRole('button', { name: 'status', exact: true }));
+    const top = status.getByRole('region', { name: 'Most common values' });
+    await expect(top).toContainText('active');
+    await expect(top).toContainText('40');
+    await expect(top).toContainText('2 distinct');
+    await press(age.getByRole('button', { name: 'age', exact: true }));
+    await expect(age.getByRole('region', { name: 'Numbers' })).toContainText('From 21 to 69');
+  } finally {
+    await seed.db('schemadb').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
 test('stops an import, says what stayed, and finds a running one again after a reload', async () => {
   const TOTAL = 600_000;
   const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
