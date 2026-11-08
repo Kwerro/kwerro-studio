@@ -5,7 +5,15 @@ import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
 import { DataPositionSchema } from './host-protocol';
 
 /** A check reads a whole file as an import would, and writes nothing. */
-export const jobKinds = ['export', 'import', 'check', 'dump', 'restore'] as const;
+export const jobKinds = [
+  'export',
+  'import',
+  'check',
+  'dump',
+  'restore',
+  'gridfsUpload',
+  'gridfsDownload',
+] as const;
 export type JobKind = (typeof jobKinds)[number];
 
 export const jobStates = ['running', 'cancelling', 'succeeded', 'failed', 'cancelled'] as const;

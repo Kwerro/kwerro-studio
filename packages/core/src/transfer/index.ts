@@ -16,3 +16,4 @@ export * from './file-error';
 export * from './json-document';
 export * from './json-splitter';
 export * from './text-chunks';
+export * from './gridfs-pieces';

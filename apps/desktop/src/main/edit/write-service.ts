@@ -43,6 +43,8 @@ import {
   type UndoOutcome,
   type UpdateDocumentResponse,
   type UpdateOutcome,
+  type GridfsDeleteRequest,
+  type GridfsDeleteResponse,
   type IndexPreviewRequest,
   type KillOpRequest,
   type KillOpResponse,
@@ -96,6 +98,13 @@ const DOCUMENT_EDITS_MIN_WIRE_VERSION = 13;
 const BUCKETS_PREFIX = 'system.buckets.';
 
 const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit' };
+/** Where a GridFS write goes. */
+export interface GridfsTarget {
+  connectionId: string;
+  database: string;
+  bucket: string;
+}
+
 /** Index changes: the server's reason for refusing one is shown, as it is about the index. */
 const INDEX_ERRORS: OperationErrors = { toError: toIndexError, logPrefix: 'edit' };
 /** Previews read with the user's filter: the server's refusal of the filter is shown. */
@@ -1166,6 +1175,114 @@ export class WriteService {
     } finally {
       this.runs.delete(requestId);
     }
+  }
+
+  /**
+   * Makes a bucket ready for an upload: the two indexes the GridFS spec asks
+   * for, which the server keeps as they are when they exist. Refused on
+   * read-only connections.
+   */
+  async gridfsPrepare({ connectionId, database, bucket }: GridfsTarget): Promise<void> {
+    await this.write('gridfs_prepare', connectionId, async (client) => {
+      const db = client.db(database);
+      await db.command({
+        createIndexes: `${bucket}.files`,
+        indexes: [{ key: { filename: 1, uploadDate: 1 }, name: 'filename_1_uploadDate_1' }],
+        maxTimeMS: this.maxTimeMs,
+      });
+      await db.command({
+        createIndexes: `${bucket}.chunks`,
+        indexes: [{ key: { files_id: 1, n: 1 }, name: 'files_id_1_n_1', unique: true }],
+        maxTimeMS: this.maxTimeMs,
+      });
+    });
+  }
+
+  /**
+   * Writes a batch of an upload's chunks, in order. The saved profile is read
+   * again each time, so turning on read-only stops an upload at its next batch.
+   */
+  async gridfsChunks(target: GridfsTarget & { jobId: string }, chunks: Document[]): Promise<void> {
+    await this.write('gridfs_chunks', target.connectionId, async (client) => {
+      await client
+        .db(target.database)
+        .collection(`${target.bucket}.chunks`)
+        .insertMany(chunks, { ordered: true, comment: `burrowly-gridfs:${target.jobId}` });
+    });
+  }
+
+  /** Writes an upload's file document, last, once every chunk is in. */
+  async gridfsFile(target: GridfsTarget & { jobId: string }, file: Document): Promise<void> {
+    await this.write('gridfs_file', target.connectionId, async (client) => {
+      await client
+        .db(target.database)
+        .collection(`${target.bucket}.files`)
+        .insertOne(file, { comment: `burrowly-gridfs:${target.jobId}` });
+    });
+  }
+
+  /**
+   * Removes the chunks of an upload that did not finish, so no partial file
+   * is left. It is the one write not refused on read-only connections: it
+   * only takes back what the upload itself wrote.
+   */
+  async gridfsAbandon(target: GridfsTarget, fileId: unknown): Promise<void> {
+    await this.options.operations.run(
+      'gridfs_abandon',
+      target.connectionId,
+      async (client) => {
+        await client
+          .db(target.database)
+          .collection(`${target.bucket}.chunks`)
+          .deleteMany({ files_id: { $eq: fileId } }, { maxTimeMS: this.maxTimeMs });
+      },
+      undefined,
+      WRITE_ERRORS,
+    );
+  }
+
+  /**
+   * Deletes files from a bucket: each one's document first, then its chunks,
+   * as the GridFS spec says, so a file is never listed without its bytes.
+   * Every file must exist; several need the bucket's name typed.
+   */
+  async gridfsDelete(request: GridfsDeleteRequest): Promise<GridfsDeleteResponse> {
+    const { connectionId, database, bucket, fileIds, confirmation } = request;
+    if (fileIds.length > 1 && confirmation !== bucket) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the bucket's name, ${bucket}, to delete ${fileIds.length} files.`,
+      );
+    }
+    const ids = fileIds.map((text) => {
+      try {
+        return BSON.EJSON.parse(text, { relaxed: false }) as unknown;
+      } catch {
+        throw new UserFacingError('INVALID_REQUEST', 'A file id is not valid.');
+      }
+    });
+    const response = await this.write('gridfs_delete', connectionId, async (client) => {
+      const db = client.db(database);
+      const files = db.collection(`${bucket}.files`);
+      const found = await files.countDocuments({ _id: { $in: ids } } as Document, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      if (found !== ids.length) {
+        throw new UserFacingError(
+          'NOT_FOUND',
+          'A file to delete no longer exists. Refresh the list.',
+        );
+      }
+      const removed = await files.deleteMany({ _id: { $in: ids } } as Document, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      const chunks = await db
+        .collection(`${bucket}.chunks`)
+        .deleteMany({ files_id: { $in: ids } }, { maxTimeMS: this.maxTimeMs });
+      return { files: removed.deletedCount, chunks: chunks.deletedCount };
+    });
+    this.options.logger.info('edit.gridfs_deleted', response);
+    return response;
   }
 
   /**

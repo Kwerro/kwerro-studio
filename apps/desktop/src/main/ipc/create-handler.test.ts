@@ -50,6 +50,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     schemaAnalysis: { analyze: vi.fn() },
     ops: { current: vi.fn(), serverStatus: vi.fn() },
     access: { users: vi.fn(), roles: vi.fn() },
+    gridfs: { chooseFile: vi.fn(), upload: vi.fn(), download: vi.fn(), preview: vi.fn() },
     queries: {
       record: vi.fn(() => Promise.resolve()),
       listHistory: vi.fn(),
@@ -82,6 +83,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       indexPreview: vi.fn(),
       indexRun: vi.fn(),
       killOp: vi.fn(),
+      gridfsDelete: vi.fn(),
       cancel: vi.fn(),
       undoList: vi.fn(),
       undo: vi.fn(),

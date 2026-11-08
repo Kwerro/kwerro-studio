@@ -17,6 +17,7 @@ import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
 import type { AccessService } from '../ops/access-service';
+import type { GridfsService } from '../transfer/gridfs-service';
 import type { OpsService } from '../ops/ops-service';
 import type { SchemaAnalysisService } from '../query/schema-analysis';
 import type { SchemaSampler } from '../query/schema-sampler';
@@ -70,6 +71,7 @@ export function createHandlers(deps: {
   schemaAnalysis: Pick<SchemaAnalysisService, 'analyze'>;
   ops: Pick<OpsService, 'current' | 'serverStatus'>;
   access: Pick<AccessService, 'users' | 'roles'>;
+  gridfs: Pick<GridfsService, 'chooseFile' | 'upload' | 'download' | 'preview'>;
   queries: Pick<
     QueryStore,
     | 'record'
@@ -105,6 +107,7 @@ export function createHandlers(deps: {
     | 'indexPreview'
     | 'indexRun'
     | 'killOp'
+    | 'gridfsDelete'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -202,6 +205,10 @@ export function createHandlers(deps: {
     'schema:analyze': (request) => deps.schemaAnalysis.analyze(request),
     'ops:current': (request) => deps.ops.current(request),
     'access:users': (request) => deps.access.users(request),
+    'gridfs:choose-file': () => deps.gridfs.chooseFile(),
+    'gridfs:upload': (request) => deps.gridfs.upload(request),
+    'gridfs:download': (request) => deps.gridfs.download(request),
+    'gridfs:preview': (request) => deps.gridfs.preview(request),
     'access:roles': (request) => deps.access.roles(request),
     'ops:server-status': (request) => deps.ops.serverStatus(request),
     'query:history-list': (request) => deps.queries.listHistory(request),
@@ -266,6 +273,7 @@ export function createHandlers(deps: {
     'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
     'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
     'edit:kill-op': (request) => deps.writes.killOp(request),
+    'edit:gridfs-delete': (request) => deps.writes.gridfsDelete(request),
     'edit:index-preview': (request) => deps.writes.indexPreview(request),
     'edit:index-run': (request) => deps.writes.indexRun(request),
     'edit:script-preview': (request) => deps.writes.scriptPreview(request),

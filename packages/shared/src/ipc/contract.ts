@@ -71,6 +71,17 @@ import {
 } from '../ops/current-ops';
 import { ServerStatusRequestSchema, ServerStatusResponseSchema } from '../ops/server-status';
 import {
+  GridfsChooseFileRequestSchema,
+  GridfsChooseFileResponseSchema,
+  GridfsDeleteRequestSchema,
+  GridfsDeleteResponseSchema,
+  GridfsDownloadRequestSchema,
+  GridfsJobResponseSchema,
+  GridfsPreviewRequestSchema,
+  GridfsPreviewResponseSchema,
+  GridfsUploadRequestSchema,
+} from '../transfer/gridfs';
+import {
   RolesRequestSchema,
   RolesResponseSchema,
   UsersRequestSchema,
@@ -420,6 +431,22 @@ export const ipcContract = {
     request: RestoreRunRequestSchema,
     response: RestoreRunResponseSchema,
   },
+  'gridfs:choose-file': {
+    request: GridfsChooseFileRequestSchema,
+    response: GridfsChooseFileResponseSchema,
+  },
+  'gridfs:upload': {
+    request: GridfsUploadRequestSchema,
+    response: GridfsJobResponseSchema,
+  },
+  'gridfs:download': {
+    request: GridfsDownloadRequestSchema,
+    response: GridfsJobResponseSchema,
+  },
+  'gridfs:preview': {
+    request: GridfsPreviewRequestSchema,
+    response: GridfsPreviewResponseSchema,
+  },
   'jobs:list': {
     request: JobListRequestSchema,
     response: JobListResponseSchema,
@@ -479,6 +506,10 @@ export const ipcContract = {
   'edit:index-run': {
     request: IndexRunRequestSchema,
     response: IndexRunResponseSchema,
+  },
+  'edit:gridfs-delete': {
+    request: GridfsDeleteRequestSchema,
+    response: GridfsDeleteResponseSchema,
   },
   'edit:kill-op': {
     request: KillOpRequestSchema,

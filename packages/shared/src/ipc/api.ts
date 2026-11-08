@@ -30,6 +30,16 @@ import type {
   KillOpResponse,
 } from '../ops/current-ops';
 import type { ServerStatusRequest, ServerStatusResponse } from '../ops/server-status';
+import type {
+  GridfsChooseFileResponse,
+  GridfsDeleteRequest,
+  GridfsDeleteResponse,
+  GridfsDownloadRequest,
+  GridfsJobResponse,
+  GridfsPreviewRequest,
+  GridfsPreviewResponse,
+  GridfsUploadRequest,
+} from '../transfer/gridfs';
 import type { RolesRequest, RolesResponse, UsersRequest, UsersResponse } from '../ops/access';
 import type {
   IndexPreviewRequest,
@@ -344,12 +354,24 @@ export interface BurrowlyApi {
      * when it ended or changed, and on read-only connections.
      */
     killOp(request: KillOpRequest): Promise<KillOpResponse>;
+    /** Deletes GridFS files: documents, then chunks. Several need the bucket's name typed. */
+    gridfsDelete(request: GridfsDeleteRequest): Promise<GridfsDeleteResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */
     undoList(request: UndoListRequest): Promise<UndoListResponse>;
     /** Takes back one change, unless the document changed since. */
     undo(request: UndoRequest): Promise<UndoResponse>;
+  };
+  gridfs: {
+    /** Asks for a file to upload in main's Open dialog; the renderer gets its name and size. */
+    chooseFile(request: Record<string, never>): Promise<GridfsChooseFileResponse>;
+    /** Uploads a chosen file into a bucket, as a job. Refused on read-only connections. */
+    upload(request: GridfsUploadRequest): Promise<GridfsJobResponse>;
+    /** Saves a file through main's Save dialog, as a job. */
+    download(request: GridfsDownloadRequest): Promise<GridfsJobResponse>;
+    /** The start of a file as text, or a small image, to show without saving it. */
+    preview(request: GridfsPreviewRequest): Promise<GridfsPreviewResponse>;
   };
   access: {
     /**
