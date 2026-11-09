@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultConnectionForm } from '../connections/profile';
 import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
+import { DEFAULT_SETTINGS } from '../app/settings';
 import { PING_MESSAGE_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
 
 describe('ipcContract', () => {
@@ -201,5 +202,27 @@ describe('query channels', () => {
     expect(
       response.safeParse({ fields: [unknownType], sampled: 3, truncated: false }).success,
     ).toBe(false);
+  });
+});
+
+describe('settings channels', () => {
+  const set = ipcContract['settings:set'].request;
+
+  it('accepts a change to some settings', () => {
+    expect(set.safeParse({ theme: 'dark' }).success).toBe(true);
+    expect(set.safeParse({ updates: { enabled: true }, crashes: { keep: false } }).success).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['nothing to change', {}],
+    ['an unknown theme', { theme: 'purple' }],
+    ['an unknown setting', { telemetry: true }],
+    ['an unknown key inside a setting', { updates: { enabled: true, channel: 'beta' } }],
+    ['a non-boolean switch', { crashes: { keep: 'yes' } }],
+    ['a whole settings file', { ...DEFAULT_SETTINGS }],
+  ])('refuses %s', (_label, payload) => {
+    expect(set.safeParse(payload).success).toBe(false);
   });
 });

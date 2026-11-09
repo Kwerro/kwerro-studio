@@ -48,6 +48,10 @@ const api: BurrowlyApi = {
   system: {
     ping: (request) => invoke('system:ping', request),
   },
+  settings: {
+    get: () => invoke('settings:get', undefined),
+    set: (patch) => invoke('settings:set', patch),
+  },
   connections: {
     list: () => invoke('connections:list', undefined),
     save: (request) => invoke('connections:save', request),

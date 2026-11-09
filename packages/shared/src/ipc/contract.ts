@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
   CollectionOptionsRequestSchema,
   CollectionOptionsResponseSchema,
@@ -278,6 +279,14 @@ export const ipcContract = {
   'system:ping': {
     request: PingRequestSchema,
     response: PingResponseSchema,
+  },
+  'settings:get': {
+    request: z.undefined(),
+    response: SettingsSchema,
+  },
+  'settings:set': {
+    request: SettingsPatchSchema,
+    response: SettingsSchema,
   },
   'connections:list': {
     request: z.undefined(),

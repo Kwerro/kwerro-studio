@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { Settings, SettingsPatch } from '../app/settings';
 import type {
   CollectionOptionsRequest,
   CollectionOptionsResponse,
@@ -200,6 +201,11 @@ export interface BurrowlyApi {
   };
   system: {
     ping(request: PingRequest): Promise<PingResponse>;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    /** Changes some settings and returns them all. */
+    set(patch: SettingsPatch): Promise<Settings>;
   };
   connections: {
     list(): Promise<ListConnectionsResponse>;

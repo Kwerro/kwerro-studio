@@ -2,7 +2,16 @@
 
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  nativeTheme,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import { AggregateService } from './aggregate/aggregate-service';
 import { exportPipelineCode } from './aggregate/code-export';
 import { PipelineStore } from './aggregate/pipeline-store';
@@ -42,6 +51,8 @@ import {
   gridfsDialogOptions,
 } from './save-file';
 import { createLogger } from './logger';
+import { SettingsStore } from './settings/settings-store';
+import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
 import { openPasswordWindow } from './shell/password-window';
@@ -88,6 +99,8 @@ function createMainWindow(): BrowserWindow {
     minWidth: 800,
     minHeight: 500,
     show: false,
+    // The page's own background, so a dark theme never flashes white while it loads.
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     title: 'Burrowly',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -156,9 +169,22 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     hardenWebContents();
     const userData = app.getPath('userData');
+    // Every window follows nativeTheme: its prefers-color-scheme is what the pages' styles read.
+    const settings = new SettingsStore({
+      file: join(userData, 'settings.json'),
+      logger,
+      onChanged: ({ theme }) => {
+        nativeTheme.themeSource = theme;
+      },
+    });
+    nativeTheme.themeSource = (await settings.get()).theme;
+    nativeTheme.on('updated', () => {
+      const background = windowBackground(nativeTheme.shouldUseDarkColors);
+      for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(background);
+    });
     allowWeakLinuxEncryption(safeStorage, process.platform);
     const secrets = new SecretStore({
       file: join(userData, 'secrets.json'),
@@ -344,6 +370,7 @@ if (!app.requestSingleInstanceLock()) {
           versions: process.versions,
         },
         now: () => new Date(),
+        settings,
         connections,
         sessions,
         openFile: async (purpose) => {

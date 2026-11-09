@@ -133,6 +133,37 @@ test('surfaces a validation error for an invalid request', async () => {
   await expect(page.getByTestId('ping-error')).toContainText('The request was not valid.');
 });
 
+test('follows the chosen theme, and keeps it across a reload', async () => {
+  const page = await app.firstWindow();
+  const setTheme = (theme: 'system' | 'light' | 'dark') =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+      theme,
+    );
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // Playwright answers prefers-color-scheme itself (light) unless told not to.
+  await page.emulateMedia({ colorScheme: null });
+  try {
+    await setTheme('dark');
+    await expect.poll(background).toBe('rgb(20, 19, 31)');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark');
+    await setTheme('light');
+    await expect.poll(background).toBe('rgb(247, 247, 251)');
+    await page.reload();
+    await expect.poll(background).toBe('rgb(247, 247, 251)');
+    expect(
+      await page.evaluate(() =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get(),
+      ),
+    ).toMatchObject({ theme: 'light' });
+  } finally {
+    await setTheme('system');
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+  expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {
@@ -165,6 +196,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'query',
       'restore',
       'script',
+      'settings',
       'shell',
       'system',
     ],
