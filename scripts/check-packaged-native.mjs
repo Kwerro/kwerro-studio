@@ -80,8 +80,23 @@ if (apps.length === 0) {
   console.error(`No unpacked app found under ${releaseDir}. Run \`pnpm package:dir\` first.`);
   process.exit(1);
 }
+/**
+ * The CPU an unpacked Windows or Linux app was built for, from its folder's name
+ * (`win-arm64-unpacked`, `linux-unpacked`...): electron-builder names x64 builds without one.
+ */
+function builtFor(executable) {
+  return /-arm64-unpacked/.test(executable) ? 'arm64' : 'x64';
+}
+
 /** How to run an app: natively, and for a universal macOS app on Apple silicon, as x64 too. */
 function* runners(executable) {
+  if (process.platform !== 'darwin' && builtFor(executable) !== process.arch) {
+    // An x64 runner cannot start an arm64 build (nor Linux the reverse); its own runner checks it.
+    console.log(
+      `Skipped ${executable}: built for ${builtFor(executable)}, not this ${process.arch} machine.`,
+    );
+    return;
+  }
   yield { label: '', command: executable, prefix: [] };
   if (process.platform !== 'darwin' || process.arch !== 'arm64') return;
   let archs;
