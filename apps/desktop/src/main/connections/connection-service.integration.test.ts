@@ -72,7 +72,10 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.closeAll()));
 });
 
-function makeService(saved: { profile: ConnectionProfile; secrets?: ConnectionSecrets }[] = []) {
+function makeService(
+  saved: { profile: ConnectionProfile; secrets?: ConnectionSecrets }[] = [],
+  timeoutMs = 3_000,
+) {
   const byId = new Map(
     saved.map((s) => [s.profile.id, { profile: s.profile, secrets: s.secrets ?? {} }]),
   );
@@ -84,7 +87,7 @@ function makeService(saved: { profile: ConnectionProfile; secrets?: ConnectionSe
     },
     logger: makeLogger(),
     onStateChanged: (state) => states.push(state),
-    timeoutMs: 3_000,
+    timeoutMs,
   });
   services.push(service);
   return { service, states };
@@ -188,7 +191,9 @@ describe('ConnectionService (integration)', () => {
   });
 
   it('reports an unknown host', async () => {
-    const { service } = makeService();
+    // A slow resolver can take longer than 3 s to say a name does not exist, which the
+    // driver would report as a time-out: allow it the time a real connection test has.
+    const { service } = makeService([], 15_000);
     const connection = { ...defaultConnectionForm(), hosts: [{ host: 'burrowly-test.invalid' }] };
     const result = await service.test({
       testId: newId(),
@@ -196,7 +201,7 @@ describe('ConnectionService (integration)', () => {
       secrets: {},
     });
     expect(result).toMatchObject({ ok: false, error: { code: 'HOST_NOT_FOUND' } });
-  });
+  }, 30_000);
 
   it('reports a missing TLS file before touching the network', async () => {
     const { service } = makeService();
