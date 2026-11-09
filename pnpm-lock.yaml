@@ -47,6 +47,9 @@ importers:
       '@burrowly/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@burrowly/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
       '@burrowly/shared':
         specifier: workspace:*
         version: link:../../packages/shared

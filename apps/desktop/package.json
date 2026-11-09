@@ -21,6 +21,7 @@
   "dependencies": {
     "@aws-sdk/credential-providers": "3.1161.0",
     "@burrowly/core": "workspace:*",
+    "@burrowly/plugin-api": "workspace:*",
     "@burrowly/shared": "workspace:*",
     "@burrowly/shell": "workspace:*",
     "@burrowly/ui": "workspace:*",

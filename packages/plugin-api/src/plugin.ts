@@ -20,12 +20,24 @@ export interface CommandContribution {
   run(...args: unknown[]): unknown;
 }
 
+/**
+ * A command with what the command palette shows for it. Burrowly's own
+ * commands take this shape in the palette too, so the two cannot drift apart.
+ */
+export interface CommandDescriptor extends CommandContribution {
+  title: string;
+  /** The group it is listed under, such as "Tabs". */
+  category?: string;
+  /** Its key as the user's platform writes it, such as `Ctrl+Shift+P` or `⇧⌘P`. */
+  keys?: string;
+}
+
 /** The services the host offers to a plugin while it is active. */
 export interface PluginContext {
   readonly pluginId: string;
   readonly apiVersion: string;
   readonly logger: PluginLogger;
-  registerCommand(command: CommandContribution): Disposable;
+  registerCommand(command: CommandContribution | CommandDescriptor): Disposable;
 }
 
 /** The shape of a plugin's `main` module. */

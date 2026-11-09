@@ -2699,6 +2699,72 @@ test('runs app commands from the keyboard: tabs, areas and a new connection', as
   }
 });
 
+test('finds commands and collections in the palette, by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('palette').collection('invoices').insertOne({ n: 1 });
+  await seed.db('palette').collection('customers').insertOne({ n: 2 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Palette UI', false);
+  await page.reload();
+  try {
+    // A command by a few of its letters; the best match is active, Enter runs it.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    const input = palette.getByRole('combobox', { name: 'Type a command' });
+    await expect(input).toBeFocused();
+    await input.fill('newcon');
+    const options = palette.getByRole('option');
+    await expect(options.first()).toHaveText(/New connection/);
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveAttribute('aria-activedescendant', /option-0$/);
+    await expect(palette.getByRole('status')).toHaveText(/result/);
+    await page.keyboard.press('Enter');
+    await expect(palette).toBeHidden();
+    const editor = page.getByRole('dialog', { name: 'New connection' });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+
+    // A command that cannot run now is listed, but Enter does nothing.
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await input.fill('close tab');
+    await expect(options.first()).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter');
+    await expect(palette).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+
+    // Go to: the collections the sidebar has listed.
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const connection = tree.getByRole('treeitem', { name: /Palette UI/ });
+    await press(connection, 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^palette/ });
+    await press(database, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: 'customers', exact: true })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+P');
+    const goTo = page.getByRole('dialog', { name: 'Go to' });
+    const where = goTo.getByRole('combobox');
+    await expect(where).toBeFocused();
+    await where.fill('palinv');
+    await expect(goTo.getByRole('option').first()).toHaveText(/palette\.invoices/);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(goTo).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'palette.invoices' })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+W');
+  } finally {
+    await seed.db('palette').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
 test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
   const seed = new MongoClient(mongod.getUri());
   const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');
