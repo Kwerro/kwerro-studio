@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { release } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -53,6 +54,8 @@ import {
 } from './save-file';
 import { createLogger } from './logger';
 import { buildMenuTemplate } from './menu/app-menu';
+import { crashError, crashProcessOf, crashReason, isCrash } from './crashes/crash-record';
+import { CrashStore } from './crashes/crash-store';
 import { SettingsStore } from './settings/settings-store';
 import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
@@ -183,6 +186,41 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     nativeTheme.themeSource = (await settings.get()).theme;
+    // Crashes are kept on this machine only, without contents; crashReporter is never
+    // started, so no minidump (which holds memory) is written or sent.
+    const crashes = new CrashStore({
+      file: join(userData, 'crashes.json'),
+      logger,
+      keeps: async () => (await settings.get()).crashes.keep,
+      versions: {
+        app: app.getVersion(),
+        electron: process.versions.electron ?? 'unknown',
+        os: `${process.platform} ${release()}`.slice(0, 80),
+        arch: process.arch,
+      },
+    });
+    app.on('render-process-gone', (_event, _contents, { reason, exitCode }) => {
+      if (isCrash(reason)) {
+        void crashes.record({ process: 'renderer', reason: crashReason(reason), exitCode });
+      }
+    });
+    app.on('child-process-gone', (_event, details) => {
+      if (isCrash(details.reason)) {
+        void crashes.record({
+          process: crashProcessOf(details),
+          reason: crashReason(details.reason),
+          exitCode: details.exitCode,
+        });
+      }
+    });
+    process.on('uncaughtExceptionMonitor', (error) => {
+      void crashes.record({
+        process: 'main',
+        reason: 'uncaught',
+        exitCode: null,
+        error: crashError(error),
+      });
+    });
     nativeTheme.on('updated', () => {
       const background = windowBackground(nativeTheme.shouldUseDarkColors);
       for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(background);
@@ -373,6 +411,7 @@ if (!app.requestSingleInstanceLock()) {
         },
         now: () => new Date(),
         settings,
+        crashes,
         connections,
         sessions,
         openFile: async (purpose) => {

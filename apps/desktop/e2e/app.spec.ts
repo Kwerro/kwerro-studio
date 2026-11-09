@@ -218,6 +218,85 @@ test('runs a command chosen in the application menu', async () => {
   await expect(editor).toBeHidden();
 });
 
+test('keeps a crash on this machine only, without a minidump, and reports it only by hand', async () => {
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  const crashes = () =>
+    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.list());
+  const setKeep = (keep: boolean) =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+          crashes: { keep: value },
+        }),
+      keep,
+    );
+  // A window of its own crashes, as a renderer would.
+  const crashAWindow = () =>
+    app.evaluate(async ({ BrowserWindow }) => {
+      const window = new BrowserWindow({ show: false });
+      const gone = new Promise((resolve) =>
+        window.webContents.once('render-process-gone', resolve),
+      );
+      void window.loadURL('chrome://crash').catch(() => undefined);
+      await gone;
+      window.destroy();
+    });
+  // Report on GitHub opens the browser through main; catch the address instead.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as { opened?: string[] }).opened = opened;
+    shell.openExternal = (url: string) => {
+      opened.push(url);
+      return Promise.resolve();
+    };
+  });
+  await page.evaluate(() =>
+    (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.delete({ all: true }),
+  );
+  try {
+    await crashAWindow();
+    await expect.poll(async () => (await crashes()).crashes.length).toBe(1);
+    const [entry] = (await crashes()).crashes;
+    expect(entry).toMatchObject({ process: 'renderer', reason: 'crashed' });
+
+    // No minidump: the crash reporter is never started, so it knows no report and wrote no file.
+    expect(
+      await app.evaluate(({ crashReporter }) => crashReporter.getUploadedReports().length),
+    ).toBe(0);
+    const dumps = await app.evaluate(({ app: electron }) => electron.getPath('crashDumps'));
+    const files = existsSync(dumps) ? readdirSync(dumps, { recursive: true }).map(String) : [];
+    expect(files.filter((name) => /\.dmp$/i.test(name))).toEqual([]);
+
+    // Settings lists it; Report opens a filled-in issue for the user to read and send.
+    await page.keyboard.press('ControlOrMeta+Comma');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const list = settings.getByRole('list', { name: 'Crashes kept' });
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list).toContainText('The window: crashed');
+    await press(list.getByRole('button', { name: /^Report on GitHub/ }));
+    const opened = await app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
+    expect(opened).toHaveLength(1);
+    const report = new URL(opened[0]!);
+    expect(report.origin + report.pathname).toBe(
+      'https://github.com/Burrowly-DB/burrowly/issues/new',
+    );
+    expect(report.searchParams.get('body')).toContain('"reason": "crashed"');
+    expect(report.searchParams.get('body')).not.toContain(entry!.id);
+    await press(settings.getByRole('button', { name: 'Delete all crashes' }));
+    await expect(settings.getByText('No crashes kept.')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Turned off, nothing is kept.
+    await setKeep(false);
+    await crashAWindow();
+    await page.waitForTimeout(500);
+    expect((await crashes()).crashes).toEqual([]);
+  } finally {
+    await setKeep(true);
+  }
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {
@@ -239,6 +318,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'app',
       'browse',
       'connections',
+      'crashes',
       'dialog',
       'dump',
       'edit',

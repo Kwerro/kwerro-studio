@@ -53,6 +53,10 @@ const api: BurrowlyApi = {
     get: () => invoke('settings:get', undefined),
     set: (patch) => invoke('settings:set', patch),
   },
+  crashes: {
+    list: () => invoke('crashes:list', undefined),
+    delete: (request) => invoke('crashes:delete', request),
+  },
   connections: {
     list: () => invoke('connections:list', undefined),
     save: (request) => invoke('connections:save', request),

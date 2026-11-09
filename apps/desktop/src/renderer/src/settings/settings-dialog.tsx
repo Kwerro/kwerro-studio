@@ -6,7 +6,11 @@ import { Button, Dialog, RadioGroup } from '@burrowly/ui';
 import { runCommand, useCommand } from '../commands/registry';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
+import { CrashSection } from './crash-section';
 import { useChangeSettings, useSettings } from './queries';
+
+/** The privacy policy, in the repository. */
+const PRIVACY_URL = 'https://github.com/Burrowly-DB/burrowly/blob/main/PRIVACY.md';
 
 /** Settings (Mod+,): one dialog, a section per subject. */
 export function SettingsDialog() {
@@ -61,6 +65,20 @@ function SettingsBody({ onShortcuts }: { onShortcuts: () => void }) {
         >
           {t('settings.keyboard.show')}
         </Button>
+      </Section>
+      <Section title={t('settings.crashes')}>
+        <CrashSection />
+      </Section>
+      <Section title={t('settings.privacy')}>
+        <p className="text-sm text-muted">{t('settings.privacy.text')}</p>
+        <a
+          href={PRIVACY_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="self-start text-sm text-primary underline underline-offset-2"
+        >
+          {t('settings.privacy.link')}
+        </a>
       </Section>
       {change.error && (
         <p role="alert" className="text-sm text-danger">

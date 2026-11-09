@@ -2,5 +2,6 @@
 
 export * from './command-text';
 export * from './commands';
+export * from './crashes';
 export * from './keys';
 export * from './settings';

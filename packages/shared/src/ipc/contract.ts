@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { CommandIdSchema } from '../app/commands';
+import { CrashDeleteRequestSchema, CrashListResponseSchema } from '../app/crashes';
 import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
   CollectionOptionsRequestSchema,
@@ -288,6 +289,14 @@ export const ipcContract = {
   'settings:set': {
     request: SettingsPatchSchema,
     response: SettingsSchema,
+  },
+  'crashes:list': {
+    request: z.undefined(),
+    response: CrashListResponseSchema,
+  },
+  'crashes:delete': {
+    request: CrashDeleteRequestSchema,
+    response: z.object({ deleted: z.number().int().nonnegative() }),
   },
   'connections:list': {
     request: z.undefined(),

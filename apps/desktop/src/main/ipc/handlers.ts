@@ -30,6 +30,7 @@ import type { DumpService } from '../transfer/dump-service';
 import type { ImportService } from '../transfer/import-service';
 import type { RestoreService } from '../transfer/restore-service';
 import type { JobRunner } from '../transfer/job-runner';
+import type { CrashStore } from '../crashes/crash-store';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
@@ -51,6 +52,7 @@ export function createHandlers(deps: {
   appInfo: AppInfoSource;
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
+  crashes: Pick<CrashStore, 'list' | 'delete'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<
     ConnectionService,
@@ -159,6 +161,8 @@ export function createHandlers(deps: {
     }),
     'settings:get': () => deps.settings.get(),
     'settings:set': (patch) => deps.settings.set(patch),
+    'crashes:list': () => deps.crashes.list(),
+    'crashes:delete': (request) => deps.crashes.delete(request),
     'connections:list': () => deps.connections.list(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);
