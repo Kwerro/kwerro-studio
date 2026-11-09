@@ -3,6 +3,7 @@
 import type { CommandId } from '../app/commands';
 import type { CrashDeleteRequest, CrashListResponse } from '../app/crashes';
 import type { Settings, SettingsPatch } from '../app/settings';
+import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '../app/updates';
 import type {
   CollectionOptionsRequest,
   CollectionOptionsResponse,
@@ -210,6 +211,15 @@ export interface BurrowlyApi {
     get(): Promise<Settings>;
     /** Changes some settings and returns them all. */
     set(patch: SettingsPatch): Promise<Settings>;
+  };
+  updates: {
+    /** Asks GitHub for a newer version, now. */
+    check(): Promise<UpdateStatus>;
+    /** Downloads the version found, and checks its signature. */
+    download(): Promise<UpdateStatus>;
+    /** Restarts into the downloaded version, unless work is running and may not be stopped. */
+    install(request: UpdateInstallRequest): Promise<UpdateInstallResponse>;
+    onStatus(listener: (status: UpdateStatus) => void): () => void;
   };
   crashes: {
     /** The crashes kept on this machine, newest first. */

@@ -31,6 +31,7 @@ import type { ImportService } from '../transfer/import-service';
 import type { RestoreService } from '../transfer/restore-service';
 import type { JobRunner } from '../transfer/job-runner';
 import type { CrashStore } from '../crashes/crash-store';
+import type { UpdateService } from '../updates/update-service';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
@@ -53,6 +54,7 @@ export function createHandlers(deps: {
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
+  updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<
     ConnectionService,
@@ -161,6 +163,9 @@ export function createHandlers(deps: {
     }),
     'settings:get': () => deps.settings.get(),
     'settings:set': (patch) => deps.settings.set(patch),
+    'updates:check': () => deps.updates.check(),
+    'updates:download': () => deps.updates.download(),
+    'updates:install': (request) => deps.updates.install(request),
     'crashes:list': () => deps.crashes.list(),
     'crashes:delete': (request) => deps.crashes.delete(request),
     'connections:list': () => deps.connections.list(),

@@ -340,6 +340,11 @@ export class WatchService {
     return { stopped: true };
   }
 
+  /** How many change streams are open now. */
+  openStreams(): number {
+    return this.streams.size + this.pulled.size;
+  }
+
   /** Stops every stream: the renderer reloaded or closed, or the app quits. */
   stopAll(): void {
     for (const stream of [...this.streams.values()]) this.end(stream, 'stopped');

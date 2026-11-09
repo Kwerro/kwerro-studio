@@ -80,6 +80,35 @@ export const en = {
   'settings.keyboard.hint': 'Every command shows its key in the menus and the command palette.',
   'settings.keyboard.show': 'Show keyboard shortcuts',
   'settings.crashes': 'Crashes',
+  'settings.updates': 'Updates',
+  'updates.enabled': 'Check for new versions once a day',
+  'updates.enabledHint':
+    'Burrowly asks GitHub for its latest release. GitHub sees your IP address and Burrowly’s version; nothing else is sent. Nothing is downloaded until you choose to.',
+  'updates.development': 'Development builds do not update.',
+  'updates.notARelease':
+    'This build does not update itself. Install new versions from Burrowly’s releases page.',
+  'updates.checking': 'Checking for a new version…',
+  'updates.upToDate': 'Burrowly is up to date (checked {at}).',
+  'updates.available': 'Version {version} is available.',
+  'updates.availableElsewhere':
+    'Version {version} is available. Install it from the release page, or with your package manager.',
+  'updates.downloading': 'Downloading version {version}: {percent}%',
+  'updates.progress': 'Download',
+  'updates.ready':
+    'Version {version} is ready, its signature checked. It installs when you restart or quit.',
+  'updates.checkNow': 'Check now',
+  'updates.download': 'Download {version}',
+  'updates.releasePage': 'Open the release page',
+  'updates.restart': 'Restart now',
+  'updates.blocked':
+    'Still running: {jobs} jobs, {shells} shell inputs and {streams} change streams. Restarting stops them.',
+  'updates.stopAndRestart': 'Stop them and restart',
+  'updates.wait': 'Wait',
+  'updates.error.OFFLINE': 'Could not reach GitHub. Check your connection and try again.',
+  'updates.error.NOT_FOUND': 'No release was found.',
+  'updates.error.BAD_SIGNATURE':
+    'The download’s signature did not check, so it was deleted and will not be installed.',
+  'updates.error.FAILED': 'Checking for updates failed. Try again later.',
   'settings.privacy': 'Privacy',
   'settings.privacy.text':
     'Burrowly sends nothing about you or your data. It keeps crashes on this computer only, and contacts nothing unless you turn on a feature that says so.',

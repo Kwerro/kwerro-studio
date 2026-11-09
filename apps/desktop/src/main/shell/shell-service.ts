@@ -434,6 +434,11 @@ export class ShellService {
     }
   }
 
+  /** How many shells are running an input now (an update waits for them, or stops them). */
+  runningInputs(): number {
+    return [...this.shells.values()].filter((shell) => shell.running !== undefined).length;
+  }
+
   /** Ends every shell: the window that showed them reloaded or closed, or the app quits. */
   closeAll(): void {
     if (this.shells.size === 0) return;
