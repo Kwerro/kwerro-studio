@@ -9,7 +9,7 @@ forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
-> 7 (shell), 7.5 (shell users and roles) and 8 (data movement) are complete. You can save, test and open
+> 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are complete. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -28,6 +28,11 @@ forever.
 > of the shell's text and history. You can import JSON, CSV and BSON files with field mapping,
 > a preview and a check, export to JSON, CSV or BSON, and dump and restore databases and
 > collections in forms `mongodump` and `mongorestore` read, with no MongoDB tools installed.
+> Explain plans are drawn as a graph of stages, with collection scans, sorts in memory and hot
+> stages marked, and two plans can be compared. Indexes of every kind can be built (with
+> progress and Stop), hidden, given a TTL and dropped. A collection's schema can be analysed
+> from a sample, values included. A server tab shows status, current operations (with kill)
+> and users and roles, and GridFS buckets can be browsed, previewed, uploaded to and saved from.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
@@ -150,7 +155,13 @@ docs/manual-testing/   checklists for what CI cannot test
   job with no driver, network or credentials, reads and writes the files. Main keeps the driver
   and exchanges documents with the host as checked batches of BSON, so memory stays flat
   whatever the file's size. Every batch written goes through `WriteService`, and jobs go on
-  through a window reload.
+  through a window reload. GridFS uploads and saves use the same host, with each chunk checked
+  in main.
+- **Analysis and ops** read the server in main: explain plans (drawn from Burrowly's own
+  reader), `$currentOp` (through a gate that never overlaps a command holding a password, and
+  with any other client's user commands left out), `serverStatus`, users and roles (never
+  their credentials) and schema samples. Index changes and `killOp` go through `WriteService`,
+  previewed or read again first.
 
 Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
 

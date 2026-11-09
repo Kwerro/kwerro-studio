@@ -19,7 +19,7 @@ import { JsonModeSwitch, ViewSwitch } from '../browse/view-switches';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
-import { ExplainView } from './explain-view';
+import { ExplainView, type ExplainOther } from './explain-view';
 import type { ScriptResult } from './script-results';
 
 const LINE_HEIGHT = 20;
@@ -36,9 +36,14 @@ export function ScriptResultPanel({
   error,
   onRetry,
   onStop,
+  label = '',
+  explains = [],
 }: {
   tab: CollectionTab;
   result: ScriptResult | undefined;
+  /** The result tab's label, and the tab's other explains, which a plan may be compared with. */
+  label?: string;
+  explains?: ExplainOther[];
   isFetching: boolean;
   error: unknown;
   onRetry: () => void;
@@ -102,7 +107,7 @@ export function ScriptResultPanel({
         {result === undefined ? (
           isFetching && <p className="p-4 text-sm text-muted">{t('script.running')}</p>
         ) : (
-          <ResultBody tab={tab} result={result} />
+          <ResultBody tab={tab} result={result} label={label} explains={explains} />
         )}
       </div>
     </section>
@@ -124,7 +129,17 @@ function summary(result: ScriptResult): string {
   }
 }
 
-function ResultBody({ tab, result }: { tab: CollectionTab; result: ScriptResult }) {
+function ResultBody({
+  tab,
+  result,
+  label,
+  explains,
+}: {
+  tab: CollectionTab;
+  result: ScriptResult;
+  label: string;
+  explains: ExplainOther[];
+}) {
   switch (result.kind) {
     case 'value':
       return <ValueView value={result.value} mode={tab.jsonMode} />;
@@ -147,7 +162,14 @@ function ResultBody({ tab, result }: { tab: CollectionTab; result: ScriptResult 
         <ValuesView values={result.values} mode={tab.jsonMode} />
       );
     case 'explain':
-      return <ExplainView plan={result.plan} verbosity={result.verbosity} />;
+      return (
+        <ExplainView
+          plan={result.plan}
+          verbosity={result.verbosity}
+          label={label}
+          compareWith={explains}
+        />
+      );
   }
 }
 

@@ -197,4 +197,30 @@ impact, should be reported to those projects.
     messages are never logged or sent in progress events; only operation names, error codes
     and counts are. Problems are reported by code and place in the file. A leak suite checks
     this for every job.
+- **Analysis and ops.** The server tab, explain plans, index management, schema analysis and
+  GridFS read and write only in main:
+  - **Current operations** are read through the password gate, so none overlaps one of
+    Burrowly's own commands holding a password. Another client's `createUser` or `updateUser`
+    shows its password in `$currentOp` while the server hashes it, so the whole command of
+    any user command, or of anything holding a `pwd` or `digestPassword` field at any depth,
+    is dropped in main before anything leaves it. Other commands keep their values, which
+    the UI masks until asked; they are never logged.
+  - **killOp** goes through the write service, refused on read-only connections. The
+    operation is read again first, and refused when it ended or is no longer the kind and
+    namespace the user saw.
+  - **Users and roles** are read without credentials: `showCredentials` is never sent, each
+    entry is rebuilt field by field, so a `credentials` field the server sends anyway cannot
+    pass, and custom data is not asked for.
+  - **Index changes** are previewed and run once, through the write service, refused on
+    read-only connections; a drop needs the index's name typed. A build carries its own
+    comment, so Stop finds and aborts it.
+  - **GridFS** uses the data host for its files, with the same rules as above. Every chunk
+    is checked in main against its place, the file's chunk size and length, so a damaged
+    file saves nothing. A download is written to a `.partial` file, renamed only once
+    whole; an upload that fails or is stopped removes the chunks it wrote (the one write
+    allowed on a connection that turned read-only, as it only takes back its own). Previews
+    show images only for PNG, JPEG, GIF and WebP known by their first bytes, never SVG, as
+    data URLs the Content-Security-Policy already allowed; it is unchanged.
+  - Schema analysis returns sampled values to the renderer and never logs them. Explain
+    output, server status and operations are shown and never logged.
 - Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.

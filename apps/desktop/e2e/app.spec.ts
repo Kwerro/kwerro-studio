@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
-import { BSON, Double, Long, MongoClient } from 'mongodb';
+import { BSON, Double, GridFSBucket, Long, MongoClient, type Document } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
   _electron as electron,
@@ -149,6 +149,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
     process: 'undefined',
     ipcRenderer: 'undefined',
     apiKeys: [
+      'access',
       'aggregate',
       'app',
       'browse',
@@ -157,8 +158,10 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'dump',
       'edit',
       'export',
+      'gridfs',
       'import',
       'jobs',
+      'ops',
       'query',
       'restore',
       'script',
@@ -1332,8 +1335,87 @@ test('explains a query in a plan view, with the raw output a click away', async 
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(view.getByTestId('plan-stage').first()).toBeVisible();
 
+  // The graph is walked by the keyboard, and the details follow the focus.
+  const stages = view.getByRole('tree', { name: 'Winning plan' }).getByRole('treeitem');
+  const details = view.getByTestId('explain-stage-details').getByRole('heading');
+  const top = (await stages.first().getByTestId('plan-stage').textContent()) ?? '';
+  await stages.first().focus();
+  await expect(stages.first()).toBeFocused();
+  await expect(details).toHaveText(top);
+  await page.keyboard.press('ArrowDown');
+  await expect(stages.nth(1)).toBeFocused();
+  await expect(stages.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(details).not.toHaveText(top);
+  await page.keyboard.press('ArrowUp');
+  await expect(stages.first()).toBeFocused();
+  await expect(details).toHaveText(top);
+
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
+});
+
+test('explains from Fields mode by the keyboard, compares two plans, and explains a pipeline', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('tab', { name: 'paged' }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  const results = panel.getByRole('tablist', { name: 'Results' });
+  const view = panel.getByTestId('explain-view');
+
+  // Fields mode, by the keyboard: the find and its plan open side by side.
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  const filter = await queryEditor(bar, 'Filter');
+  await typeQuery(filter, '{ n: 5 }');
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await expect(results.getByRole('tab')).toHaveCount(2);
+  await expect(view).toContainText('Query plan with execution statistics');
+  await expect(view.getByTestId('explain-finding').first()).toContainText('reads every document');
+  // The find is a click away.
+  await results.getByRole('tab').first().click();
+  await expect(panel.getByTestId('page-range')).toHaveText('1–1 of 1');
+
+  // Script mode: the same find explained twice, then compared.
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, 'db.paged.find({ n: 5 })');
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  await expect(view).toBeVisible();
+  await script.click();
+  await page.keyboard.press('ControlOrMeta+Shift+E');
+  const compareWith = view.getByLabel('Compare with');
+  await compareWith.selectOption({ index: 1 });
+  const compared = view.getByTestId('explain-compare');
+  await expect(compared).toContainText('Documents examined');
+  await expect(compared).toContainText('Both plans have the same stages.');
+  await compareWith.selectOption({ index: 0 });
+  await expect(compared).toBeHidden();
+
+  // Only a find or an aggregate takes .explain(); anything else says how.
+  await typeQuery(script, 'db.paged.countDocuments({})');
+  await bar.getByRole('button', { name: 'Explain' }).click();
+  await expect(bar).toContainText('Only a find or an aggregate can be explained from here.');
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect(results).toHaveCount(0);
+
+  // The Aggregation section explains the whole pipeline where its results show.
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  const pipelineModes = panel.getByRole('group', { name: 'Pipeline editor' });
+  await pipelineModes.getByRole('button', { name: 'Raw' }).click();
+  const raw = await queryEditor(panel, 'Pipeline');
+  await typeQuery(raw, '[{ $match: { n: { $lt: 3 } } }, { $sort: { label: 1 } }]');
+  await panel.getByRole('button', { name: 'Explain' }).click();
+  const planned = panel.getByRole('region', { name: 'Plan of the pipeline' });
+  await expect(planned.getByTestId('explain-view')).toBeVisible();
+  await expect(planned.getByTestId('explain-finding').first()).toBeVisible();
+  await planned.getByRole('button', { name: 'Close plan' }).click();
+  await expect(planned).toBeHidden();
+
+  // Leave the section as later tests expect it: an empty builder, on Documents.
+  await typeQuery(raw, '[]');
+  await pipelineModes.getByRole('button', { name: 'Builder' }).click();
+  await expect(panel.getByText('No stages yet.')).toBeVisible();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
 });
 
 test('keeps a history of queries run, and saved queries, per collection', async () => {
@@ -2367,6 +2449,347 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
     expect(await people.findOne({ _id: 1 })).toMatchObject({ name: 'New', age: '30' });
   } finally {
     await people.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');
+  await items.insertMany(
+    Array.from({ length: 20 }, (_, i) => ({ _id: i, sku: `s${i}`, at: new Date() })),
+  );
+  await items.createIndex({ at: 1 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Index UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Index UI/, 'indexing', 'items');
+    const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+    await press(sections.getByRole('tab', { name: 'Indexes' }));
+    const table = panel.getByRole('table', { name: 'Indexes' });
+    await expect(table.getByRole('row', { name: /at_1/ })).toBeVisible();
+
+    // A new unique index: checked as typed, written out as Script mode would, reviewed, built.
+    await press(panel.getByRole('button', { name: 'New index…' }));
+    const dialog = page.getByRole('dialog', { name: 'New index on items' });
+    await dialog.getByRole('combobox', { name: 'Field 1', exact: true }).fill('sku');
+    await press(dialog.getByRole('checkbox', { name: /^Unique/ }), 'Space');
+    await expect(dialog.getByTestId('index-statement')).toHaveText(
+      'db.items.createIndex({ sku: 1 }, { unique: true })',
+    );
+    const kind = dialog.getByRole('combobox', { name: 'How field 1 is indexed' });
+    await kind.selectOption('hashed');
+    await expect(dialog.getByTestId('index-problems')).toContainText(
+      'A hashed index cannot be unique.',
+    );
+    await expect(dialog.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await kind.selectOption('1');
+    await press(dialog.getByRole('button', { name: 'Review' }));
+    await expect(dialog.getByTestId('index-preview')).toContainText('about 20 documents');
+    await press(dialog.getByRole('button', { name: 'Build index' }));
+    await expect(dialog).toBeHidden();
+    await expect(panel.getByText('Index sku_1 was built.')).toBeVisible();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toContainText('Unique');
+
+    // Hidden from the planner, through the row's actions.
+    await press(table.getByRole('button', { name: 'Actions for sku_1' }));
+    await press(page.getByRole('menuitem', { name: 'Hide from the planner' }));
+    const hide = page.getByRole('dialog', { name: 'Hide index sku_1' });
+    await expect(hide.getByTestId('index-statement')).toHaveText('db.items.hideIndex("sku_1")');
+    await press(hide.getByRole('button', { name: 'Hide index' }));
+    await expect(hide).toBeHidden();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toContainText('Hidden');
+
+    // A plain index made to expire documents.
+    await press(table.getByRole('button', { name: 'Actions for at_1' }));
+    await press(page.getByRole('menuitem', { name: 'Expire documents…' }));
+    const ttl = page.getByRole('dialog', { name: 'Expire documents with at_1' });
+    await ttl.getByRole('textbox', { name: 'Seconds after the date' }).fill('86400');
+    await press(ttl.getByRole('button', { name: 'Review' }));
+    await expect(ttl.getByTestId('index-preview')).toContainText('does not expire documents yet');
+    await press(ttl.getByRole('button', { name: 'Change' }));
+    await expect(ttl).toBeHidden();
+    await expect(table.getByRole('row', { name: /at_1/ })).toContainText('Expires after');
+
+    // Dropping asks for the index's name typed.
+    await press(table.getByRole('button', { name: 'Actions for sku_1' }));
+    await press(page.getByRole('menuitem', { name: 'Drop…' }));
+    const drop = page.getByRole('dialog', { name: 'Drop index sku_1' });
+    await expect(drop.getByTestId('index-preview')).toContainText('cannot be undone');
+    const run = drop.getByRole('button', { name: 'Drop index' });
+    await expect(run).toBeDisabled();
+    await drop.getByRole('textbox', { name: 'Type sku_1 to confirm' }).fill('sku_');
+    await expect(run).toBeDisabled();
+    await drop.getByRole('textbox', { name: 'Type sku_1 to confirm' }).fill('sku_1');
+    await press(run);
+    await expect(drop).toBeHidden();
+    await expect(table.getByRole('row', { name: /sku_1/ })).toHaveCount(0);
+    const left = (await items.listIndexes().toArray()) as Document[];
+    expect(left.map((index) => String(index['name']))).toEqual(['_id_', 'at_1']);
+  } finally {
+    await seed.db('indexing').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('shows server status and current operations, and kills one by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const slow = seed.db('serverops').collection<{ _id: number }>('slow');
+  await slow.insertMany(Array.from({ length: 300 }, (_, i) => ({ _id: i })));
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Server UI', false);
+  await page.reload();
+  // A query that takes about 30 s, from another client: ended by Kill below.
+  const ended = slow
+    .find({ $where: 'sleep(100) || true' })
+    .toArray()
+    .then(
+      () => 'finished',
+      (error: unknown) => error,
+    );
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const row = tree.getByRole('treeitem', { name: /Server UI/ });
+    await press(row, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: /^serverops/ })).toBeVisible();
+    await press(row, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Server status' }));
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'Server UI: server' })).toBeVisible();
+    await expect(panel.getByTestId('server-identity')).toContainText('MongoDB');
+    await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Open');
+    await expect(panel.getByRole('combobox', { name: 'Refresh' })).toHaveValue('5');
+
+    // Operations: found by namespace, its command shown without values until asked.
+    const sections = panel.getByRole('tablist', { name: 'Server sections' });
+    await press(sections.getByRole('tab', { name: 'Operations' }));
+    await panel.getByRole('textbox', { name: 'Database or collection' }).fill('serverops.slow');
+    await press(panel.getByRole('button', { name: 'Refresh', exact: true }));
+    const operation = panel.getByRole('button', { name: 'Show query on serverops.slow' });
+    await press(operation);
+    const details = panel.getByRole('region', { name: 'Operation details' });
+    await expect(details.getByTestId('operation-command')).toContainText(
+      'filter: { $where: string }',
+    );
+    await expect(details).not.toContainText('sleep(100)');
+    await press(details.getByRole('button', { name: 'Show values' }));
+    await expect(details).toContainText('sleep(100)');
+
+    // Kill asks first, then ends it on the server.
+    await press(details.getByRole('button', { name: 'Kill operation' }));
+    const confirm = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    await expect(confirm).toContainText('This ends the query on serverops.slow now.');
+    await press(confirm.getByRole('button', { name: 'Kill operation' }));
+    await expect(panel.getByText(/^Operation .+ was killed\.$/)).toBeVisible();
+    expect(await ended).toMatchObject({ code: 11601 });
+    await press(panel.getByRole('button', { name: 'Refresh', exact: true }));
+    await expect(panel.getByTestId('server-ops-count')).toHaveText('0 operations.');
+  } finally {
+    // A query left running would hold the drop (and the server's stop) until it ends.
+    const left = await seed
+      .db('admin')
+      .aggregate<{ opid: number }>([
+        { $currentOp: { allUsers: true } },
+        { $match: { ns: 'serverops.slow' } },
+      ])
+      .toArray();
+    for (const { opid } of left) await seed.db('admin').command({ killOp: 1, op: opid });
+    await ended;
+    await seed.db('serverops').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('shows a database’s users and roles from its menu, built-in roles marked', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('accessdb');
+  await db.collection('reports').insertOne({ n: 1 });
+  await db.command({
+    createRole: 'viewer',
+    privileges: [{ resource: { db: 'accessdb', collection: 'reports' }, actions: ['find'] }],
+    roles: [{ role: 'read', db: 'accessdb' }],
+  });
+  await db.command({
+    createUser: 'reporter',
+    pwd: 'reporter-password',
+    roles: [{ role: 'viewer', db: 'accessdb' }],
+  });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Access UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /Access UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^accessdb/ });
+    await press(database, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Users and roles' }));
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('combobox', { name: 'Database' })).toHaveValue('accessdb');
+
+    const users = panel.getByRole('table', { name: 'Users' });
+    await expect(users.getByRole('row', { name: /reporter@accessdb/ })).toContainText(
+      'viewer@accessdb',
+    );
+    await press(users.getByRole('button', { name: 'reporter@accessdb' }));
+    const details = panel.getByTestId('user-details');
+    await expect(details).toContainText('read@accessdb');
+    await expect(details.getByRole('table', { name: /Every privilege/ })).toContainText(
+      'accessdb.reports',
+    );
+    await expect(page.getByTestId('server-users')).not.toContainText('reporter-password');
+
+    const roles = panel.getByRole('table', { name: 'Roles' });
+    await expect(roles.getByRole('row', { name: /viewer@accessdb/ })).not.toContainText('built-in');
+    await press(panel.getByRole('checkbox', { name: 'Built-in roles too' }), 'Space');
+    await expect(roles.getByRole('row', { name: /^read@accessdb/ })).toContainText('built-in');
+  } finally {
+    await db.command({ dropUser: 'reporter' });
+    await db.dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('analyses a collection’s schema by the keyboard: types, presence and values', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const people = seed.db('schemadb').collection<{ _id: number }>('people');
+  await people.insertMany(
+    Array.from({ length: 50 }, (_, i) => ({
+      _id: i,
+      status: i % 5 === 0 ? 'paused' : 'active',
+      age: i % 10 === 0 ? 'unknown' : 20 + i,
+      ...(i % 2 === 0 && { nickname: `n${i}` }),
+    })),
+  );
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Schema UI', false);
+  await page.reload();
+  try {
+    const panel = await openByKeyboard(page, /Schema UI/, 'schemadb', 'people');
+    const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+    await press(sections.getByRole('tab', { name: 'Schema' }));
+    const schema = panel.getByTestId('schema-panel');
+    await schema.getByRole('combobox', { name: 'Sample' }).selectOption('100');
+    await press(schema.getByRole('button', { name: 'Analyze' }));
+    await expect(schema.getByTestId('schema-summary')).toHaveText(
+      '50 documents sampled; 4 fields.',
+    );
+    await expect(schema).toContainText('fewer documents than the sample size');
+
+    const fields = schema.getByTestId('schema-field');
+    const age = fields.filter({ has: page.getByRole('button', { name: 'age', exact: true }) });
+    await expect(age).toContainText('int 90%');
+    await expect(age).toContainText('string 10%');
+    await expect(
+      fields.filter({ has: page.getByRole('button', { name: 'nickname', exact: true }) }),
+    ).toContainText('50%');
+
+    const status = fields.filter({
+      has: page.getByRole('button', { name: 'status', exact: true }),
+    });
+    await press(status.getByRole('button', { name: 'status', exact: true }));
+    const top = status.getByRole('region', { name: 'Most common values' });
+    await expect(top).toContainText('active');
+    await expect(top).toContainText('40');
+    await expect(top).toContainText('2 distinct');
+    await press(age.getByRole('button', { name: 'age', exact: true }));
+    await expect(age.getByRole('region', { name: 'Numbers' })).toContainText('From 21 to 69');
+  } finally {
+    await seed.db('schemadb').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('browses a GridFS bucket by the keyboard: preview, save, upload and delete', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-gridfs-'));
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('gridfsdb');
+  const stored = new GridFSBucket(db);
+  const notes = 'first line\nsecond line\n';
+  await new Promise<void>((resolve, reject) => {
+    const upload = stored.openUploadStream('notes.txt');
+    upload.once('finish', () => resolve());
+    upload.once('error', reject);
+    upload.end(Buffer.from(notes));
+  });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('GridFS UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /GridFS UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^gridfsdb/ });
+    await expect(database).toBeVisible();
+    await press(database, 'ArrowRight');
+    await press(tree.getByRole('treeitem', { name: /^fs\.chunks/ }), 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Open as GridFS bucket' }));
+    const files = page.getByTestId('files-panel');
+    const table = files.getByRole('table', { name: 'Files' });
+    await expect(table.getByRole('row', { name: /notes\.txt/ })).toContainText('23 byte');
+
+    // Preview shows its text; Save writes it to the place chosen.
+    await press(table.getByRole('button', { name: 'Preview notes.txt' }));
+    const preview = page.getByRole('dialog', { name: 'Preview of notes.txt' });
+    await expect(preview.getByTestId('file-preview')).toContainText('second line');
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+    const saved = join(dir, 'saved.txt');
+    await answerSaveDialog(saved);
+    await press(table.getByRole('button', { name: 'Save notes.txt' }));
+    const job = files.getByTestId('file-job').first();
+    await expect(job.getByTestId('file-job-state')).toHaveText('Done');
+    expect(readFileSync(saved, 'utf8')).toBe(notes);
+
+    // Upload a file, named in the bucket as typed.
+    const local = join(dir, 'report.bin');
+    writeFileSync(local, Buffer.alloc(300 * 1024, 7));
+    await answerOpenDialog(local);
+    await press(files.getByRole('button', { name: 'Upload…' }));
+    const upload = page.getByRole('dialog', { name: 'Upload a file' });
+    await upload.getByRole('textbox', { name: 'Name in the bucket' }).fill('report-2026.bin');
+    await press(upload.getByRole('button', { name: 'Upload…' }));
+    await expect(upload).toBeHidden();
+    await expect(table.getByRole('row', { name: /report-2026\.bin/ })).toContainText('300 kB');
+    expect(await db.collection('fs.chunks').countDocuments()).toBe(3);
+
+    // Deleting one asks first, then takes its document and chunks.
+    await press(table.getByRole('button', { name: 'Delete report-2026.bin' }));
+    await press(
+      page
+        .getByRole('alertdialog')
+        .or(page.getByRole('dialog'))
+        .getByRole('button', { name: 'Delete' }),
+    );
+    await expect(table.getByRole('row', { name: /report-2026\.bin/ })).toHaveCount(0);
+    expect(await db.collection('fs.chunks').countDocuments()).toBe(1);
+  } finally {
+    await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;

@@ -3,11 +3,12 @@
 import { emptyPipeline } from '../aggregate/pipeline-state';
 import { describe, expect, it } from 'vitest';
 import { emptyQuery, type Query } from '@burrowly/shared';
-import { noQuery, type TabQuery } from '../browse/store';
+import { noQuery, type ResultView, type TabQuery } from '../browse/store';
 import {
   MAX_RESULTS,
   countQuery,
   closeResult,
+  explainQuery,
   findQuery,
   openQuery,
   optionsInUse,
@@ -114,6 +115,100 @@ describe('runQuery in Fields mode', () => {
   it('counts runs, so the same query run again fetches fresh results', () => {
     const shown = tab({ filter: '{ a: 1 }' }, { runId: 4 });
     expect(runQuery(shown)).toMatchObject({ ok: true, update: { runId: 5 } });
+  });
+});
+
+/** A result tab that was shown before; its contents do not matter here. */
+const noView: ResultView = {
+  collection: 'users',
+  type: 'collection',
+  label: 'users.find()',
+  text: 'db.users.find()',
+  run: 'find',
+  applied: noQuery,
+  sort: [],
+  skip: 0,
+  previousSkips: [],
+  record: { mode: 'script', script: 'db.users.find()' },
+};
+
+describe('explainQuery', () => {
+  const explain = (query: TabQuery, target: RunTarget = CURSOR) =>
+    explainQuery(query, 'users', target, 'executionStats', typeOf);
+  const script = (text: string, overrides: Partial<TabQuery> = {}) =>
+    tab({}, { editorMode: 'script', script: text, ...overrides });
+
+  it('opens a Fields query as a find with its plan beside it', () => {
+    const result = explain(tab({ filter: '{ a: 1 }', sort: '{ b: -1 }', limit: 5 }));
+    expect(result).toMatchObject({
+      ok: true,
+      update: {
+        activeResult: 1,
+        results: [
+          { run: 'find', text: 'db.users.find({ a: 1 })\n  .sort({ b: -1 })\n  .limit(5)' },
+          {
+            run: 'script',
+            text: 'db.users.find({ a: 1 })\n  .sort({ b: -1 })\n  .limit(5)\n  .explain("executionStats")',
+          },
+        ],
+      },
+    });
+    // The run count stays, so results already fetched are kept.
+    expect(result.ok && 'runId' in result.update).toBe(false);
+  });
+
+  it('refuses a Fields query that does not parse, opening the options where the fault is', () => {
+    expect(explain(tab({ sort: '{ b: ' }))).toMatchObject({ ok: false, openOptions: true });
+    expect(explain(tab({ filter: '{ a: ' }))).toMatchObject({ ok: false, openOptions: false });
+  });
+
+  it('explains the script query at the cursor in a new result tab beside the others', () => {
+    const shown = script('db.orders.aggregate([{ $match: { a: 1 } }])', {
+      results: [{ ...noView, label: 'kept', text: 'db.users.find()' }],
+    });
+    expect(explain(shown)).toMatchObject({
+      ok: true,
+      update: {
+        activeResult: 1,
+        results: [
+          { label: 'kept' },
+          {
+            run: 'script',
+            collection: 'orders',
+            text: 'db.orders.aggregate([{ $match: { a: 1 } }])\n  .explain("executionStats")',
+          },
+        ],
+      },
+    });
+  });
+
+  it('runs a statement already explained as written', () => {
+    const text = 'db.users.explain("queryPlanner").count({ a: 1 })';
+    expect(explain(script(text))).toMatchObject({
+      ok: true,
+      update: { results: [{ run: 'script', text }] },
+    });
+  });
+
+  it('refuses what cannot take .explain(), and more than one query', () => {
+    for (const text of [
+      'db.users.countDocuments({})',
+      'db.users.find().count()',
+      'db.aggregate([{ $documents: [] }])',
+    ]) {
+      expect(explain(script(text))).toMatchObject({ ok: false });
+    }
+    expect(explain(script('db.users.find()\ndb.users.find()'), 'all')).toMatchObject({
+      ok: false,
+    });
+    expect(explain(script(''))).toMatchObject({ ok: false });
+  });
+
+  it('refuses once the result tabs are full', () => {
+    const full = script('db.users.find()', {
+      results: Array.from({ length: MAX_RESULTS }, () => noView),
+    });
+    expect(explain(full)).toMatchObject({ ok: false });
   });
 });
 

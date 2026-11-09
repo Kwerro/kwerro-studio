@@ -2,6 +2,7 @@
 
 import { dumpTask } from './dump-task';
 import { exportTask } from './export-task';
+import { gridfsDownloadTask, gridfsUploadTask } from './gridfs-task';
 import type { DataTask } from './host';
 import { importInspectTask, importTask } from './import-task';
 import { restoreInspectTask, restoreTask } from './restore-task';
@@ -10,6 +11,8 @@ import { restoreInspectTask, restoreTask } from './restore-task';
 export const dataTasks: Readonly<Record<string, DataTask>> = {
   dump: dumpTask,
   export: exportTask,
+  'gridfs-download': gridfsDownloadTask,
+  'gridfs-upload': gridfsUploadTask,
   import: importTask,
   'import-inspect': importInspectTask,
   restore: restoreTask,

@@ -75,6 +75,7 @@ const api: BurrowlyApi = {
   },
   query: {
     sampleSchema: (request) => invoke('query:sample-schema', request),
+    analyzeSchema: (request) => invoke('schema:analyze', request),
     historyList: (request) => invoke('query:history-list', request),
     historyDelete: (request) => invoke('query:history-delete', request),
     savedList: (request) => invoke('query:saved-list', request),
@@ -117,6 +118,10 @@ const api: BurrowlyApi = {
     pipelineRun: (request) => invoke('edit:pipeline-run', request),
     scriptPreview: (request) => invoke('edit:script-preview', request),
     scriptRun: (request) => invoke('edit:script-run', request),
+    indexPreview: (request) => invoke('edit:index-preview', request),
+    indexRun: (request) => invoke('edit:index-run', request),
+    killOp: (request) => invoke('edit:kill-op', request),
+    gridfsDelete: (request) => invoke('edit:gridfs-delete', request),
     cancel: (request) => invoke('edit:cancel', request),
     undoList: (request) => invoke('edit:undo-list', request),
     undo: (request) => invoke('edit:undo', request),
@@ -126,6 +131,20 @@ const api: BurrowlyApi = {
     watchStart: (request) => invoke('script:watch-start', request),
     watchStop: (request) => invoke('script:watch-stop', request),
     onWatchEvents: (listener) => subscribe('script:watch-events', listener),
+  },
+  gridfs: {
+    chooseFile: (request) => invoke('gridfs:choose-file', request),
+    upload: (request) => invoke('gridfs:upload', request),
+    download: (request) => invoke('gridfs:download', request),
+    preview: (request) => invoke('gridfs:preview', request),
+  },
+  access: {
+    users: (request) => invoke('access:users', request),
+    roles: (request) => invoke('access:roles', request),
+  },
+  ops: {
+    current: (request) => invoke('ops:current', request),
+    serverStatus: (request) => invoke('ops:server-status', request),
   },
   aggregate: {
     preview: (request) => invoke('aggregate:preview', request),

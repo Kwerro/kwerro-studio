@@ -13,6 +13,7 @@ export {
   parseQueryScripts,
   parseScriptStatement,
   queryScriptText,
+  scriptCollectionText,
   statementsAt,
   withScriptSort,
   type QueryScript,
@@ -25,6 +26,9 @@ export {
   type ScriptValue,
 } from './script';
 export * from './script-methods';
+export * from './explain-plan';
+export * from './explain-layout';
+export * from './explain-compare';
 export {
   completionSpot,
   hoverTarget,
@@ -39,10 +43,3 @@ export {
   type ScriptCall,
 } from './completion';
 export { fieldTypeOf, schemaOfDocuments } from './page-schema';
-export {
-  explainSummary,
-  type ExplainSummary,
-  type ExplainTotals,
-  type PipelineStageSummary,
-  type PlanStage,
-} from './explain';

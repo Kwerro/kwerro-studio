@@ -18,6 +18,11 @@ export function importDialogOptions(): OpenDialogOptions {
   };
 }
 
+/** Options for the native Open dialog of a GridFS upload: any one file. */
+export function gridfsUploadDialogOptions(): OpenDialogOptions {
+  return { title: 'Upload a file', buttonLabel: 'Upload', properties: ['openFile'] };
+}
+
 /** Options for the native Open dialog of a restore: an archive file, or a dump folder. */
 export function restoreDialogOptions(form: RestoreForm): OpenDialogOptions {
   if (form === 'directory') {

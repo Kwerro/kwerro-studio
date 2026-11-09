@@ -180,6 +180,9 @@ async function loadHistory(tabId: string): Promise<void> {
 }
 
 /** Opens a shell on a connection and database in a new tab, and shows it. */
+/** The database a shell opens on when nothing names one, as mongosh does. */
+export const DEFAULT_SHELL_DATABASE = 'test';
+
 export function openShell(ref: ShellRef): void {
   start();
   const tabId = useBrowseUi.getState().openShellTab(ref);

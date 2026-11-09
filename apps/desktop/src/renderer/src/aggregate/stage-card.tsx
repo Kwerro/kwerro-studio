@@ -35,6 +35,8 @@ export interface StageCardProps {
   onAddAfter: () => void;
   onRemove: () => void;
   onRun: () => void;
+  /** Ctrl/Cmd+Shift+E in the stage's editor explains the whole pipeline. */
+  onExplain: () => void;
 }
 
 const known = new Set<string>(stageOperators);
@@ -63,6 +65,7 @@ export function StageCard({
   onAddAfter,
   onRemove,
   onRun,
+  onExplain,
 }: StageCardProps) {
   const picker = useRef<HTMLSelectElement>(null);
   useEffect(() => {
@@ -158,6 +161,7 @@ export function StageCard({
         value={stage.body}
         onChange={onBodyChange}
         onRun={onRun}
+        onExplain={onExplain}
         completion={completion}
         label={t('aggregate.body', { stage: name, operator: stage.operator })}
         placeholder={t('aggregate.bodyPlaceholder')}

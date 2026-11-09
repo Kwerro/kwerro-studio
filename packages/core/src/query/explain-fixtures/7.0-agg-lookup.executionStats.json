@@ -1,0 +1,233 @@
+{
+  "explainVersion": "1",
+  "stages": [
+    {
+      "$cursor": {
+        "queryPlanner": {
+          "namespace": "probe.orders",
+          "indexFilterSet": false,
+          "parsedQuery": {
+            "a": {
+              "$eq": {
+                "$numberInt": "1"
+              }
+            }
+          },
+          "queryHash": "B8DAAEEB",
+          "planCacheKey": "C73FF816",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "winningPlan": {
+            "stage": "FETCH",
+            "inputStage": {
+              "stage": "IXSCAN",
+              "keyPattern": {
+                "a": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "a_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "a": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "a": ["[1, 1]"]
+              }
+            }
+          },
+          "rejectedPlans": [
+            {
+              "stage": "FETCH",
+              "inputStage": {
+                "stage": "IXSCAN",
+                "keyPattern": {
+                  "a": {
+                    "$numberInt": "1"
+                  },
+                  "b": {
+                    "$numberInt": "1"
+                  }
+                },
+                "indexName": "a_1_b_1",
+                "isMultiKey": false,
+                "multiKeyPaths": {
+                  "a": [],
+                  "b": []
+                },
+                "isUnique": false,
+                "isSparse": false,
+                "isPartial": false,
+                "indexVersion": {
+                  "$numberInt": "2"
+                },
+                "direction": "forward",
+                "indexBounds": {
+                  "a": ["[1, 1]"],
+                  "b": ["[MinKey, MaxKey]"]
+                }
+              }
+            }
+          ]
+        },
+        "executionStats": {
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "200"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "3"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "200"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "200"
+          },
+          "executionStages": {
+            "stage": "FETCH",
+            "nReturned": {
+              "$numberInt": "200"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "201"
+            },
+            "advanced": {
+              "$numberInt": "200"
+            },
+            "needTime": {
+              "$numberInt": "0"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "1"
+            },
+            "restoreState": {
+              "$numberInt": "1"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "docsExamined": {
+              "$numberInt": "200"
+            },
+            "alreadyHasObj": {
+              "$numberInt": "0"
+            },
+            "inputStage": {
+              "stage": "IXSCAN",
+              "nReturned": {
+                "$numberInt": "200"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "201"
+              },
+              "advanced": {
+                "$numberInt": "200"
+              },
+              "needTime": {
+                "$numberInt": "0"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "1"
+              },
+              "restoreState": {
+                "$numberInt": "1"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "keyPattern": {
+                "a": {
+                  "$numberInt": "1"
+                }
+              },
+              "indexName": "a_1",
+              "isMultiKey": false,
+              "multiKeyPaths": {
+                "a": []
+              },
+              "isUnique": false,
+              "isSparse": false,
+              "isPartial": false,
+              "indexVersion": {
+                "$numberInt": "2"
+              },
+              "direction": "forward",
+              "indexBounds": {
+                "a": ["[1, 1]"]
+              },
+              "keysExamined": {
+                "$numberInt": "200"
+              },
+              "seeks": {
+                "$numberInt": "1"
+              },
+              "dupsTested": {
+                "$numberInt": "0"
+              },
+              "dupsDropped": {
+                "$numberInt": "0"
+              }
+            }
+          }
+        }
+      },
+      "nReturned": {
+        "$numberInt": "200"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      }
+    },
+    {
+      "$lookup": {
+        "from": "custs",
+        "as": "c",
+        "localField": "cust",
+        "foreignField": "_id"
+      },
+      "totalDocsExamined": {
+        "$numberInt": "200"
+      },
+      "totalKeysExamined": {
+        "$numberInt": "200"
+      },
+      "collectionScans": {
+        "$numberInt": "0"
+      },
+      "indexesUsed": ["_id_"],
+      "nReturned": {
+        "$numberInt": "200"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "4"
+      }
+    }
+  ],
+  "ok": {
+    "$numberInt": "1"
+  }
+}

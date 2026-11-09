@@ -18,6 +18,10 @@ import { ImportService } from './transfer/import-service';
 import { RestoreService } from './transfer/restore-service';
 import { JobRunner } from './transfer/job-runner';
 import { QueryStore } from './query/query-store';
+import { AccessService } from './ops/access-service';
+import { GridfsService } from './transfer/gridfs-service';
+import { OpsService } from './ops/ops-service';
+import { SchemaAnalysisService } from './query/schema-analysis';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
@@ -25,8 +29,18 @@ import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-stor
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
 import { registerIpcHandlers } from './ipc/register';
-import { importDialogOptions, openFileDialogOptions, restoreDialogOptions } from './open-file';
-import { codeDialogOptions, dumpDialogOptions, exportDialogOptions } from './save-file';
+import {
+  gridfsUploadDialogOptions,
+  importDialogOptions,
+  openFileDialogOptions,
+  restoreDialogOptions,
+} from './open-file';
+import {
+  codeDialogOptions,
+  dumpDialogOptions,
+  exportDialogOptions,
+  gridfsDialogOptions,
+} from './save-file';
 import { createLogger } from './logger';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
@@ -181,6 +195,9 @@ if (!app.requestSingleInstanceLock()) {
     const operations = new ReadOperations({ sessions, logger });
     const browse = new BrowseService({ sessions, logger, operations });
     const schema = new SchemaSampler({ operations, logger });
+    const schemaAnalysis = new SchemaAnalysisService({ operations, logger });
+    const ops = new OpsService({ operations, logger });
+    const access = new AccessService({ operations, logger });
     const queries = new QueryStore({
       file: join(userData, 'queries.json'),
       logger,
@@ -213,6 +230,29 @@ if (!app.requestSingleInstanceLock()) {
       fork: forkDataHost,
       toolVersion: `burrowly-${app.getVersion()}`,
       logger,
+    });
+    const gridfs = new GridfsService({
+      operations,
+      writes,
+      jobs,
+      fork: forkDataHost,
+      logger,
+      chooseFile: async () => {
+        const options = gridfsUploadDialogOptions();
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        return result.canceled ? null : (result.filePaths[0] ?? null);
+      },
+      chooseTarget: async (filename) => {
+        const options = gridfsDialogOptions(filename, app.getPath('downloads'));
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showSaveDialog(parent, options)
+          : await dialog.showSaveDialog(options);
+        return result.canceled ? null : (result.filePath ?? null);
+      },
     });
     const imports = new ImportService({
       writes,
@@ -316,6 +356,10 @@ if (!app.requestSingleInstanceLock()) {
         },
         browse,
         schema,
+        schemaAnalysis,
+        ops,
+        access,
+        gridfs,
         queries,
         saveExportFile: async (collection, format) => {
           const options = exportDialogOptions(collection, format, app.getPath('downloads'));

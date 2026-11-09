@@ -78,3 +78,18 @@ export function codeDialogOptions(language: CodeLanguage, folder: string): SaveD
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   };
 }
+
+/**
+ * Options for the native Save dialog of a GridFS download, offered under the
+ * file's stored name (made safe), in the Downloads folder.
+ */
+export function gridfsDialogOptions(filename: string, folder: string): SaveDialogOptions {
+  // A stored name may hold a path; only its last part is offered.
+  const last = filename.split(/[\\/]/).pop() ?? '';
+  return {
+    title: 'Save file',
+    buttonLabel: 'Save',
+    defaultPath: join(folder, safeFileName(last) === 'export' ? 'file' : safeFileName(last)),
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  };
+}

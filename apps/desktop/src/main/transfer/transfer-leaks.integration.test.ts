@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type { IpcChannel, JobInfo } from '@burrowly/shared';
-import { MongoClient, type Db, type Document } from 'mongodb';
+import { BSON, MongoClient, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadOperations } from '../browse/read-operations';
@@ -15,6 +15,7 @@ import { createLogger, type Logger } from '../logger';
 import { Exporter } from '../query/exporter';
 import { startMongod } from '../test-mongod';
 import { DumpService } from './dump-service';
+import { GridfsService } from './gridfs-service';
 import { ImportService } from './import-service';
 import { JobRunner } from './job-runner';
 import { RestoreService } from './restore-service';
@@ -157,6 +158,15 @@ function recorded() {
     logger,
     chooseSource: choice,
   });
+  const gridfs = new GridfsService({
+    operations,
+    writes,
+    jobs,
+    fork: forkTestDataHost,
+    logger,
+    chooseFile: choice,
+    chooseTarget: choice,
+  });
   const exporter = new Exporter({
     operations,
     logger,
@@ -216,6 +226,8 @@ function recorded() {
     dumps,
     restores,
     exporter,
+    gridfs,
+    writes,
     chosen,
     call,
     ended,
@@ -597,6 +609,55 @@ describe('dumps and restores', () => {
     ).rejects.toThrow();
 
     expect(filesIn(dir)).toEqual([`${FILE}.archive`]);
+    await expectNoLeaks(recorder);
+  });
+});
+
+describe('GridFS', () => {
+  it('uploads, previews, downloads and deletes, logging none of the file, its name or its path', async () => {
+    const recorder = recorded();
+    const { gridfs, writes, call, ended, chosen } = recorder;
+    const bucket = `b_${NAME}`;
+    const target = { connectionId: CONNECTION_ID, database: SOURCE, bucket };
+    const source = join(dir, `${FILE}.txt`);
+    // Several chunks of text holding the value.
+    writeFileSync(source, `${VALUE} `.repeat(100_000));
+    chosen.path = source;
+    const picked = await call('gridfs:choose-file', () => gridfs.chooseFile(), {});
+    if (!picked.source) throw new Error('no source');
+    const uploaded = await call('gridfs:upload', (request) => gridfs.upload(request), {
+      ...target,
+      sourceId: picked.source.sourceId,
+      filename: `${FILE}-stored`,
+      metadata: `{ note: "${VALUE}" }`,
+    });
+    expect((await ended(uploaded.job)).errorCode).toBeNull();
+    const [file] = await client.db(SOURCE).collection(`${bucket}.files`).find().toArray();
+    const fileId = BSON.EJSON.stringify(file?._id, { relaxed: false });
+
+    await call('gridfs:preview', (request) => gridfs.preview(request), { ...target, fileId });
+    chosen.path = join(dir, `${FILE}-saved.txt`);
+    const saved = await call('gridfs:download', (request) => gridfs.download(request), {
+      ...target,
+      fileId,
+    });
+    expect((await ended(saved.job)).errorCode).toBeNull();
+    expect(readFileSync(join(dir, `${FILE}-saved.txt`)).equals(readFileSync(source))).toBe(true);
+
+    // A damaged file fails, and leaves nothing behind.
+    await client.db(SOURCE).collection(`${bucket}.chunks`).deleteOne({ n: 1 });
+    chosen.path = join(dir, `${FILE}-broken.txt`);
+    const broken = await call('gridfs:download', (request) => gridfs.download(request), {
+      ...target,
+      fileId,
+    });
+    expect((await ended(broken.job)).errorCode).toBe('INVALID_RESPONSE');
+
+    await call('edit:gridfs-delete', (request) => writes.gridfsDelete(request), {
+      ...target,
+      fileIds: [fileId],
+    });
+    expect(filesIn(dir)).toEqual([`${FILE}-saved.txt`, `${FILE}.txt`].sort());
     await expectNoLeaks(recorder);
   });
 });

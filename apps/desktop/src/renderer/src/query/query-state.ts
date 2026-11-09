@@ -21,6 +21,7 @@ import {
   emptyQuery,
   type CollectionType,
   type CountQuery,
+  type ExplainVerbosity,
   type FindQuery,
   type Query,
   type QueryText,
@@ -249,6 +250,80 @@ function showing(view: ResultView): Partial<TabQuery> {
   };
 }
 
+/** Why a Fields query cannot run, with the part to fix; undefined when it can. */
+function fieldsRefusal(draft: Query): Extract<RunResult, { ok: false }> | undefined {
+  const errors = queryErrors(draft);
+  const failing = queryTextParts.find((part) => errors[part]);
+  const sort = parseQuerySort(draft.sort);
+  if (!failing && sort.ok) return undefined;
+  const part = failing ?? 'sort';
+  return {
+    ok: false,
+    notice: t('query.notRun', { part: t(`query.${part}`).toLowerCase() }),
+    openOptions: part !== 'filter',
+  };
+}
+
+/** Methods whose chain may end in `.explain(…)`. */
+const EXPLAINED_IN_CHAIN = new Set<ScriptOperation>(['find', 'aggregate']);
+
+/**
+ * Explaining the typed query instead of running it, through Script mode's
+ * `.explain(verbosity)`. In Fields mode the find opens as a result tab with
+ * its plan beside it, so its documents are a click away. In Script mode the
+ * query at the cursor (one only) is explained in a new result tab beside the
+ * others: a find or aggregate gets `.explain(…)`, one already explained runs
+ * as written, and anything else is refused with how to write it.
+ */
+export function explainQuery(
+  tab: TabQuery,
+  collection: string,
+  target: RunTarget,
+  verbosity: ExplainVerbosity,
+  typeOf: CollectionTypeOf = () => 'collection',
+): RunResult {
+  const explained = (text: string) => `${text}\n  .explain(${JSON.stringify(verbosity)})`;
+  const viewOf = (text: string): ResultView | undefined => {
+    const [statement] = parseQueryScripts(text).statements;
+    return statement ? resultView(statement, text, collection, typeOf) : undefined;
+  };
+  if (tab.editorMode === 'fields') {
+    const refused = fieldsRefusal(tab.draft);
+    if (refused) return refused;
+    const find = queryScriptText(tab.draft, collection);
+    const findView = viewOf(find);
+    const planView = viewOf(explained(find));
+    if (!findView || !planView) return { ok: false, notice: t('query.nothingToRun') };
+    return {
+      ok: true,
+      update: { ...showing(planView), results: [findView, planView], activeResult: 1 },
+    };
+  }
+  const { statements, errors } = parseQueryScripts(tab.script);
+  const chosen = target === 'all' ? statements : statementsAt(statements, target);
+  const [statement] = chosen;
+  if (chosen.length > 1) return { ok: false, notice: t('explain.oneAtATime') };
+  if (!statement) {
+    return {
+      ok: false,
+      notice: t(errors.length > 0 ? 'query.notRunScript' : 'query.nothingToRun'),
+    };
+  }
+  const text = tab.script.slice(statement.start, statement.end);
+  const canChain = EXPLAINED_IN_CHAIN.has(statement.operation) && !statement.ending;
+  if (!statement.explain && !canChain) return { ok: false, notice: t('explain.notExplainable') };
+  const view = viewOf(statement.explain ? text : explained(text));
+  if (!view) return { ok: false, notice: t('explain.notExplainable') };
+  const kept = savedResults(tab);
+  if (kept.length >= MAX_RESULTS) {
+    return { ok: false, notice: t('query.tooManyQueries', { max: String(MAX_RESULTS) }) };
+  }
+  return {
+    ok: true,
+    update: { ...showing(view), results: [...kept, view], activeResult: kept.length },
+  };
+}
+
 /**
  * Running the typed query. In Fields mode the draft becomes the applied
  * query on the tab's collection. In Script mode, the query at the cursor
@@ -264,17 +339,10 @@ export function runQuery(
   typeOf: CollectionTypeOf = () => 'collection',
 ): RunResult {
   if (tab.editorMode === 'fields') {
-    const errors = queryErrors(tab.draft);
-    const failing = queryTextParts.find((part) => errors[part]);
+    const refused = fieldsRefusal(tab.draft);
+    if (refused) return refused;
     const sort = parseQuerySort(tab.draft.sort);
-    if (failing || !sort.ok) {
-      const part = failing ?? 'sort';
-      return {
-        ok: false,
-        notice: t('query.notRun', { part: t(`query.${part}`).toLowerCase() }),
-        openOptions: part !== 'filter',
-      };
-    }
+    if (!sort.ok) return { ok: false, notice: t('query.notRunScript') };
     const { filter, projection, skip, limit } = tab.draft;
     return {
       ok: true,

@@ -36,7 +36,8 @@ function reshapes(script: string | undefined): boolean {
   return on(returnKey) || on(showRecordId);
 }
 
-function useReadOnly(connectionId: string): boolean {
+/** Whether the connection is read-only; true until its profile is known. */
+export function useReadOnly(connectionId: string): boolean {
   const profile = useConnectionList().data?.connections.find(
     (entry) => entry.profile.id === connectionId,
   )?.profile;

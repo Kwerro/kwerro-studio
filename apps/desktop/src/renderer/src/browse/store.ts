@@ -29,7 +29,9 @@ export const collectionSections = [
   'aggregation',
   'stats',
   'indexes',
+  'schema',
   'validation',
+  'files',
 ] as const;
 export type CollectionSection = (typeof collectionSections)[number];
 
@@ -132,7 +134,24 @@ export interface ShellTab {
   database: string;
 }
 
-export type OpenTab = CollectionTab | ShellTab;
+/** The parts of a server tab. */
+export const serverSections = ['status', 'operations', 'users'] as const;
+export type ServerSection = (typeof serverSections)[number];
+
+/** A connection's server: its status, operations, users and roles. One per connection. */
+export interface ServerTab {
+  kind: 'server';
+  id: string;
+  connectionId: string;
+  section: ServerSection;
+  /** The database whose users and roles are shown; null for the whole deployment. */
+  database: string | null;
+}
+
+export type OpenTab = CollectionTab | ShellTab | ServerTab;
+
+/** The one server tab a connection has. */
+export const serverTabId = (connectionId: string): string => `server:${connectionId}`;
 
 export const isCollectionTab = (tab: OpenTab): tab is CollectionTab => tab.kind === 'collection';
 
@@ -192,6 +211,12 @@ interface BrowseUiState {
   openShellTab: (target: { connectionId: string; database: string }) => string;
   /** A shell's database changed (`use`). */
   setShellDatabase: (id: string, database: string) => void;
+  /**
+   * Shows a connection's server tab on a section, opening it if needed. For
+   * users and roles, `database` picks the database (null for all).
+   */
+  openServerTab: (connectionId: string, section: ServerSection, database?: string | null) => void;
+  setServerSection: (id: string, section: ServerSection, database?: string | null) => void;
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
@@ -259,6 +284,38 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       tabs: ui.tabs.map((tab) =>
         tab.id === id && tab.kind === 'shell' && tab.database !== database
           ? { ...tab, database }
+          : tab,
+      ),
+    })),
+  openServerTab: (connectionId, section, database) => {
+    const id = serverTabId(connectionId);
+    set((ui) => {
+      const open = ui.tabs.some((tab) => tab.id === id);
+      const tab: ServerTab = {
+        kind: 'server',
+        id,
+        connectionId,
+        section,
+        database: database ?? null,
+      };
+      return {
+        tabs: open
+          ? ui.tabs.map((other) =>
+              other.id === id && other.kind === 'server'
+                ? { ...other, section, ...(database !== undefined && { database }) }
+                : other,
+            )
+          : [...ui.tabs, tab],
+        activeTabId: id,
+      };
+    });
+    useConnectionsUi.getState().select(null);
+  },
+  setServerSection: (id, section, database) =>
+    set((ui) => ({
+      tabs: ui.tabs.map((tab) =>
+        tab.id === id && tab.kind === 'server'
+          ? { ...tab, section, ...(database !== undefined && { database }) }
           : tab,
       ),
     })),

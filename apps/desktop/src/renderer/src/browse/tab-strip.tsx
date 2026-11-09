@@ -7,10 +7,24 @@ import { useConnectionList } from '../connections/queries';
 import { useConnectionsUi } from '../connections/store';
 import { useDrafts } from '../edit/drafts';
 import { t } from '../i18n';
-import { openShell } from '../shell/shell-store';
+import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { tabButtonId, tabPanelId, useBrowseUi, type OpenTab } from './store';
 
-const tabName = (tab: OpenTab): string => (tab.kind === 'shell' ? tab.database : tab.collection);
+/** A tab's label in the strip. */
+function tabLabel(tab: OpenTab): string {
+  switch (tab.kind) {
+    case 'shell':
+      return t('tabs.shellName', { database: tab.database });
+    case 'server':
+      return t('tabs.serverName');
+    case 'collection':
+      return tab.collection;
+  }
+}
+
+/** A tab's name as a sentence uses it (closing, unsaved changes). */
+const tabName = (tab: OpenTab): string =>
+  tab.kind === 'collection' ? tab.collection : tabLabel(tab);
 
 /**
  * The open tabs: collections and shells. Arrow keys move between tabs;
@@ -100,10 +114,12 @@ export function TabStrip() {
                         connection: connection?.name ?? '',
                         database: tab.database,
                       })
-                    : t('tabs.title', {
-                        connection: connection?.name ?? '',
-                        namespace: `${tab.database}.${tab.collection}`,
-                      })
+                    : tab.kind === 'server'
+                      ? t('tabs.serverTitle', { connection: connection?.name ?? '' })
+                      : t('tabs.title', {
+                          connection: connection?.name ?? '',
+                          namespace: `${tab.database}.${tab.collection}`,
+                        })
                 }
                 onClick={() => activateTab(tab.id)}
                 onAuxClick={(event) => {
@@ -123,20 +139,11 @@ export function TabStrip() {
                     colorSwatches[connection?.color ?? 'none'],
                   )}
                 />
-                <span className="truncate">
-                  {tab.kind === 'shell'
-                    ? t('tabs.shellName', { database: tab.database })
-                    : tabName(tab)}
-                </span>
+                <span className="truncate">{tabLabel(tab)}</span>
               </button>
               <button
                 type="button"
-                aria-label={t('tabs.close', {
-                  name:
-                    tab.kind === 'shell'
-                      ? t('tabs.shellName', { database: tab.database })
-                      : tabName(tab),
-                })}
+                aria-label={t('tabs.close', { name: tabLabel(tab) })}
                 onClick={() => requestClose(tab)}
                 className={cn(
                   'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
@@ -170,14 +177,16 @@ export function TabStrip() {
 /** Opens a shell on the database of a tab, while its connection is connected. */
 function OpenShellButton({ tab }: { tab: OpenTab }) {
   const status = useConnectionsUi((ui) => ui.states[tab.connectionId]?.status);
+  // A server tab's shell opens on its database, or on the shell's default.
+  const database = tab.kind === 'server' ? (tab.database ?? DEFAULT_SHELL_DATABASE) : tab.database;
   const connected = status === 'connected' || status === 'reconnecting';
   return (
     <button
       type="button"
-      aria-label={t('tabs.openShell', { database: tab.database })}
-      title={connected ? t('tabs.openShell', { database: tab.database }) : t('shell.connectFirst')}
+      aria-label={t('tabs.openShell', { database })}
+      title={connected ? t('tabs.openShell', { database }) : t('shell.connectFirst')}
       disabled={!connected}
-      onClick={() => openShell({ connectionId: tab.connectionId, database: tab.database })}
+      onClick={() => openShell({ connectionId: tab.connectionId, database })}
       className={cn(
         'shrink-0 px-3 font-mono text-xs text-muted hover:bg-hover hover:text-text',
         'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',

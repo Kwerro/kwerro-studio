@@ -64,12 +64,47 @@ import {
 } from '../edit/bulk';
 import { EditTargetRequestSchema, EditTargetResponseSchema } from '../edit/target';
 import {
+  CurrentOpsRequestSchema,
+  CurrentOpsResponseSchema,
+  KillOpRequestSchema,
+  KillOpResponseSchema,
+} from '../ops/current-ops';
+import { ServerStatusRequestSchema, ServerStatusResponseSchema } from '../ops/server-status';
+import {
+  GridfsChooseFileRequestSchema,
+  GridfsChooseFileResponseSchema,
+  GridfsDeleteRequestSchema,
+  GridfsDeleteResponseSchema,
+  GridfsDownloadRequestSchema,
+  GridfsJobResponseSchema,
+  GridfsPreviewRequestSchema,
+  GridfsPreviewResponseSchema,
+  GridfsUploadRequestSchema,
+} from '../transfer/gridfs';
+import {
+  RolesRequestSchema,
+  RolesResponseSchema,
+  UsersRequestSchema,
+  UsersResponseSchema,
+} from '../ops/access';
+import {
+  IndexPreviewRequestSchema,
+  IndexPreviewResponseSchema,
+  IndexRunRequestSchema,
+  IndexRunResponseSchema,
+} from '../edit/indexes';
+import {
   UndoListRequestSchema,
   UndoListResponseSchema,
   UndoRequestSchema,
   UndoResponseSchema,
 } from '../edit/undo';
-import { SampleSchemaRequestSchema, SampleSchemaResponseSchema } from '../query/schema';
+import {
+  SampleSchemaRequestSchema,
+  SampleSchemaResponseSchema,
+  SchemaAnalysisRequestSchema,
+  SchemaAnalysisResponseSchema,
+} from '../query/schema';
 import { PipelinePreviewRequestSchema, PipelinePreviewResponseSchema } from '../aggregate/preview';
 import {
   PipelineWritePreviewRequestSchema,
@@ -320,6 +355,10 @@ export const ipcContract = {
     request: SampleSchemaRequestSchema,
     response: SampleSchemaResponseSchema,
   },
+  'schema:analyze': {
+    request: SchemaAnalysisRequestSchema,
+    response: SchemaAnalysisResponseSchema,
+  },
   'query:history-list': {
     request: CollectionRefSchema,
     response: HistoryListResponseSchema,
@@ -392,6 +431,22 @@ export const ipcContract = {
     request: RestoreRunRequestSchema,
     response: RestoreRunResponseSchema,
   },
+  'gridfs:choose-file': {
+    request: GridfsChooseFileRequestSchema,
+    response: GridfsChooseFileResponseSchema,
+  },
+  'gridfs:upload': {
+    request: GridfsUploadRequestSchema,
+    response: GridfsJobResponseSchema,
+  },
+  'gridfs:download': {
+    request: GridfsDownloadRequestSchema,
+    response: GridfsJobResponseSchema,
+  },
+  'gridfs:preview': {
+    request: GridfsPreviewRequestSchema,
+    response: GridfsPreviewResponseSchema,
+  },
   'jobs:list': {
     request: JobListRequestSchema,
     response: JobListResponseSchema,
@@ -444,6 +499,22 @@ export const ipcContract = {
     request: ScriptWriteRunRequestSchema,
     response: ScriptWriteRunResponseSchema,
   },
+  'edit:index-preview': {
+    request: IndexPreviewRequestSchema,
+    response: IndexPreviewResponseSchema,
+  },
+  'edit:index-run': {
+    request: IndexRunRequestSchema,
+    response: IndexRunResponseSchema,
+  },
+  'edit:gridfs-delete': {
+    request: GridfsDeleteRequestSchema,
+    response: GridfsDeleteResponseSchema,
+  },
+  'edit:kill-op': {
+    request: KillOpRequestSchema,
+    response: KillOpResponseSchema,
+  },
   'edit:cancel': {
     request: EditCancelRequestSchema,
     response: CancelResponseSchema,
@@ -455,6 +526,22 @@ export const ipcContract = {
   'edit:undo': {
     request: UndoRequestSchema,
     response: UndoResponseSchema,
+  },
+  'access:users': {
+    request: UsersRequestSchema,
+    response: UsersResponseSchema,
+  },
+  'access:roles': {
+    request: RolesRequestSchema,
+    response: RolesResponseSchema,
+  },
+  'ops:server-status': {
+    request: ServerStatusRequestSchema,
+    response: ServerStatusResponseSchema,
+  },
+  'ops:current': {
+    request: CurrentOpsRequestSchema,
+    response: CurrentOpsResponseSchema,
   },
   'aggregate:preview': {
     request: PipelinePreviewRequestSchema,

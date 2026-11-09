@@ -1,0 +1,294 @@
+{
+  "queryPlanner": {
+    "winningPlan": {
+      "stage": "SHARD_MERGE",
+      "shards": [
+        {
+          "explainVersion": "1",
+          "shardName": "s1",
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "c": {
+              "$eq": "s3"
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "7FF9F16E",
+          "planCacheShapeHash": "7FF9F16E",
+          "planCacheKey": "DD7A256D",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "c": {
+                  "$eq": "s3"
+                }
+              },
+              "direction": "forward"
+            }
+          },
+          "rejectedPlans": []
+        },
+        {
+          "explainVersion": "1",
+          "shardName": "s2",
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "c": {
+              "$eq": "s3"
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "7FF9F16E",
+          "planCacheShapeHash": "7FF9F16E",
+          "planCacheKey": "DD7A256D",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "c": {
+                  "$eq": "s3"
+                }
+              },
+              "direction": "forward"
+            }
+          },
+          "rejectedPlans": []
+        }
+      ]
+    }
+  },
+  "executionStats": {
+    "nReturned": {
+      "$numberInt": "400"
+    },
+    "executionTimeMillis": {
+      "$numberInt": "3"
+    },
+    "totalKeysExamined": {
+      "$numberInt": "0"
+    },
+    "totalDocsExamined": {
+      "$numberInt": "20000"
+    },
+    "executionStages": {
+      "stage": "SHARD_MERGE",
+      "nReturned": {
+        "$numberInt": "400"
+      },
+      "executionTimeMillis": {
+        "$numberInt": "3"
+      },
+      "totalKeysExamined": {
+        "$numberInt": "0"
+      },
+      "totalDocsExamined": {
+        "$numberInt": "20000"
+      },
+      "totalChildMillis": {
+        "$numberInt": "6"
+      },
+      "shards": [
+        {
+          "shardName": "s1",
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "205"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "3"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "0"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "10140"
+          },
+          "executionStages": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "nReturned": {
+              "$numberInt": "205"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "10141"
+            },
+            "advanced": {
+              "$numberInt": "205"
+            },
+            "needTime": {
+              "$numberInt": "9935"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "0"
+            },
+            "restoreState": {
+              "$numberInt": "0"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "chunkSkips": {
+              "$numberInt": "0"
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "c": {
+                  "$eq": "s3"
+                }
+              },
+              "nReturned": {
+                "$numberInt": "205"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "10141"
+              },
+              "advanced": {
+                "$numberInt": "205"
+              },
+              "needTime": {
+                "$numberInt": "9935"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "direction": "forward",
+              "docsExamined": {
+                "$numberInt": "10140"
+              }
+            }
+          }
+        },
+        {
+          "shardName": "s2",
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "195"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "3"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "0"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "9860"
+          },
+          "executionStages": {
+            "isCached": false,
+            "stage": "SHARDING_FILTER",
+            "nReturned": {
+              "$numberInt": "195"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "9861"
+            },
+            "advanced": {
+              "$numberInt": "195"
+            },
+            "needTime": {
+              "$numberInt": "9665"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "0"
+            },
+            "restoreState": {
+              "$numberInt": "0"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "chunkSkips": {
+              "$numberInt": "0"
+            },
+            "inputStage": {
+              "stage": "COLLSCAN",
+              "filter": {
+                "c": {
+                  "$eq": "s3"
+                }
+              },
+              "nReturned": {
+                "$numberInt": "195"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "9861"
+              },
+              "advanced": {
+                "$numberInt": "195"
+              },
+              "needTime": {
+                "$numberInt": "9665"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "0"
+              },
+              "restoreState": {
+                "$numberInt": "0"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "direction": "forward",
+              "docsExamined": {
+                "$numberInt": "9860"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

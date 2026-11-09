@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Decimal128, Int32, Long, MongoClient, ObjectId, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { explainSummary, parseCanonical } from '@burrowly/core';
+import { parseCanonical, readExplain } from '@burrowly/core';
 import type { IpcParsedRequest, ScriptRunResponse } from '@burrowly/shared';
 import { AggregateService } from '../aggregate/aggregate-service';
 import { BrowseService } from '../browse/browse-service';
@@ -685,7 +685,7 @@ describe('runCommand and adminCommand', () => {
 /** A real explain's summary, as the viewer reads it. */
 function summaryOf(result: ScriptRunResponse) {
   if (result.kind !== 'explain') throw new Error(`not an explain: ${result.kind}`);
-  return explainSummary(parseCanonical(result.plan));
+  return readExplain(parseCanonical(result.plan));
 }
 
 describe('explain', () => {
@@ -694,8 +694,8 @@ describe('explain', () => {
     expect(result).toMatchObject({ kind: 'explain', verbosity: 'queryPlanner' });
     const summary = summaryOf(result);
     expect(summary.namespace).toBe('script.people');
-    expect(JSON.stringify(summary.winningPlan)).toContain('n_1');
-    expect(summary.collectionScan).toBe(false);
+    expect(JSON.stringify(summary.root)).toContain('n_1');
+    expect(summary.findings.some(({ kind }) => kind === 'collectionScan')).toBe(false);
     expect(summary.totals).toEqual({});
   });
 
@@ -707,7 +707,7 @@ describe('explain', () => {
       nReturned: PEOPLE / 2,
       totalDocsExamined: PEOPLE,
     });
-    expect(summary.collectionScan).toBe(true);
+    expect(summary.findings.some(({ kind }) => kind === 'collectionScan')).toBe(true);
   });
 
   it('explains a pipeline through aggregateRead, with its later stages', async () => {
@@ -716,8 +716,8 @@ describe('explain', () => {
         'db.people.aggregate([{ $match: { n: { $lt: 100 } } }, { $group: { _id: "$city", n: { $sum: 1 } } }]).explain("executionStats")',
       ),
     );
-    expect(summary.winningPlan).not.toBeNull();
-    expect(summary.totals.nReturned ?? summary.pipeline.length).toBeGreaterThan(0);
+    expect(summary.root).not.toBeNull();
+    expect(summary.totals.nReturned ?? summary.root?.children.length).toBeGreaterThan(0);
     expect(sent.find((command) => command.name === 'explain')?.command['explain']).toMatchObject({
       aggregate: 'people',
     });
@@ -730,7 +730,7 @@ describe('explain', () => {
       'db.people.explain().find({ n: 1 }).skip(1).limit(2).size()',
     ]) {
       const summary = summaryOf(await run(statement));
-      expect(summary.winningPlan).not.toBeNull();
+      expect(summary.root).not.toBeNull();
     }
     const counted = sent.filter((command) => command.name === 'explain').at(-1)?.command;
     expect(counted?.['explain']).toMatchObject({ count: 'people', skip: 1, limit: 2 });

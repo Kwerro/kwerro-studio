@@ -1,0 +1,349 @@
+{
+  "explainVersion": "1",
+  "stages": [
+    {
+      "$cursor": {
+        "queryPlanner": {
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "b": {
+              "$eq": {
+                "$numberInt": "2"
+              }
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "29D3E7B4",
+          "planCacheShapeHash": "29D3E7B4",
+          "planCacheKey": "E6CE57AD",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "PROJECTION_SIMPLE",
+            "transformBy": {
+              "_id": true,
+              "c": true
+            },
+            "inputStage": {
+              "stage": "SKIP",
+              "skipAmount": {
+                "$numberInt": "5"
+              },
+              "inputStage": {
+                "stage": "SORT",
+                "sortPattern": {
+                  "c": {
+                    "$numberInt": "1"
+                  }
+                },
+                "memLimit": {
+                  "$numberInt": "104857600"
+                },
+                "limitAmount": {
+                  "$numberInt": "25"
+                },
+                "type": "simple",
+                "inputStage": {
+                  "stage": "FETCH",
+                  "inputStage": {
+                    "stage": "IXSCAN",
+                    "keyPattern": {
+                      "b": {
+                        "$numberInt": "1"
+                      }
+                    },
+                    "indexName": "b_1",
+                    "isMultiKey": false,
+                    "multiKeyPaths": {
+                      "b": []
+                    },
+                    "isUnique": false,
+                    "isSparse": false,
+                    "isPartial": false,
+                    "indexVersion": {
+                      "$numberInt": "2"
+                    },
+                    "direction": "forward",
+                    "indexBounds": {
+                      "b": ["[2, 2]"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rejectedPlans": []
+        },
+        "executionStats": {
+          "executionSuccess": true,
+          "nReturned": {
+            "$numberInt": "20"
+          },
+          "executionTimeMillis": {
+            "$numberInt": "1"
+          },
+          "totalKeysExamined": {
+            "$numberInt": "2857"
+          },
+          "totalDocsExamined": {
+            "$numberInt": "2857"
+          },
+          "executionStages": {
+            "isCached": false,
+            "stage": "PROJECTION_SIMPLE",
+            "nReturned": {
+              "$numberInt": "20"
+            },
+            "executionTimeMillisEstimate": {
+              "$numberInt": "0"
+            },
+            "works": {
+              "$numberInt": "2884"
+            },
+            "advanced": {
+              "$numberInt": "20"
+            },
+            "needTime": {
+              "$numberInt": "2863"
+            },
+            "needYield": {
+              "$numberInt": "0"
+            },
+            "saveState": {
+              "$numberInt": "2"
+            },
+            "restoreState": {
+              "$numberInt": "1"
+            },
+            "isEOF": {
+              "$numberInt": "1"
+            },
+            "transformBy": {
+              "_id": true,
+              "c": true
+            },
+            "inputStage": {
+              "stage": "SKIP",
+              "nReturned": {
+                "$numberInt": "20"
+              },
+              "executionTimeMillisEstimate": {
+                "$numberInt": "0"
+              },
+              "works": {
+                "$numberInt": "2884"
+              },
+              "advanced": {
+                "$numberInt": "20"
+              },
+              "needTime": {
+                "$numberInt": "2863"
+              },
+              "needYield": {
+                "$numberInt": "0"
+              },
+              "saveState": {
+                "$numberInt": "2"
+              },
+              "restoreState": {
+                "$numberInt": "1"
+              },
+              "isEOF": {
+                "$numberInt": "1"
+              },
+              "skipAmount": {
+                "$numberInt": "5"
+              },
+              "inputStage": {
+                "stage": "SORT",
+                "nReturned": {
+                  "$numberInt": "25"
+                },
+                "executionTimeMillisEstimate": {
+                  "$numberInt": "0"
+                },
+                "works": {
+                  "$numberInt": "2884"
+                },
+                "advanced": {
+                  "$numberInt": "25"
+                },
+                "needTime": {
+                  "$numberInt": "2858"
+                },
+                "needYield": {
+                  "$numberInt": "0"
+                },
+                "saveState": {
+                  "$numberInt": "2"
+                },
+                "restoreState": {
+                  "$numberInt": "1"
+                },
+                "isEOF": {
+                  "$numberInt": "1"
+                },
+                "sortPattern": {
+                  "c": {
+                    "$numberInt": "1"
+                  }
+                },
+                "memLimit": {
+                  "$numberInt": "104857600"
+                },
+                "limitAmount": {
+                  "$numberInt": "25"
+                },
+                "type": "simple",
+                "totalDataSizeSorted": {
+                  "$numberInt": "2625"
+                },
+                "usedDisk": false,
+                "spills": {
+                  "$numberInt": "0"
+                },
+                "spilledRecords": {
+                  "$numberInt": "0"
+                },
+                "spilledBytes": {
+                  "$numberInt": "0"
+                },
+                "spilledDataStorageSize": {
+                  "$numberInt": "0"
+                },
+                "inputStage": {
+                  "stage": "FETCH",
+                  "nReturned": {
+                    "$numberInt": "2857"
+                  },
+                  "executionTimeMillisEstimate": {
+                    "$numberInt": "0"
+                  },
+                  "works": {
+                    "$numberInt": "2858"
+                  },
+                  "advanced": {
+                    "$numberInt": "2857"
+                  },
+                  "needTime": {
+                    "$numberInt": "0"
+                  },
+                  "needYield": {
+                    "$numberInt": "0"
+                  },
+                  "saveState": {
+                    "$numberInt": "2"
+                  },
+                  "restoreState": {
+                    "$numberInt": "1"
+                  },
+                  "isEOF": {
+                    "$numberInt": "1"
+                  },
+                  "docsExamined": {
+                    "$numberInt": "2857"
+                  },
+                  "alreadyHasObj": {
+                    "$numberInt": "0"
+                  },
+                  "inputStage": {
+                    "stage": "IXSCAN",
+                    "nReturned": {
+                      "$numberInt": "2857"
+                    },
+                    "executionTimeMillisEstimate": {
+                      "$numberInt": "0"
+                    },
+                    "works": {
+                      "$numberInt": "2858"
+                    },
+                    "advanced": {
+                      "$numberInt": "2857"
+                    },
+                    "needTime": {
+                      "$numberInt": "0"
+                    },
+                    "needYield": {
+                      "$numberInt": "0"
+                    },
+                    "saveState": {
+                      "$numberInt": "2"
+                    },
+                    "restoreState": {
+                      "$numberInt": "1"
+                    },
+                    "isEOF": {
+                      "$numberInt": "1"
+                    },
+                    "keyPattern": {
+                      "b": {
+                        "$numberInt": "1"
+                      }
+                    },
+                    "indexName": "b_1",
+                    "isMultiKey": false,
+                    "multiKeyPaths": {
+                      "b": []
+                    },
+                    "isUnique": false,
+                    "isSparse": false,
+                    "isPartial": false,
+                    "indexVersion": {
+                      "$numberInt": "2"
+                    },
+                    "direction": "forward",
+                    "indexBounds": {
+                      "b": ["[2, 2]"]
+                    },
+                    "keysExamined": {
+                      "$numberInt": "2857"
+                    },
+                    "seeks": {
+                      "$numberInt": "1"
+                    },
+                    "dupsTested": {
+                      "$numberInt": "0"
+                    },
+                    "dupsDropped": {
+                      "$numberInt": "0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "nReturned": {
+        "$numberInt": "20"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      }
+    },
+    {
+      "$addFields": {
+        "z": {
+          "$const": {
+            "$numberInt": "1"
+          }
+        }
+      },
+      "nReturned": {
+        "$numberInt": "20"
+      },
+      "executionTimeMillisEstimate": {
+        "$numberInt": "0"
+      }
+    }
+  ],
+  "ok": {
+    "$numberInt": "1"
+  }
+}

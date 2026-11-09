@@ -43,6 +43,14 @@ import {
   type UndoOutcome,
   type UpdateDocumentResponse,
   type UpdateOutcome,
+  type GridfsDeleteRequest,
+  type GridfsDeleteResponse,
+  type IndexPreviewRequest,
+  type KillOpRequest,
+  type KillOpResponse,
+  type IndexPreviewResponse,
+  type IndexRunRequest,
+  type IndexRunResponse,
 } from '@burrowly/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
@@ -77,6 +85,7 @@ import {
   scriptWritePartial,
   type ScriptWritePlan,
 } from './script-writes';
+import { previewIndexChange, runIndexChange, toIndexError, type IndexPlan } from './index-writes';
 import { toUserCommandError, toWriteError } from './write-errors';
 import { writePipeline, type WritePipeline } from './write-pipeline';
 
@@ -89,6 +98,15 @@ const DOCUMENT_EDITS_MIN_WIRE_VERSION = 13;
 const BUCKETS_PREFIX = 'system.buckets.';
 
 const WRITE_ERRORS: OperationErrors = { toError: toWriteError, logPrefix: 'edit' };
+/** Where a GridFS write goes. */
+export interface GridfsTarget {
+  connectionId: string;
+  database: string;
+  bucket: string;
+}
+
+/** Index changes: the server's reason for refusing one is shown, as it is about the index. */
+const INDEX_ERRORS: OperationErrors = { toError: toIndexError, logPrefix: 'edit' };
 /** Previews read with the user's filter: the server's refusal of the filter is shown. */
 const PREVIEW_ERRORS: OperationErrors = {
   toError: (error) => queryRejection(error) ?? toBrowseError(error),
@@ -290,6 +308,11 @@ export class WriteService {
   private readonly previews = new Map<string, BulkPreview>();
   private readonly pipelinePreviews = new Map<string, PipelinePreview>();
   private readonly scriptPreviews = new Map<string, ScriptPreview>();
+  /** Index changes previewed and not yet run, by preview id. */
+  private readonly indexPreviews = new Map<
+    string,
+    IndexPlan & { connectionId: string; expiresAt: number }
+  >();
   /** Running bulk changes and pipelines by request id: where they run and the comment that finds them. */
   private readonly runs = new Map<string, { connectionId: string; comment: string }>();
 
@@ -1073,6 +1096,242 @@ export class WriteService {
     } finally {
       this.runs.delete(requestId);
     }
+  }
+
+  /**
+   * What an index change from the index dialog would do, and how it must be
+   * confirmed. Read-only connections are refused before anything is sent.
+   */
+  async indexPreview(request: IndexPreviewRequest): Promise<IndexPreviewResponse> {
+    await this.assertWritable(request.connectionId);
+    const previewed = await this.options.operations.run(
+      `index_preview_${request.change.kind}`,
+      request.connectionId,
+      (client) =>
+        previewIndexChange({
+          client,
+          database: request.database,
+          collection: request.collection,
+          change: request.change,
+          maxTimeMS: this.maxTimeMs,
+        }),
+      undefined,
+      INDEX_ERRORS,
+    );
+    const now = this.now();
+    for (const [id, preview] of this.indexPreviews)
+      if (preview.expiresAt <= now) this.indexPreviews.delete(id);
+    const previewId = randomUUID();
+    this.indexPreviews.set(previewId, {
+      ...previewed.plan,
+      connectionId: request.connectionId,
+      expiresAt: now + PREVIEW_LIFETIME_MS,
+    });
+    return { previewId, ...previewed.response };
+  }
+
+  /**
+   * Runs a previewed index change, once. A drop needs the index's name typed.
+   * A build can be stopped with `cancel`, which kills it on the server and
+   * leaves no index.
+   */
+  async indexRun({
+    previewId,
+    requestId,
+    confirmation,
+  }: IndexRunRequest): Promise<IndexRunResponse> {
+    const preview = this.indexPreviews.get(previewId);
+    if (!preview || preview.expiresAt <= this.now()) {
+      this.indexPreviews.delete(previewId);
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'This preview has expired. Open the change again to see what it does.',
+      );
+    }
+    if (preview.confirm.by === 'name' && confirmation !== preview.confirm.name) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the index's name, ${preview.confirm.name}, to confirm.`,
+      );
+    }
+    this.indexPreviews.delete(previewId);
+    const { connectionId, change } = preview;
+    const comment = `burrowly-index:${requestId}`;
+    this.runs.set(requestId, { connectionId, comment });
+    try {
+      const response = await this.write(
+        `index_${change.kind}`,
+        connectionId,
+        (client) =>
+          runIndexChange(preview, client, comment, {
+            build: this.options.indexMaxTimeMs ?? INDEX_MAX_TIME_MS,
+            single: this.maxTimeMs,
+          }),
+        requestId,
+        INDEX_ERRORS,
+      );
+      this.options.logger.info('edit.index_done', { operation: change.kind });
+      return response;
+    } finally {
+      this.runs.delete(requestId);
+    }
+  }
+
+  /**
+   * Makes a bucket ready for an upload: the two indexes the GridFS spec asks
+   * for, which the server keeps as they are when they exist. Refused on
+   * read-only connections.
+   */
+  async gridfsPrepare({ connectionId, database, bucket }: GridfsTarget): Promise<void> {
+    await this.write('gridfs_prepare', connectionId, async (client) => {
+      const db = client.db(database);
+      await db.command({
+        createIndexes: `${bucket}.files`,
+        indexes: [{ key: { filename: 1, uploadDate: 1 }, name: 'filename_1_uploadDate_1' }],
+        maxTimeMS: this.maxTimeMs,
+      });
+      await db.command({
+        createIndexes: `${bucket}.chunks`,
+        indexes: [{ key: { files_id: 1, n: 1 }, name: 'files_id_1_n_1', unique: true }],
+        maxTimeMS: this.maxTimeMs,
+      });
+    });
+  }
+
+  /**
+   * Writes a batch of an upload's chunks, in order. The saved profile is read
+   * again each time, so turning on read-only stops an upload at its next batch.
+   */
+  async gridfsChunks(target: GridfsTarget & { jobId: string }, chunks: Document[]): Promise<void> {
+    await this.write('gridfs_chunks', target.connectionId, async (client) => {
+      await client
+        .db(target.database)
+        .collection(`${target.bucket}.chunks`)
+        .insertMany(chunks, { ordered: true, comment: `burrowly-gridfs:${target.jobId}` });
+    });
+  }
+
+  /** Writes an upload's file document, last, once every chunk is in. */
+  async gridfsFile(target: GridfsTarget & { jobId: string }, file: Document): Promise<void> {
+    await this.write('gridfs_file', target.connectionId, async (client) => {
+      await client
+        .db(target.database)
+        .collection(`${target.bucket}.files`)
+        .insertOne(file, { comment: `burrowly-gridfs:${target.jobId}` });
+    });
+  }
+
+  /**
+   * Removes the chunks of an upload that did not finish, so no partial file
+   * is left. It is the one write not refused on read-only connections: it
+   * only takes back what the upload itself wrote.
+   */
+  async gridfsAbandon(target: GridfsTarget, fileId: unknown): Promise<void> {
+    await this.options.operations.run(
+      'gridfs_abandon',
+      target.connectionId,
+      async (client) => {
+        await client
+          .db(target.database)
+          .collection(`${target.bucket}.chunks`)
+          .deleteMany({ files_id: { $eq: fileId } }, { maxTimeMS: this.maxTimeMs });
+      },
+      undefined,
+      WRITE_ERRORS,
+    );
+  }
+
+  /**
+   * Deletes files from a bucket: each one's document first, then its chunks,
+   * as the GridFS spec says, so a file is never listed without its bytes.
+   * Every file must exist; several need the bucket's name typed.
+   */
+  async gridfsDelete(request: GridfsDeleteRequest): Promise<GridfsDeleteResponse> {
+    const { connectionId, database, bucket, fileIds, confirmation } = request;
+    if (fileIds.length > 1 && confirmation !== bucket) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        `Type the bucket's name, ${bucket}, to delete ${fileIds.length} files.`,
+      );
+    }
+    const ids = fileIds.map((text) => {
+      try {
+        return BSON.EJSON.parse(text, { relaxed: false }) as unknown;
+      } catch {
+        throw new UserFacingError('INVALID_REQUEST', 'A file id is not valid.');
+      }
+    });
+    const response = await this.write('gridfs_delete', connectionId, async (client) => {
+      const db = client.db(database);
+      const files = db.collection(`${bucket}.files`);
+      const found = await files.countDocuments({ _id: { $in: ids } } as Document, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      if (found !== ids.length) {
+        throw new UserFacingError(
+          'NOT_FOUND',
+          'A file to delete no longer exists. Refresh the list.',
+        );
+      }
+      const removed = await files.deleteMany({ _id: { $in: ids } } as Document, {
+        maxTimeMS: this.maxTimeMs,
+      });
+      const chunks = await db
+        .collection(`${bucket}.chunks`)
+        .deleteMany({ files_id: { $in: ids } }, { maxTimeMS: this.maxTimeMs });
+      return { files: removed.deletedCount, chunks: chunks.deletedCount };
+    });
+    this.options.logger.info('edit.gridfs_deleted', response);
+    return response;
+  }
+
+  /**
+   * Ends one operation with killOp. It is read again first, through the
+   * password gate: an operation that ended is refused as gone, and one that
+   * is no longer what the user saw (another kind or namespace under the
+   * same id) is refused rather than killed. What it was is never logged.
+   */
+  async killOp({ connectionId, opid, expected }: KillOpRequest): Promise<KillOpResponse> {
+    const response = await this.write('kill_op', connectionId, async (client) => {
+      const admin = client.db('admin');
+      const find = (allUsers: boolean) =>
+        this.options.operations.passwordGate.readingOperations(() =>
+          admin
+            .aggregate(
+              [
+                { $currentOp: { allUsers, idleConnections: true, idleSessions: true } },
+                { $match: { opid } },
+                { $project: { op: 1, ns: 1 } },
+              ],
+              { maxTimeMS: this.maxTimeMs },
+            )
+            .toArray(),
+        );
+      let found: Document[];
+      try {
+        found = await find(true);
+      } catch (error: unknown) {
+        // Without the right to see others' operations, a user may still end their own.
+        if (toBrowseError(error).code !== 'UNAUTHORIZED') throw error;
+        found = await find(false);
+      }
+      const [operation] = found;
+      if (!operation) {
+        throw new UserFacingError('NOT_FOUND', 'This operation has already ended.');
+      }
+      const namespace =
+        typeof operation['ns'] === 'string' && operation['ns'] ? operation['ns'] : null;
+      if (String(operation['op']) !== expected.kind || namespace !== expected.namespace) {
+        throw new UserFacingError(
+          'CONFLICT',
+          'This operation is no longer the one shown. Refresh the list and try again.',
+        );
+      }
+      await admin.command({ killOp: 1, op: opid });
+      return { killed: true } as const;
+    });
+    this.options.logger.info('edit.kill_op_done');
+    return response;
   }
 
   /**

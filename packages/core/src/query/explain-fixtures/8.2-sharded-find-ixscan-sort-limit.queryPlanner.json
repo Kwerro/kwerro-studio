@@ -1,0 +1,166 @@
+{
+  "queryPlanner": {
+    "winningPlan": {
+      "stage": "SHARD_MERGE_SORT",
+      "shards": [
+        {
+          "explainVersion": "1",
+          "shardName": "s2",
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "a": {
+              "$gt": {
+                "$numberInt": "50"
+              }
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "D517E34F",
+          "planCacheShapeHash": "D517E34F",
+          "planCacheKey": "63F926EC",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "PROJECTION_DEFAULT",
+            "transformBy": {
+              "$sortKey": {
+                "$meta": "sortKey"
+              }
+            },
+            "inputStage": {
+              "stage": "SORT",
+              "sortPattern": {
+                "b": {
+                  "$numberInt": "1"
+                }
+              },
+              "memLimit": {
+                "$numberInt": "104857600"
+              },
+              "limitAmount": {
+                "$numberInt": "10"
+              },
+              "type": "simple",
+              "inputStage": {
+                "stage": "SHARDING_FILTER",
+                "inputStage": {
+                  "stage": "FETCH",
+                  "inputStage": {
+                    "stage": "IXSCAN",
+                    "keyPattern": {
+                      "a": {
+                        "$numberInt": "1"
+                      }
+                    },
+                    "indexName": "a_1",
+                    "isMultiKey": false,
+                    "multiKeyPaths": {
+                      "a": []
+                    },
+                    "isUnique": false,
+                    "isSparse": false,
+                    "isPartial": false,
+                    "indexVersion": {
+                      "$numberInt": "2"
+                    },
+                    "direction": "forward",
+                    "indexBounds": {
+                      "a": ["(50, inf]"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rejectedPlans": []
+        },
+        {
+          "explainVersion": "1",
+          "shardName": "s1",
+          "namespace": "probe.orders",
+          "parsedQuery": {
+            "a": {
+              "$gt": {
+                "$numberInt": "50"
+              }
+            }
+          },
+          "indexFilterSet": false,
+          "queryHash": "D517E34F",
+          "planCacheShapeHash": "D517E34F",
+          "planCacheKey": "63F926EC",
+          "optimizationTimeMillis": {
+            "$numberInt": "0"
+          },
+          "maxIndexedOrSolutionsReached": false,
+          "maxIndexedAndSolutionsReached": false,
+          "maxScansToExplodeReached": false,
+          "prunedSimilarIndexes": false,
+          "winningPlan": {
+            "isCached": false,
+            "stage": "PROJECTION_DEFAULT",
+            "transformBy": {
+              "$sortKey": {
+                "$meta": "sortKey"
+              }
+            },
+            "inputStage": {
+              "stage": "SORT",
+              "sortPattern": {
+                "b": {
+                  "$numberInt": "1"
+                }
+              },
+              "memLimit": {
+                "$numberInt": "104857600"
+              },
+              "limitAmount": {
+                "$numberInt": "10"
+              },
+              "type": "simple",
+              "inputStage": {
+                "stage": "SHARDING_FILTER",
+                "inputStage": {
+                  "stage": "FETCH",
+                  "inputStage": {
+                    "stage": "IXSCAN",
+                    "keyPattern": {
+                      "a": {
+                        "$numberInt": "1"
+                      }
+                    },
+                    "indexName": "a_1",
+                    "isMultiKey": false,
+                    "multiKeyPaths": {
+                      "a": []
+                    },
+                    "isUnique": false,
+                    "isSparse": false,
+                    "isPartial": false,
+                    "indexVersion": {
+                      "$numberInt": "2"
+                    },
+                    "direction": "forward",
+                    "indexBounds": {
+                      "a": ["(50, inf]"]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rejectedPlans": []
+        }
+      ]
+    }
+  },
+  "ok": {
+    "$numberInt": "1"
+  }
+}

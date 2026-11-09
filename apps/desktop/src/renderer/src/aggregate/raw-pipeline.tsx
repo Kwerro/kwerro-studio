@@ -17,7 +17,15 @@ import { StagePreviewPanel } from './stage-card';
  * The pipeline as one text, with a preview of what the whole of it outputs
  * once typing pauses. Autocomplete knows which stage the cursor is in.
  */
-export function RawPipeline({ tab, onRun }: { tab: CollectionTab; onRun: () => void }) {
+export function RawPipeline({
+  tab,
+  onRun,
+  onExplain,
+}: {
+  tab: CollectionTab;
+  onRun: () => void;
+  onExplain: () => void;
+}) {
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const { raw, sampleInput } = tab.pipeline;
   const onChange = useCallback(
@@ -82,6 +90,7 @@ export function RawPipeline({ tab, onRun }: { tab: CollectionTab; onRun: () => v
         value={raw}
         onChange={onChange}
         onRun={onRun}
+        onExplain={onExplain}
         completion={completion}
         label={t('aggregate.raw')}
         placeholder={t('aggregate.rawPlaceholder')}

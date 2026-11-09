@@ -24,6 +24,30 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  CurrentOpsRequest,
+  CurrentOpsResponse,
+  KillOpRequest,
+  KillOpResponse,
+} from '../ops/current-ops';
+import type { ServerStatusRequest, ServerStatusResponse } from '../ops/server-status';
+import type {
+  GridfsChooseFileResponse,
+  GridfsDeleteRequest,
+  GridfsDeleteResponse,
+  GridfsDownloadRequest,
+  GridfsJobResponse,
+  GridfsPreviewRequest,
+  GridfsPreviewResponse,
+  GridfsUploadRequest,
+} from '../transfer/gridfs';
+import type { RolesRequest, RolesResponse, UsersRequest, UsersResponse } from '../ops/access';
+import type {
+  IndexPreviewRequest,
+  IndexPreviewResponse,
+  IndexRunRequest,
+  IndexRunResponse,
+} from '../edit/indexes';
+import type {
   ShellCloseResponse,
   ShellCompleteRequest,
   ShellCompleteResponse,
@@ -130,7 +154,12 @@ import type {
   PipelineExportCodeRequest,
   PipelineExportCodeResponse,
 } from '../aggregate/export-code';
-import type { SampleSchemaRequest, SampleSchemaResponse } from '../query/schema';
+import type {
+  SampleSchemaRequest,
+  SampleSchemaResponse,
+  SchemaAnalysisRequest,
+  SchemaAnalysisResponse,
+} from '../query/schema';
 import type { ScriptRunRequest, ScriptRunResponse } from '../query/script';
 import type {
   WatchEvents,
@@ -210,6 +239,12 @@ export interface BurrowlyApi {
      * autocomplete. Never returns values. Cancel it with `browse.cancel`.
      */
     sampleSchema(request: SampleSchemaRequest): Promise<SampleSchemaResponse>;
+    /**
+     * Schema analysis of a sample: types, how often each path appears, and its
+     * values (most common, distinct, ranges, lengths). Values are never logged.
+     * Cancel it with `browse.cancel`.
+     */
+    analyzeSchema(request: SchemaAnalysisRequest): Promise<SchemaAnalysisResponse>;
     /** The queries run on a collection, newest first. */
     historyList(request: CollectionRef): Promise<HistoryListResponse>;
     /** Deletes one history entry, or the collection's whole history. */
@@ -307,12 +342,55 @@ export interface BurrowlyApi {
     scriptPreview(request: ScriptWritePreviewRequest): Promise<ScriptWritePreviewResponse>;
     /** Runs a previewed Script-mode write, once. Stop it with `cancel`. */
     scriptRun(request: ScriptWriteRunRequest): Promise<ScriptWriteRunResponse>;
+    /**
+     * What an index change (create, drop, hide, unhide, TTL) would do, and how
+     * it must be confirmed. Changes nothing; refused on read-only connections.
+     */
+    indexPreview(request: IndexPreviewRequest): Promise<IndexPreviewResponse>;
+    /** Runs a previewed index change, once. Stop a build with `cancel`. */
+    indexRun(request: IndexRunRequest): Promise<IndexRunResponse>;
+    /**
+     * Ends one running operation with killOp, after reading it again: refused
+     * when it ended or changed, and on read-only connections.
+     */
+    killOp(request: KillOpRequest): Promise<KillOpResponse>;
+    /** Deletes GridFS files: documents, then chunks. Several need the bucket's name typed. */
+    gridfsDelete(request: GridfsDeleteRequest): Promise<GridfsDeleteResponse>;
     /** Stops a running bulk change on the server. Changes made before the stop remain. */
     cancel(request: EditCancelRequest): Promise<CancelResponse>;
     /** The connection's single-document changes this session that can still be undone. */
     undoList(request: UndoListRequest): Promise<UndoListResponse>;
     /** Takes back one change, unless the document changed since. */
     undo(request: UndoRequest): Promise<UndoResponse>;
+  };
+  gridfs: {
+    /** Asks for a file to upload in main's Open dialog; the renderer gets its name and size. */
+    chooseFile(request: Record<string, never>): Promise<GridfsChooseFileResponse>;
+    /** Uploads a chosen file into a bucket, as a job. Refused on read-only connections. */
+    upload(request: GridfsUploadRequest): Promise<GridfsJobResponse>;
+    /** Saves a file through main's Save dialog, as a job. */
+    download(request: GridfsDownloadRequest): Promise<GridfsJobResponse>;
+    /** The start of a file as text, or a small image, to show without saving it. */
+    preview(request: GridfsPreviewRequest): Promise<GridfsPreviewResponse>;
+  };
+  access: {
+    /**
+     * Users of one database or the whole deployment, or one user with
+     * inherited roles and privileges. Never credentials or custom data.
+     */
+    users(request: UsersRequest): Promise<UsersResponse>;
+    /** Roles of a database, built-in ones if asked, with privileges and what they inherit. */
+    roles(request: RolesRequest): Promise<RolesResponse>;
+  };
+  ops: {
+    /**
+     * Operations running on the server ($currentOp), filtered; never at the
+     * same time as a command holding a password. Commands of user commands
+     * are left out. Cancel with `browse.cancel`.
+     */
+    current(request: CurrentOpsRequest): Promise<CurrentOpsResponse>;
+    /** serverStatus of the server the connection reaches; cancel with `browse.cancel`. */
+    serverStatus(request: ServerStatusRequest): Promise<ServerStatusResponse>;
   };
   aggregate: {
     /**

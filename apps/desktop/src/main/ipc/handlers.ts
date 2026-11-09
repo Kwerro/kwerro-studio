@@ -16,6 +16,10 @@ import type { ConnectionStore } from '../connections/connection-store';
 import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
 import type { QueryStore } from '../query/query-store';
+import type { AccessService } from '../ops/access-service';
+import type { GridfsService } from '../transfer/gridfs-service';
+import type { OpsService } from '../ops/ops-service';
+import type { SchemaAnalysisService } from '../query/schema-analysis';
 import type { SchemaSampler } from '../query/schema-sampler';
 import type { ScriptRunner } from '../script/script-runner';
 import type { WatchService } from '../script/watch-service';
@@ -64,6 +68,10 @@ export function createHandlers(deps: {
     | 'collectionOptions'
   >;
   schema: Pick<SchemaSampler, 'sample'>;
+  schemaAnalysis: Pick<SchemaAnalysisService, 'analyze'>;
+  ops: Pick<OpsService, 'current' | 'serverStatus'>;
+  access: Pick<AccessService, 'users' | 'roles'>;
+  gridfs: Pick<GridfsService, 'chooseFile' | 'upload' | 'download' | 'preview'>;
   queries: Pick<
     QueryStore,
     | 'record'
@@ -96,6 +104,10 @@ export function createHandlers(deps: {
     | 'pipelineRun'
     | 'scriptPreview'
     | 'scriptRun'
+    | 'indexPreview'
+    | 'indexRun'
+    | 'killOp'
+    | 'gridfsDelete'
     | 'cancel'
     | 'undoList'
     | 'undo'
@@ -190,6 +202,15 @@ export function createHandlers(deps: {
     'browse:list-indexes': (request) => deps.browse.listIndexes(request),
     'browse:collection-options': (request) => deps.browse.collectionOptions(request),
     'query:sample-schema': (request) => deps.schema.sample(request),
+    'schema:analyze': (request) => deps.schemaAnalysis.analyze(request),
+    'ops:current': (request) => deps.ops.current(request),
+    'access:users': (request) => deps.access.users(request),
+    'gridfs:choose-file': () => deps.gridfs.chooseFile(),
+    'gridfs:upload': (request) => deps.gridfs.upload(request),
+    'gridfs:download': (request) => deps.gridfs.download(request),
+    'gridfs:preview': (request) => deps.gridfs.preview(request),
+    'access:roles': (request) => deps.access.roles(request),
+    'ops:server-status': (request) => deps.ops.serverStatus(request),
     'query:history-list': (request) => deps.queries.listHistory(request),
     'query:history-delete': (request) => deps.queries.deleteHistory(request),
     'query:saved-list': (request) => deps.queries.listSaved(request),
@@ -251,6 +272,10 @@ export function createHandlers(deps: {
     'edit:bulk-run': (request) => deps.writes.bulkRun(request),
     'edit:pipeline-preview': (request) => deps.writes.pipelinePreview(request),
     'edit:pipeline-run': (request) => deps.writes.pipelineRun(request),
+    'edit:kill-op': (request) => deps.writes.killOp(request),
+    'edit:gridfs-delete': (request) => deps.writes.gridfsDelete(request),
+    'edit:index-preview': (request) => deps.writes.indexPreview(request),
+    'edit:index-run': (request) => deps.writes.indexRun(request),
     'edit:script-preview': (request) => deps.writes.scriptPreview(request),
     'edit:script-run': async (request) => {
       const { response, history } = await deps.writes.scriptRun(request);

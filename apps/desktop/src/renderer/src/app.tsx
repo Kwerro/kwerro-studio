@@ -9,6 +9,7 @@ import { ConnectionSidebar } from './connections/connection-sidebar';
 import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dialogs';
 import { useConnectionList, useConnectionStateSync } from './connections/queries';
 import { useConnectionsUi } from './connections/store';
+import { ServerTabView } from './server/server-tab';
 import { ShellTabView } from './shell/shell-tab';
 
 export function App() {
@@ -36,6 +37,8 @@ export function App() {
             >
               {activeTab.kind === 'shell' ? (
                 <ShellTabView key={activeTab.id} tab={activeTab} />
+              ) : activeTab.kind === 'server' ? (
+                <ServerTabView key={activeTab.id} tab={activeTab} />
               ) : (
                 <CollectionTabView key={activeTab.id} tab={activeTab} />
               )}
