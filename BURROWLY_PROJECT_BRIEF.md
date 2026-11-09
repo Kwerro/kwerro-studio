@@ -807,7 +807,7 @@ Import, export, dump and restore, with Burrowly's own readers and writers on the
 >     - a restore by the keyboard: a new database, Replace with its name typed, and leftovers.
 >   - Manual checklist: [docs/manual-testing/data-movement.md](docs/manual-testing/data-movement.md).
 > - **Known limitations:**
->   - Import writes only into the tab's collection. There is no field for a new collection's name yet, so a new one needs the Shell first.
+>   - ~~Import writes only into the tab's collection.~~ Closed after Milestone 9: a database's menu offers "Import into a new collection…", which names it first.
 >   - In Add mode, an archive section's documents are written before its checksum is checked at the end of the section.
 >   - A folder dump's files changed after it was chosen are not detected; only the folder's own modification time is checked.
 >   - Bytes that do not decode as UTF-16 or CSV fail the whole 256 KiB chunk. The report gives the first document not reached.

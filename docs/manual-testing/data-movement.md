@@ -26,18 +26,18 @@ Use a packaged build (`pnpm package:dir`), so the data host runs from the packag
 
 ## Every platform (macOS, Windows, Linux)
 
-| #   | Step                                                                                                     | Expected                                                                                                        |
-| --- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| P1  | Export a collection to JSON, CSV and BSON; open each file.                                               | The files are there, readable by your user only, with no `.partial` beside them.                                |
-| P2  | Import each of those files into a new collection, with Skip.                                             | The same documents and types; the BSON import with no mapping is byte for byte (compare with `$bsonSize`).      |
-| P3  | Start an export of a large collection, then press Cancel.                                                | "The export was cancelled. No file was written." Nothing is left in the folder.                                 |
-| P4  | Dump a database as a folder and as a gzip archive; restore each into a new database.                     | The collections, indexes, options and views come back. The dump folder must be new: an existing one is refused. |
-| P5  | Start a long import, then kill its utility process from the OS (Activity Monitor, Task Manager, `kill`). | That job ends with a failure, and its report says what was written; the app and other jobs keep working.        |
-| P6  | Start a long dump, then quit the app.                                                                    | The app quits; the dump is cancelled and its `.partial` folder or file is removed.                              |
-| P7  | Start a long import, then turn on read-only for the connection.                                          | The import stops at its next batch, saying what stayed written.                                                 |
-| P8  | Start a long import, sleep the computer for two minutes, then wake it.                                   | The import goes on; it is not ended as a silent host.                                                           |
-| P9  | Import a file whose name and folder hold accents, spaces and emoji.                                      | It imports; the dialog shows the file's name, never its folder.                                                 |
-| P10 | Run an import, a dump and a restore, then search the app's log for a value, field or file name used.     | Not found: only operation names, codes and counts.                                                              |
+| #   | Step                                                                                                                | Expected                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| P1  | Export a collection to JSON, CSV and BSON; open each file.                                                          | The files are there, readable by your user only, with no `.partial` beside them.                                |
+| P2  | Import each of those files into a new collection (a database's menu, **Import into a new collection…**), with Skip. | The same documents and types; the BSON import with no mapping is byte for byte (compare with `$bsonSize`).      |
+| P3  | Start an export of a large collection, then press Cancel.                                                           | "The export was cancelled. No file was written." Nothing is left in the folder.                                 |
+| P4  | Dump a database as a folder and as a gzip archive; restore each into a new database.                                | The collections, indexes, options and views come back. The dump folder must be new: an existing one is refused. |
+| P5  | Start a long import, then kill its utility process from the OS (Activity Monitor, Task Manager, `kill`).            | That job ends with a failure, and its report says what was written; the app and other jobs keep working.        |
+| P6  | Start a long dump, then quit the app.                                                                               | The app quits; the dump is cancelled and its `.partial` folder or file is removed.                              |
+| P7  | Start a long import, then turn on read-only for the connection.                                                     | The import stops at its next batch, saying what stayed written.                                                 |
+| P8  | Start a long import, sleep the computer for two minutes, then wake it.                                              | The import goes on; it is not ended as a silent host.                                                           |
+| P9  | Import a file whose name and folder hold accents, spaces and emoji.                                                 | It imports; the dialog shows the file's name, never its folder.                                                 |
+| P10 | Run an import, a dump and a restore, then search the app's log for a value, field or file name used.                | Not found: only operation names, codes and counts.                                                              |
 
 ## Windows file names
 

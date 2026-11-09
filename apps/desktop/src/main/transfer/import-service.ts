@@ -6,6 +6,7 @@ import { basename, extname } from 'node:path';
 import {
   BsonDecodeError,
   BsonDocumentSplitter,
+  checkCollectionName,
   checkFieldPaths,
   decodeBsonDocument,
   toExtendedJsonText,
@@ -270,8 +271,15 @@ export class ImportService {
   async preview(request: ImportPreviewRequest): Promise<ImportPreviewResponse> {
     const { sourceId, connectionId, database, collection, read, mode, bypassValidation } = request;
     const target = await this.options.writes.importTarget({ connectionId, database, collection });
-    if (collection.startsWith('system.')) {
+    const nameProblem = checkCollectionName(database, collection);
+    if (nameProblem === 'system') {
       throw new UserFacingError('INVALID_REQUEST', 'System collections cannot be imported into.');
+    }
+    if (nameProblem) {
+      throw new UserFacingError(
+        'INVALID_REQUEST',
+        'The server does not take this collection name.',
+      );
     }
     if (target.type === 'view') {
       throw new UserFacingError('INVALID_REQUEST', 'Documents cannot be imported into a view.');

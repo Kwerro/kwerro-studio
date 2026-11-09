@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import {
   SYSTEM_COLLECTION_PREFIX,
   SYSTEM_DATABASES,
@@ -12,6 +12,7 @@ import { statusMessages } from '../connections/connection-text';
 import { StatusDot } from '../connections/status-indicator';
 import { useConnectionsUi } from '../connections/store';
 import { useDumpUi } from '../transfer/dump-store';
+import { NewCollectionDialog } from '../transfer/new-collection-dialog';
 import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
@@ -59,6 +60,21 @@ function restoreItem(target: RestoreTarget, readOnly: boolean): MenuItem {
   };
 }
 
+/** Offers an import into a collection still to be named, unless nothing may be written there. */
+function newCollectionItem(database: string, readOnly: boolean, onSelect: () => void): MenuItem {
+  const hint = readOnly
+    ? t('edit.off.readOnly')
+    : SYSTEM_DATABASES.includes(database)
+      ? t('import.newCollection.off.system')
+      : null;
+  return {
+    label: t('import.newCollection.open'),
+    disabled: hint !== null,
+    ...(hint !== null && { hint }),
+    onSelect,
+  };
+}
+
 function connect(id: string): void {
   // Failures show as the connection's state; the details view explains them.
   void window.burrowly.connections.connect({ id }).catch(() => undefined);
@@ -85,6 +101,9 @@ export function NavigatorTree({
   const openTab = useBrowseUi((ui) => ui.openTab);
   const openServerTab = useBrowseUi((ui) => ui.openServerTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
+  const [importInto, setImportInto] = useState<{ connectionId: string; database: string } | null>(
+    null,
+  );
   const isReadOnly = (connectionId: string) =>
     connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
 
@@ -133,6 +152,9 @@ export function NavigatorTree({
           label: t('tree.server.users'),
           onSelect: () => openServerTab(row.connectionId, 'users', row.database.name),
         },
+        newCollectionItem(row.database.name, isReadOnly(row.connectionId), () =>
+          setImportInto({ connectionId: row.connectionId, database: row.database.name }),
+        ),
         dumpItem(row.connectionId, row.database.name, null),
         restoreItem(
           { connectionId: row.connectionId, database: row.database.name, collection: null },
@@ -229,37 +251,45 @@ export function NavigatorTree({
         collectionKey(row.connectionId, row.database, row.collection.name) === activeTabId;
 
   return (
-    <div
-      ref={scrollRef}
-      role="tree"
-      aria-labelledby={labelledBy}
-      onKeyDown={onKeyDown}
-      className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
-      data-testid="connection-list"
-    >
-      <div role="presentation" className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const row = rows[item.index];
-          if (!row) return null;
-          return (
-            <TreeItem
-              key={row.key}
-              row={row}
-              tabbable={row.key === tabbableKey}
-              current={isCurrent(row)}
-              style={{ height: item.size, transform: `translateY(${item.start}px)` }}
-              onFocus={() => setFocusedKey(row.key)}
-              onActivate={() => activate(row)}
-              onToggle={() => setRowExpanded(row, !isExpanded(row))}
-              onDoubleClick={() => {
-                if (row.kind === 'connection') setRowExpanded(row, true);
-              }}
-              menu={menuFor(row)}
-            />
-          );
-        })}
+    <>
+      <div
+        ref={scrollRef}
+        role="tree"
+        aria-labelledby={labelledBy}
+        onKeyDown={onKeyDown}
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-4"
+        data-testid="connection-list"
+      >
+        <div
+          role="presentation"
+          className="relative"
+          style={{ height: virtualizer.getTotalSize() }}
+        >
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = rows[item.index];
+            if (!row) return null;
+            return (
+              <TreeItem
+                key={row.key}
+                row={row}
+                tabbable={row.key === tabbableKey}
+                current={isCurrent(row)}
+                style={{ height: item.size, transform: `translateY(${item.start}px)` }}
+                onFocus={() => setFocusedKey(row.key)}
+                onActivate={() => activate(row)}
+                onToggle={() => setRowExpanded(row, !isExpanded(row))}
+                onDoubleClick={() => {
+                  if (row.kind === 'connection') setRowExpanded(row, true);
+                }}
+                menu={menuFor(row)}
+              />
+            );
+          })}
+        </div>
       </div>
-    </div>
+      {/* Outside the tree, so that its keys do not reach the tree's. */}
+      {importInto && <NewCollectionDialog {...importInto} onClose={() => setImportInto(null)} />}
+    </>
   );
 }
 

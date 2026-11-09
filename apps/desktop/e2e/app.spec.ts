@@ -2353,6 +2353,21 @@ async function press(button: Locator, key = 'Enter'): Promise<void> {
   await button.press(key);
 }
 
+/**
+ * Opens a tree row's context menu by the keyboard. A tab that has just opened can still take
+ * focus (its editor mounts late), so focusing the row and opening its menu is tried again
+ * until the menu shows.
+ */
+async function openRowMenu(page: Page, row: Locator): Promise<void> {
+  await expect(async () => {
+    if ((await page.getByRole('menu').count()) > 0) await page.keyboard.press('Escape');
+    await row.focus();
+    await expect(row).toBeFocused({ timeout: 1_000 });
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu')).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** Connects by the keyboard and opens `database.collection` in a tab. */
 async function openByKeyboard(page: Page, connection: RegExp, database: string, name: string) {
   const tree = page.getByRole('tree', { name: 'Connections' });
@@ -2449,6 +2464,78 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
     expect(await people.findOne({ _id: 1 })).toMatchObject({ name: 'New', age: '30' });
   } finally {
     await people.drop();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('imports into a new collection named from a database’s menu, by the keyboard', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-new-'));
+  const file = join(dir, 'fresh.json');
+  writeFileSync(file, '{"_id":1,"n":"one"}\n{"_id":2,"n":"two"}\n');
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('newimports');
+  await db.collection<{ _id: number }>('existing').insertOne({ _id: 0 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import new UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /Import new UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^newimports/ });
+    await press(database, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Import into a new collection…' }));
+
+    // Names the server would refuse cannot go on; one that exists is said to.
+    const naming = page.getByRole('dialog', { name: 'Import into a new collection' });
+    const name = naming.getByRole('textbox', { name: 'Collection name' });
+    const next = naming.getByRole('button', { name: 'Continue' });
+    await expect(next).toBeDisabled();
+    await name.fill('a$b');
+    await expect(naming).toContainText('cannot hold $');
+    await expect(next).toBeDisabled();
+    await name.fill('system.js');
+    await expect(naming).toContainText('belong to the server');
+    await name.fill('existing');
+    await expect(naming).toContainText('the import adds to it');
+    await name.fill('fresh');
+    await expect(next).toBeEnabled();
+    await name.press('Enter');
+    await expect(naming).toHaveCount(0);
+
+    // The new collection's tab opens with its import dialog, which has the focus.
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    await expect(dialog).toContainText('Reads a file into newimports.fresh.');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await answerOpenDialog(file);
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+    await expect(dialog.getByRole('radio', { name: 'JSON' })).toBeChecked();
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    await expect(
+      dialog.getByText('The collection does not exist yet, and the import creates it.'),
+    ).toBeVisible();
+    await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    await expect(dialog.getByTestId('import-written')).toHaveText('2');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+
+    // The tab shows the documents, and the tree lists the collection.
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'newimports.fresh' })).toBeVisible();
+    await expect(panel.getByTestId('page-range')).toContainText('1–2 of');
+    await press(database, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: 'fresh', exact: true })).toBeVisible();
+    expect(await db.collection('fresh').find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 1, n: 'one' },
+      { _id: 2, n: 'two' },
+    ]);
+  } finally {
+    await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
       const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
@@ -2903,16 +2990,13 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
     // Its name grows by the collection's size once that is known.
     const bigRow = tree.getByRole('treeitem', { name: /^big( |$)/ });
     const openDump = async (row: Locator) => {
-      await row.focus();
-      await expect(row).toBeFocused();
-      await page.keyboard.press('Shift+F10');
+      await openRowMenu(page, row);
       await press(page.getByRole('menuitem', { name: 'Dump…' }));
       await expect(dialog).toBeVisible();
     };
 
     // Restore would refuse a system database, so a dump of one is not offered.
-    await tree.getByRole('treeitem', { name: /^admin/ }).focus();
-    await page.keyboard.press('Shift+F10');
+    await openRowMenu(page, tree.getByRole('treeitem', { name: /^admin/ }));
     await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toBeDisabled();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menuitem', { name: /^Dump…/ })).toHaveCount(0);
@@ -4212,12 +4296,16 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
     // The sidebar reads saved connections on load. Near the end of the file, so no later test loses its tabs.
     await page.reload();
     const tree = page.getByRole('tree', { name: 'Connections' });
-    await tree.getByRole('treeitem', { name: /Live E2E/ }).dblclick();
+    // A new replica set can take a while to elect its primary and answer the first listing.
+    const connection = tree.getByRole('treeitem', { name: /Live E2E/ });
+    await press(connection, 'ArrowRight');
+    await expect(connection).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 });
     const live = tree.getByRole('treeitem', { name: /^live/ });
-    await live.click();
+    await expect(live).toBeVisible({ timeout: 30_000 });
+    await press(live, 'ArrowRight');
     await expect(live).toHaveAttribute('aria-expanded', 'true');
-    await tree.getByRole('treeitem', { name: 'feed', exact: true }).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Open with query script' }).click();
+    await openRowMenu(page, tree.getByRole('treeitem', { name: 'feed', exact: true }));
+    await press(page.getByRole('menuitem', { name: 'Open with query script' }));
     const panel = page.getByRole('tabpanel');
     const bar = panel.getByRole('search', { name: 'Query' });
     const script = await queryEditor(bar, 'Query script');
@@ -4226,7 +4314,7 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
 
     await typeQuery(script, 'db.feed.watch([{ $match: { operationType: "insert" } }])');
     await bar.getByRole('button', { name: 'Run', exact: true }).click();
-    await expect(status).toHaveText(/Live/);
+    await expect(status).toHaveText(/Live/, { timeout: 30_000 });
     await seed.db('live').collection('feed').insertOne({ n: 1, label: 'first change' });
     await expect(count).toHaveText('1 events');
     await panel.getByRole('button', { name: 'JSON', exact: true }).click();

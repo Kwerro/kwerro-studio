@@ -283,6 +283,15 @@ describe('a preview', () => {
     await expect(previewOf(file('{"a":1}'), 'system.js')).rejects.toThrow('System collections');
   });
 
+  it('refuses a name the server would not take for a new collection, with no host started', async () => {
+    const before = forks;
+    for (const name of ['a$b', 'a\0b', 'x'.repeat(255)]) {
+      await expect(previewOf(file('{"a":1}'), name)).rejects.toThrow('does not take this');
+    }
+    expect(forks).toBe(before);
+    expect(await db.listCollections().toArray()).toEqual([]);
+  });
+
   it('refuses a mapping that cannot make one document', async () => {
     const columns = [
       { column: 0, target: 'a', type: 'string' as const },
