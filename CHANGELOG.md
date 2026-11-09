@@ -8,6 +8,12 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Import into a new collection** (Milestone 8's known limitation): a database's menu in the
+  tree offers "Import into a new collection…", which asks for the name, checks it as the server
+  would (no `$` or null character, no `system.` names, the namespace at most 255 bytes), and
+  opens the collection's tab with the import dialog. The import's first write creates the
+  collection, and the tree lists it once the import ends. Off on read-only connections and
+  system databases. The import preview in main refuses the same names.
 - **Milestone 9: Analysis and ops.**
   - **Explain plans** drawn as a graph of stages, top down, each with what it returned, read
     and took, walked by the keyboard, with a details pane. Collection scans, many documents
