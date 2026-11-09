@@ -1,6 +1,7 @@
 # Polish and release (Milestone 10): research
 
-Status: **in progress** (Milestone 10). This note records what the plan rested on: what was
+Status: **part 1 built 2026-11-10** (Milestone 10: themes, keyboard, palette, accessibility,
+crash list); part 2 (updates and installers) in progress. This note records what the plan rested on: what was
 measured, what the platforms and tools document, and what each decision costs.
 
 Date: 2026-11-09. Electron 45, electron-builder 26, macOS 26 on Apple silicon for the

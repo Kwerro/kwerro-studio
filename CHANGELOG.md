@@ -8,6 +8,34 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 10, part 1: polish.**
+  - **Settings** (Ctrl/Cmd+, or the app or File menu): the theme (same as the system, light or
+    dark), how a click on a collection opens it (fields or its query script; Milestone 4's
+    carried-over setting), the keyboard shortcuts, the crash list and the privacy policy. Kept
+    in `settings.json`, which main owns.
+  - **Themes** follow the choice in every window, the password prompt included, through
+    Electron's `nativeTheme`, without a white flash on a dark start. Monaco's editors follow,
+    and switch to its high-contrast themes under Windows contrast themes.
+  - **Keyboard:** one list of commands and their keys per platform, for the keyboard, the menu,
+    the palette and the shortcut sheet. New keys: Ctrl/Cmd+N new connection, Ctrl/Cmd+W (and
+    Ctrl+F4 on Windows) close the tab, Ctrl+Tab and Ctrl+Shift+Tab (and Shift+Cmd+] and [ on
+    macOS) move between tabs, Ctrl/Cmd+1 to 9 show a tab, F6 and Shift+F6 move between the
+    sidebar, the tab strip and the content, F5 (Cmd+R on macOS) refreshes. Keys never take
+    one an editor handled, and wait while a dialog or menu is open.
+  - **An application menu** for each platform: the macOS app menu, Window and Help; File (with
+    Settings and Exit), Edit, View and Help on Windows and Linux. Command items show their key
+    without taking it. Help > Report a problem opens a new GitHub issue in the browser.
+  - **A command palette** (Ctrl/Cmd+Shift+P) and **Go to** (Ctrl/Cmd+P), matching as you type:
+    every command with its key, greyed out when it cannot run; open tabs, collections the
+    sidebar has listed, and connections. Combobox pattern, so screen readers follow it.
+  - **A keyboard shortcut sheet** (F1, Help > Keyboard shortcuts), searchable by what a key
+    does.
+  - **Crashes kept on this machine** (Settings > Crashes): which part stopped and why, the
+    time and the versions, for main's errors the error's name and code and where in the code,
+    never a message, data or path. No minidump is written. Nothing is sent: "Report on GitHub"
+    opens a filled-in issue for you to read and send. The list can be turned off and deleted.
+  - **[PRIVACY.md](PRIVACY.md):** no telemetry; update checks only if you turn them on; crash
+    notes stay on your computer.
 - **Import into a new collection** (Milestone 8's known limitation): a database's menu in the
   tree offers "Import into a new collection…", which asks for the name, checks it as the server
   would (no `$` or null character, no `system.` names, the namespace at most 255 bytes), and
@@ -314,6 +342,22 @@ All notable changes to Burrowly are documented here. The format follows
   - License policy check and generated `THIRD_PARTY_NOTICES.md`; SPDX header check.
   - Project documents: LICENSE (GPL-3.0), README, CONTRIBUTING, FEATURE_POLICY, SECURITY,
     CODE_OF_CONDUCT, CLA (draft), TRADEMARK, Makefile.
+
+### Changed
+
+- **Contrast meets WCAG 2.2 AA in both themes, measured:** light red, amber and green text
+  reach 4.5:1 on every background, numbers and code keywords use a darker accent, and
+  inputs, selects, editors and toggle groups have edges of at least 3:1. macOS "Increase
+  contrast" firms up edges and muted text; Windows contrast themes mark the selected and
+  current item with the system's highlight; "Reduce motion" turns off transitions and
+  animations.
+- **The table of documents is a grid used by the keyboard** (Milestone 5's known limitation):
+  arrow keys, Home, End and Page Up and Down move between cells, Enter or F2 edits a value,
+  Shift+F10 or the Menu key opens the row's menu, Enter on a header sorts.
+- **Accessibility fixes** found by Burrowly's new checks: tab panels show their focus ring, the
+  connection editor's tabs are named, a finished dump or restore is announced.
+- **Packaged builds no longer offer Reload or the developer tools** in a menu: Burrowly has its
+  own menu, and they appear only in development.
 
 ### Fixed
 

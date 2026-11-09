@@ -58,6 +58,16 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
 - User-facing strings go through the i18n layer (`t()`), never inline.
 - **Security-sensitive areas** (IPC contract and handlers, preload, CSP, credential storage)
   need an explicit note in the PR description and a maintainer review.
+- **Commands and keys.** A command is declared once in `packages/shared/src/app/commands.ts`
+  (category, scope, keys per platform, menu place) with its title in `command-text.ts`; a
+  component runs it with `useCommand`. The menu, the palette and the shortcut sheet follow.
+  `commands.test.ts` fails on a key given twice, or one the system, the menu's roles or Monaco
+  take: pick another key rather than changing the lists.
+- **Accessibility.** Every control needs a name, every widget follows its WAI-ARIA pattern
+  (tree, grid, tabs, combobox), and every focusable element shows a focus ring. The E2E test
+  "passes the accessibility checks in every view and both themes" checks names, ARIA
+  references, landmarks and focus rings; add a new view to it. Colours come from the tokens,
+  whose contrast `token-contrast.test.ts` checks: a new token pair goes into that test.
 - **New IPC channels** are added to `packages/shared/src/ipc/contract.ts` with Zod schemas for
   request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
   as a named function in the preload API. Never expose `ipcRenderer` itself.

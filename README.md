@@ -9,7 +9,8 @@ forever.
 
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
-> 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are complete. You can save, test and open
+> 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are
+> complete, and Milestone 10 (polish and release) is under way. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -33,6 +34,9 @@ forever.
 > progress and Stop), hidden, given a TTL and dropped. A collection's schema can be analysed
 > from a sample, values included. A server tab shows status, current operations (with kill)
 > and users and roles, and GridFS buckets can be browsed, previewed, uploaded to and saved from.
+> Everything can be reached by the keyboard: a command palette (Ctrl/Cmd+Shift+P), Go to
+> (Ctrl/Cmd+P), a menu for each platform and a shortcut sheet (F1). Light, dark and the
+> system's theme meet WCAG AA contrast and follow high contrast and reduced motion.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
@@ -73,7 +77,9 @@ Saved connections live in the app's user data folder: `connections.json` holds t
 and `secrets.json` the encrypted passwords. `queries.json` holds query history and saved
 queries, `pipelines.json` pipeline history and saved pipelines, and `shell-history.json` the
 inputs run in shells; all are readable by your user only, and each connection's "Remember query
-history" setting turns history off for all three. The folder is
+history" setting turns history off for all three. `settings.json` holds your settings and
+`crashes.json` the crashes kept on this computer (Settings > Crashes); Burrowly sends neither,
+see [PRIVACY.md](PRIVACY.md). The folder is
 `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
 `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
 `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
