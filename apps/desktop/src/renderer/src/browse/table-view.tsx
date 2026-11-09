@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { fieldOf, type BsonValue } from '@burrowly/core';
 import type { Sort } from '@burrowly/shared';
-import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { tableColumns } from './document-rows';
+import { gridMove, type GridCell } from './grid-keys';
 import { ValueText } from './value-display';
 
 const ROW_HEIGHT = 28;
@@ -15,12 +25,6 @@ const HEADER_HEIGHT = 32;
 const NUMBER_WIDTH = 64;
 const COLUMN_WIDTH = 200;
 
-/**
- * Documents as rows and their top-level fields as columns, virtualized in
- * both directions so wide and long pages stay fast. Nested values show as a
- * summary. Clicking a header sorts by that field; Shift-click adds it to the
- * current sort.
- */
 /** In-place editing of top-level values; each call names the document's position and the field. */
 export interface TableEditing {
   /** The context menu of a row; empty for none. */
@@ -33,6 +37,28 @@ export interface TableEditing {
   isEdited: (index: number) => boolean;
 }
 
+const cellKey = ({ row, col }: GridCell) => `${row}:${col}`;
+
+/** What takes focus for a cell: the sort button of a header, else the cell itself. */
+function focusTarget(cell: HTMLElement): HTMLElement {
+  return cell.querySelector<HTMLElement>('button') ?? cell;
+}
+
+/** The focus ring of a grid's cells, drawn inside them so neighbours do not cover it. */
+const cellFocus =
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus';
+
+/**
+ * Documents as rows and their top-level fields as columns, virtualized in
+ * both directions so wide and long pages stay fast. Nested values show as a
+ * summary. Clicking a header sorts by that field; Shift-click adds it to the
+ * current sort.
+ *
+ * A WAI-ARIA grid: one cell is in the Tab order, and the arrow keys, Home,
+ * End (with Ctrl for the corners) and Page Up and Down move it. Enter or F2
+ * edits a value, Shift+F10 or the Menu key opens the row's menu, and Enter on
+ * a header sorts.
+ */
 export function TableView({
   documents,
   firstNumber,
@@ -68,20 +94,111 @@ export function TableView({
   });
   const width = NUMBER_WIDTH + columnVirtualizer.getTotalSize();
   const visibleColumns = columnVirtualizer.getVirtualItems();
+  const visibleRows = rowVirtualizer.getVirtualItems();
+
+  const rows = documents.length + 1;
+  const cols = columns.length + 1;
+  const [chosen, setActive] = useState<GridCell>({ row: 1, col: 1 });
+  const active = {
+    row: Math.min(chosen.row, rows - 1),
+    col: Math.min(chosen.col, cols - 1),
+  };
+  /** Focus goes to the active cell once it is drawn (after a move or a scroll). */
+  const focusPending = useRef(false);
+  const editorWasShown = useRef(false);
+  let editorShown = false;
+
+  const rendered = (cell: GridCell) =>
+    (cell.row === 0 || visibleRows.some((item) => item.index === cell.row - 1)) &&
+    (cell.col === 0 || visibleColumns.some((item) => item.index === cell.col - 1));
+  const activeRendered = rendered(active);
+
+  const show = (cell: GridCell) => {
+    setActive(cell);
+    if (cell.row > 0) rowVirtualizer.scrollToIndex(cell.row - 1);
+    if (cell.col > 0) columnVirtualizer.scrollToIndex(cell.col - 1);
+    focusPending.current = true;
+  };
+
+  useEffect(() => {
+    // An editor that closed gives focus back to its cell, not to the page.
+    const closed = editorWasShown.current && !editorShown;
+    editorWasShown.current = editorShown;
+    const lost =
+      document.activeElement === document.body ||
+      (scrollRef.current?.contains(document.activeElement) ?? false);
+    if (closed && lost) focusPending.current = true;
+    if (!focusPending.current) return;
+    const cell = scrollRef.current?.querySelector<HTMLElement>(`[data-cell="${cellKey(active)}"]`);
+    if (!cell) return;
+    focusPending.current = false;
+    focusTarget(cell).focus();
+  });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    // Keys typed in a cell's editor are the editor's.
+    if (target.closest('input, textarea, select, [role="dialog"]')) return;
+    const next = gridMove(event.key, active, {
+      rows,
+      cols,
+      ctrl: event.ctrlKey || event.metaKey,
+    });
+    if (next) {
+      event.preventDefault();
+      show(next);
+      return;
+    }
+    const field = columns[active.col - 1];
+    const document = documents[active.row - 1];
+    if (active.row === 0 || !document) return;
+    if (isContextMenuKey(event)) {
+      const row = target.closest<HTMLElement>('[role="row"]');
+      if (row) {
+        event.preventDefault();
+        openContextMenu(row);
+      }
+    } else if ((event.key === 'Enter' || event.key === 'F2') && field !== undefined) {
+      if (editing && fieldOf(document, field)) {
+        event.preventDefault();
+        editing.edit(active.row - 1, field);
+      }
+    }
+  };
+
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    // Tabbing in while the active cell is scrolled away: bring it back, then focus it.
+    if (event.target === event.currentTarget) {
+      show(active);
+      return;
+    }
+    const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]');
+    const [row, col] = (cell?.dataset['cell'] ?? '').split(':').map(Number);
+    if (row === undefined || col === undefined || Number.isNaN(row) || Number.isNaN(col)) return;
+    if (row !== active.row || col !== active.col) setActive({ row, col });
+  };
+  const tabIndexOf = (cell: GridCell) =>
+    cell.row === active.row && cell.col === active.col ? 0 : -1;
 
   return (
     <div
       ref={scrollRef}
-      role="table"
+      role="grid"
       aria-label={t('table.label')}
-      aria-rowcount={documents.length + 1}
-      aria-colcount={columns.length + 1}
-      // Scrollable with the keyboard.
-      tabIndex={0}
+      aria-rowcount={rows}
+      aria-colcount={cols}
+      aria-readonly={editing ? undefined : true}
+      // In the Tab order only while the active cell is scrolled out of view.
+      tabIndex={activeRendered ? -1 : 0}
+      onKeyDown={onKeyDown}
+      onFocus={onFocus}
       className="h-full overflow-auto bg-surface text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
       data-testid="table-view"
     >
-      <div style={{ width, height: HEADER_HEIGHT + rowVirtualizer.getTotalSize() }}>
+      <div
+        role="presentation"
+        style={{ width, height: HEADER_HEIGHT + rowVirtualizer.getTotalSize() }}
+      >
         <div
           role="row"
           aria-rowindex={1}
@@ -91,12 +208,17 @@ export function TableView({
           <div
             role="columnheader"
             aria-colindex={1}
-            className="sticky left-0 z-10 flex shrink-0 items-center bg-sidebar px-2 text-muted"
+            data-cell="0:0"
+            tabIndex={tabIndexOf({ row: 0, col: 0 })}
+            className={cn(
+              'sticky left-0 z-10 flex shrink-0 items-center bg-sidebar px-2 text-muted',
+              cellFocus,
+            )}
             style={{ width: NUMBER_WIDTH }}
           >
             #
           </div>
-          <div className="relative flex-1">
+          <div role="presentation" className="relative flex-1">
             {visibleColumns.map((item) => {
               const field = columns[item.index];
               if (field === undefined) return null;
@@ -105,6 +227,7 @@ export function TableView({
                   key={field}
                   field={field}
                   colIndex={item.index + 2}
+                  tabIndex={tabIndexOf({ row: 0, col: item.index + 1 })}
                   sort={sort}
                   left={item.start}
                   width={item.size}
@@ -114,8 +237,8 @@ export function TableView({
             })}
           </div>
         </div>
-        <div className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
-          {rowVirtualizer.getVirtualItems().map((row) => {
+        <div role="rowgroup" className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
+          {visibleRows.map((row) => {
             const document = documents[row.index];
             if (!document) return null;
             const element = (
@@ -127,9 +250,14 @@ export function TableView({
                 style={{ width, height: ROW_HEIGHT, transform: `translateY(${row.start}px)` }}
               >
                 <div
-                  role="cell"
+                  role="rowheader"
                   aria-colindex={1}
-                  className="sticky left-0 z-[1] flex shrink-0 items-center bg-surface px-2 text-muted tabular-nums"
+                  data-cell={`${row.index + 1}:0`}
+                  tabIndex={tabIndexOf({ row: row.index + 1, col: 0 })}
+                  className={cn(
+                    'sticky left-0 z-[1] flex shrink-0 items-center bg-surface px-2 text-muted tabular-nums',
+                    cellFocus,
+                  )}
                   style={{ width: NUMBER_WIDTH }}
                 >
                   {formatCount(firstNumber + row.index)}
@@ -139,7 +267,7 @@ export function TableView({
                     </span>
                   )}
                 </div>
-                <div className="relative flex-1">
+                <div role="presentation" className="relative flex-1">
                   {visibleColumns.map((column) => {
                     const field = columns[column.index];
                     const value = field === undefined ? undefined : fieldOf(document, field);
@@ -147,16 +275,20 @@ export function TableView({
                       field === undefined ? null : editing?.editorFor(row.index, field);
                     const changed =
                       field !== undefined && (editing?.isChanged(row.index, field) ?? false);
+                    if (editor != null) editorShown = true;
                     return (
                       <div
                         key={column.key}
-                        role="cell"
+                        role="gridcell"
                         aria-colindex={column.index + 2}
+                        data-cell={`${row.index + 1}:${column.index + 1}`}
+                        tabIndex={tabIndexOf({ row: row.index + 1, col: column.index + 1 })}
                         onDoubleClick={() => {
                           if (field !== undefined && value) editing?.edit(row.index, field);
                         }}
                         className={cn(
                           'absolute top-0 flex h-full items-center border-r border-border/60 px-2 font-mono',
+                          cellFocus,
                           changed && 'bg-warning-soft',
                           editor != null && 'z-10 overflow-visible',
                         )}
@@ -190,6 +322,7 @@ export function TableView({
 function ColumnHeader({
   field,
   colIndex,
+  tabIndex,
   sort,
   left,
   width,
@@ -197,6 +330,8 @@ function ColumnHeader({
 }: {
   field: string;
   colIndex: number;
+  /** The grid's roving Tab stop: 0 for the active cell. */
+  tabIndex: number;
   sort: Sort;
   left: number;
   width: number;
@@ -217,7 +352,12 @@ function ColumnHeader({
       <div
         role="columnheader"
         aria-colindex={colIndex}
-        className="absolute top-0 flex h-full items-center border-r border-border px-2 font-semibold"
+        data-cell={`0:${colIndex - 1}`}
+        tabIndex={tabIndex}
+        className={cn(
+          'absolute top-0 flex h-full items-center border-r border-border px-2 font-semibold',
+          cellFocus,
+        )}
         style={{ left, width }}
       >
         <span className="truncate">{field}</span>
@@ -229,11 +369,13 @@ function ColumnHeader({
       role="columnheader"
       aria-colindex={colIndex}
       aria-sort={ariaSort}
+      data-cell={`0:${colIndex - 1}`}
       className="absolute top-0 flex h-full border-r border-border"
       style={{ left, width }}
     >
       <button
         type="button"
+        tabIndex={tabIndex}
         title={t('table.sortHint')}
         onClick={(event: MouseEvent) => onSort(field, event.shiftKey)}
         className={cn(

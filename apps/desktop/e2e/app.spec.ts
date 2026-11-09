@@ -651,7 +651,7 @@ test('shows the same page as a tree and as a sortable table', async () => {
 
   // Table: header clicks cycle the sort, and the page starts over.
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   const firstRow = table.getByRole('row').nth(1);
   await expect(firstRow).toContainText('item 0');
   await table.getByRole('button', { name: 'label' }).click();
@@ -749,7 +749,7 @@ test('runs a query typed in the query bar', async () => {
 
   // A header click re-sorts the results and writes the sort field.
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   await table.getByRole('button', { name: 'label' }).click();
   await expect(chip).toHaveText('label ↑');
   await expect.poll(() => editorText(sort)).toBe('{ label: 1 }');
@@ -815,7 +815,7 @@ test('edits a query as a script, opened from the context menu', async () => {
   await typeQuery(script, 'db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)');
   await page.keyboard.press('ControlOrMeta+Enter');
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   await table.getByRole('button', { name: 'label' }).click();
   await expect(chip).toHaveText('label ↑');
   await expect
@@ -3977,14 +3977,38 @@ test('edits values, types and fields in place, staged until saved', async () => 
 
     // In the table: a double-clicked cell, then Discard all.
     await panel.getByRole('button', { name: 'Table', exact: true }).click();
-    const table = panel.getByRole('table', { name: 'Documents as a table' });
-    await table.getByRole('cell', { name: 'Grace Hopper' }).dblclick();
+    const table = panel.getByRole('grid', { name: 'Documents as a table' });
+    await table.getByRole('gridcell', { name: 'Grace Hopper' }).dblclick();
     await table.getByRole('textbox', { name: 'Value' }).fill('Amazing Grace');
     await table.getByRole('textbox', { name: 'Value' }).press('Enter');
-    await expect(table.getByRole('cell', { name: 'Amazing Grace' })).toBeVisible();
+    await expect(table.getByRole('gridcell', { name: 'Amazing Grace' })).toBeVisible();
     await strip.getByRole('button', { name: 'Discard all' }).click();
-    await expect(table.getByRole('cell', { name: 'Grace Hopper' })).toBeVisible();
+    await expect(table.getByRole('gridcell', { name: 'Grace Hopper' })).toBeVisible();
     expect((await items.findOne({ _id: 'grace' }))?.['name']).toBe('Grace Hopper');
+
+    // By the keyboard: arrows move between cells, Enter edits and gives focus back,
+    // Shift+F10 opens the row's menu.
+    const grace = table.getByRole('gridcell', { name: 'Grace Hopper' });
+    await grace.focus();
+    await expect(grace).toBeFocused();
+    await expect(grace).toHaveAttribute('tabindex', '0');
+    await page.keyboard.press('ArrowLeft');
+    await expect(grace).toHaveAttribute('tabindex', '-1');
+    await page.keyboard.press('ArrowRight');
+    await expect(grace).toBeFocused();
+    await page.keyboard.press('Enter');
+    const value = table.getByRole('textbox', { name: 'Value' });
+    await expect(value).toBeFocused();
+    await value.fill('Keyboard Grace');
+    await page.keyboard.press('Enter');
+    const edited = table.getByRole('gridcell', { name: 'Keyboard Grace' });
+    await expect(edited).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await strip.getByRole('button', { name: 'Discard all' }).click();
+    await expect(table.getByRole('gridcell', { name: 'Grace Hopper' })).toBeVisible();
     await panel.getByRole('button', { name: 'Tree', exact: true }).click();
   } finally {
     await seed.close();
