@@ -2607,6 +2607,73 @@ test('imports into a new collection named from a database’s menu, by the keybo
   }
 });
 
+test('runs app commands from the keyboard: tabs, areas and a new connection', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('keys').collection('alpha').insertOne({ n: 1 });
+  await seed.db('keys').collection('beta').insertOne({ n: 2 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Keys UI', false);
+  await page.reload();
+  try {
+    await openByKeyboard(page, /Keys UI/, 'keys', 'alpha');
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: 'beta', exact: true }));
+    const strip = page.getByRole('tablist', { name: 'Open collections' });
+    const alpha = strip.getByRole('tab', { name: /alpha/ });
+    const beta = strip.getByRole('tab', { name: /beta/ });
+    await expect(beta).toHaveAttribute('aria-selected', 'true');
+
+    // The first tab by number, then the next one; each takes focus in the strip.
+    await page.keyboard.press('ControlOrMeta+1');
+    await expect(alpha).toHaveAttribute('aria-selected', 'true');
+    await expect(alpha).toBeFocused();
+    await page.keyboard.press('Control+Tab');
+    await expect(beta).toHaveAttribute('aria-selected', 'true');
+    await expect(beta).toBeFocused();
+
+    // F6 walks the areas: tab strip, content, sidebar, and round again; Shift+F6 goes back.
+    const inArea = (area: string) =>
+      page.evaluate(
+        (name) =>
+          document.querySelector(`[data-area="${name}"]`)?.contains(document.activeElement) ??
+          false,
+        area,
+      );
+    await page.keyboard.press('F6');
+    await expect.poll(() => inArea('content')).toBe(true);
+    await page.keyboard.press('F6');
+    await expect(tree.getByRole('treeitem', { name: 'beta', exact: true })).toBeFocused();
+    await page.keyboard.press('F6');
+    await expect(beta).toBeFocused();
+    await page.keyboard.press('Shift+F6');
+    await expect(tree.getByRole('treeitem', { name: 'beta', exact: true })).toBeFocused();
+
+    // Closing the tab in front leaves the other.
+    await page.keyboard.press('ControlOrMeta+W');
+    await expect(beta).toHaveCount(0);
+    await expect(alpha).toHaveAttribute('aria-selected', 'true');
+
+    // A new connection, from anywhere; while its dialog is open, its keys are its own.
+    await page.keyboard.press('ControlOrMeta+N');
+    const editor = page.getByRole('dialog', { name: 'New connection' });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+W');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(alpha).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+W');
+    await expect(alpha).toHaveCount(0);
+  } finally {
+    await seed.db('keys').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
 test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
   const seed = new MongoClient(mongod.getUri());
   const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');

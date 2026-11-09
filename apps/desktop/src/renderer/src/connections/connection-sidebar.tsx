@@ -17,7 +17,10 @@ export function ConnectionSidebar() {
   const queryClient = useQueryClient();
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar">
+    <aside
+      data-area="sidebar"
+      className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar"
+    >
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
         <h1 className="text-lg font-bold text-primary">{t('app.title')}</h1>
         <Button size="sm" onClick={() => openEditor({ kind: 'new' })}>
