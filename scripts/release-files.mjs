@@ -52,13 +52,16 @@ export function withStaging(yml, percent) {
 
 function main([command, dir, value]) {
   if (command === 'checksums' && dir) {
+    if (releaseFiles(dir).length === 0) throw new Error(`${dir} holds no release files.`);
     writeFileSync(join(dir, 'SHA256SUMS'), checksums(dir));
     console.log(`SHA256SUMS: ${releaseFiles(dir).length} files`);
     return;
   }
   if (command === 'staging' && dir && value !== undefined) {
     const percent = Number(value);
-    for (const name of readdirSync(dir).filter((file) => /^latest.*\.yml$/.test(file))) {
+    const ymls = readdirSync(dir).filter((file) => /^latest.*\.yml$/.test(file));
+    if (ymls.length === 0) throw new Error(`${dir} holds no latest*.yml.`);
+    for (const name of ymls) {
       const path = join(dir, name);
       writeFileSync(path, withStaging(readFileSync(path, 'utf8'), percent));
       console.log(`${name}: offered to ${percent}% first`);
