@@ -133,6 +133,170 @@ test('surfaces a validation error for an invalid request', async () => {
   await expect(page.getByTestId('ping-error')).toContainText('The request was not valid.');
 });
 
+test('follows the chosen theme, and keeps it across a reload', async () => {
+  const page = await app.firstWindow();
+  const setTheme = (theme: 'system' | 'light' | 'dark') =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+      theme,
+    );
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  // Playwright answers prefers-color-scheme itself (light) unless told not to.
+  await page.emulateMedia({ colorScheme: null });
+  try {
+    await setTheme('dark');
+    await expect.poll(background).toBe('rgb(20, 19, 31)');
+    expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark');
+    await setTheme('light');
+    await expect.poll(background).toBe('rgb(247, 247, 251)');
+    await page.reload();
+    await expect.poll(background).toBe('rgb(247, 247, 251)');
+    expect(
+      await page.evaluate(() =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get(),
+      ),
+    ).toMatchObject({ theme: 'light' });
+  } finally {
+    await setTheme('system');
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+  expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
+});
+
+test('stops motion when asked, and marks the selection with system colours when forced', async () => {
+  const page = await app.firstWindow();
+  // A stand-in element with the classes the app animates, and one marked as selected.
+  const styles = () =>
+    page.evaluate(() => {
+      const moving = document.createElement('div');
+      moving.className = 'animate-pulse transition-transform';
+      const selected = document.createElement('div');
+      selected.setAttribute('aria-selected', 'true');
+      document.body.append(moving, selected);
+      const style = getComputedStyle(moving);
+      const result = {
+        animation: style.animationDuration,
+        transition: style.transitionDuration,
+        selected: getComputedStyle(selected).forcedColorAdjust,
+      };
+      moving.remove();
+      selected.remove();
+      return result;
+    });
+  try {
+    expect(await styles()).toMatchObject({ animation: '2s', selected: 'auto' });
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+    expect(await styles()).toEqual({ animation: '1e-05s', transition: '1e-05s', selected: 'none' });
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
+  }
+});
+
+test('runs a command chosen in the application menu', async () => {
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  const ids = await app.evaluate(({ Menu }) => {
+    const ids: string[] = [];
+    const walk = (items: Electron.MenuItem[]) => {
+      for (const item of items) {
+        if (item.id) ids.push(item.id);
+        if (item.submenu) walk(item.submenu.items);
+      }
+    };
+    walk(Menu.getApplicationMenu()?.items ?? []);
+    return ids;
+  });
+  expect(ids).toEqual(expect.arrayContaining(['connection.new', 'settings.open', 'tab.close']));
+
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.getMenuItemById('connection.new')?.click();
+  });
+  const editor = page.getByRole('dialog', { name: 'New connection' });
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+});
+
+test('keeps a crash on this machine only, without a minidump, and reports it only by hand', async () => {
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  const crashes = () =>
+    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.list());
+  const setKeep = (keep: boolean) =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+          crashes: { keep: value },
+        }),
+      keep,
+    );
+  // A window of its own crashes, as a renderer would.
+  const crashAWindow = () =>
+    app.evaluate(async ({ BrowserWindow }) => {
+      const window = new BrowserWindow({ show: false });
+      const gone = new Promise((resolve) =>
+        window.webContents.once('render-process-gone', resolve),
+      );
+      void window.loadURL('chrome://crash').catch(() => undefined);
+      await gone;
+      window.destroy();
+    });
+  // Report on GitHub opens the browser through main; catch the address instead.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as { opened?: string[] }).opened = opened;
+    shell.openExternal = (url: string) => {
+      opened.push(url);
+      return Promise.resolve();
+    };
+  });
+  await page.evaluate(() =>
+    (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.delete({ all: true }),
+  );
+  try {
+    await crashAWindow();
+    await expect.poll(async () => (await crashes()).crashes.length).toBe(1);
+    const [entry] = (await crashes()).crashes;
+    expect(entry).toMatchObject({ process: 'renderer', reason: 'crashed' });
+
+    // No minidump: the crash reporter is never started, so it knows no report and wrote no file.
+    expect(
+      await app.evaluate(({ crashReporter }) => crashReporter.getUploadedReports().length),
+    ).toBe(0);
+    const dumps = await app.evaluate(({ app: electron }) => electron.getPath('crashDumps'));
+    const files = existsSync(dumps) ? readdirSync(dumps, { recursive: true }).map(String) : [];
+    expect(files.filter((name) => /\.dmp$/i.test(name))).toEqual([]);
+
+    // Settings lists it; Report opens a filled-in issue for the user to read and send.
+    await page.keyboard.press('ControlOrMeta+Comma');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const list = settings.getByRole('list', { name: 'Crashes kept' });
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+    await expect(list).toContainText('The window: crashed');
+    await press(list.getByRole('button', { name: /^Report on GitHub/ }));
+    const opened = await app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []);
+    expect(opened).toHaveLength(1);
+    const report = new URL(opened[0]!);
+    expect(report.origin + report.pathname).toBe(
+      'https://github.com/Burrowly-DB/burrowly/issues/new',
+    );
+    expect(report.searchParams.get('body')).toContain('"reason": "crashed"');
+    expect(report.searchParams.get('body')).not.toContain(entry!.id);
+    await press(settings.getByRole('button', { name: 'Delete all crashes' }));
+    await expect(settings.getByText('No crashes kept.')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Turned off, nothing is kept.
+    await setKeep(false);
+    await crashAWindow();
+    await page.waitForTimeout(500);
+    expect((await crashes()).crashes).toEqual([]);
+  } finally {
+    await setKeep(true);
+  }
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {
@@ -154,6 +318,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'app',
       'browse',
       'connections',
+      'crashes',
       'dialog',
       'dump',
       'edit',
@@ -165,6 +330,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'query',
       'restore',
       'script',
+      'settings',
       'shell',
       'system',
     ],
@@ -565,7 +731,7 @@ test('shows the same page as a tree and as a sortable table', async () => {
 
   // Table: header clicks cycle the sort, and the page starts over.
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   const firstRow = table.getByRole('row').nth(1);
   await expect(firstRow).toContainText('item 0');
   await table.getByRole('button', { name: 'label' }).click();
@@ -663,7 +829,7 @@ test('runs a query typed in the query bar', async () => {
 
   // A header click re-sorts the results and writes the sort field.
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   await table.getByRole('button', { name: 'label' }).click();
   await expect(chip).toHaveText('label ↑');
   await expect.poll(() => editorText(sort)).toBe('{ label: 1 }');
@@ -729,7 +895,7 @@ test('edits a query as a script, opened from the context menu', async () => {
   await typeQuery(script, 'db.paged.find({ n: { $lt: 10 } }) // small ones\n.limit(3)');
   await page.keyboard.press('ControlOrMeta+Enter');
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
-  const table = panel.getByRole('table', { name: 'Documents as a table' });
+  const table = panel.getByRole('grid', { name: 'Documents as a table' });
   await table.getByRole('button', { name: 'label' }).click();
   await expect(chip).toHaveText('label ↑');
   await expect
@@ -2353,6 +2519,86 @@ async function press(button: Locator, key = 'Enter'): Promise<void> {
   await button.press(key);
 }
 
+/** Roles that need a name for a screen reader to say what they are. */
+const NAMED_ROLES =
+  'button|link|textbox|searchbox|combobox|checkbox|radio|switch|slider|spinbutton|tab|treeitem|option|menuitem|tree|listbox|grid|tablist|table|dialog|region|navigation';
+
+/**
+ * Burrowly's own accessibility checks, run on whatever the window shows:
+ * - every control and named widget has a name (from the accessibility tree),
+ * - ARIA references point at elements that exist, ids are unique,
+ * - one main landmark, no positive tabindex, no image without alt text.
+ * Returns the problems found, empty when there are none.
+ */
+async function auditAccessibility(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const tree = await page.locator('body').ariaSnapshot();
+  const unnamed = new RegExp(`^\\s*- (${NAMED_ROLES})(?=$|:|\\s\\[)`);
+  for (const line of tree.split('\n')) {
+    const match = unnamed.exec(line);
+    if (match) problems.push(`a ${match[1]} has no name: ${line.trim()}`);
+  }
+  problems.push(
+    ...(await page.evaluate(() => {
+      const found: string[] = [];
+      const ids = new Map<string, number>();
+      for (const element of document.querySelectorAll('[id]')) {
+        ids.set(element.id, (ids.get(element.id) ?? 0) + 1);
+      }
+      for (const [id, count] of ids) if (count > 1) found.push(`id "${id}" is used ${count} times`);
+      for (const attribute of [
+        'aria-labelledby',
+        'aria-describedby',
+        'aria-controls',
+        'aria-activedescendant',
+        'aria-owns',
+      ]) {
+        for (const element of document.querySelectorAll(`[${attribute}]`)) {
+          for (const id of (element.getAttribute(attribute) ?? '').split(/\s+/).filter(Boolean)) {
+            if (!document.getElementById(id))
+              found.push(`${attribute} points at a missing "${id}"`);
+          }
+        }
+      }
+      const mains = document.querySelectorAll('main, [role="main"]').length;
+      if (mains !== 1) found.push(`${mains} main landmarks`);
+      for (const element of document.querySelectorAll<HTMLElement>('[tabindex]')) {
+        if (element.tabIndex > 0) found.push(`positive tabindex on a ${element.tagName}`);
+      }
+      for (const image of document.querySelectorAll('img:not([alt])')) {
+        found.push(`an image has no alt text: ${image.getAttribute('src')?.slice(0, 40) ?? ''}`);
+      }
+      return found;
+    })),
+  );
+  return problems;
+}
+
+/**
+ * Walks focus with Tab and returns each stop that shows no focus ring: neither
+ * it nor the label it sits in has an outline. Editors draw their own caret.
+ */
+async function focusStopsWithoutRing(page: Page, stops: number): Promise<string[]> {
+  const missing: string[] = [];
+  for (let step = 0; step < stops; step += 1) {
+    await page.keyboard.press('Tab');
+    const problem = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || active === document.body || active.closest('.monaco-editor')) return null;
+      const ringed = (element: Element | null) => {
+        if (!element) return false;
+        const style = getComputedStyle(element);
+        return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+      };
+      if (ringed(active) || ringed(active.closest('label'))) return null;
+      const name = active.getAttribute('aria-label') ?? active.textContent?.trim().slice(0, 30);
+      return `${active.tagName.toLowerCase()}[role=${active.getAttribute('role') ?? ''}] "${name ?? ''}"`;
+    });
+    if (problem && !missing.includes(problem)) missing.push(problem);
+  }
+  return missing;
+}
+
 /**
  * Opens a tree row's context menu by the keyboard. A tab that has just opened can still take
  * focus (its editor mounts late), so focusing the row and opening its menu is tried again
@@ -2544,6 +2790,305 @@ test('imports into a new collection named from a database’s menu, by the keybo
     }, id);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('runs app commands from the keyboard: tabs, areas and a new connection', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('keys').collection('alpha').insertOne({ n: 1 });
+  await seed.db('keys').collection('beta').insertOne({ n: 2 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Keys UI', false);
+  await page.reload();
+  try {
+    await openByKeyboard(page, /Keys UI/, 'keys', 'alpha');
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: 'beta', exact: true }));
+    const strip = page.getByRole('tablist', { name: 'Open collections' });
+    const alpha = strip.getByRole('tab', { name: /alpha/ });
+    const beta = strip.getByRole('tab', { name: /beta/ });
+    await expect(beta).toHaveAttribute('aria-selected', 'true');
+
+    // The first tab by number, then the next one; each takes focus in the strip.
+    await page.keyboard.press('ControlOrMeta+1');
+    await expect(alpha).toHaveAttribute('aria-selected', 'true');
+    await expect(alpha).toBeFocused();
+    await page.keyboard.press('Control+Tab');
+    await expect(beta).toHaveAttribute('aria-selected', 'true');
+    await expect(beta).toBeFocused();
+
+    // F6 walks the areas: tab strip, content, sidebar, and round again; Shift+F6 goes back.
+    const inArea = (area: string) =>
+      page.evaluate(
+        (name) =>
+          document.querySelector(`[data-area="${name}"]`)?.contains(document.activeElement) ??
+          false,
+        area,
+      );
+    await page.keyboard.press('F6');
+    await expect.poll(() => inArea('content')).toBe(true);
+    await page.keyboard.press('F6');
+    await expect(tree.getByRole('treeitem', { name: 'beta', exact: true })).toBeFocused();
+    await page.keyboard.press('F6');
+    await expect(beta).toBeFocused();
+    await page.keyboard.press('Shift+F6');
+    await expect(tree.getByRole('treeitem', { name: 'beta', exact: true })).toBeFocused();
+
+    // Closing the tab in front leaves the other.
+    await page.keyboard.press('ControlOrMeta+W');
+    await expect(beta).toHaveCount(0);
+    await expect(alpha).toHaveAttribute('aria-selected', 'true');
+
+    // A new connection, from anywhere; while its dialog is open, its keys are its own.
+    await page.keyboard.press('ControlOrMeta+N');
+    const editor = page.getByRole('dialog', { name: 'New connection' });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+W');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(alpha).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+W');
+    await expect(alpha).toHaveCount(0);
+  } finally {
+    await seed.db('keys').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('finds commands and collections in the palette, by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('palette').collection('invoices').insertOne({ n: 1 });
+  await seed.db('palette').collection('customers').insertOne({ n: 2 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Palette UI', false);
+  await page.reload();
+  try {
+    // A command by a few of its letters; the best match is active, Enter runs it.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    const input = palette.getByRole('combobox', { name: 'Type a command' });
+    await expect(input).toBeFocused();
+    await input.fill('newcon');
+    const options = palette.getByRole('option');
+    await expect(options.first()).toHaveText(/New connection/);
+    await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+    await expect(input).toHaveAttribute('aria-activedescendant', /option-0$/);
+    await expect(palette.getByRole('status')).toHaveText(/result/);
+    await page.keyboard.press('Enter');
+    await expect(palette).toBeHidden();
+    const editor = page.getByRole('dialog', { name: 'New connection' });
+    await expect(editor).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+
+    // A command that cannot run now is listed, but Enter does nothing.
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    await input.fill('close tab');
+    await expect(options.first()).toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter');
+    await expect(palette).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+
+    // Go to: the collections the sidebar has listed.
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    const connection = tree.getByRole('treeitem', { name: /Palette UI/ });
+    await press(connection, 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^palette/ });
+    await press(database, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: 'customers', exact: true })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+P');
+    const goTo = page.getByRole('dialog', { name: 'Go to' });
+    const where = goTo.getByRole('combobox');
+    await expect(where).toBeFocused();
+    await where.fill('palinv');
+    await expect(goTo.getByRole('option').first()).toHaveText(/palette\.invoices/);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(goTo).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'palette.invoices' })).toBeVisible();
+    await page.keyboard.press('ControlOrMeta+W');
+  } finally {
+    await seed.db('palette').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('changes settings and shows the shortcut sheet, by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('settingsdb').collection('things').insertOne({ n: 1 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Settings UI', false);
+  await page.reload();
+  const settingsNow = () =>
+    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get());
+  try {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await page.keyboard.press('ControlOrMeta+Comma');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+
+    // The theme, by the arrow keys in its group of radio buttons.
+    await press(settings.getByRole('radio', { name: 'Same as the system' }), 'ArrowRight');
+    await expect(settings.getByRole('radio', { name: 'Light' })).toBeChecked();
+    await expect.poll(async () => (await settingsNow()).theme).toBe('light');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(async () => (await settingsNow()).theme).toBe('system');
+
+    // A click (or Enter) on a collection now opens its query script.
+    await press(settings.getByRole('radio', { name: 'Fields' }), 'ArrowRight');
+    await expect.poll(async () => (await settingsNow()).collectionOpenMode).toBe('script');
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    const panel = await openByKeyboard(page, /Settings UI/, 'settingsdb', 'things');
+    await queryEditor(panel, 'Query script');
+    await page.keyboard.press('ControlOrMeta+W');
+
+    // The sheet, from Settings and from F1, searchable by what a key does.
+    await page.keyboard.press('ControlOrMeta+Comma');
+    await press(settings.getByRole('radio', { name: 'Query script' }), 'ArrowLeft');
+    await expect.poll(async () => (await settingsNow()).collectionOpenMode).toBe('fields');
+    await press(settings.getByRole('button', { name: 'Show keyboard shortcuts' }));
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(sheet).toBeVisible();
+    await expect(settings).toBeHidden();
+    await expect(sheet.getByRole('row', { name: /Command palette/ }).getByRole('cell')).toHaveText(
+      process.platform === 'darwin' ? '⇧⌘P' : 'Ctrl+Shift+P',
+    );
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press('F1');
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Search shortcuts' }).fill('close tab');
+    await expect(sheet.getByRole('row')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.evaluate(() =>
+      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+        theme: 'system',
+        collectionOpenMode: 'fields',
+      }),
+    );
+    await seed.db('settingsdb').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
+test('passes the accessibility checks in every view and both themes', async () => {
+  test.setTimeout(180_000);
+  const seed = new MongoClient(mongod.getUri());
+  const docs = seed.db('a11y').collection('docs');
+  await docs.insertMany(
+    Array.from({ length: 5 }, (_, n) => ({ n, name: `doc ${n}`, tags: ['a', 'b'] })),
+  );
+  await docs.createIndex({ name: 1 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('A11y UI', false);
+  await page.reload();
+  const problems: string[] = [];
+  const audit = async (view: string) => {
+    for (const problem of await auditAccessibility(page)) problems.push(`${view}: ${problem}`);
+  };
+  const inDialog = async (key: string, name: string, view: string) => {
+    await page.keyboard.press(key);
+    const dialog = page.getByRole('dialog', { name });
+    await expect(dialog).toBeVisible();
+    await audit(view);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  };
+  await page.emulateMedia({ colorScheme: null });
+  try {
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate(
+        (value) =>
+          (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+        theme,
+      );
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+      await audit(`${theme}, start`);
+      await inDialog('ControlOrMeta+N', 'New connection', `${theme}, new connection`);
+      await inDialog('ControlOrMeta+Comma', 'Settings', `${theme}, settings`);
+      await inDialog('F1', 'Keyboard shortcuts', `${theme}, shortcuts`);
+      await inDialog('ControlOrMeta+Shift+P', 'Command palette', `${theme}, palette`);
+
+      const panel = await openByKeyboard(page, /A11y UI/, 'a11y', 'docs');
+      await expect(panel.getByRole('tree', { name: /Documents/ })).toBeVisible();
+      await audit(`${theme}, documents as a tree`);
+      for (const view of ['Table', 'JSON']) {
+        await press(panel.getByRole('button', { name: view, exact: true }));
+        await audit(`${theme}, documents as ${view}`);
+      }
+      const sections = panel.getByRole('tablist', { name: 'Collection sections' });
+      for (const section of ['Indexes', 'Aggregation']) {
+        await press(sections.getByRole('tab', { name: section }));
+        await expect(sections.getByRole('tab', { name: section })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
+        await audit(`${theme}, ${section}`);
+      }
+      // The server tab and a shell, from the menu, on the connection of the tab in front.
+      for (const [command, view] of [
+        ['server.open', 'server status'],
+        ['shell.open', 'shell'],
+      ] as const) {
+        await app.evaluate(({ Menu }, id) => {
+          Menu.getApplicationMenu()?.getMenuItemById(id)?.click();
+        }, command);
+        if (command === 'shell.open') {
+          await expect(page.getByTestId('shell-status')).toHaveText('Ready');
+        } else {
+          await expect(page.getByRole('tab', { name: 'Server', exact: true })).toHaveAttribute(
+            'aria-selected',
+            'true',
+          );
+        }
+        await audit(`${theme}, ${view}`);
+        await page.keyboard.press('ControlOrMeta+W');
+      }
+      await press(sections.getByRole('tab', { name: 'Documents' }));
+      if (theme === 'light') {
+        await panel.getByRole('button', { name: 'Tree', exact: true }).focus();
+        for (const stop of await focusStopsWithoutRing(page, 40)) {
+          problems.push(`focus ring missing: ${stop}`);
+        }
+      }
+      await page.keyboard.press('ControlOrMeta+W');
+    }
+  } finally {
+    await page.evaluate(() =>
+      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: 'system' }),
+    );
+    await page.emulateMedia({ colorScheme: 'light' });
+    await seed.db('a11y').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.disconnect({
+        id: connectionId,
+      });
+      await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({
+        id: connectionId,
+      });
+    }, id);
+  }
+  expect(problems).toEqual([]);
 });
 
 test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
@@ -2846,6 +3391,8 @@ test('browses a GridFS bucket by the keyboard: preview, save, upload and delete'
     await expect(preview.getByTestId('file-preview')).toContainText('second line');
     await page.keyboard.press('Escape');
     await expect(preview).toBeHidden();
+    // The dialog gives focus back to Preview as it closes; wait for that before moving on.
+    await expect(table.getByRole('button', { name: 'Preview notes.txt' })).toBeFocused();
     const saved = join(dir, 'saved.txt');
     await answerSaveDialog(saved);
     await press(table.getByRole('button', { name: 'Save notes.txt' }));
@@ -3510,14 +4057,38 @@ test('edits values, types and fields in place, staged until saved', async () => 
 
     // In the table: a double-clicked cell, then Discard all.
     await panel.getByRole('button', { name: 'Table', exact: true }).click();
-    const table = panel.getByRole('table', { name: 'Documents as a table' });
-    await table.getByRole('cell', { name: 'Grace Hopper' }).dblclick();
+    const table = panel.getByRole('grid', { name: 'Documents as a table' });
+    await table.getByRole('gridcell', { name: 'Grace Hopper' }).dblclick();
     await table.getByRole('textbox', { name: 'Value' }).fill('Amazing Grace');
     await table.getByRole('textbox', { name: 'Value' }).press('Enter');
-    await expect(table.getByRole('cell', { name: 'Amazing Grace' })).toBeVisible();
+    await expect(table.getByRole('gridcell', { name: 'Amazing Grace' })).toBeVisible();
     await strip.getByRole('button', { name: 'Discard all' }).click();
-    await expect(table.getByRole('cell', { name: 'Grace Hopper' })).toBeVisible();
+    await expect(table.getByRole('gridcell', { name: 'Grace Hopper' })).toBeVisible();
     expect((await items.findOne({ _id: 'grace' }))?.['name']).toBe('Grace Hopper');
+
+    // By the keyboard: arrows move between cells, Enter edits and gives focus back,
+    // Shift+F10 opens the row's menu.
+    const grace = table.getByRole('gridcell', { name: 'Grace Hopper' });
+    await grace.focus();
+    await expect(grace).toBeFocused();
+    await expect(grace).toHaveAttribute('tabindex', '0');
+    await page.keyboard.press('ArrowLeft');
+    await expect(grace).toHaveAttribute('tabindex', '-1');
+    await page.keyboard.press('ArrowRight');
+    await expect(grace).toBeFocused();
+    await page.keyboard.press('Enter');
+    const value = table.getByRole('textbox', { name: 'Value' });
+    await expect(value).toBeFocused();
+    await value.fill('Keyboard Grace');
+    await page.keyboard.press('Enter');
+    const edited = table.getByRole('gridcell', { name: 'Keyboard Grace' });
+    await expect(edited).toBeFocused();
+    await page.keyboard.press('Shift+F10');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await strip.getByRole('button', { name: 'Discard all' }).click();
+    await expect(table.getByRole('gridcell', { name: 'Grace Hopper' })).toBeVisible();
     await panel.getByRole('button', { name: 'Tree', exact: true }).click();
   } finally {
     await seed.close();

@@ -868,11 +868,26 @@ Explain plans, index management, schema analysis, a server tab and a GridFS brow
 >   - Not verified by hand on Windows and Linux, nor on Atlas or a sharded cluster through the app; see the manual checklist.
 
 ### Milestone 10: Polish and release
-- [ ] Themes (light, dark, system), keyboard shortcuts, command palette
-- [ ] Accessibility pass (keyboard navigation, screen readers, contrast)
-- [ ] Auto-update (opt-in), crash reporting (**opt-in only**, no data contents)
+The research and the measurements are in [docs/research/polish-release.md](docs/research/polish-release.md).
+
+- [x] Themes (light, dark, system), keyboard shortcuts, command palette (2026-11-10, part 1)
+- [x] Accessibility pass (keyboard navigation, screen readers, contrast) (2026-11-10, part 1)
+- [ ] Auto-update (opt-in), crash reporting (**opt-in only**, no data contents). Crash reporting is done in part 1 as a list kept on the machine, never sent by the app; auto-update follows in part 2.
 - [ ] Signed and notarized installers for all platforms
-- [ ] Documentation site and website
+- [ ] Documentation site and website (moved out of this milestone by decision on 2026-11-09; see below)
+
+> **Part 1 (2026-11-10, polish):** Settings, themes through `nativeTheme`, measured WCAG AA
+> contrast with more-contrast, forced-colours and reduced-motion support, one command list for
+> the keyboard, a menu per platform, the command palette and Go to, the shortcut sheet,
+> Burrowly's own accessibility checks in E2E, the document table as a keyboard grid, and a
+> crash list kept on the machine (no minidumps). The full notes follow with part 2 (updates,
+> signed installers).
+
+### Milestone 10.5: Sessions and basic data compare
+Two free features of section 4 that no milestone built yet; added on 2026-11-09 so that a public 1.0 does not ship without them. Releases stay 0.x until this milestone is done.
+
+- [ ] Named query sessions: query windows autosaved to session files (`Unnamed-1`, `Unnamed-2`, …), a name per session, a session picker on start-up, and reconnecting to the connections a session's tabs used
+- [ ] Basic data compare: two collections (or two query results), documents matched by `_id`, with what was added, removed and changed
 
 ---
 
@@ -950,7 +965,7 @@ Continue milestone by milestone.
 2. **Trademark:** run clearance searches for "Burrowly" (IP India, WIPO, USPTO, EUIPO) and register it; secure the domain, GitHub org and package names.
 3. ~~**Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).~~ **Resolved 2026-11-03:** a custom evaluator, QuickJS in a sandboxed utility process with database calls proxied to main (option B of [docs/research/shell-strategy.md](docs/research/shell-strategy.md)). mongosh's packages are Apache-2.0 apart from one PSF-2.0 dependency, but embedding them would have meant running user code in `node:vm` (escapable) and about 2–10 MB of bundle; no mongosh code is used.
 4. **Plugin license policy:** what third-party plugins may do relative to the GPL core.
-5. **Telemetry policy:** default off; if ever added, opt-in and documented.
+5. ~~**Telemetry policy:** default off; if ever added, opt-in and documented.~~ **Resolved 2026-11-09:** no telemetry; update checks only when the user turns them on; crash notes stay on the machine and are sent only by the user. Published as [PRIVACY.md](PRIVACY.md).
 6. **Visual identity:** logo, palette and typography that do not resemble MongoDB or competitors.
 
 ---

@@ -29,7 +29,11 @@ export function TabsTrigger({ className, ...rest }: ComponentProps<typeof TabsPr
 export function TabsContent({ className, ...rest }: ComponentProps<typeof TabsPrimitive.Content>) {
   return (
     <TabsPrimitive.Content
-      className={cn('flex flex-col gap-4 pt-4 focus-visible:outline-none', className)}
+      className={cn(
+        'flex flex-col gap-4 pt-4',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+        className,
+      )}
       {...rest}
     />
   );

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { CommandId } from '@burrowly/shared';
 import { ConfirmDialog, cn } from '@burrowly/ui';
+import { registerCommand, useCommand } from '../commands/registry';
 import { colorSwatches } from '../connections/colors';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionsUi } from '../connections/store';
@@ -53,6 +55,17 @@ export function TabStrip() {
     if ((drafts[tab.id] ?? []).length > 0) setClosing(tab);
     else close(tab);
   };
+  const activeTab = tabs.find((tab) => tab.id === activeTabId);
+  useCommand('tab.close', () => activeTab && requestClose(activeTab), activeTab !== undefined);
+  useEffect(() => {
+    const undo = TAB_MOVES.map(([id, target]) =>
+      registerCommand(id, {
+        run: () => showTab(target),
+        enabled: () => useBrowseUi.getState().tabs.length > 0,
+      }),
+    );
+    return () => undo.forEach((take) => take());
+  }, []);
 
   if (tabs.length === 0) return null;
   const focusIndex = Math.max(
@@ -80,10 +93,9 @@ export function TabStrip() {
 
   const connectionOf = (tab: OpenTab) =>
     data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
-  const activeTab = tabs.find((tab) => tab.id === activeTabId);
 
   return (
-    <div className="flex shrink-0 border-b border-border bg-sidebar">
+    <div data-area="tabs" className="flex shrink-0 border-b border-border bg-sidebar">
       <div
         ref={listRef}
         role="tablist"
@@ -172,6 +184,36 @@ export function TabStrip() {
       />
     </div>
   );
+}
+
+/** Which tab a command shows: the next or previous one, or the nth (the last for 9). */
+type TabTarget = 'next' | 'previous' | number;
+
+const TAB_MOVES: Array<[CommandId, TabTarget]> = [
+  ['tab.next', 'next'],
+  ['tab.previous', 'previous'],
+  ...([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map((n): [CommandId, TabTarget] => [
+    `tab.go${n}`,
+    n === 9 ? -1 : n - 1,
+  ]),
+];
+
+/** Shows a tab from the keyboard and puts focus on it in the strip. */
+function showTab(target: TabTarget): void {
+  const { tabs, activeTabId, activateTab } = useBrowseUi.getState();
+  const current = tabs.findIndex((tab) => tab.id === activeTabId);
+  const index =
+    target === 'next'
+      ? (current + 1) % tabs.length
+      : target === 'previous'
+        ? (current - 1 + tabs.length) % tabs.length
+        : target < 0
+          ? tabs.length - 1
+          : target;
+  const tab = tabs[index];
+  if (!tab) return;
+  activateTab(tab.id);
+  requestAnimationFrame(() => document.getElementById(tabButtonId(index))?.focus());
 }
 
 /** Opens a shell on the database of a tab, while its connection is connected. */

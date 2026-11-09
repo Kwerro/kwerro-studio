@@ -66,7 +66,7 @@ export function AboutPanel() {
           href={NOTICES_URL}
           target="_blank"
           rel="noreferrer"
-          className="text-accent underline underline-offset-2"
+          className="text-accent-text underline underline-offset-2"
         >
           {t('about.notices')}
         </a>

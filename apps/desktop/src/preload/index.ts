@@ -44,9 +44,18 @@ function subscribe<C extends IpcEventChannel>(
 const api: BurrowlyApi = {
   app: {
     getInfo: () => invoke('app:get-info', undefined),
+    onMenuCommand: (listener) => subscribe('app:menu-command', listener),
   },
   system: {
     ping: (request) => invoke('system:ping', request),
+  },
+  settings: {
+    get: () => invoke('settings:get', undefined),
+    set: (patch) => invoke('settings:set', patch),
+  },
+  crashes: {
+    list: () => invoke('crashes:list', undefined),
+    delete: (request) => invoke('crashes:delete', request),
   },
   connections: {
     list: () => invoke('connections:list', undefined),

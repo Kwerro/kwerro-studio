@@ -229,7 +229,7 @@ export function QueryBar({
         <div
           role="group"
           aria-label={t('query.mode')}
-          className="flex rounded-md border border-border"
+          className="flex rounded-md border border-control-border"
         >
           {queryEditorModes.map((option) => (
             <button

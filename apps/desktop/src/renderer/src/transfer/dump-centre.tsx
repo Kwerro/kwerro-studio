@@ -79,6 +79,12 @@ export function DumpCentre() {
 
   return (
     <>
+      {/* Says when a dump or restore ends, also while its dialog is closed. */}
+      <div role="status" className="sr-only">
+        {jobs.filter(isFinished).map((known) => (
+          <p key={known.jobId}>{jobLabel(known)}</p>
+        ))}
+      </div>
       {jobs.length > 0 && (
         <ul aria-label={t('dump.jobs')} className="flex flex-col gap-1 border-t border-border p-2">
           {jobs.map((known) => (

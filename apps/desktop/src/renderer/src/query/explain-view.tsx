@@ -74,7 +74,7 @@ export function ExplainView({
             <select
               value={compared ? comparedKey : ''}
               onChange={(event) => setComparedKey(event.target.value)}
-              className="max-w-48 rounded-md border border-border bg-surface px-1 py-0.5 font-mono text-text focus-visible:outline-2 focus-visible:outline-focus"
+              className="max-w-48 rounded-md border border-control-border bg-surface px-1 py-0.5 font-mono text-text focus-visible:outline-2 focus-visible:outline-focus"
             >
               <option value="">{t('explain.compareNone')}</option>
               {compareWith.map((other) => (
@@ -89,7 +89,7 @@ export function ExplainView({
           role="group"
           aria-label={t('explain.show')}
           className={cn(
-            'flex rounded-md border border-border',
+            'flex rounded-md border border-control-border',
             compareWith.length === 0 && 'ml-auto',
           )}
         >

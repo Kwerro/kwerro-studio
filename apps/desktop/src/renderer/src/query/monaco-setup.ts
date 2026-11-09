@@ -31,6 +31,7 @@ import {
   registerScriptSignatures,
 } from './completion-provider';
 import { registerShellEditorHelp } from '../shell/shell-editor-providers';
+import { editorTheme } from './editor-theme';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -225,9 +226,6 @@ monaco.languages.setMonarchTokensProvider(SHELL_LANGUAGE, {
   },
 });
 
-const LIGHT = 'burrowly-light';
-const DARK = 'burrowly-dark';
-
 /** A design token's colour as Monaco wants it: hex without the `#`. */
 function token(name: string): string {
   return getComputedStyle(document.documentElement)
@@ -236,29 +234,31 @@ function token(name: string): string {
     .replace(/^#/, '');
 }
 
-function isDark(): boolean {
-  const theme = document.documentElement.dataset['theme'];
-  if (theme === 'dark' || theme === 'light') return theme === 'dark';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+const forcedColorsQuery = window.matchMedia('(forced-colors: active)');
+const moreContrastQuery = window.matchMedia('(prefers-contrast: more)');
 
-/** Builds the editor theme from the current design tokens, so it follows light and dark. */
+/** Builds the editor theme from the current design tokens, so it follows the app's theme. */
 function applyTheme(): void {
-  const dark = isDark();
-  const name = dark ? DARK : LIGHT;
+  const dark = darkQuery.matches;
+  const { name, own } = editorTheme({ dark, forcedColors: forcedColorsQuery.matches });
+  if (!own) {
+    monaco.editor.setTheme(name);
+    return;
+  }
   monaco.editor.defineTheme(name, {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
     rules: [
       { token: 'key', foreground: token('primary') },
-      { token: 'operator', foreground: token('accent') },
+      { token: 'operator', foreground: token('accent-text') },
       { token: 'string', foreground: token('success') },
       { token: 'string.escape', foreground: token('warning') },
       { token: 'number', foreground: token('warning') },
       { token: 'regexp', foreground: token('danger') },
       { token: 'helper', foreground: token('primary'), fontStyle: 'bold' },
-      { token: 'constant', foreground: token('accent') },
-      { token: 'keyword', foreground: token('accent'), fontStyle: 'bold' },
+      { token: 'constant', foreground: token('accent-text') },
+      { token: 'keyword', foreground: token('accent-text'), fontStyle: 'bold' },
       { token: 'comment', foreground: token('text-muted'), fontStyle: 'italic' },
       { token: 'invalid', foreground: token('danger'), fontStyle: 'underline' },
     ],
@@ -286,10 +286,8 @@ registerScriptSignatures(monaco, QUERY_LANGUAGE);
 registerShellEditorHelp(monaco, SHELL_LANGUAGE);
 
 applyTheme();
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-new MutationObserver(applyTheme).observe(document.documentElement, {
-  attributes: true,
-  attributeFilter: ['data-theme'],
-});
+for (const query of [darkQuery, forcedColorsQuery, moreContrastQuery]) {
+  query.addEventListener('change', applyTheme);
+}
 
 export { monaco };

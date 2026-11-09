@@ -6,7 +6,7 @@
   "description": "Burrowly: a free, open-source GUI for MongoDB.",
   "license": "GPL-3.0-or-later",
   "author": "Burrowly contributors",
-  "homepage": "https://github.com/prakashselvam/burrowly",
+  "homepage": "https://github.com/Burrowly-DB/burrowly",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -21,6 +21,7 @@
   "dependencies": {
     "@aws-sdk/credential-providers": "3.1161.0",
     "@burrowly/core": "workspace:*",
+    "@burrowly/plugin-api": "workspace:*",
     "@burrowly/shared": "workspace:*",
     "@burrowly/shell": "workspace:*",
     "@burrowly/ui": "workspace:*",

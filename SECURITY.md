@@ -7,7 +7,7 @@ Burrowly handles database credentials and data, so we take security reports seri
 **Please do not open a public issue for security problems.**
 
 Report vulnerabilities privately through GitHub's
-[private vulnerability reporting](https://github.com/prakashselvam/burrowly/security/advisories/new)
+[private vulnerability reporting](https://github.com/Burrowly-DB/burrowly/security/advisories/new)
 ("Report a vulnerability" on the repository's **Security** tab).
 
 Please include:
@@ -223,4 +223,18 @@ impact, should be reported to those projects.
     data URLs the Content-Security-Policy already allowed; it is unchanged.
   - Schema analysis returns sampled values to the renderer and never logs them. Explain
     output, server status and operations are shown and never logged.
-- Logs are structured and redacted; telemetry and crash reporting are off unless you opt in.
+- **Menus, settings and crashes** (Milestone 10):
+  - Burrowly installs its own application menu. Packaged builds offer no Reload and no
+    developer tools; menu items only send a command's name to the renderer (the
+    `app:menu-command` event, one of a fixed list checked with Zod), and keys stay with the page.
+  - Settings live in `settings.json`, owned by main, readable by the user only, and changed
+    through a strict schema: an unknown setting is refused, an invalid value read from the
+    file falls back to its default.
+  - Electron's crash reporter is never started, so no minidump (a copy of a process's memory,
+    which can hold documents, passwords and connection strings) is written or sent. Burrowly
+    keeps a list of crashes in `crashes.json`, readable by the user only: which process ended,
+    Electron's reason, the exit code, the versions and, for main's own errors, the error's name,
+    code and stack frames without paths, never its message. The app never sends it; "Report
+    on GitHub" opens a filled-in issue in the browser for the user to send. E2E proves no dump
+    is written (and fails when the reporter is started).
+- Logs are structured and redacted. Burrowly has no telemetry; see [PRIVACY.md](PRIVACY.md).

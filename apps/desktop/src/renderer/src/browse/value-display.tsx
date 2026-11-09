@@ -6,10 +6,10 @@ import { valueText } from './value-text';
 
 const typeColors: Partial<Record<BsonType, string>> = {
   string: 'text-success',
-  int32: 'text-accent',
-  int64: 'text-accent',
-  double: 'text-accent',
-  decimal128: 'text-accent',
+  int32: 'text-accent-text',
+  int64: 'text-accent-text',
+  double: 'text-accent-text',
+  decimal128: 'text-accent-text',
   boolean: 'text-warning',
   null: 'text-warning',
   undefined: 'text-warning',

@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { release } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  Menu,
+  nativeTheme,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import { AggregateService } from './aggregate/aggregate-service';
 import { exportPipelineCode } from './aggregate/code-export';
 import { PipelineStore } from './aggregate/pipeline-store';
@@ -42,6 +53,11 @@ import {
   gridfsDialogOptions,
 } from './save-file';
 import { createLogger } from './logger';
+import { buildMenuTemplate } from './menu/app-menu';
+import { crashError, crashProcessOf, crashReason, isCrash } from './crashes/crash-record';
+import { CrashStore } from './crashes/crash-store';
+import { SettingsStore } from './settings/settings-store';
+import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
 import { openPasswordWindow } from './shell/password-window';
@@ -88,6 +104,8 @@ function createMainWindow(): BrowserWindow {
     minWidth: 800,
     minHeight: 500,
     show: false,
+    // The page's own background, so a dark theme never flashes white while it loads.
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     title: 'Burrowly',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -156,9 +174,57 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     hardenWebContents();
     const userData = app.getPath('userData');
+    // Every window follows nativeTheme: its prefers-color-scheme is what the pages' styles read.
+    const settings = new SettingsStore({
+      file: join(userData, 'settings.json'),
+      logger,
+      onChanged: ({ theme }) => {
+        nativeTheme.themeSource = theme;
+      },
+    });
+    nativeTheme.themeSource = (await settings.get()).theme;
+    // Crashes are kept on this machine only, without contents; crashReporter is never
+    // started, so no minidump (which holds memory) is written or sent.
+    const crashes = new CrashStore({
+      file: join(userData, 'crashes.json'),
+      logger,
+      keeps: async () => (await settings.get()).crashes.keep,
+      versions: {
+        app: app.getVersion(),
+        electron: process.versions.electron ?? 'unknown',
+        os: `${process.platform} ${release()}`.slice(0, 80),
+        arch: process.arch,
+      },
+    });
+    app.on('render-process-gone', (_event, _contents, { reason, exitCode }) => {
+      if (isCrash(reason)) {
+        void crashes.record({ process: 'renderer', reason: crashReason(reason), exitCode });
+      }
+    });
+    app.on('child-process-gone', (_event, details) => {
+      if (isCrash(details.reason)) {
+        void crashes.record({
+          process: crashProcessOf(details),
+          reason: crashReason(details.reason),
+          exitCode: details.exitCode,
+        });
+      }
+    });
+    process.on('uncaughtExceptionMonitor', (error) => {
+      void crashes.record({
+        process: 'main',
+        reason: 'uncaught',
+        exitCode: null,
+        error: crashError(error),
+      });
+    });
+    nativeTheme.on('updated', () => {
+      const background = windowBackground(nativeTheme.shouldUseDarkColors);
+      for (const window of BrowserWindow.getAllWindows()) window.setBackgroundColor(background);
+    });
     allowWeakLinuxEncryption(safeStorage, process.platform);
     const secrets = new SecretStore({
       file: join(userData, 'secrets.json'),
@@ -344,6 +410,8 @@ if (!app.requestSingleInstanceLock()) {
           versions: process.versions,
         },
         now: () => new Date(),
+        settings,
+        crashes,
         connections,
         sessions,
         openFile: async (purpose) => {
@@ -401,6 +469,21 @@ if (!app.requestSingleInstanceLock()) {
         logger,
         isTrustedSender: createIpcSenderCheck({ isTrustedUrl, isPasswordPromptUrl }),
       },
+    );
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(
+        buildMenuTemplate({
+          platform:
+            process.platform === 'darwin'
+              ? 'mac'
+              : process.platform === 'win32'
+                ? 'windows'
+                : 'linux',
+          appName: app.getName(),
+          dev: !app.isPackaged,
+          send: (command) => sendEvent('app:menu-command', { command }),
+        }),
+      ),
     );
     createMainWindow();
     logger.info('app.ready', { version: app.getVersion() });

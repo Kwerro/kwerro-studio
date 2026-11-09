@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { CommandId } from '../app/commands';
+import type { CrashDeleteRequest, CrashListResponse } from '../app/crashes';
+import type { Settings, SettingsPatch } from '../app/settings';
 import type {
   CollectionOptionsRequest,
   CollectionOptionsResponse,
@@ -197,9 +200,21 @@ import type {
 export interface BurrowlyApi {
   app: {
     getInfo(): Promise<AppInfo>;
+    /** A command chosen in the application menu. */
+    onMenuCommand(listener: (event: { command: CommandId }) => void): () => void;
   };
   system: {
     ping(request: PingRequest): Promise<PingResponse>;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    /** Changes some settings and returns them all. */
+    set(patch: SettingsPatch): Promise<Settings>;
+  };
+  crashes: {
+    /** The crashes kept on this machine, newest first. */
+    list(): Promise<CrashListResponse>;
+    delete(request: CrashDeleteRequest): Promise<{ deleted: number }>;
   };
   connections: {
     list(): Promise<ListConnectionsResponse>;

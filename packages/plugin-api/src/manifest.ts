@@ -11,7 +11,7 @@ import { z } from 'zod';
  * without notice until it reaches 1.0.
  */
 
-export const PLUGIN_API_VERSION = '0.1.0';
+export const PLUGIN_API_VERSION = '0.1.1';
 
 export const contributionPoints = [
   'sidebarPanels',

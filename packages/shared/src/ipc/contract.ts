@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import { CommandIdSchema } from '../app/commands';
+import { CrashDeleteRequestSchema, CrashListResponseSchema } from '../app/crashes';
+import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
   CollectionOptionsRequestSchema,
   CollectionOptionsResponseSchema,
@@ -278,6 +281,22 @@ export const ipcContract = {
   'system:ping': {
     request: PingRequestSchema,
     response: PingResponseSchema,
+  },
+  'settings:get': {
+    request: z.undefined(),
+    response: SettingsSchema,
+  },
+  'settings:set': {
+    request: SettingsPatchSchema,
+    response: SettingsSchema,
+  },
+  'crashes:list': {
+    request: z.undefined(),
+    response: CrashListResponseSchema,
+  },
+  'crashes:delete': {
+    request: CrashDeleteRequestSchema,
+    response: z.object({ deleted: z.number().int().nonnegative() }),
   },
   'connections:list': {
     request: z.undefined(),
@@ -644,6 +663,8 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
  * before sending; the renderer subscribes through named preload functions.
  */
 export const ipcEvents = {
+  /** A command chosen in the application menu, for the renderer to run. */
+  'app:menu-command': z.strictObject({ command: CommandIdSchema }),
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
   'jobs:progress': JobInfoSchema,
