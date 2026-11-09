@@ -7,6 +7,7 @@ import {
   BrowserWindow,
   clipboard,
   dialog,
+  Menu,
   nativeTheme,
   safeStorage,
   session,
@@ -51,6 +52,7 @@ import {
   gridfsDialogOptions,
 } from './save-file';
 import { createLogger } from './logger';
+import { buildMenuTemplate } from './menu/app-menu';
 import { SettingsStore } from './settings/settings-store';
 import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
@@ -428,6 +430,21 @@ if (!app.requestSingleInstanceLock()) {
         logger,
         isTrustedSender: createIpcSenderCheck({ isTrustedUrl, isPasswordPromptUrl }),
       },
+    );
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(
+        buildMenuTemplate({
+          platform:
+            process.platform === 'darwin'
+              ? 'mac'
+              : process.platform === 'win32'
+                ? 'windows'
+                : 'linux',
+          appName: app.getName(),
+          dev: !app.isPackaged,
+          send: (command) => sendEvent('app:menu-command', { command }),
+        }),
+      ),
     );
     createMainWindow();
     logger.info('app.ready', { version: app.getVersion() });

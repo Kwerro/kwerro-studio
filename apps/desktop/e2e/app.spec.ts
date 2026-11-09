@@ -193,6 +193,31 @@ test('stops motion when asked, and marks the selection with system colours when 
   }
 });
 
+test('runs a command chosen in the application menu', async () => {
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  const ids = await app.evaluate(({ Menu }) => {
+    const ids: string[] = [];
+    const walk = (items: Electron.MenuItem[]) => {
+      for (const item of items) {
+        if (item.id) ids.push(item.id);
+        if (item.submenu) walk(item.submenu.items);
+      }
+    };
+    walk(Menu.getApplicationMenu()?.items ?? []);
+    return ids;
+  });
+  expect(ids).toEqual(expect.arrayContaining(['connection.new', 'settings.open', 'tab.close']));
+
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.getMenuItemById('connection.new')?.click();
+  });
+  const editor = page.getByRole('dialog', { name: 'New connection' });
+  await expect(editor).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeHidden();
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { z } from 'zod';
+import { CommandIdSchema } from '../app/commands';
 import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
   CollectionOptionsRequestSchema,
@@ -653,6 +654,8 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
  * before sending; the renderer subscribes through named preload functions.
  */
 export const ipcEvents = {
+  /** A command chosen in the application menu, for the renderer to run. */
+  'app:menu-command': z.strictObject({ command: CommandIdSchema }),
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
   'jobs:progress': JobInfoSchema,

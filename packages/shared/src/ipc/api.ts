@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { CommandId } from '../app/commands';
 import type { Settings, SettingsPatch } from '../app/settings';
 import type {
   CollectionOptionsRequest,
@@ -198,6 +199,8 @@ import type {
 export interface BurrowlyApi {
   app: {
     getInfo(): Promise<AppInfo>;
+    /** A command chosen in the application menu. */
+    onMenuCommand(listener: (event: { command: CommandId }) => void): () => void;
   };
   system: {
     ping(request: PingRequest): Promise<PingResponse>;

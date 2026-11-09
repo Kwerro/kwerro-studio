@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CollectionTabView } from './browse/collection-tab';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
@@ -11,10 +12,13 @@ import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dial
 import { useConnectionList, useConnectionStateSync } from './connections/queries';
 import { useConnectionsUi } from './connections/store';
 import { moveToArea } from './commands/areas';
-import { useCommand, useGlobalShortcuts } from './commands/registry';
+import { runCommand, useCommand, useGlobalShortcuts } from './commands/registry';
 import { ServerTabView } from './server/server-tab';
 import { DEFAULT_SHELL_DATABASE, openShell } from './shell/shell-store';
 import { ShellTabView } from './shell/shell-tab';
+
+/** Where problems are reported: a new issue on the project's GitHub. */
+const REPORT_ISSUE_URL = 'https://github.com/Burrowly-DB/burrowly/issues/new';
 
 export function App() {
   useConnectionStateSync();
@@ -36,6 +40,10 @@ export function App() {
   const connected = status === 'connected' || status === 'reconnecting';
 
   useGlobalShortcuts();
+  useEffect(() => window.burrowly.app.onMenuCommand(({ command }) => runCommand(command)), []);
+  useCommand('help.reportIssue', () => {
+    window.open(REPORT_ISSUE_URL, '_blank', 'noopener');
+  });
   useCommand('connection.new', () => openEditor({ kind: 'new' }));
   useCommand('view.refresh', () => void queryClient.invalidateQueries());
   useCommand('area.next', () => moveToArea(1));
