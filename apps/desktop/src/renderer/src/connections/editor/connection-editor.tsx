@@ -318,7 +318,7 @@ export function ConnectionEditor({
           </div>
         ) : (
           <Tabs value={tab} onValueChange={(value) => setTab(value as EditorTab)}>
-            <TabsList>
+            <TabsList aria-label={t('editor.sections')}>
               {tabs.map(({ value, label }) => (
                 <TabsTrigger key={value} value={value}>
                   {t(label)}

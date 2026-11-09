@@ -1676,6 +1676,7 @@ export const en = {
   'secret.optional': 'Leave blank to be asked when connecting.',
 
   'editor.titleNew': 'New connection',
+  'editor.sections': 'Connection settings',
   'editor.titleEdit': 'Edit connection',
   'editor.name': 'Name',
   'editor.namePlaceholder': 'e.g. Production',

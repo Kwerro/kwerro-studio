@@ -185,9 +185,12 @@ function Sections({ tab }: { tab: CollectionTab }) {
       <TabsContent value="schema" className={panelClass}>
         <SchemaPanel tab={tab} />
       </TabsContent>
-      <TabsContent value="files" className={panelClass}>
-        <FilesPanel tab={tab} />
-      </TabsContent>
+      {/* Only buckets have files: no panel without its tab. */}
+      {bucketOf(tab.collection) !== null && (
+        <TabsContent value="files" className={panelClass}>
+          <FilesPanel tab={tab} />
+        </TabsContent>
+      )}
       <TabsContent value="validation" className={panelClass}>
         <ValidationPanel tab={tab} />
       </TabsContent>
