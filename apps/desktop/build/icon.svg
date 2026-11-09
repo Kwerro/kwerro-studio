@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Burrowly's placeholder icon (brief section 12, decision 6 still open): for unsigned test builds only. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#4b3fc4"/>
+  <path d="M232 720 A280 280 0 0 1 792 720 Z" fill="#2c2480"/>
+  <path d="M352 720 A160 160 0 0 1 672 720 Z" fill="#14131f"/>
+  <circle cx="512" cy="330" r="56" fill="#e8604c"/>
+  <rect x="200" y="716" width="624" height="24" rx="12" fill="#e8604c"/>
+</svg>

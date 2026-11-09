@@ -14,6 +14,9 @@
  *
  * Checks every unpacked app found under `release-dir` (default:
  * apps/desktop/release). Exits non-zero if none is found or one fails.
+ *
+ * A universal macOS app is checked in both halves: natively, and its x64 half
+ * under Rosetta (`arch -x86_64`), so both copies of each native module load.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -77,20 +80,37 @@ if (apps.length === 0) {
   console.error(`No unpacked app found under ${releaseDir}. Run \`pnpm package:dir\` first.`);
   process.exit(1);
 }
+/** How to run an app: natively, and for a universal macOS app on Apple silicon, as x64 too. */
+function* runners(executable) {
+  yield { label: '', command: executable, prefix: [] };
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') return;
+  let archs;
+  try {
+    archs = execFileSync('lipo', ['-archs', executable], { encoding: 'utf8' });
+  } catch {
+    return;
+  }
+  if (archs.split(/\s+/).includes('x86_64')) {
+    yield { label: ' (x64 under Rosetta)', command: 'arch', prefix: ['-x86_64', executable] };
+  }
+}
+
 let failed = false;
 for (const executable of apps) {
-  for (const [name, script] of [
-    ['Native modules', probe],
-    ['The shell engine', shellProbe],
-  ]) {
-    try {
-      execFileSync(executable, ['-e', script], {
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        stdio: 'inherit',
-      });
-    } catch {
-      console.error(`${name} failed to load in ${executable}.`);
-      failed = true;
+  for (const { label, command, prefix } of runners(executable)) {
+    for (const [name, script] of [
+      ['Native modules', probe],
+      ['The shell engine', shellProbe],
+    ]) {
+      try {
+        execFileSync(command, [...prefix, '-e', script], {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+          stdio: 'inherit',
+        });
+      } catch {
+        console.error(`${name} failed to load in ${executable}${label}.`);
+        failed = true;
+      }
     }
   }
 }

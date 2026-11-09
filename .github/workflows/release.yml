@@ -1,0 +1,254 @@
+# Release: builds every installer, signs what the release environment has
+# credentials for, and drafts a GitHub release. A maintainer publishes the
+# draft by hand; nothing here publishes.
+#
+# - On a `v*` tag: a real release. Every signing secret must be present, or
+#   the run fails before anything is drafted.
+# - By hand (workflow_dispatch) on any branch: a dry run. Whatever has no
+#   secret builds unsigned, Linux checksums are signed with a throwaway GPG key
+#   to prove the steps, and the files are kept as a workflow artifact only.
+#
+# Secrets live in the `release` environment (give it a required reviewer).
+# They are passed through env, written to files with umask 077 where a tool
+# needs a file, and never echoed. Pull requests never run this workflow.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      staging:
+        description: Share of installs offered the update first (0 to 100)
+        default: '100'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TAGGED: ${{ startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: --mac
+          - os: windows-latest
+            target: --win
+          - os: ubuntu-latest
+            target: --linux
+          - os: ubuntu-24.04-arm
+            target: --linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          if [ "$TAGGED" = "true" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-dryrun.${GITHUB_RUN_NUMBER}"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Not a version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Every signing secret is present (tags only)
+        if: env.TAGGED == 'true'
+        shell: bash
+        env:
+          MAC: ${{ secrets.MAC_CERTIFICATE_P12 != '' && secrets.APPLE_API_KEY_P8 != '' }}
+          WIN: ${{ secrets.WINDOWS_SIGN_COMMAND != '' }}
+        run: |
+          case "$RUNNER_OS" in
+            macOS) [ "$MAC" = "true" ] || { echo "Apple signing secrets are missing." >&2; exit 1; } ;;
+            Windows) [ "$WIN" = "true" ] || { echo "WINDOWS_SIGN_COMMAND is missing." >&2; exit 1; } ;;
+          esac
+
+      # Only the release workflow's tagged builds update themselves (updateSupport in main).
+      - name: Build
+        run: pnpm --filter @burrowly/desktop build
+        env:
+          BURROWLY_RELEASE: ${{ env.TAGGED == 'true' && '1' || '0' }}
+      - name: Stage native modules
+        run: pnpm --filter @burrowly/desktop native:stage --strict
+
+      - name: Package
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          WINDOWS_SIGN_COMMAND: ${{ secrets.WINDOWS_SIGN_COMMAND }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          args=(${{ matrix.target }} --publish never "-c.extraMetadata.version=$VERSION")
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$CSC_LINK" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            umask 077
+            export APPLE_API_KEY="$RUNNER_TEMP/apple-api-key.p8"
+            printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+            args+=("-c.mac.notarize=true")
+          else
+            unset CSC_LINK CSC_KEY_PASSWORD
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+          fi
+          unset APPLE_API_KEY_P8
+          pnpm --filter @burrowly/desktop exec electron-builder "${args[@]}"
+          rm -f "$RUNNER_TEMP/apple-api-key.p8"
+
+      # Both halves of the universal macOS app (x64 under Rosetta) and each other build.
+      - name: Native modules and the shell load in the packaged app
+        run: node scripts/check-packaged-native.mjs apps/desktop/release
+
+      - name: Code signature (macOS)
+        if: runner.os == 'macOS' && env.TAGGED == 'true'
+        run: |
+          app="$(find apps/desktop/release -maxdepth 3 -name Burrowly.app -path '*mac-universal*' | head -1)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose "$app"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            apps/desktop/release/*/*.dmg
+            apps/desktop/release/*/*.zip
+            apps/desktop/release/*/*.exe
+            apps/desktop/release/*/*.AppImage
+            apps/desktop/release/*/*.deb
+            apps/desktop/release/*/*.rpm
+            apps/desktop/release/*/*.blockmap
+            apps/desktop/release/*/latest*.yml
+
+  draft:
+    name: Sign, sum and draft the release
+    needs: build
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Staged rollout
+        run: node scripts/release-files.mjs staging dist "${{ inputs.staging || '100' }}"
+
+      # Burrowly's own Ed25519 signatures of the files updates download.
+      - name: Update signatures
+        shell: bash
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          shopt -s nullglob
+          files=(dist/*-mac-universal.zip dist/*-setup.exe dist/*.AppImage)
+          if [ -n "$UPDATE_SIGNING_KEY" ]; then
+            node scripts/update-signing.mjs sign "${files[@]}"
+          elif [ "$TAGGED" = "true" ]; then
+            echo "UPDATE_SIGNING_KEY is missing." >&2
+            exit 1
+          else
+            echo "Dry run: update files left unsigned."
+          fi
+
+      - name: Software bill of materials
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/burrowly-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Checksums
+        run: node scripts/release-files.mjs checksums dist
+
+      - name: Sign the checksums (GPG)
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          umask 077
+          mkdir -p "$GNUPGHOME"
+          if [ -n "$GPG_PRIVATE_KEY" ]; then
+            printf '%s' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+            printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+              --passphrase-fd 0 --armor --detach-sign --output dist/SHA256SUMS.asc dist/SHA256SUMS
+          elif [ "$TAGGED" = "true" ]; then
+            echo "GPG_PRIVATE_KEY is missing." >&2
+            exit 1
+          else
+            # A dry run proves the steps with a key that exists for this run only.
+            gpg --batch --quiet --passphrase '' --quick-gen-key 'Burrowly dry run' ed25519 sign 1d
+            gpg --batch --yes --armor --detach-sign --output dist/SHA256SUMS.asc dist/SHA256SUMS
+          fi
+          gpg --batch --verify dist/SHA256SUMS.asc dist/SHA256SUMS
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          rm -rf "$GNUPGHOME"
+
+      - name: Package manager manifests
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version: //p' dist/latest-mac.yml)"
+          node scripts/store-manifests.mjs "$version" dist/SHA256SUMS dist-manifests
+          tar -czf dist/package-manager-manifests.tar.gz -C dist-manifests .
+
+      - name: Build provenance
+        if: env.TAGGED == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
+
+      - name: Draft the release
+        if: env.TAGGED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Burrowly ${GITHUB_REF_NAME#v}" \
+            --notes "Draft made by the release workflow. Add the notes from CHANGELOG.md, then publish by hand." \
+            dist/*
+
+      - name: Keep the dry run's files
+        if: env.TAGGED != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run
+          path: dist
+          retention-days: 7

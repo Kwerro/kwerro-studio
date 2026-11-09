@@ -1,4 +1,6 @@
-# Packaging configuration. Signing and notarisation are added in Milestone 10.
+# Packaging configuration. Signing and notarisation (Milestone 10) turn on in
+# .github/workflows/release.yml only when the release environment holds the
+# credentials; without them every target builds unsigned.
 appId: app.burrowly.desktop
 productName: Burrowly
 copyright: Copyright © Burrowly contributors. Licensed under GPL-3.0-or-later.
@@ -24,19 +26,46 @@ extraResources:
     to: THIRD_PARTY_NOTICES.md
 asar: true
 npmRebuild: false
+# A placeholder icon (brief section 12, decision 6 is open): test builds only.
+icon: build/icon.png
+# Where updates come from: drafts on GitHub, published by hand. Writes app-update.yml.
+publish:
+  provider: github
+  owner: Burrowly-DB
+  repo: burrowly
+  releaseType: draft
 
 mac:
   category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # The release workflow sets it to true when Apple's API key is present.
+  notarize: false
+  # The zip is what updates download (Squirrel.Mac); the dmg is for people.
   target:
     - target: dmg
       arch: [universal]
+    - target: zip
+      arch: [universal]
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
 dmg:
   artifactName: ${productName}-${version}-mac-${arch}.${ext}
 
 win:
+  # The installer for people and updates; the zip for Scoop, which unpacks it itself.
   target:
     - target: nsis
       arch: [x64, arm64]
+    - target: zip
+      arch: [x64, arm64]
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+  # Signs with the command in WINDOWS_SIGN_COMMAND, if any (build/sign-windows.mjs).
+  # publisherName is set once the certificate is chosen, so updates check it too.
+  signtoolOptions:
+    sign: ./build/sign-windows.mjs
+    signingHashAlgorithms: [sha256]
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

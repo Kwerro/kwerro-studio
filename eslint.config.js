@@ -145,6 +145,7 @@ export default tseslint.config(
           allowDefaultProject: [
             '*.js',
             'scripts/*.mjs',
+            'apps/desktop/build/*.mjs',
             'vitest.config.ts',
             'vitest.integration.config.ts',
           ],
