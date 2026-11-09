@@ -10,7 +10,7 @@ forever.
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
 > 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are
-> complete, and Milestone 10 (polish and release) is under way. You can save, test and open
+> complete, as is Milestone 10 (polish and release); 10.5 (sessions and data compare) is next. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -36,7 +36,8 @@ forever.
 > and users and roles, and GridFS buckets can be browsed, previewed, uploaded to and saved from.
 > Everything can be reached by the keyboard: a command palette (Ctrl/Cmd+Shift+P), Go to
 > (Ctrl/Cmd+P), a menu for each platform and a shortcut sheet (F1). Light, dark and the
-> system's theme meet WCAG AA contrast and follow high contrast and reduced motion.
+> system's theme meet WCAG AA contrast and follow high contrast and reduced motion. Updates are
+> opt-in and signed; crashes stay on your computer.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
@@ -70,6 +71,14 @@ without `make` can run e.g. `pnpm dev`, `pnpm check` directly.
 
 Integration and E2E tests start real MongoDB servers with `mongodb-memory-server`, which
 downloads a `mongod` binary (about 100 MB) the first time.
+
+### Installing a release
+
+No public release yet. Releases will be on GitHub, with a `SHA256SUMS` file and its GPG
+signature: check a download with `gpg --verify SHA256SUMS.asc SHA256SUMS` and
+`sha256sum -c SHA256SUMS --ignore-missing` (`shasum -a 256 -c` on macOS). Updates are off until
+you turn them on in Settings, and every update is checked against Burrowly's signing key before
+it installs. How releases are made: [docs/releasing.md](docs/releasing.md).
 
 ### Where Burrowly keeps your data
 

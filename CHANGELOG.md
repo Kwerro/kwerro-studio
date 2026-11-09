@@ -8,6 +8,22 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 10, part 2: updates and releases.**
+  - **Opt-in updates** (Settings > Updates, off by default): a daily check of GitHub Releases
+    when turned on, or Check now. Nothing downloads or installs without a click; each download
+    must carry Burrowly's Ed25519 signature (made in CI), on top of electron-updater's hash and
+    the platform's code signature, before it may install on restart or quit. Never downgrades.
+    Restart now waits for running jobs, shell inputs and change streams, or stops them if you
+    choose. deb and rpm installs are pointed at the release page. Development builds and forks
+    say they do not update and ask GitHub nothing.
+  - **A release workflow** (`.github/workflows/release.yml`): on a version tag it builds
+    macOS (universal dmg and zip, hardened runtime, notarized), Windows (x64 and arm64 installers
+    and zips) and Linux (AppImage, deb, rpm; x64 and arm64), signs what the release environment
+    has credentials for, checks the packaged native modules and shell in each (both halves of the
+    macOS app), and drafts a GitHub release with `SHA256SUMS` signed with GPG, update signatures,
+    an SPDX SBOM, provenance attestations, and Homebrew, Scoop and winget manifests. Drafts are
+    published by hand. See [docs/releasing.md](docs/releasing.md).
+  - A placeholder app icon for test builds, until the visual identity is settled.
 - **Milestone 10, part 1: polish.**
   - **Settings** (Ctrl/Cmd+, or the app or File menu): the theme (same as the system, light or
     dark), how a click on a collection opens it (fields or its query script; Milestone 4's

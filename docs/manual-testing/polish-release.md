@@ -14,9 +14,15 @@ CI runs the app on macOS, Windows and Linux runners. It covers:
 - the document table as a grid: arrows, Enter to edit and focus back, the row's menu
 - a window's crash kept without a minidump, reported only by opening the browser, and nothing
   kept when the list is off
+- a development build refusing to update; the update service with a fake updater: no download
+  or install by itself, Ed25519 signatures (a wrong key, name or file refused and deleted),
+  running work waited for, deb and rpm pointed at the release page, the daily timer
+- the packaged app on each runner, and in the release workflow both halves of the universal
+  macOS app (x64 under Rosetta), checksums, staging and the package manager manifests
 
 What CI cannot reach is below: real screen readers, each system's own contrast and motion
-settings, real menus, and how things look. Run these before a release that changes
+settings, real menus, how things look, signed installers on clean machines and updates between
+two real releases. Run these before a release that changes
 `packages/ui`, `apps/desktop/src/renderer/src/commands`, `palette`, `settings`, `app.css`,
 `tokens.css`, `apps/desktop/src/main/menu` or `apps/desktop/src/main/crashes`, and record the
 result (date, platform, build, screen reader and version) in the release notes.
@@ -76,3 +82,35 @@ NVDA (Windows, browse mode off where it switches on) and Orca (Linux, GNOME).
 | C3  | Report on GitHub.                                                                                                                | The browser opens a new issue, filled in and not sent.                                                                      |
 | C4  | Look in the user data folder's `Crashpad` folder and the system's crash folders.                                                 | No `.dmp` file from Burrowly (macOS may still write its own system report in Console > Crash Reports).                      |
 | C5  | Turn the list off, crash again; Delete all crashes.                                                                              | Nothing new is kept; the list empties.                                                                                      |
+
+## Installers (from a draft release, per platform)
+
+Install each from the draft's files on a machine (or VM) without Burrowly. Check
+`SHA256SUMS` first: `gpg --verify SHA256SUMS.asc SHA256SUMS`, then `shasum -a 256 -c SHA256SUMS`
+(macOS) or `sha256sum -c SHA256SUMS` (Linux), or `Get-FileHash` (Windows).
+
+| #   | Platform                  | Step                                                                                                                                                              | Expected                                                                                                                           |
+| --- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| I1  | macOS (Apple silicon)     | Open the dmg, drag Burrowly to Applications, open it.                                                                                                             | No Gatekeeper warning; `spctl -a -vv /Applications/Burrowly.app` says "Notarized Developer ID".                                    |
+| I2  | macOS (Intel, or Rosetta) | The same, then connect with Kerberos (checklist K in enterprise-auth.md).                                                                                         | The app runs natively on Intel; Kerberos loads.                                                                                    |
+| I3  | Windows x64 and arm64     | Run the setup; choose a folder; open Burrowly from the Start menu.                                                                                                | SmartScreen shows the publisher (or builds reputation); the installer's signature is valid (file Properties > Digital Signatures). |
+| I4  | Windows                   | Uninstall from Settings > Apps.                                                                                                                                   | The app is removed; the user data folder stays.                                                                                    |
+| I5  | Linux                     | `chmod +x` the AppImage and run it; install the deb (`sudo apt install ./…deb`) and the rpm (`sudo dnf install ./…rpm`).                                          | Each starts; the deb recommends `libgssapi-krb5-2`; a menu entry appears for the deb and rpm.                                      |
+| I6  | All                       | Run the checklists of earlier milestones on Windows and Linux at least once per release (connect, browse, query, edit, aggregate, shell, import/export, explain). | They pass as on macOS: this closes "not verified by hand on Windows and Linux".                                                    |
+| I7  | Package managers          | Install with the cask (`brew install --cask ./burrowly.rb`), Scoop (`scoop install ./burrowly.json`) and winget (`winget install --manifest <folder>`).           | Each installs the release's file; the hash matches.                                                                                |
+
+## Updates (between two draft releases)
+
+Make two releases in a test repository or with two tags (for example 0.9.0 and 0.9.1), install
+the older one, and in Settings > Updates:
+
+| #   | Step                                                                                                        | Expected                                                                                                      |
+| --- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| U1  | With updates off, watch the network (Little Snitch, Windows Resource Monitor, `nethogs`) for a few minutes. | Burrowly contacts nothing but your servers.                                                                   |
+| U2  | Check now.                                                                                                  | "Version 0.9.1 is available"; nothing downloads.                                                              |
+| U3  | Download, then Restart now.                                                                                 | Progress shows; "ready, its signature checked"; the app restarts as 0.9.1 with settings and connections kept. |
+| U4  | Start a dump, then Restart now.                                                                             | It lists the running job; Wait keeps it; "Stop them and restart" stops it and restarts.                       |
+| U5  | Replace the newer release's `.sig` with one made by another key, then Download.                             | "The download's signature did not check"; nothing installs, now or on quit.                                   |
+| U6  | Turn updates on and leave the app open past a day (or set the clock).                                       | A daily check; nothing downloads by itself.                                                                   |
+| U7  | deb and rpm installs: Check now.                                                                            | "Install it from the release page, or with your package manager"; a link, no download.                        |
+| U8  | Set the release's staging to 0, Check now on a few machines.                                                | No machine is offered the update; at 100 all are.                                                             |
