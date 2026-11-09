@@ -13,6 +13,8 @@ import { useConnectionList, useConnectionStateSync } from './connections/queries
 import { useConnectionsUi } from './connections/store';
 import { moveToArea } from './commands/areas';
 import { CommandPalette } from './palette/command-palette';
+import { SettingsDialog } from './settings/settings-dialog';
+import { ShortcutSheet } from './settings/shortcut-sheet';
 import { runCommand, useCommand, useGlobalShortcuts } from './commands/registry';
 import { ServerTabView } from './server/server-tab';
 import { DEFAULT_SHELL_DATABASE, openShell } from './shell/shell-store';
@@ -100,6 +102,8 @@ export function App() {
         </div>
       </main>
       <CommandPalette />
+      <SettingsDialog />
+      <ShortcutSheet />
       <ConnectionEditorHost />
       <DeleteConnectionDialog />
     </div>

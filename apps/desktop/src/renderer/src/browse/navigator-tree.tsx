@@ -16,6 +16,7 @@ import { NewCollectionDialog } from '../transfer/new-collection-dialog';
 import { useRestoreUi, type RestoreTarget } from '../transfer/restore-store';
 import { formatBytes } from '../format';
 import { t } from '../i18n';
+import { useSettings } from '../settings/queries';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { bucketOfEither } from './gridfs-buckets';
 import { isExpandable, type TreeRow } from './sidebar-tree';
@@ -99,6 +100,8 @@ export function NavigatorTree({
   const selectedId = useConnectionsUi((ui) => ui.selectedId);
   const setExpanded = useBrowseUi((ui) => ui.setExpanded);
   const openTab = useBrowseUi((ui) => ui.openTab);
+  // How a click or Enter opens a collection (Settings); the menu offers the other way.
+  const openMode = useSettings().collectionOpenMode;
   const openServerTab = useBrowseUi((ui) => ui.openServerTab);
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
   const [importInto, setImportInto] = useState<{ connectionId: string; database: string } | null>(
@@ -131,7 +134,7 @@ export function NavigatorTree({
 
   const activate = (row: TreeRow): void => {
     if (row.kind === 'connection') select(row.connection.profile.id);
-    else if (row.kind === 'collection') openTab(target(row));
+    else if (row.kind === 'collection') openTab(target(row), { mode: openMode });
     else if (isExpandable(row)) setRowExpanded(row, !isExpanded(row));
   };
 
@@ -196,11 +199,16 @@ export function NavigatorTree({
     }
     return row.kind === 'collection'
       ? [
-          { label: t('tree.open'), onSelect: () => openTab(target(row)) },
-          {
-            label: t('tree.openScript'),
-            onSelect: () => openTab(target(row), { mode: 'script' }),
-          },
+          { label: t('tree.open'), onSelect: () => openTab(target(row), { mode: openMode }) },
+          openMode === 'script'
+            ? {
+                label: t('tree.openFields'),
+                onSelect: () => openTab(target(row), { mode: 'fields' }),
+              }
+            : {
+                label: t('tree.openScript'),
+                onSelect: () => openTab(target(row), { mode: 'script' }),
+              },
           {
             label: t('tree.openAggregation'),
             onSelect: () => openTab(target(row), { section: 'aggregation' }),

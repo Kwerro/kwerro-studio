@@ -2765,6 +2765,71 @@ test('finds commands and collections in the palette, by the keyboard', async () 
   }
 });
 
+test('changes settings and shows the shortcut sheet, by the keyboard', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  await seed.db('settingsdb').collection('things').insertOne({ n: 1 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Settings UI', false);
+  await page.reload();
+  const settingsNow = () =>
+    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get());
+  try {
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await page.keyboard.press('ControlOrMeta+Comma');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+
+    // The theme, by the arrow keys in its group of radio buttons.
+    await press(settings.getByRole('radio', { name: 'Same as the system' }), 'ArrowRight');
+    await expect(settings.getByRole('radio', { name: 'Light' })).toBeChecked();
+    await expect.poll(async () => (await settingsNow()).theme).toBe('light');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(async () => (await settingsNow()).theme).toBe('system');
+
+    // A click (or Enter) on a collection now opens its query script.
+    await press(settings.getByRole('radio', { name: 'Fields' }), 'ArrowRight');
+    await expect.poll(async () => (await settingsNow()).collectionOpenMode).toBe('script');
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    const panel = await openByKeyboard(page, /Settings UI/, 'settingsdb', 'things');
+    await queryEditor(panel, 'Query script');
+    await page.keyboard.press('ControlOrMeta+W');
+
+    // The sheet, from Settings and from F1, searchable by what a key does.
+    await page.keyboard.press('ControlOrMeta+Comma');
+    await press(settings.getByRole('radio', { name: 'Query script' }), 'ArrowLeft');
+    await expect.poll(async () => (await settingsNow()).collectionOpenMode).toBe('fields');
+    await press(settings.getByRole('button', { name: 'Show keyboard shortcuts' }));
+    const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(sheet).toBeVisible();
+    await expect(settings).toBeHidden();
+    await expect(sheet.getByRole('row', { name: /Command palette/ }).getByRole('cell')).toHaveText(
+      process.platform === 'darwin' ? '⇧⌘P' : 'Ctrl+Shift+P',
+    );
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await page.keyboard.press('F1');
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('searchbox', { name: 'Search shortcuts' }).fill('close tab');
+    await expect(sheet.getByRole('row')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+  } finally {
+    await page.evaluate(() =>
+      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+        theme: 'system',
+        collectionOpenMode: 'fields',
+      }),
+    );
+    await seed.db('settingsdb').dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
+});
+
 test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
   const seed = new MongoClient(mongod.getUri());
   const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');
