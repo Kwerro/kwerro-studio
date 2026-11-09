@@ -145,9 +145,12 @@ export default tseslint.config(
           allowDefaultProject: [
             '*.js',
             'scripts/*.mjs',
+            'apps/desktop/build/*.mjs',
             'vitest.config.ts',
             'vitest.integration.config.ts',
           ],
+          // A speed limit, not a guard: the root's configs and scripts/*.mjs are more than 8.
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 16,
         },
         tsconfigRootDir: import.meta.dirname,
       },

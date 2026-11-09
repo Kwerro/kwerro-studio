@@ -134,6 +134,16 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   chunks are checked in main. Changes there run the leak suite and the manual checklist
   [docs/manual-testing/analysis-ops.md](docs/manual-testing/analysis-ops.md).
 
+## Releases
+
+Releases are drafted by `.github/workflows/release.yml` and published by a maintainer; see
+[docs/releasing.md](docs/releasing.md). Its scripts (`scripts/release-files.mjs`,
+`store-manifests.mjs`, `update-signing.mjs`) have tests in `scripts/*.test.mjs`. Never commit a
+certificate, key, password or signing secret: they belong in the `release` environment only.
+The update signature's format is in two places, `scripts/update-signing.mjs` and
+`apps/desktop/src/main/updates/update-signature.ts`; a test signs with the one and checks with
+the other.
+
 ## Dependencies
 
 Ask in an issue before adding a dependency. Prefer well-maintained, widely used libraries.

@@ -237,4 +237,20 @@ impact, should be reported to those projects.
     code and stack frames without paths, never its message. The app never sends it; "Report
     on GitHub" opens a filled-in issue in the browser for the user to send. E2E proves no dump
     is written (and fails when the reporter is started).
+- **Updates** (Milestone 10), off until the user turns them on:
+  - Checks go to GitHub Releases over HTTPS, daily when on or when the user asks. Nothing
+    downloads or installs without a click; electron-updater never downloads, installs on quit
+    or downgrades by itself.
+  - A download installs only if its SHA-512 is one the release lists and an Ed25519 signature
+    over its published name and that hash verifies with the public key built into the app. The
+    private key exists only in the release environment's secrets; CI signs with it. This holds
+    even where the platform's own check is weak (an AppImage has none), and a download that
+    fails it is deleted. Windows and macOS also check the code signature.
+  - Only packaged builds of the release workflow's tags, with the key, update themselves.
+    electron-updater's own logger is off; logs hold states and error codes.
+- **Releases** are built by `.github/workflows/release.yml` with secrets held in the `release`
+  environment, never in the repository: passed through environment variables, written to files
+  only under `umask 077` and removed, never echoed. Pull requests never run the workflow. A tag
+  fails without every signing secret. Each release carries `SHA256SUMS` signed with GPG, an
+  SBOM and provenance attestations; drafts are published by hand.
 - Logs are structured and redacted. Burrowly has no telemetry; see [PRIVACY.md](PRIVACY.md).

@@ -14,6 +14,7 @@ import { useConnectionsUi } from './connections/store';
 import { moveToArea } from './commands/areas';
 import { CommandPalette } from './palette/command-palette';
 import { SettingsDialog } from './settings/settings-dialog';
+import { followUpdateStatus } from './settings/update-store';
 import { ShortcutSheet } from './settings/shortcut-sheet';
 import { runCommand, useCommand, useGlobalShortcuts } from './commands/registry';
 import { ServerTabView } from './server/server-tab';
@@ -44,6 +45,7 @@ export function App() {
 
   useGlobalShortcuts();
   useEffect(() => window.burrowly.app.onMenuCommand(({ command }) => runCommand(command)), []);
+  useEffect(followUpdateStatus, []);
   useCommand('help.reportIssue', () => {
     window.open(REPORT_ISSUE_URL, '_blank', 'noopener');
   });

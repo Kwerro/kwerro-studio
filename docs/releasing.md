@@ -1,0 +1,71 @@
+# Releasing Burrowly
+
+Releases are built by [.github/workflows/release.yml](../.github/workflows/release.yml) and
+drafted on GitHub; a maintainer publishes each draft by hand. Nothing is published
+automatically.
+
+> **Before the first public release:** settle the trademark clearance and the visual identity
+> (brief §12, decisions 2 and 6), and replace the placeholder icon in
+> `apps/desktop/build/icon.svg` and `icon.png`. Until then, make dry runs and drafts only.
+
+## What the maintainer provides
+
+All of these go into the repository's **`release` environment** (Settings > Environments),
+with a required reviewer, never into the repository or a workflow file.
+
+| Secret                                                     | What                                                                                                           | Used for                           |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`          | The **Developer ID Application** certificate and its key, exported as `.p12`, base64-encoded, and its password | Signing the macOS app              |
+| `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key (the `.p8` file's text, its key ID and the issuer ID) with the Developer role     | Notarization                       |
+| `WINDOWS_SIGN_COMMAND`                                     | The command that signs one file, with `{file}` where the file goes (see below)                                 | Signing the Windows installers     |
+| `UPDATE_SIGNING_KEY`                                       | Burrowly's update key (Ed25519, PEM), made with `node scripts/update-signing.mjs generate <file>`              | Signing the files updates download |
+| `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`                        | An armored GPG key for releases and its passphrase                                                             | Signing `SHA256SUMS`               |
+
+And once:
+
+- **Apple Developer Program** membership (for the certificate and the API key).
+- **A Windows signing service.** The plan's choice: ask [SignPath Foundation](https://signpath.org/)
+  first (free for open source; the certificate names SignPath Foundation as publisher; check
+  that the CLA and the Pro plan fit their terms), otherwise a Certum Open Source cloud
+  certificate (your name as publisher; its SimplySign login must be set up on the runner, for
+  example with a TOTP seed as a secret). Azure Artifact Signing is open only to individuals in
+  the United States and Canada. Then set `win.publisherName` in
+  `apps/desktop/electron-builder.yml` to the certificate's name, so updates check it too.
+- **The update key's public half** in `apps/desktop/src/main/updates/update-key.ts`
+  (`generate` prints it). Without it no build updates itself.
+- **The GPG public key**, published in the repository (`docs/release-key.asc`) and the release
+  notes, so people can check `SHA256SUMS.asc`.
+- **A tap and a bucket** for Homebrew and Scoop (`Burrowly-DB/homebrew-tap`,
+  `Burrowly-DB/scoop-bucket`), and a fork of `microsoft/winget-pkgs` for winget pull requests.
+
+## Making a release
+
+1. Update `CHANGELOG.md` (move Unreleased to the version) and run the manual checklists in
+   `docs/manual-testing/` that the changes touch.
+2. Tag `main` with `vX.Y.Z` and push the tag. The workflow builds every platform, signs,
+   checks the packaged app, signs the update files and `SHA256SUMS`, writes the SBOM,
+   provenance attestations and package manager manifests, and drafts the release. It fails if
+   any secret is missing.
+3. Download the draft's files on each platform and run the installer checks of
+   [docs/manual-testing/polish-release.md](manual-testing/polish-release.md).
+4. Paste the changelog into the draft and publish it.
+5. Submit the manifests from `package-manager-manifests.tar.gz`: the cask to the tap, the
+   Scoop manifest to the bucket, and winget's three files as a pull request to
+   `microsoft/winget-pkgs` (for example with `wingetcreate submit`).
+
+To try the workflow without releasing, run it by hand (Actions > Release > Run workflow) on any
+branch: everything without a secret builds unsigned, and the files are kept as an artifact.
+
+### Staged rollout and rollback
+
+- **Staged rollout:** the "Share of installs offered the update first" input (0 to 100) sets
+  `stagingPercentage` in `latest*.yml`. Raise it later by editing those files in the published
+  release.
+- **No rollback:** Burrowly never downgrades. To withdraw a bad release, publish a fixed
+  higher version. People who need the earlier version reinstall it from its release page.
+
+## What is not reproducible
+
+The installers are built from a frozen lockfile with pinned actions, but they are not
+reproducible bit for bit: disk images, installers and archives carry build times. The SBOM and
+the provenance attestations say what went in and which workflow run made each file.

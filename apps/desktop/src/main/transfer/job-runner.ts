@@ -109,6 +109,13 @@ export class JobRunner {
     return { ...job.info };
   }
 
+  /** How many jobs have not ended yet. */
+  activeCount(): number {
+    return [...this.jobs.values()].filter(
+      ({ info }) => info.state === 'running' || info.state === 'cancelling',
+    ).length;
+  }
+
   list(): JobInfo[] {
     return [...this.jobs.values()].map(({ info }) => ({ ...info }));
   }

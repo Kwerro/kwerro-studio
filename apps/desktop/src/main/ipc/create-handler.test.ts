@@ -27,6 +27,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     settings: { get: vi.fn(), set: vi.fn() },
     crashes: { list: vi.fn(), delete: vi.fn() },
+    updates: { check: vi.fn(), download: vi.fn(), install: vi.fn() },
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
     passwordPrompts: { answer: vi.fn() },
     openFile: vi.fn(),

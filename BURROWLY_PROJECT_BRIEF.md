@@ -867,27 +867,54 @@ Explain plans, index management, schema analysis, a server tab and a GridFS brow
 >   - Image previews are limited to 4 MB, text previews to the first 256 KiB.
 >   - Not verified by hand on Windows and Linux, nor on Atlas or a sharded cluster through the app; see the manual checklist.
 
-### Milestone 10: Polish and release
-The research and the measurements are in [docs/research/polish-release.md](docs/research/polish-release.md).
+### Milestone 10: Polish and release ✅ (completed 2026-11-10)
+Themes, keyboard shortcuts, a command palette, an accessibility pass, opt-in updates, crash reporting without data, and a release workflow for signed installers, all free (§4). The research and the measurements are in [docs/research/polish-release.md](docs/research/polish-release.md); releasing is described in [docs/releasing.md](docs/releasing.md).
 
-- [x] Themes (light, dark, system), keyboard shortcuts, command palette (2026-11-10, part 1)
-- [x] Accessibility pass (keyboard navigation, screen readers, contrast) (2026-11-10, part 1)
-- [ ] Auto-update (opt-in), crash reporting (**opt-in only**, no data contents). Crash reporting is done in part 1 as a list kept on the machine, never sent by the app; auto-update follows in part 2.
-- [ ] Signed and notarized installers for all platforms
-- [ ] Documentation site and website (moved out of this milestone by decision on 2026-11-09; see below)
+- [x] **Themes (light, dark, system), keyboard shortcuts, command palette:** Settings with the theme through `nativeTheme` for every window; one command list for the keyboard, a menu per platform, the palette and Go to, and a shortcut sheet.
+- [x] **Accessibility pass:** measured WCAG 2.2 AA contrast in both themes, more contrast, forced colours and reduced motion; Burrowly's own checks of every view in E2E; the document table as a keyboard grid; announcements for finished jobs.
+- [x] **Auto-update (opt-in), crash reporting (opt-in only, no data contents):** updates from GitHub Releases, off by default, each download checked against Burrowly's own Ed25519 signature before it may install; crashes kept on the machine without a minidump, sent only by the user.
+- [x] **Signed and notarized installers for all platforms:** the release workflow signs, notarizes, checks and drafts every installer once the release environment holds the credentials ([docs/releasing.md](docs/releasing.md) lists them); without them it builds unsigned dry runs.
+- [ ] ~~Documentation site and website~~ moved to Milestone 11 by decision on 2026-11-09.
 
-> **Part 1 (2026-11-10, polish):** Settings, themes through `nativeTheme`, measured WCAG AA
-> contrast with more-contrast, forced-colours and reduced-motion support, one command list for
-> the keyboard, a menu per platform, the command palette and Go to, the shortcut sheet,
-> Burrowly's own accessibility checks in E2E, the document table as a keyboard grid, and a
-> crash list kept on the machine (no minidumps). The full notes follow with part 2 (updates,
-> signed installers).
+> **Notes (2026-11-10):**
+> - **Decisions** (all approved in the plan, one at a time):
+>   - One new dependency, `electron-updater` 6.8.12 (MIT, exact pin; its `v26` line matches electron-builder 26). Burrowly's own accessibility checks instead of axe-core; the website and documentation site wait for Milestone 11.
+>   - Updates are off until turned on, never download or install by themselves, never downgrade, and need an Ed25519 signature made in CI over each file's name and SHA-512, on top of electron-updater's hash and the platforms' code signatures. deb and rpm installs are pointed at the release page. Only tagged builds of the release workflow with the key update themselves.
+>   - Crash reporting: Electron's crash reporter is never started, because a minidump copies memory, which can hold documents, passwords and connection strings. A list of crashes is kept on the machine instead (on by default, never sent by the app).
+>   - §12 #5 (telemetry) resolved by [PRIVACY.md](PRIVACY.md). §12 #6: a placeholder icon for test builds. §12 #2: releases are drafted, never published, until the name is cleared.
+>   - Windows signing: SignPath Foundation first, else Certum; the workflow takes any `signtool` command.
+>   - Shortcuts can't be changed yet (after 1.0); the registry is built for it. Milestone 10.5 added for named sessions and basic data compare.
+> - **New dependencies:** `electron-updater` (and `builder-util-runtime`, `js-yaml`, `lazy-val`, `tiny-typed-emitter`, MIT and ISC). No CSP change.
+> - **New IPC:** `settings:get`, `settings:set`, `crashes:list`, `crashes:delete`, `updates:check`, `updates:download`, `updates:install`; push events `app:menu-command` and `updates:status`.
+> - **Themes and contrast.** Measured: light danger, warning and success failed on `hover` (4.24–4.33:1), the accent as text failed (2.70–3.38:1), control edges were 1.09–1.47:1. New tokens `accent-text` and `control-border`; a test checks every pair in light, dark and both with more contrast. Linux high-contrast themes send Chromium no dependable signal.
+> - **Keyboard and menus.** Commands are declared once in `packages/shared/src/app/commands.ts`; menu items show their key without taking it (`registerAccelerator: false`), so editors keep theirs; keys wait while a dialog or menu is open. A test refuses keys given twice or taken by the system, the menu's roles or Monaco. Packaged builds no longer offer Reload or the developer tools. The palette's matcher is Burrowly's own (`fuzzyMatch` in core); its items take the plugin API's new `CommandDescriptor` (API 0.1.1).
+> - **Accessibility.** The E2E audit (`auditAccessibility`, `focusStopsWithoutRing`) found three problems: tab panels hid their focus ring, the connection editor's tabs had no name, and a hidden Files panel pointed at a missing tab. The document table is a WAI-ARIA grid (Milestone 5's limitation closed).
+> - **Releases.** The universal macOS app is checked in both halves (x64 under Rosetta). Releases carry `SHA256SUMS` signed with GPG, update signatures, an SPDX SBOM, provenance attestations, and Homebrew, Scoop and winget manifests. Installers are not bit-for-bit reproducible.
+> - **Built differently from the plan:**
+>   - Settings is a dialog, not a tab: tabs everywhere assume a connection, and a dialog gives focus back.
+>   - The Windows signing hook lives in `apps/desktop/build/`, because electron-builder refuses hooks outside the app's folder; Windows also gets zips, for Scoop.
+>   - The initial update status reaches the window when it loads, on `updates:status`, rather than through another channel.
+> - **Tests.**
+>   - Unit: settings and their store, token contrast, the command list and keys, the menu per platform, the registry, fuzzy matching, grid moves, crash records and their store, update signatures (with the CI script), the update service with a fake updater, release checksums, staging and manifests.
+>   - E2E (70): the theme, motion and forced colours, a menu command, tab and area keys, the palette, settings and the sheet, the accessibility checks in every view and both themes, the grid, crashes without a minidump, and a development build that does not update.
+>   - Break proofs, each after a passing baseline: the strict settings schema, a contrast value, the dialog guard, `registerAccelerator`, disabled palette commands, the open-mode setting, the tab panels' focus ring, focus after a grid edit, the crash reporter started (first unnoticed, until the test also asked the reporter for its reports), the signature check, and installing on quit before the check.
+> - **What the maintainer must provide** before a signed release: see [docs/releasing.md](docs/releasing.md) (Apple certificate and API key, a Windows signing service, the update key, a GPG key, a tap and a bucket).
+> - **Known limitations:**
+>   - No signed release has been made yet: the credentials are missing, and the release workflow's first dry run waits for this milestone to reach `main` (workflow_dispatch needs the file there).
+>   - Linux high-contrast themes are not followed; shortcuts can't be changed; menu items stay enabled when their command can't run (the palette greys them).
+>   - Not verified by hand with screen readers, nor on Windows and Linux; see [docs/manual-testing/polish-release.md](docs/manual-testing/polish-release.md).
 
 ### Milestone 10.5: Sessions and basic data compare
 Two free features of section 4 that no milestone built yet; added on 2026-11-09 so that a public 1.0 does not ship without them. Releases stay 0.x until this milestone is done.
 
 - [ ] Named query sessions: query windows autosaved to session files (`Unnamed-1`, `Unnamed-2`, …), a name per session, a session picker on start-up, and reconnecting to the connections a session's tabs used
 - [ ] Basic data compare: two collections (or two query results), documents matched by `_id`, with what was added, removed and changed
+
+### Milestone 11: Documentation site and website
+Moved out of Milestone 10 on 2026-11-09. Needs §12 #2 (trademark) and #6 (visual identity) settled first.
+
+- [ ] A documentation site, kept in step with the app (generated pages for the shortcuts and settings, screenshots made by a script from the app itself)
+- [ ] A website, hosting chosen with the domain
 
 ---
 

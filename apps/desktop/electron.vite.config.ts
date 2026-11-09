@@ -93,6 +93,8 @@ export default defineConfig({
       },
     },
     plugins: [skipOptionalNativeAddons(), shellPrelude(), quickjsWasm()],
+    // Only the release workflow's builds update themselves (see updateSupport in main).
+    define: { __BURROWLY_RELEASE__: JSON.stringify(process.env['BURROWLY_RELEASE'] === '1') },
   },
   preload: {
     build: {

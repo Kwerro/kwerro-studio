@@ -2,6 +2,7 @@
 
 import { release } from 'node:os';
 import { join } from 'node:path';
+import type { Settings } from '@burrowly/shared';
 import { pathToFileURL } from 'node:url';
 import {
   app,
@@ -10,6 +11,7 @@ import {
   dialog,
   Menu,
   nativeTheme,
+  net,
   safeStorage,
   session,
   shell,
@@ -57,6 +59,8 @@ import { buildMenuTemplate } from './menu/app-menu';
 import { crashError, crashProcessOf, crashReason, isCrash } from './crashes/crash-record';
 import { CrashStore } from './crashes/crash-store';
 import { SettingsStore } from './settings/settings-store';
+import { UPDATE_PUBLIC_KEY } from './updates/update-key';
+import { UpdateService, type UpdateSupport } from './updates/update-service';
 import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
@@ -96,6 +100,30 @@ const mainWindows = (): BrowserWindow[] =>
 
 /** What ends with the page in the main window, when it reloads or closes. */
 const mainWindowResets: Array<() => void> = [];
+/** What the page in the main window is told once it has loaded. */
+const mainWindowLoads: Array<() => void> = [];
+
+/**
+ * Whether this build updates itself: only packaged builds made by the release
+ * workflow (which sets BURROWLY_RELEASE=1 at build time) with the update key.
+ * deb and rpm installs are found but not replaced: their package manager owns them.
+ */
+function updateSupport(): UpdateSupport {
+  if (!app.isPackaged) return { supported: false, reason: 'development' };
+  if (!__BURROWLY_RELEASE__ || !UPDATE_PUBLIC_KEY) {
+    return { supported: false, reason: 'not-a-release' };
+  }
+  return { supported: true, canInstall: process.platform !== 'linux' || !!process.env['APPIMAGE'] };
+}
+
+/** A small text asset of a release (an update's signature), never more than 1 KiB. */
+async function fetchReleaseText(url: string): Promise<string> {
+  const response = await net.fetch(url, { redirect: 'follow' });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const text = await response.text();
+  if (text.length > 1024) throw new Error('Too long');
+  return text;
+}
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -123,6 +151,7 @@ function createMainWindow(): BrowserWindow {
   const reset = () => mainWindowResets.forEach((run) => run());
   window.webContents.on('did-start-loading', reset);
   window.webContents.on('destroyed', reset);
+  window.webContents.on('did-finish-load', () => mainWindowLoads.forEach((run) => run()));
 
   if (devServerUrl) {
     void window.loadURL(devServerUrl);
@@ -181,11 +210,14 @@ if (!app.requestSingleInstanceLock()) {
     const settings = new SettingsStore({
       file: join(userData, 'settings.json'),
       logger,
-      onChanged: ({ theme }) => {
-        nativeTheme.themeSource = theme;
+      onChanged: (changed) => {
+        nativeTheme.themeSource = changed.theme;
+        settingsListeners.forEach((listen) => listen(changed));
       },
     });
     nativeTheme.themeSource = (await settings.get()).theme;
+    /** What follows settings besides the theme; services add themselves once made. */
+    const settingsListeners: Array<(changed: Settings) => void> = [];
     // Crashes are kept on this machine only, without contents; crashReporter is never
     // started, so no minidump (which holds memory) is written or sent.
     const crashes = new CrashStore({
@@ -395,6 +427,28 @@ if (!app.requestSingleInstanceLock()) {
     // Shells belong to the window that opened them: a reload or close ends them all.
     mainWindowResets.push(() => shells.closeAll());
     app.once('before-quit', () => shells.closeAll());
+    const support = updateSupport();
+    const updates = new UpdateService({
+      updater: support.supported ? (await import('electron-updater')).autoUpdater : null,
+      support,
+      publicKeyPem: UPDATE_PUBLIC_KEY,
+      fetchText: fetchReleaseText,
+      running: () => ({
+        jobs: jobs.activeCount(),
+        shells: shells.runningInputs(),
+        streams: watches.openStreams(),
+      }),
+      stopRunning: () => {
+        jobs.cancelAll();
+        shells.closeAll();
+        watches.stopAll();
+      },
+      send: (status) => sendEvent('updates:status', status),
+      logger,
+    });
+    mainWindowLoads.push(() => sendEvent('updates:status', updates.current()));
+    updates.setEnabled((await settings.get()).updates.enabled);
+    settingsListeners.push((changed) => updates.setEnabled(changed.updates.enabled));
     const pipelines = new PipelineStore({
       file: join(userData, 'pipelines.json'),
       logger,
@@ -412,6 +466,7 @@ if (!app.requestSingleInstanceLock()) {
         now: () => new Date(),
         settings,
         crashes,
+        updates,
         connections,
         sessions,
         openFile: async (purpose) => {

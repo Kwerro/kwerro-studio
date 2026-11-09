@@ -5,6 +5,11 @@ import { CommandIdSchema } from '../app/commands';
 import { CrashDeleteRequestSchema, CrashListResponseSchema } from '../app/crashes';
 import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
+  UpdateInstallRequestSchema,
+  UpdateInstallResponseSchema,
+  UpdateStatusSchema,
+} from '../app/updates';
+import {
   CollectionOptionsRequestSchema,
   CollectionOptionsResponseSchema,
   CollectionStatsRequestSchema,
@@ -289,6 +294,18 @@ export const ipcContract = {
   'settings:set': {
     request: SettingsPatchSchema,
     response: SettingsSchema,
+  },
+  'updates:check': {
+    request: z.undefined(),
+    response: UpdateStatusSchema,
+  },
+  'updates:download': {
+    request: z.undefined(),
+    response: UpdateStatusSchema,
+  },
+  'updates:install': {
+    request: UpdateInstallRequestSchema,
+    response: UpdateInstallResponseSchema,
   },
   'crashes:list': {
     request: z.undefined(),
@@ -665,6 +682,8 @@ export function isIpcChannel(value: unknown): value is IpcChannel {
 export const ipcEvents = {
   /** A command chosen in the application menu, for the renderer to run. */
   'app:menu-command': z.strictObject({ command: CommandIdSchema }),
+  /** Where updating stands: sent as it changes, and when the window loads. */
+  'updates:status': UpdateStatusSchema,
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
   'jobs:progress': JobInfoSchema,

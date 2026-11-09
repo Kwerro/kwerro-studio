@@ -1,7 +1,7 @@
 # Polish and release (Milestone 10): research
 
-Status: **part 1 built 2026-11-10** (Milestone 10: themes, keyboard, palette, accessibility,
-crash list); part 2 (updates and installers) in progress. This note records what the plan rested on: what was
+Status: **built 2026-11-10** (Milestone 10). Part 1: themes, keyboard, palette, accessibility,
+crash list. Part 2: opt-in signed updates and the release workflow. This note records what the plan rested on: what was
 measured, what the platforms and tools document, and what each decision costs.
 
 Date: 2026-11-09. Electron 45, electron-builder 26, macOS 26 on Apple silicon for the
@@ -94,3 +94,17 @@ process, why it ended, versions), and the user can send an entry themselves.
 - Windows signing: Artifact Signing is open to individuals in the United States and Canada only
   (and to organisations with about three years of history); SignPath Foundation signs open
   source for free under its own name; Certum sells a cloud certificate for open source.
+
+## 5. Releases, as built
+
+- **macOS:** one universal app. `kerberos`'s prebuild is itself universal, so both halves hold
+  the same file and electron-builder's merge keeps it. The packaged check runs the x64 half
+  under Rosetta (`arch -x86_64`), measured on an arm64 Mac: both halves load `kerberos` and run
+  the shell. Under the hardened runtime the app needs only `allow-jit`.
+- **Windows:** electron-builder refuses a signing hook outside the app's folder, so it lives in
+  `apps/desktop/build/sign-windows.mjs` and runs whatever `signtool` command the release
+  environment holds, which fits SignPath, Certum or any other service.
+- **Linux:** electron-updater replaces only an AppImage (it knows by `APPIMAGE`); for deb and rpm
+  it would run the package manager as root, so Burrowly only reports the new version.
+- **Workflow:** `workflow_dispatch` works only once the workflow is on the default branch, so
+  the first dry run follows the merge.

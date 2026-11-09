@@ -8,6 +8,7 @@ import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { CrashSection } from './crash-section';
 import { useChangeSettings, useSettings } from './queries';
+import { UpdateSection } from './update-section';
 
 /** The privacy policy, in the repository. */
 const PRIVACY_URL = 'https://github.com/Burrowly-DB/burrowly/blob/main/PRIVACY.md';
@@ -65,6 +66,9 @@ function SettingsBody({ onShortcuts }: { onShortcuts: () => void }) {
         >
           {t('settings.keyboard.show')}
         </Button>
+      </Section>
+      <Section title={t('settings.updates')}>
+        <UpdateSection />
       </Section>
       <Section title={t('settings.crashes')}>
         <CrashSection />

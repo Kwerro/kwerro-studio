@@ -297,6 +297,33 @@ test('keeps a crash on this machine only, without a minidump, and reports it onl
   }
 });
 
+test('says a development build does not update, and asks GitHub nothing', async () => {
+  const page = await app.firstWindow();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  const status = await page.evaluate(() =>
+    (window as unknown as { burrowly: BurrowlyApi }).burrowly.updates.check(),
+  );
+  expect(status).toEqual({ state: 'unsupported', reason: 'development' });
+  await expect(
+    page.evaluate(() =>
+      (window as unknown as { burrowly: BurrowlyApi }).burrowly.updates.install({
+        stopRunning: true,
+      }),
+    ),
+  ).rejects.toThrow(/No update is ready/);
+  await page.keyboard.press('ControlOrMeta+Comma');
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByTestId('update-status')).toHaveText(
+    'Development builds do not update.',
+  );
+  await expect(
+    settings.getByRole('checkbox', { name: /Check for new versions once a day/ }),
+  ).toBeDisabled();
+  await expect(settings.getByRole('button', { name: 'Check now' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(settings).toBeHidden();
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {
@@ -333,6 +360,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'settings',
       'shell',
       'system',
+      'updates',
     ],
   });
 });
