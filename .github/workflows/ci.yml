@@ -61,6 +61,31 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+
+      # Electron's binaries come from GitHub releases, which sometimes answer 504.
+      # Keep them between runs, and retry the download when it is not cached.
+      # One folder for both: install-electron reads electron_config_cache,
+      # electron-builder reads ELECTRON_CACHE.
+      - name: Electron cache folder
+        shell: bash
+        run: |
+          echo "electron_config_cache=$RUNNER_TEMP/electron-cache" >> "$GITHUB_ENV"
+          echo "ELECTRON_CACHE=$RUNNER_TEMP/electron-cache" >> "$GITHUB_ENV"
+      - name: Cache Electron downloads
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: electron-${{ runner.os }}-
+      - name: Install Electron
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @burrowly/desktop exec install-electron && exit 0
+            echo "Electron download failed (attempt $attempt), retrying in 30 s."
+            sleep 30
+          done
+          exit 1
       - run: pnpm build
 
       # Ubuntu 24.04 restricts unprivileged user namespaces, which Chromium's
@@ -81,7 +106,14 @@ jobs:
         run: pnpm --filter @burrowly/desktop native:stage --strict
 
       - name: Package (unpacked, unsigned)
-        run: pnpm --filter @burrowly/desktop exec electron-builder --dir --publish never
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            pnpm --filter @burrowly/desktop exec electron-builder --dir --publish never && exit 0
+            echo "Packaging failed (attempt $attempt), retrying in 30 s."
+            sleep 30
+          done
+          exit 1
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
