@@ -174,7 +174,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
           <div
             role="group"
             aria-label={t('aggregate.mode')}
-            className="flex rounded-md border border-border"
+            className="flex rounded-md border border-control-border"
           >
             {pipelineEditorModes.map((option) => (
               <button

@@ -94,7 +94,7 @@ export function PipelineCodeDialog({ tab, onClose }: { tab: CollectionTab; onClo
         <div
           role="group"
           aria-label={t('aggregate.code.language')}
-          className="flex self-start rounded-md border border-border"
+          className="flex self-start rounded-md border border-control-border"
         >
           {CODE_LANGUAGES.map((option) => (
             <button

@@ -15,12 +15,14 @@
   --color-sidebar: var(--bw-color-sidebar);
   --color-hover: var(--bw-color-hover);
   --color-border: var(--bw-color-border);
+  --color-control-border: var(--bw-color-control-border);
   --color-text: var(--bw-color-text);
   --color-muted: var(--bw-color-text-muted);
   --color-primary: var(--bw-color-primary);
   --color-primary-hover: var(--bw-color-primary-hover);
   --color-on-primary: var(--bw-color-on-primary);
   --color-accent: var(--bw-color-accent);
+  --color-accent-text: var(--bw-color-accent-text);
   --color-danger: var(--bw-color-danger);
   --color-danger-soft: var(--bw-color-danger-soft);
   --color-warning: var(--bw-color-warning);
@@ -43,6 +45,34 @@
     color: var(--bw-color-text);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* Reduce motion: no transitions or animations, wherever they come from. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Forced colours (Windows contrast themes): the system picks every colour, and
+ * backgrounds that mark the selected or current item are lost. Mark them with
+ * the system's highlight instead.
+ */
+@media (forced-colors: active) {
+  [aria-selected='true'],
+  [aria-current]:not([aria-current='false']),
+  [aria-pressed='true'],
+  [aria-checked='true'][role='radio'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }
 

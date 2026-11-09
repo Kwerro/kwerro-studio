@@ -226,7 +226,7 @@ export function StagePreviewPanel({
       {open && preview?.kind === 'run' && result?.data && result.data.documents.length > 0 && (
         <div
           className={cn(
-            'overflow-hidden rounded border border-border',
+            'overflow-hidden rounded border border-control-border',
             scope === 'stage' ? 'h-56' : 'h-80',
           )}
           data-testid="stage-preview"

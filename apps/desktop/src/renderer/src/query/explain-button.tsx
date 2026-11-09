@@ -34,7 +34,7 @@ export function ExplainButton({
         aria-label={t('explain.verbosityLabel')}
         value={verbosity}
         onChange={(event) => onVerbosityChange(event.target.value as ExplainVerbosity)}
-        className="h-7 rounded-md border border-border bg-surface px-1 text-xs focus-visible:outline-2 focus-visible:outline-focus"
+        className="h-7 rounded-md border border-control-border bg-surface px-1 text-xs focus-visible:outline-2 focus-visible:outline-focus"
       >
         {explainVerbosities.map((option) => (
           <option key={option} value={option}>

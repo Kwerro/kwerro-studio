@@ -326,7 +326,7 @@ export function QueryEditor({
     <div
       className={cn(
         'relative min-w-0 rounded-md border bg-surface focus-within:outline-2 focus-within:outline-focus',
-        invalid ? 'border-danger' : 'border-border',
+        invalid ? 'border-danger' : 'border-control-border',
         className,
       )}
       style={{ height }}

@@ -164,6 +164,35 @@ test('follows the chosen theme, and keeps it across a reload', async () => {
   expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
 });
 
+test('stops motion when asked, and marks the selection with system colours when forced', async () => {
+  const page = await app.firstWindow();
+  // A stand-in element with the classes the app animates, and one marked as selected.
+  const styles = () =>
+    page.evaluate(() => {
+      const moving = document.createElement('div');
+      moving.className = 'animate-pulse transition-transform';
+      const selected = document.createElement('div');
+      selected.setAttribute('aria-selected', 'true');
+      document.body.append(moving, selected);
+      const style = getComputedStyle(moving);
+      const result = {
+        animation: style.animationDuration,
+        transition: style.transitionDuration,
+        selected: getComputedStyle(selected).forcedColorAdjust,
+      };
+      moving.remove();
+      selected.remove();
+      return result;
+    });
+  try {
+    expect(await styles()).toMatchObject({ animation: '2s', selected: 'auto' });
+    await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
+    expect(await styles()).toEqual({ animation: '1e-05s', transition: '1e-05s', selected: 'none' });
+  } finally {
+    await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
+  }
+});
+
 test('renderer is isolated from Node.js and ipcRenderer', async () => {
   const page = await app.firstWindow();
   const exposure = await page.evaluate(() => {

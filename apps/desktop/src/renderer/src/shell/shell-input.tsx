@@ -265,7 +265,7 @@ export function ShellInput({
   return (
     <div
       className={cn(
-        'relative min-w-0 flex-1 rounded-md border border-border bg-surface',
+        'relative min-w-0 flex-1 rounded-md border border-control-border bg-surface',
         'focus-within:outline-2 focus-within:outline-focus',
       )}
       style={{ height: shown * LINE_HEIGHT + PADDING }}

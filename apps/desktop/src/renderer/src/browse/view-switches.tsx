@@ -14,7 +14,11 @@ export function ViewSwitch({
   onChange: (view: DocumentView) => void;
 }) {
   return (
-    <div role="group" aria-label={t('view.label')} className="flex rounded-md border border-border">
+    <div
+      role="group"
+      aria-label={t('view.label')}
+      className="flex rounded-md border border-control-border"
+    >
       {documentViews.map((option) => (
         <button
           key={option}
@@ -45,7 +49,7 @@ export function JsonModeSwitch({
     <div
       role="group"
       aria-label={t('json.format')}
-      className="flex rounded-md border border-border"
+      className="flex rounded-md border border-control-border"
     >
       {(['relaxed', 'canonical'] as const).map((option) => (
         <button

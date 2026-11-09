@@ -7,6 +7,11 @@
  *
  * The renderer maps these to Tailwind colours (`bg-surface`, `text-muted`...),
  * so components never hard-code a theme colour.
+ *
+ * Themes follow `prefers-color-scheme`, which main sets for every window from
+ * the user's choice (`nativeTheme.themeSource`). Every text colour keeps 4.5:1
+ * and `control-border` 3:1 on each background (WCAG 2.2 AA), as
+ * apps/desktop/src/main/settings/token-contrast.test.ts checks. `accent` is for decoration only: text uses `accent-text`.
  */
 
 :root {
@@ -27,17 +32,19 @@
   --bw-color-sidebar: #efeef6;
   --bw-color-hover: #e6e4f2;
   --bw-color-border: #dcdbe8;
+  --bw-color-control-border: #84819d;
   --bw-color-text: #1c1a2e;
   --bw-color-text-muted: #5d5a75;
   --bw-color-primary: #4b3fc4;
   --bw-color-primary-hover: #3d32a8;
   --bw-color-on-primary: #ffffff;
   --bw-color-accent: #e8604c;
-  --bw-color-danger: #c62f3b;
+  --bw-color-accent-text: #b23a26;
+  --bw-color-danger: #b42833;
   --bw-color-danger-soft: #fdecee;
-  --bw-color-warning: #9a5b00;
+  --bw-color-warning: #8a5100;
   --bw-color-warning-soft: #fff4de;
-  --bw-color-success: #1f7a4d;
+  --bw-color-success: #1a6c44;
   --bw-color-focus: #7a6ff0;
   --bw-color-overlay: rgb(20 19 31 / 45%);
 
@@ -45,18 +52,20 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root {
     --bw-color-bg: #14131f;
     --bw-color-surface: #1d1c2c;
     --bw-color-sidebar: #191826;
     --bw-color-hover: #2a2940;
     --bw-color-border: #33314a;
+    --bw-color-control-border: #6f6c8c;
     --bw-color-text: #ecebf7;
     --bw-color-text-muted: #a5a2c2;
     --bw-color-primary: #8c82ff;
     --bw-color-primary-hover: #a198ff;
     --bw-color-on-primary: #14131f;
     --bw-color-accent: #ff8a76;
+    --bw-color-accent-text: #ff8a76;
     --bw-color-danger: #ff6b76;
     --bw-color-danger-soft: #3a1d26;
     --bw-color-warning: #ffc15e;
@@ -69,25 +78,19 @@
   }
 }
 
-:root[data-theme='dark'] {
-  --bw-color-bg: #14131f;
-  --bw-color-surface: #1d1c2c;
-  --bw-color-sidebar: #191826;
-  --bw-color-hover: #2a2940;
-  --bw-color-border: #33314a;
-  --bw-color-text: #ecebf7;
-  --bw-color-text-muted: #a5a2c2;
-  --bw-color-primary: #8c82ff;
-  --bw-color-primary-hover: #a198ff;
-  --bw-color-on-primary: #14131f;
-  --bw-color-accent: #ff8a76;
-  --bw-color-danger: #ff6b76;
-  --bw-color-danger-soft: #3a1d26;
-  --bw-color-warning: #ffc15e;
-  --bw-color-warning-soft: #352a17;
-  --bw-color-success: #5fd39a;
-  --bw-color-focus: #b3abff;
-  --bw-color-overlay: rgb(0 0 0 / 60%);
+/* macOS "Increase contrast" (and other systems that ask for more): firmer edges and text. */
+@media (prefers-contrast: more) {
+  :root {
+    --bw-color-border: #84819d;
+    --bw-color-control-border: #4f4c68;
+    --bw-color-text-muted: #3f3c57;
+  }
+}
 
-  color-scheme: dark;
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --bw-color-border: #6f6c8c;
+    --bw-color-control-border: #a5a2c2;
+    --bw-color-text-muted: #cfcde3;
+  }
 }

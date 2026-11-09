@@ -10,7 +10,7 @@ import {
 import { cn } from './cn';
 
 const control = cn(
-  'w-full rounded-md border border-border bg-bg px-2.5 text-sm text-text',
+  'w-full rounded-md border border-control-border bg-bg px-2.5 text-sm text-text',
   'placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus',
   'disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger',
 );
@@ -124,7 +124,7 @@ export function RadioGroup<T extends string>({
   return (
     <fieldset className={cn('flex min-w-0 flex-col gap-1', className)}>
       <legend className="mb-1 text-sm font-medium">{legend}</legend>
-      <div className="inline-flex w-fit flex-wrap rounded-md border border-border bg-bg p-0.5">
+      <div className="inline-flex w-fit flex-wrap rounded-md border border-control-border bg-bg p-0.5">
         {options.map((option) => (
           <label
             key={option.value}

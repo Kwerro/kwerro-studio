@@ -22,7 +22,7 @@ label {
 
 input {
   padding: var(--bw-space-2);
-  border: 1px solid var(--bw-color-border);
+  border: 1px solid var(--bw-color-control-border);
   border-radius: var(--bw-radius-sm);
   background: var(--bw-color-bg);
   color: inherit;
@@ -44,7 +44,7 @@ p {
 
 button {
   padding: var(--bw-space-1) var(--bw-space-3);
-  border: 1px solid var(--bw-color-border);
+  border: 1px solid var(--bw-color-control-border);
   border-radius: var(--bw-radius-sm);
   background: var(--bw-color-surface);
   color: inherit;
@@ -59,4 +59,10 @@ button.primary {
 
 button:disabled {
   opacity: 0.5;
+}
+
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--bw-color-focus);
+  outline-offset: 1px;
 }
