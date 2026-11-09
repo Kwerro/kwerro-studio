@@ -2474,6 +2474,78 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
   }
 });
 
+test('imports into a new collection named from a database’s menu, by the keyboard', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-new-'));
+  const file = join(dir, 'fresh.json');
+  writeFileSync(file, '{"_id":1,"n":"one"}\n{"_id":2,"n":"two"}\n');
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('newimports');
+  await db.collection<{ _id: number }>('existing').insertOne({ _id: 0 });
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Import new UI', false);
+  await page.reload();
+  try {
+    const tree = page.getByRole('tree', { name: 'Connections' });
+    await press(tree.getByRole('treeitem', { name: /Import new UI/ }), 'ArrowRight');
+    const database = tree.getByRole('treeitem', { name: /^newimports/ });
+    await press(database, 'Shift+F10');
+    await press(page.getByRole('menuitem', { name: 'Import into a new collection…' }));
+
+    // Names the server would refuse cannot go on; one that exists is said to.
+    const naming = page.getByRole('dialog', { name: 'Import into a new collection' });
+    const name = naming.getByRole('textbox', { name: 'Collection name' });
+    const next = naming.getByRole('button', { name: 'Continue' });
+    await expect(next).toBeDisabled();
+    await name.fill('a$b');
+    await expect(naming).toContainText('cannot hold $');
+    await expect(next).toBeDisabled();
+    await name.fill('system.js');
+    await expect(naming).toContainText('belong to the server');
+    await name.fill('existing');
+    await expect(naming).toContainText('the import adds to it');
+    await name.fill('fresh');
+    await expect(next).toBeEnabled();
+    await name.press('Enter');
+    await expect(naming).toHaveCount(0);
+
+    // The new collection's tab opens with its import dialog, which has the focus.
+    const dialog = page.getByRole('dialog', { name: 'Import documents' });
+    await expect(dialog).toContainText('Reads a file into newimports.fresh.');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await answerOpenDialog(file);
+    await press(dialog.getByRole('button', { name: 'Choose file…' }));
+    await expect(dialog.getByRole('radio', { name: 'JSON' })).toBeChecked();
+    await press(dialog.getByRole('button', { name: 'Preview' }));
+    await expect(
+      dialog.getByText('The collection does not exist yet, and the import creates it.'),
+    ).toBeVisible();
+    await press(dialog.getByRole('button', { name: 'Import', exact: true }));
+    await expect(dialog.getByTestId('import-written')).toHaveText('2');
+    await press(dialog.getByRole('button', { name: 'Close' }));
+    await expect(dialog).toHaveCount(0);
+
+    // The tab shows the documents, and the tree lists the collection.
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'newimports.fresh' })).toBeVisible();
+    await expect(panel.getByTestId('page-range')).toContainText('1–2 of');
+    await press(database, 'ArrowRight');
+    await expect(tree.getByRole('treeitem', { name: 'fresh', exact: true })).toBeVisible();
+    expect(await db.collection('fresh').find().sort({ _id: 1 }).toArray()).toEqual([
+      { _id: 1, n: 'one' },
+      { _id: 2, n: 'two' },
+    ]);
+  } finally {
+    await db.dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('manages indexes by the keyboard: builds, hides, expires and drops one by name', async () => {
   const seed = new MongoClient(mongod.getUri());
   const items = seed.db('indexing').collection<{ _id: number; sku: string; at: Date }>('items');

@@ -66,6 +66,7 @@ import { InlineNameEditor, InlineValueEditor } from '../edit/value-editor';
 import { ExportDialog } from './export-dialog';
 import { ImportDialog } from '../transfer/import-dialog';
 import { ImportButton } from '../transfer/import-button';
+import { useImportRequest } from '../transfer/import-request';
 import { isFinished } from '../transfer/import-model';
 import { useImportJob } from '../transfer/use-import-job';
 import { DocumentTreeView, type TreeEditing } from './document-tree-view';
@@ -250,6 +251,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
 
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
+  // The tree's "Import into a new collection…" opens this tab with its dialog showing.
+  const importRequested = useImportRequest((request) => request.tabId === tab.id);
   const [editing, setEditing] = useState<BsonValue | null>(null);
   /** What the last change did, with the id that undoes it when it can be. */
   const [editNotice, setEditNotice] = useState<{ key: MessageKey; undoId?: string } | null>(null);
@@ -296,6 +299,10 @@ function Documents({ tab }: { tab: CollectionTab }) {
     if (!importedId || refreshedImport.current === importedId) return;
     refreshedImport.current = importedId;
     refreshAfterWrite();
+    // An import may have created the collection: the tree lists it from now on.
+    void queryClient.invalidateQueries({
+      queryKey: collectionsQuery(tab.connectionId, tab.database).queryKey,
+    });
   });
   const undo = async (undoId: string) => {
     setWriteError(null);
@@ -687,14 +694,17 @@ function Documents({ tab }: { tab: CollectionTab }) {
               onClose={() => setExporting(false)}
             />
           )}
-          {importing && (
+          {(importing || importRequested) && (
             <ImportDialog
               target={writeTarget}
               job={importJob.job}
               report={importJob.report}
               onStarted={importJob.adopt}
               onDismiss={importJob.dismiss}
-              onClose={() => setImporting(false)}
+              onClose={() => {
+                setImporting(false);
+                useImportRequest.getState().clear();
+              }}
             />
           )}
           <div className="min-h-0 flex-1">

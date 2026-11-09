@@ -4,6 +4,7 @@ export * from './archive-reader';
 export * from './archive-writer';
 export * from './batch-packer';
 export * from './bson-splitter';
+export * from './collection-name';
 export * from './credit-gate';
 export * from './crc64';
 export * from './csv-cell';
