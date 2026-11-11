@@ -54,7 +54,7 @@ function toPlatform(platform: NodeJS.Platform): AppInfo['platform'] {
 export function createHandlers(deps: {
   appInfo: AppInfoSource;
   /** Writes plain text to the system clipboard. */
-  writeClipboard: (text: string) => void;
+  writeClipboard: (text: string) => void | Promise<void>;
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
@@ -167,8 +167,8 @@ export function createHandlers(deps: {
         node: deps.appInfo.versions.node,
       },
     }),
-    'app:copy-text': ({ text }) => {
-      deps.writeClipboard(text);
+    'app:copy-text': async ({ text }) => {
+      await deps.writeClipboard(text);
       return { copied: true as const };
     },
     'system:ping': ({ message }) => ({
