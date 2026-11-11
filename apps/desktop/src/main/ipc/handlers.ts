@@ -12,6 +12,7 @@ import type { AggregateService } from '../aggregate/aggregate-service';
 import type { PipelineStore } from '../aggregate/pipeline-store';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
+import type { ConnectionFiles } from '../connections/connection-files';
 import type { ConnectionStore } from '../connections/connection-store';
 import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
@@ -53,6 +54,8 @@ function toPlatform(platform: NodeJS.Platform): AppInfo['platform'] {
 /** The handler for each contract channel. Kept free of Electron imports for testability. */
 export function createHandlers(deps: {
   appInfo: AppInfoSource;
+  /** Writes plain text to the system clipboard. */
+  writeClipboard: (text: string) => void | Promise<void>;
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
@@ -64,6 +67,8 @@ export function createHandlers(deps: {
   compare: Pick<CompareService, 'start' | 'result' | 'documents' | 'export'>;
   updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
+  /** Connection files: export and import, with main's file dialogs. */
+  connectionFiles: Pick<ConnectionFiles, 'export' | 'import'>;
   sessions: Pick<
     ConnectionService,
     'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states' | 'authSupport'
@@ -165,6 +170,10 @@ export function createHandlers(deps: {
         node: deps.appInfo.versions.node,
       },
     }),
+    'app:copy-text': async ({ text }) => {
+      await deps.writeClipboard(text);
+      return { copied: true as const };
+    },
     'system:ping': ({ message }) => ({
       message: `pong: ${message}`,
       receivedAt: deps.now().toISOString(),
@@ -187,6 +196,8 @@ export function createHandlers(deps: {
     'compare:documents': ({ compareId, id }) => deps.compare.documents(compareId, id),
     'compare:export': ({ compareId }) => deps.compare.export(compareId),
     'connections:list': () => deps.connections.list(),
+    'connections:export': (request) => deps.connectionFiles.export(request),
+    'connections:import': () => deps.connectionFiles.import(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);
       // Switching history off forgets what was kept.

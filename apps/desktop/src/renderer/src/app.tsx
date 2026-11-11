@@ -3,10 +3,12 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CollectionTabView } from './browse/collection-tab';
+import { CopyStatus } from './browse/copy-status';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
 import { TabStrip } from './browse/tab-strip';
 import { Welcome } from './components/welcome';
 import { ConnectionDetails } from './connections/connection-details';
+import { ConnectionFilesHost } from './connections/connection-files';
 import { ConnectionSidebar } from './connections/connection-sidebar';
 import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dialogs';
 import { useConnectionList, useConnectionStateSync } from './connections/queries';
@@ -131,6 +133,8 @@ export function App() {
       <CompareDialog />
       <ConnectionEditorHost />
       <DeleteConnectionDialog />
+      <CopyStatus />
+      <ConnectionFilesHost />
     </div>
   );
 }

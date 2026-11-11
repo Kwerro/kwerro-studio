@@ -17,10 +17,16 @@ export interface JsonToken {
 export interface JsonLine {
   depth: number;
   tokens: JsonToken[];
+  /**
+   * The field or item of the value that this line opens or closes, as a
+   * path from the top (`[]` for the value itself). Absent on lines inside a
+   * type wrapper such as `$code`/`$scope`, which are not fields.
+   */
+  path?: (string | number)[];
 }
 
 type Node =
-  | { kind: 'object'; entries: [string, Node][]; inline: boolean }
+  | { kind: 'object'; entries: [string, Node][]; inline: boolean; fields?: true }
   | { kind: 'array'; items: Node[] }
   | { kind: 'string' | 'number' | 'literal'; text: string };
 
@@ -45,6 +51,7 @@ function toNode(value: BsonValue, mode: EJsonMode): Node {
         kind: 'object',
         entries: value.fields.map(([key, field]) => [key, toNode(field, mode)]),
         inline: false,
+        fields: true,
       };
     case 'array':
       return { kind: 'array', items: value.items.map((item) => toNode(item, mode)) };
@@ -179,17 +186,27 @@ function inlineTokens(node: Node): JsonToken[] {
 export function toJsonLines(value: BsonValue, mode: EJsonMode): JsonLine[] {
   const lines: JsonLine[] = [];
 
-  const emit = (node: Node, depth: number, prefix: JsonToken[], last: boolean): void => {
+  type Path = JsonLine['path'];
+  const line = (depth: number, tokens: JsonToken[], path: Path): JsonLine =>
+    path ? { depth, tokens, path } : { depth, tokens };
+
+  const emit = (
+    node: Node,
+    depth: number,
+    prefix: JsonToken[],
+    last: boolean,
+    path: Path,
+  ): void => {
     const suffix = last ? [] : [punct(',')];
     const multiline =
       (node.kind === 'object' && !node.inline && node.entries.length > 0) ||
       (node.kind === 'array' && node.items.length > 0);
     if (!multiline) {
-      lines.push({ depth, tokens: [...prefix, ...inlineTokens(node), ...suffix] });
+      lines.push(line(depth, [...prefix, ...inlineTokens(node), ...suffix], path));
       return;
     }
     const isObject = node.kind === 'object';
-    lines.push({ depth, tokens: [...prefix, punct(isObject ? '{' : '[')] });
+    lines.push(line(depth, [...prefix, punct(isObject ? '{' : '[')], path));
     if (node.kind === 'object') {
       node.entries.forEach(([key, child], index) =>
         emit(
@@ -197,17 +214,18 @@ export function toJsonLines(value: BsonValue, mode: EJsonMode): JsonLine[] {
           depth + 1,
           [{ kind: 'key', text: JSON.stringify(key) }, punct(': ')],
           index === node.entries.length - 1,
+          path && node.fields ? [...path, key] : undefined,
         ),
       );
     } else if (node.kind === 'array') {
       node.items.forEach((child, index) =>
-        emit(child, depth + 1, [], index === node.items.length - 1),
+        emit(child, depth + 1, [], index === node.items.length - 1, path && [...path, index]),
       );
     }
-    lines.push({ depth, tokens: [punct(isObject ? '}' : ']'), ...suffix] });
+    lines.push(line(depth, [punct(isObject ? '}' : ']'), ...suffix], path));
   };
 
-  emit(toNode(value, mode), 0, [], true);
+  emit(toNode(value, mode), 0, [], true, []);
   return lines;
 }
 

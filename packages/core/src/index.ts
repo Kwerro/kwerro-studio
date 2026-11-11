@@ -3,6 +3,7 @@
 export * from './redact';
 export * from './connection-uri';
 export * from './connection-secrets';
+export * from './connection-files';
 export * from './ejson';
 export * from './bson';
 export * from './transfer';

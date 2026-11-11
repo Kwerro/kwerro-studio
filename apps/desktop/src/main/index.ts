@@ -38,6 +38,11 @@ import { SchemaAnalysisService } from './query/schema-analysis';
 import { SchemaSampler } from './query/schema-sampler';
 import { ConnectionService } from './connections/connection-service';
 import { ConnectionStore } from './connections/connection-store';
+import {
+  ConnectionFiles,
+  connectionExportDialogOptions,
+  connectionImportDialogOptions,
+} from './connections/connection-files';
 import { allowWeakLinuxEncryption, SecretStore } from './connections/secret-store';
 import { createEventSender } from './ipc/events';
 import { createHandlers } from './ipc/handlers';
@@ -484,6 +489,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerIpcHandlers(
       createHandlers({
+        writeClipboard: (text) => clipboard.writeText(text),
         appInfo: {
           name: app.getName(),
           version: app.getVersion(),
@@ -498,6 +504,26 @@ if (!app.requestSingleInstanceLock()) {
         compare,
         updates,
         connections,
+        connectionFiles: new ConnectionFiles({
+          store: connections,
+          logger,
+          chooseTarget: async (format) => {
+            const options = connectionExportDialogOptions(format, app.getPath('documents'));
+            const parent = BrowserWindow.getFocusedWindow();
+            const result = parent
+              ? await dialog.showSaveDialog(parent, options)
+              : await dialog.showSaveDialog(options);
+            return result.canceled ? null : (result.filePath ?? null);
+          },
+          chooseSource: async () => {
+            const options = connectionImportDialogOptions();
+            const parent = BrowserWindow.getFocusedWindow();
+            const result = parent
+              ? await dialog.showOpenDialog(parent, options)
+              : await dialog.showOpenDialog(options);
+            return result.canceled ? null : (result.filePaths[0] ?? null);
+          },
+        }),
         sessions,
         openFile: async (purpose) => {
           const options = openFileDialogOptions(purpose);

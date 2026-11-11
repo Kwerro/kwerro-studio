@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { CommandId } from '@burrowly/shared';
-import { ConfirmDialog, cn } from '@burrowly/ui';
+import { ConfirmDialog, ContextMenu, cn, isContextMenuKey, openContextMenu } from '@burrowly/ui';
 import { registerCommand, useCommand } from '../commands/registry';
 import { colorSwatches } from '../connections/colors';
 import { useConnectionList } from '../connections/queries';
@@ -10,25 +10,12 @@ import { useConnectionsUi } from '../connections/store';
 import { useDrafts } from '../edit/drafts';
 import { t } from '../i18n';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
+import { canDuplicate, duplicateTab, tabTitle } from './duplicate-tab';
 import { tabButtonId, tabPanelId, useBrowseUi, type OpenTab } from './store';
 
-/** A tab's label in the strip. */
-function tabLabel(tab: OpenTab): string {
-  switch (tab.kind) {
-    case 'shell':
-      return t('tabs.shellName', { database: tab.database });
-    case 'server':
-      return t('tabs.serverName');
-    case 'compare':
-      return t('tabs.compareName');
-    case 'collection':
-      return tab.collection;
-  }
-}
-
-/** A tab's name as a sentence uses it (closing, unsaved changes). */
-const tabName = (tab: OpenTab): string =>
-  tab.kind === 'collection' ? tab.collection : tabLabel(tab);
+/** A tab's label in the strip, and its name as a sentence uses it. */
+const tabLabel = tabTitle;
+const tabName = tabTitle;
 
 /**
  * The open tabs: collections and shells. Arrow keys move between tabs;
@@ -59,6 +46,11 @@ export function TabStrip() {
   };
   const activeTab = tabs.find((tab) => tab.id === activeTabId);
   useCommand('tab.close', () => activeTab && requestClose(activeTab), activeTab !== undefined);
+  useCommand(
+    'tab.duplicate',
+    () => activeTab && duplicateTab(activeTab.id),
+    activeTab !== undefined && canDuplicate(activeTab),
+  );
   useEffect(() => {
     const undo = TAB_MOVES.map(([id, target]) =>
       registerCommand(id, {
@@ -76,6 +68,11 @@ export function TabStrip() {
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number): void => {
+    if (isContextMenuKey(event)) {
+      event.preventDefault();
+      openContextMenu(event.currentTarget);
+      return;
+    }
     const target =
       event.key === 'ArrowRight'
         ? (index + 1) % tabs.length
@@ -108,67 +105,79 @@ export function TabStrip() {
           const active = tab.id === activeTabId;
           const connection = connectionOf(tab);
           return (
-            <div
+            <ContextMenu
               key={tab.id}
-              className={cn(
-                'group flex max-w-60 shrink-0 items-center border-r border-border',
-                active ? 'bg-surface' : 'hover:bg-hover',
-              )}
+              items={[
+                {
+                  label: t('tabs.menu.duplicate'),
+                  onSelect: () => duplicateTab(tab.id),
+                  disabled: !canDuplicate(tab),
+                  ...(!canDuplicate(tab) && { hint: t('tabs.menu.duplicateOff') }),
+                },
+                { label: t('tabs.menu.close'), onSelect: () => requestClose(tab) },
+              ]}
             >
-              <button
-                type="button"
-                role="tab"
-                id={tabButtonId(index)}
-                aria-selected={active}
-                aria-controls={active ? tabPanelId : undefined}
-                tabIndex={index === focusIndex ? 0 : -1}
-                title={
-                  tab.kind === 'shell'
-                    ? t('tabs.shellTitle', {
-                        connection: connection?.name ?? '',
-                        database: tab.database,
-                      })
-                    : tab.kind === 'server'
-                      ? t('tabs.serverTitle', { connection: connection?.name ?? '' })
-                      : tab.kind === 'compare'
-                        ? t('tabs.compareTitle', { left: tab.left, right: tab.right })
-                        : t('tabs.title', {
-                            connection: connection?.name ?? '',
-                            namespace: `${tab.database}.${tab.collection}`,
-                          })
-                }
-                onClick={() => activateTab(tab.id)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) requestClose(tab);
-                }}
-                onKeyDown={(event) => onKeyDown(event, index)}
+              <div
                 className={cn(
-                  'flex min-w-0 items-center gap-2 py-2 pr-1 pl-3 text-sm',
-                  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
-                  active ? 'font-semibold text-text' : 'text-muted',
+                  'group flex max-w-60 shrink-0 items-center border-r border-border',
+                  active ? 'bg-surface' : 'hover:bg-hover',
                 )}
               >
-                <span
-                  aria-hidden
+                <button
+                  type="button"
+                  role="tab"
+                  id={tabButtonId(index)}
+                  aria-selected={active}
+                  aria-controls={active ? tabPanelId : undefined}
+                  tabIndex={index === focusIndex ? 0 : -1}
+                  title={
+                    tab.kind === 'shell'
+                      ? t('tabs.shellTitle', {
+                          connection: connection?.name ?? '',
+                          database: tab.database,
+                        })
+                      : tab.kind === 'server'
+                        ? t('tabs.serverTitle', { connection: connection?.name ?? '' })
+                        : tab.kind === 'compare'
+                          ? t('tabs.compareTitle', { left: tab.left, right: tab.right })
+                          : t('tabs.title', {
+                              connection: connection?.name ?? '',
+                              namespace: `${tab.database}.${tab.collection}`,
+                            })
+                  }
+                  onClick={() => activateTab(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) requestClose(tab);
+                  }}
+                  onKeyDown={(event) => onKeyDown(event, index)}
                   className={cn(
-                    'size-2 shrink-0 rounded-sm',
-                    colorSwatches[connection?.color ?? 'none'],
+                    'flex min-w-0 items-center gap-2 py-2 pr-1 pl-3 text-sm',
+                    'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+                    active ? 'font-semibold text-text' : 'text-muted',
                   )}
-                />
-                <span className="truncate">{tabLabel(tab)}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={t('tabs.close', { name: tabLabel(tab) })}
-                onClick={() => requestClose(tab)}
-                className={cn(
-                  'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
-                  'focus-visible:outline-2 focus-visible:outline-focus',
-                )}
-              >
-                ×
-              </button>
-            </div>
+                >
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'size-2 shrink-0 rounded-sm',
+                      colorSwatches[connection?.color ?? 'none'],
+                    )}
+                  />
+                  <span className="truncate">{tabLabel(tab)}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={t('tabs.close', { name: tabLabel(tab) })}
+                  onClick={() => requestClose(tab)}
+                  className={cn(
+                    'mr-1 rounded px-1 text-muted hover:bg-hover hover:text-text',
+                    'focus-visible:outline-2 focus-visible:outline-focus',
+                  )}
+                >
+                  ×
+                </button>
+              </div>
+            </ContextMenu>
           );
         })}
       </div>

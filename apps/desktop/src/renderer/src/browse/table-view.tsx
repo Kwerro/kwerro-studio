@@ -11,10 +11,11 @@ import {
   type ReactNode,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { fieldOf, type BsonValue } from '@burrowly/core';
+import { fieldOf, type BsonValue, type EJsonMode } from '@burrowly/core';
 import type { Sort } from '@burrowly/shared';
 import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
+import { copyMenu, menuGroups } from './copy-menu';
 import { t } from '../i18n';
 import { tableColumns } from './document-rows';
 import { gridMove, type GridCell } from './grid-keys';
@@ -27,8 +28,8 @@ const COLUMN_WIDTH = 200;
 
 /** In-place editing of top-level values; each call names the document's position and the field. */
 export interface TableEditing {
-  /** The context menu of a row; empty for none. */
-  actions: (index: number) => MenuItem[];
+  /** The context menu of a row, for the field of the cell it opened on (none: the row number). */
+  actions: (index: number, field?: string) => MenuItem[];
   /** The editor shown in a cell while it is edited. */
   editorFor: (index: number, field: string) => ReactNode;
   /** A double-click on a cell. */
@@ -65,10 +66,13 @@ export function TableView({
   sort,
   onSort,
   editing,
+  jsonMode = 'relaxed',
 }: {
   documents: BsonValue[];
   firstNumber: number;
   sort: Sort;
+  /** How Copy value as JSON and Copy document write Extended JSON. */
+  jsonMode?: EJsonMode;
   /** Absent where results cannot be sorted by a header click: headers are then plain text. */
   onSort?: (field: string, additive: boolean) => void;
   /** Absent when nothing can be changed here. */
@@ -76,6 +80,18 @@ export function TableView({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const columns = useMemo(() => tableColumns(documents), [documents]);
+  /** The cell a context menu opened on: by the mouse, or the focused cell for the keyboard. */
+  const [menuCell, setMenuCell] = useState<{ row: number; field?: string } | null>(null);
+  const onContextMenu = (event: MouseEvent<HTMLElement>, row: number): void => {
+    const cell =
+      (event.target as HTMLElement).closest<HTMLElement>('[data-cell]') ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement.closest<HTMLElement>('[data-cell]')
+        : null);
+    const col = Number(cell?.dataset['cell']?.split(':')[1] ?? 0);
+    const field = col > 0 ? columns[col - 1] : undefined;
+    setMenuCell(field === undefined ? { row } : { row, field });
+  };
 
   // The virtualizer hands out fresh functions on every render by design; the compiler skips this hook.
   // eslint-disable-next-line react-hooks/incompatible-library
@@ -246,6 +262,7 @@ export function TableView({
                 key={row.key}
                 role="row"
                 aria-rowindex={row.index + 2}
+                onContextMenu={(event) => onContextMenu(event, row.index)}
                 className="absolute top-0 left-0 flex border-b border-border/60 hover:bg-hover"
                 style={{ width, height: ROW_HEIGHT, transform: `translateY(${row.start}px)` }}
               >
@@ -304,7 +321,13 @@ export function TableView({
                 </div>
               </div>
             );
-            const items = editing?.actions(row.index) ?? [];
+            const field = menuCell?.row === row.index ? menuCell.field : undefined;
+            const place =
+              field !== undefined && fieldOf(document, field) !== undefined ? field : undefined;
+            const items = menuGroups(
+              copyMenu(document, place === undefined ? [] : [place], jsonMode),
+              editing?.actions(row.index, place) ?? [],
+            );
             return items.length === 0 ? (
               element
             ) : (

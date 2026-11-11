@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BsonValue } from '@burrowly/core';
+import type { BsonValue, EJsonMode } from '@burrowly/core';
 import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
+import { copyMenu, menuGroups } from './copy-menu';
 import { t } from '../i18n';
 import { documentIndexOf, flattenDocuments, type ValueRow } from './document-rows';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -61,11 +62,14 @@ export function DocumentTreeView({
   documents,
   firstNumber,
   editing,
+  jsonMode = 'relaxed',
 }: {
   documents: BsonValue[];
   firstNumber: number;
   /** Absent when nothing can be changed here. */
   editing?: TreeEditing;
+  /** How Copy value as JSON and Copy document write Extended JSON. */
+  jsonMode?: EJsonMode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
@@ -126,13 +130,13 @@ export function DocumentTreeView({
           // Keys typed into an editor belong to the editor.
           if (isTypingTarget(element)) return;
           const row = rows.find((entry) => entry.key === element.dataset['key']);
+          if (row && isContextMenuKey(event)) {
+            event.preventDefault();
+            openContextMenu(element);
+            return;
+          }
           if (editing && row) {
             const index = documentIndexOf(row.key);
-            if (isContextMenuKey(event)) {
-              event.preventDefault();
-              openContextMenu(element);
-              return;
-            }
             const save = (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's';
             const editKey =
               event.key === 'F2' || (event.key === 'Enter' && !row.expandable && row.depth > 0);
@@ -226,7 +230,10 @@ export function DocumentTreeView({
                 )}
               </div>
             );
-            const items = editing?.actions(row, index) ?? [];
+            const items = menuGroups(
+              copyMenu(documents[index], row.path, jsonMode),
+              editing?.actions(row, index) ?? [],
+            );
             return items.length === 0 ? (
               element
             ) : (

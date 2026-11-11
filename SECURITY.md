@@ -115,6 +115,16 @@ impact, should be reported to those projects.
 - Change streams are bounded (streams per connection, events kept, event size, running time)
   and close on Stop, on closing their tab, on reload and on disconnect. Events are never
   logged.
+- Connection files (Export and Import connections…) are written and read by main, at paths main
+  asks for in its own dialogs; the renderer never names a path. An export holds no password,
+  passphrase or key unless the user ticks "Include passwords", which warns that they are then in
+  plain text; the file is made readable by its owner only (0600), also when it replaces one.
+  Imports are checked entry by entry as the connection editor checks them, never replace a
+  saved connection (a taken name gets a number), skip Compass entries with an SSH tunnel or
+  proxy rather than connect without them, and read at most 4 MB and 1,000 connections.
+  Secrets are never logged; logs keep the format and counts.
+- Copy (the field menus) goes through main: the renderer has no clipboard permission, and main
+  writes only plain text, at most 16 MiB, from the `app:copy-text` channel.
 - Exported code is written by main from the parsed pipeline, never taken from the renderer,
   and never contains a connection string. Pipeline history and saved pipelines are kept in
   `pipelines.json`, readable by the user only, under the same history setting as queries.

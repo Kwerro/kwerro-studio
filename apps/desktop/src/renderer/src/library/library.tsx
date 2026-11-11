@@ -112,6 +112,61 @@ export function Library<T>({ kind, target, toSave, onOpen, onNotice }: LibraryPr
   );
 }
 
+export interface HistoryButtonProps<T> {
+  kind: LibraryKind<T>;
+  target: CollectionRef;
+  onOpen: (text: T) => void;
+}
+
+/** A clock icon that opens the same history as the History button, for beside an editor. */
+export function HistoryButton<T>({ kind, target, onOpen }: HistoryButtonProps<T>) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      label={t('library.history')}
+      trigger={
+        <button
+          type="button"
+          aria-label={t('library.recent')}
+          title={t('library.history')}
+          className="rounded p-0.5 text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <ClockIcon />
+        </button>
+      }
+    >
+      <HistoryList
+        kind={kind}
+        target={target}
+        onPick={(text) => {
+          setOpen(false);
+          onOpen(text);
+        }}
+      />
+    </Popover>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 16 16"
+      className="size-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      <path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" />
+      <path d="M2 2.5v2.4h2.4" />
+      <path d="M8 5v3.2l2 1.3" />
+    </svg>
+  );
+}
+
 function HistoryList<T>({
   kind,
   target,

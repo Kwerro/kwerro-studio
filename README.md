@@ -10,7 +10,8 @@ forever.
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
 > 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are
-> complete, as are Milestones 10 (polish and release) and 10.5 (sessions and data compare). You
+> complete, as are Milestones 10 (polish and release), 10.5 (sessions and data compare) and 10.6
+> (visual fixes, duplicate tabs, copy menus, connection files). You
 > can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
@@ -41,7 +42,9 @@ forever.
 > opt-in and signed; crashes stay on your computer. Your tabs and what you typed in them are
 > kept as named sessions as you work; start-up offers them back and connects only what you tick.
 > Two collections or query results, on one connection or two, can be compared by `_id`, with
-> what is only on one side and which fields changed, and the differences exported.
+> what is only on one side and which fields changed, and the differences exported. Tabs can be
+> duplicated, any field copied from a right-click menu, and connections exported and imported as
+> Burrowly or MongoDB Compass files or connection strings.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 

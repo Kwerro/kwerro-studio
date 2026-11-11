@@ -2,3 +2,4 @@
 
 export * from './profile';
 export * from './status';
+export * from './files';

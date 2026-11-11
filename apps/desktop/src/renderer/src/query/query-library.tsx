@@ -3,7 +3,7 @@
 import { queryScriptText } from '@burrowly/core';
 import type { CollectionRef, QueryText } from '@burrowly/shared';
 import { t } from '../i18n';
-import { Library, type LibraryKind } from '../library/library';
+import { HistoryButton, Library, type LibraryKind } from '../library/library';
 
 export interface QueryLibraryProps {
   /** The tab's collection: its history and saved queries are listed. */
@@ -69,4 +69,9 @@ const QUERIES: LibraryKind<QueryText> = {
 /** History, Saved and Save for the query bar. */
 export function QueryLibrary(props: QueryLibraryProps) {
   return <Library kind={QUERIES} {...props} />;
+}
+
+/** The clock beside the filter: the same history as the History button. */
+export function QueryHistoryButton(props: Pick<QueryLibraryProps, 'target' | 'onOpen'>) {
+  return <HistoryButton kind={QUERIES} {...props} />;
 }

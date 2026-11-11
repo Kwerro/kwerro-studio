@@ -21,7 +21,7 @@ import { useSettings } from '../settings/queries';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { bucketOfEither } from './gridfs-buckets';
 import { isExpandable, type TreeRow } from './sidebar-tree';
-import { collectionKey, useBrowseUi } from './store';
+import { collectionKey, tabCollectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
 import { useTreeRows } from './use-tree-rows';
 
@@ -104,7 +104,9 @@ export function NavigatorTree({
   // How a click or Enter opens a collection (Settings); the menu offers the other way.
   const openMode = useSettings().collectionOpenMode;
   const openServerTab = useBrowseUi((ui) => ui.openServerTab);
-  const activeTabId = useBrowseUi((ui) => ui.activeTabId);
+  const activeCollection = useBrowseUi((ui) =>
+    tabCollectionKey(ui.tabs.find((tab) => tab.id === ui.activeTabId)),
+  );
   const [importInto, setImportInto] = useState<{ connectionId: string; database: string } | null>(
     null,
   );
@@ -266,7 +268,7 @@ export function NavigatorTree({
     row.kind === 'connection'
       ? row.connection.profile.id === selectedId
       : row.kind === 'collection' &&
-        collectionKey(row.connectionId, row.database, row.collection.name) === activeTabId;
+        collectionKey(row.connectionId, row.database, row.collection.name) === activeCollection;
 
   return (
     <>

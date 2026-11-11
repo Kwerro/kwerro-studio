@@ -51,6 +51,11 @@ import type {
 } from '../browse/namespaces';
 import type { StoredConnection } from '../connections/profile';
 import type {
+  ConnectionExportRequest,
+  ConnectionExportResponse,
+  ConnectionImportResponse,
+} from '../connections/files';
+import type {
   CurrentOpsRequest,
   CurrentOpsResponse,
   KillOpRequest,
@@ -203,6 +208,8 @@ import type {
 } from '../connections/status';
 import type {
   AppInfo,
+  CopyTextRequest,
+  CopyTextResponse,
   ConnectionIdRequest,
   ConnectRequest,
   DeleteConnectionRequest,
@@ -224,6 +231,8 @@ import type {
 export interface BurrowlyApi {
   app: {
     getInfo(): Promise<AppInfo>;
+    /** Puts text on the clipboard (main writes it). */
+    copyText(request: CopyTextRequest): Promise<CopyTextResponse>;
     /** A command chosen in the application menu. */
     onMenuCommand(listener: (event: { command: CommandId }) => void): () => void;
   };
@@ -277,6 +286,10 @@ export interface BurrowlyApi {
     list(): Promise<ListConnectionsResponse>;
     save(request: SaveConnectionRequest): Promise<StoredConnection>;
     delete(request: DeleteConnectionRequest): Promise<{ deleted: boolean }>;
+    /** Writes connections to a file main asks for (its Save dialog). */
+    exportFile(request: ConnectionExportRequest): Promise<ConnectionExportResponse>;
+    /** Reads connections from a file main asks for (its Open dialog), and saves them. */
+    importFile(): Promise<ConnectionImportResponse>;
     test(request: TestConnectionRequest): Promise<TestConnectionResult>;
     cancelTest(request: { testId: string }): Promise<{ cancelled: boolean }>;
     connect(request: ConnectRequest): Promise<ConnectionState>;
