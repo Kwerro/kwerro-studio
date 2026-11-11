@@ -15,8 +15,9 @@ import {
   Menu,
   cn,
 } from '@burrowly/ui';
+import { NotConnected } from '../connections/not-connected';
 import { useConnectionList } from '../connections/queries';
-import { useConnectionState, useConnectionsUi } from '../connections/store';
+import { useConnectionState } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
@@ -126,11 +127,7 @@ export function CollectionTabView({ tab }: { tab: CollectionTab }) {
           {connection && ` · ${t('collection.on', { connection: connection.name })}`}
         </p>
       </header>
-      {open ? (
-        <Sections tab={tab} />
-      ) : (
-        <NotConnected connectionId={tab.connectionId} status={status} />
-      )}
+      {open ? <Sections tab={tab} /> : <NotConnected connectionId={tab.connectionId} />}
     </section>
   );
 }
@@ -993,38 +990,5 @@ function SortChip({ sort, onClear }: { sort: Sort; onClear: () => void }) {
         </button>
       )}
     </span>
-  );
-}
-
-function NotConnected({ connectionId, status }: { connectionId: string; status: string }) {
-  const select = useConnectionsUi((ui) => ui.select);
-  const connecting = status === 'connecting';
-  return (
-    <div className="flex flex-col items-start gap-3 border-t border-border p-4 text-sm">
-      <p className="text-muted">
-        {t(
-          connecting
-            ? 'status.connecting'
-            : status === 'error'
-              ? 'collection.connectFailed'
-              : 'collection.notConnected',
-        )}
-      </p>
-      {!connecting && (
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            onClick={() =>
-              void window.burrowly.connections.connect({ id: connectionId }).catch(() => undefined)
-            }
-          >
-            {t('details.connect')}
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => select(connectionId)}>
-            {t('collection.showConnection')}
-          </Button>
-        </div>
-      )}
-    </div>
   );
 }

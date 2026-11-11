@@ -13,6 +13,10 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
   'help.shortcuts': 'Keyboard shortcuts',
   'help.reportIssue': 'Report a problem…',
   'connection.new': 'New connection…',
+  'session.new': 'New session',
+  'session.open': 'Open session…',
+  'session.rename': 'Rename session…',
+  'session.delete': 'Delete session…',
   'tab.close': 'Close tab',
   'tab.next': 'Next tab',
   'tab.previous': 'Previous tab',
@@ -39,6 +43,7 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
 /** The categories' names, as the palette and the shortcut sheet group commands. */
 export const COMMAND_CATEGORY_TITLES = {
   app: 'Burrowly',
+  session: 'Sessions',
   tabs: 'Tabs',
   view: 'View',
   query: 'Query editor',

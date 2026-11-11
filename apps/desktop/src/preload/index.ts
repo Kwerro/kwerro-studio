@@ -63,6 +63,14 @@ const api: BurrowlyApi = {
     list: () => invoke('crashes:list', undefined),
     delete: (request) => invoke('crashes:delete', request),
   },
+  sessions: {
+    list: () => invoke('sessions:list', undefined),
+    create: () => invoke('sessions:create', undefined),
+    open: (request) => invoke('sessions:open', request),
+    save: (request) => invoke('sessions:save', request),
+    rename: (request) => invoke('sessions:rename', request),
+    delete: (request) => invoke('sessions:delete', request),
+  },
   connections: {
     list: () => invoke('connections:list', undefined),
     save: (request) => invoke('connections:save', request),

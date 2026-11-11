@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { SecretStorageStatus } from '@burrowly/shared';
 import { Button } from '@burrowly/ui';
 import { NavigatorTree } from '../browse/navigator-tree';
+import { SessionBar } from '../sessions/session-bar';
 import { DumpCentre } from '../transfer/dump-centre';
 import { browseRootKey } from '../browse/queries';
 import { errorMessage } from '../error-message';
@@ -27,6 +28,7 @@ export function ConnectionSidebar() {
           {t('sidebar.new')}
         </Button>
       </div>
+      <SessionBar />
       {list.data && <StorageWarning status={list.data.secretStorage} />}
       <nav aria-labelledby="sidebar-heading" className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between px-4 pt-1 pb-1">

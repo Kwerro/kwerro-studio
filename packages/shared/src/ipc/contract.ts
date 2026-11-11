@@ -5,6 +5,18 @@ import { CommandIdSchema } from '../app/commands';
 import { CrashDeleteRequestSchema, CrashListResponseSchema } from '../app/crashes';
 import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
+  SessionCreateResponseSchema,
+  SessionDeleteRequestSchema,
+  SessionDeleteResponseSchema,
+  SessionListResponseSchema,
+  SessionOpenRequestSchema,
+  SessionOpenResponseSchema,
+  SessionRenameRequestSchema,
+  SessionRenameResponseSchema,
+  SessionSaveRequestSchema,
+  SessionSaveResponseSchema,
+} from '../sessions/ipc';
+import {
   UpdateInstallRequestSchema,
   UpdateInstallResponseSchema,
   UpdateStatusSchema,
@@ -314,6 +326,30 @@ export const ipcContract = {
   'crashes:delete': {
     request: CrashDeleteRequestSchema,
     response: z.object({ deleted: z.number().int().nonnegative() }),
+  },
+  'sessions:list': {
+    request: z.undefined(),
+    response: SessionListResponseSchema,
+  },
+  'sessions:create': {
+    request: z.undefined(),
+    response: SessionCreateResponseSchema,
+  },
+  'sessions:open': {
+    request: SessionOpenRequestSchema,
+    response: SessionOpenResponseSchema,
+  },
+  'sessions:save': {
+    request: SessionSaveRequestSchema,
+    response: SessionSaveResponseSchema,
+  },
+  'sessions:rename': {
+    request: SessionRenameRequestSchema,
+    response: SessionRenameResponseSchema,
+  },
+  'sessions:delete': {
+    request: SessionDeleteRequestSchema,
+    response: SessionDeleteResponseSchema,
   },
   'connections:list': {
     request: z.undefined(),

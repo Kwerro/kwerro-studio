@@ -5,6 +5,18 @@ import type { CrashDeleteRequest, CrashListResponse } from '../app/crashes';
 import type { Settings, SettingsPatch } from '../app/settings';
 import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '../app/updates';
 import type {
+  SessionCreateResponse,
+  SessionDeleteRequest,
+  SessionDeleteResponse,
+  SessionListResponse,
+  SessionOpenRequest,
+  SessionOpenResponse,
+  SessionRenameRequest,
+  SessionRenameResponse,
+  SessionSaveRequest,
+  SessionSaveResponse,
+} from '../sessions/ipc';
+import type {
   CollectionOptionsRequest,
   CollectionOptionsResponse,
   CollectionStatsRequest,
@@ -225,6 +237,18 @@ export interface BurrowlyApi {
     /** The crashes kept on this machine, newest first. */
     list(): Promise<CrashListResponse>;
     delete(request: CrashDeleteRequest): Promise<{ deleted: number }>;
+  };
+  /** Named query sessions: the open tabs and what is typed in them, kept as the user works. */
+  sessions: {
+    /** Every session that could be read, the last one used first. */
+    list(): Promise<SessionListResponse>;
+    /** A new session called `Unnamed-N`; written once it has a tab or a chosen name. */
+    create(): Promise<SessionCreateResponse>;
+    /** A session's tabs; it becomes the last one used. */
+    open(request: SessionOpenRequest): Promise<SessionOpenResponse>;
+    save(request: SessionSaveRequest): Promise<SessionSaveResponse>;
+    rename(request: SessionRenameRequest): Promise<SessionRenameResponse>;
+    delete(request: SessionDeleteRequest): Promise<SessionDeleteResponse>;
   };
   connections: {
     list(): Promise<ListConnectionsResponse>;

@@ -12,6 +12,7 @@ import {
   type PipelineStage,
   type QuerySyntaxError,
 } from '@burrowly/core';
+import type { PipelineEditorMode } from '@burrowly/shared';
 
 /** A stage of the builder: a stage of the pipeline, with an id that stays as it moves. */
 export interface BuilderStage extends PipelineStage {
@@ -20,8 +21,7 @@ export interface BuilderStage extends PipelineStage {
   previewOpen: boolean;
 }
 
-export const pipelineEditorModes = ['builder', 'raw'] as const;
-export type PipelineEditorMode = (typeof pipelineEditorModes)[number];
+export { pipelineEditorModes, type PipelineEditorMode } from '@burrowly/shared';
 
 /** The pipeline of a collection tab. */
 export interface TabPipeline {

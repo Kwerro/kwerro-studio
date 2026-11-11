@@ -58,6 +58,7 @@ import { createLogger } from './logger';
 import { buildMenuTemplate } from './menu/app-menu';
 import { crashError, crashProcessOf, crashReason, isCrash } from './crashes/crash-record';
 import { CrashStore } from './crashes/crash-store';
+import { SessionStore } from './sessions/session-store';
 import { SettingsStore } from './settings/settings-store';
 import { UPDATE_PUBLIC_KEY } from './updates/update-key';
 import { UpdateService, type UpdateSupport } from './updates/update-service';
@@ -272,6 +273,15 @@ if (!app.requestSingleInstanceLock()) {
       secrets,
       logger,
     });
+    // Named query sessions, one file each; they hold query text as typed, so readable
+    // by the user only, and nothing is written while the user keeps them off.
+    const querySessions = new SessionStore({
+      dir: join(userData, 'sessions'),
+      logger,
+      keeps: async () => (await settings.get()).sessions.keep,
+      connectionIds: async () =>
+        new Set((await connections.list()).connections.map((stored) => stored.profile.id)),
+    });
     const sendEvent = createEventSender(() => mainWindows().map((window) => window.webContents), {
       logger,
     });
@@ -466,6 +476,7 @@ if (!app.requestSingleInstanceLock()) {
         now: () => new Date(),
         settings,
         crashes,
+        querySessions,
         updates,
         connections,
         sessions,

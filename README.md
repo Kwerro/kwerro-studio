@@ -10,7 +10,8 @@ forever.
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
 > 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are
-> complete, as is Milestone 10 (polish and release); 10.5 (sessions and data compare) is next. You can save, test and open
+> complete, as is Milestone 10 (polish and release); in 10.5, named sessions are built and basic
+> data compare is next. You can save, test and open
 > connections, with TLS, SSH tunnels, AWS IAM, Kerberos and credentials kept in the OS
 > keychain. You can then browse databases and collections, page through documents as a tree, a
 > table or Extended JSON, and see a collection's statistics, indexes and validation rules. You
@@ -37,7 +38,8 @@ forever.
 > Everything can be reached by the keyboard: a command palette (Ctrl/Cmd+Shift+P), Go to
 > (Ctrl/Cmd+P), a menu for each platform and a shortcut sheet (F1). Light, dark and the
 > system's theme meet WCAG AA contrast and follow high contrast and reduced motion. Updates are
-> opt-in and signed; crashes stay on your computer.
+> opt-in and signed; crashes stay on your computer. Your tabs and what you typed in them are
+> kept as named sessions as you work; start-up offers them back and connects only what you tick.
 > See the roadmap in
 > [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
@@ -87,12 +89,15 @@ and `secrets.json` the encrypted passwords. `queries.json` holds query history a
 queries, `pipelines.json` pipeline history and saved pipelines, and `shell-history.json` the
 inputs run in shells; all are readable by your user only, and each connection's "Remember query
 history" setting turns history off for all three. `settings.json` holds your settings and
-`crashes.json` the crashes kept on this computer (Settings > Crashes); Burrowly sends neither,
-see [PRIVACY.md](PRIVACY.md). The folder is
-`~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
-`~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
-`safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
-that protection is weak.
+`crashes.json` the crashes kept on this computer (Settings > Crashes); `sessions/` holds one
+file per named session (its tabs and what is typed in them, never results or passwords; Settings
+
+> Sessions turns them off). Burrowly sends none of these,
+> see [PRIVACY.md](PRIVACY.md). The folder is
+> `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
+> `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
+> `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
+> that protection is weak.
 
 ### Kerberos
 

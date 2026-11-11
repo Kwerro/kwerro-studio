@@ -904,11 +904,19 @@ Themes, keyboard shortcuts, a command palette, an accessibility pass, opt-in upd
 >   - Linux high-contrast themes are not followed; shortcuts can't be changed; menu items stay enabled when their command can't run (the palette greys them).
 >   - Not verified by hand with screen readers, nor on Windows and Linux; see [docs/manual-testing/polish-release.md](docs/manual-testing/polish-release.md).
 
-### Milestone 10.5: Sessions and basic data compare
+### Milestone 10.5: Sessions and basic data compare (sessions done 2026-11-11; compare in progress)
 Two free features of section 4 that no milestone built yet; added on 2026-11-09 so that a public 1.0 does not ship without them. Releases stay 0.x until this milestone is done.
 
-- [ ] Named query sessions: query windows autosaved to session files (`Unnamed-1`, `Unnamed-2`, …), a name per session, a session picker on start-up, and reconnecting to the connections a session's tabs used
+- [x] Named query sessions: query windows autosaved to session files (`Unnamed-1`, `Unnamed-2`, …), a name per session, a session picker on start-up, and reconnecting to the connections a session's tabs used
 - [ ] Basic data compare: two collections (or two query results), documents matched by `_id`, with what was added, removed and changed
+
+> **Sessions notes (2026-11-11):** one file per session in `sessions/` (0600), the editors only
+> (never results), saved about a second after typing stops; the picker at start-up (or the last
+> session, or a new one); nothing connects until the user ticks and opens, and a password not
+> saved is asked for in the tab. Six new IPC channels (`sessions:*`), no new dependency, no CSP
+> change. Research: [docs/research/sessions-compare.md](docs/research/sessions-compare.md);
+> manual checklist: [docs/manual-testing/sessions-compare.md](docs/manual-testing/sessions-compare.md).
+> The full notes block comes with the compare part.
 
 ### Milestone 11: Documentation site and website
 Moved out of Milestone 10 on 2026-11-09. Needs §12 #2 (trademark) and #6 (visual identity) settled first.

@@ -4,10 +4,14 @@ import { create } from 'zustand';
 import { queryScriptText, type EJsonMode } from '@burrowly/core';
 import {
   emptyQuery,
+  type CollectionSection,
   type CollectionType,
+  type DocumentView,
   type Query,
+  type QueryEditorMode,
   type QueryText,
   type ScriptWriteRunResponse,
+  type ServerSection,
   type Sort,
 } from '@burrowly/shared';
 import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
@@ -21,23 +25,14 @@ export interface CollectionTarget {
   type: CollectionType;
 }
 
-export const documentViews = ['tree', 'table', 'json'] as const;
-export type DocumentView = (typeof documentViews)[number];
-
-export const collectionSections = [
-  'documents',
-  'aggregation',
-  'stats',
-  'indexes',
-  'schema',
-  'validation',
-  'files',
-] as const;
-export type CollectionSection = (typeof collectionSections)[number];
-
-/** How the query is edited: one editor per part, or one shell-style script. */
-export const queryEditorModes = ['fields', 'script'] as const;
-export type QueryEditorMode = (typeof queryEditorModes)[number];
+export {
+  collectionSections,
+  documentViews,
+  queryEditorModes,
+  type CollectionSection,
+  type DocumentView,
+  type QueryEditorMode,
+} from '@burrowly/shared';
 
 /**
  * The parts of the last query run, apart from its sort (which is `sort`).
@@ -134,9 +129,7 @@ export interface ShellTab {
   database: string;
 }
 
-/** The parts of a server tab. */
-export const serverSections = ['status', 'operations', 'users'] as const;
-export type ServerSection = (typeof serverSections)[number];
+export { serverSections, type ServerSection } from '@burrowly/shared';
 
 /** A connection's server: its status, operations, users and roles. One per connection. */
 export interface ServerTab {
@@ -159,7 +152,8 @@ export const DEFAULT_PAGE_SIZE = 50;
 
 export const noQuery: AppliedQuery = { filter: '', projection: '', skip: 0, limit: 0 };
 
-const initialQuery: TabQuery = {
+/** A new tab's query and views: nothing typed or run yet. */
+export const initialQuery: TabQuery = {
   editorMode: 'fields',
   draft: emptyQuery,
   script: '',
@@ -220,6 +214,8 @@ interface BrowseUiState {
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
+  /** Replaces every open tab, as opening a session does. */
+  replaceTabs: (tabs: OpenTab[], activeTabId: string | null) => void;
   updateTab: (id: string, update: (tab: CollectionTab) => Partial<TabQuery>) => void;
 }
 
@@ -339,6 +335,14 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       const keepActive = tabs.some((tab) => tab.id === ui.activeTabId);
       return { tabs, activeTabId: keepActive ? ui.activeTabId : null };
     }),
+  replaceTabs: (tabs, activeTabId) => {
+    set({
+      tabs,
+      activeTabId:
+        activeTabId !== null && tabs.some((tab) => tab.id === activeTabId) ? activeTabId : null,
+    });
+    if (activeTabId !== null) useConnectionsUi.getState().select(null);
+  },
   updateTab: (id, update) =>
     set((ui) => ({
       tabs: ui.tabs.map((tab) =>

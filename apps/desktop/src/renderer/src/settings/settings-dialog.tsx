@@ -7,6 +7,7 @@ import { runCommand, useCommand } from '../commands/registry';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { CrashSection } from './crash-section';
+import { SessionSection } from './session-section';
 import { useChangeSettings, useSettings } from './queries';
 import { UpdateSection } from './update-section';
 
@@ -53,6 +54,9 @@ function SettingsBody({ onShortcuts }: { onShortcuts: () => void }) {
           onChange={(collectionOpenMode) => change.mutate({ collectionOpenMode })}
         />
         <p className="text-xs text-muted">{t('settings.openMode.hint')}</p>
+      </Section>
+      <Section title={t('settings.sessions')}>
+        <SessionSection />
       </Section>
       <Section title={t('settings.keyboard')}>
         <p className="text-sm text-muted">{t('settings.keyboard.hint')}</p>
