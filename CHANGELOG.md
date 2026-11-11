@@ -8,6 +8,25 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 10.5, part 1: named sessions.**
+  - **Sessions** keep the open tabs and what is typed in them (Fields queries, scripts,
+    pipelines, shell inputs, sections and views; never results) as you work: about a second
+    after typing stops, at least every 5 seconds while typing, and at once when the window loses
+    focus or closes. New sessions are called `Unnamed-1`, `Unnamed-2`, … and can be renamed.
+    Each is a file in `sessions/`, readable by you only.
+  - **Start-up** shows your sessions when any are kept (the first run shows the welcome page as
+    before), or reopens the last one, or starts a new one (Settings › Sessions). The picker is
+    a list worked by the keyboard: Enter opens, F2 renames, Delete deletes.
+  - **Reconnecting:** the picker lists the session's connections, ticked; nothing connects until
+    you press Open. Reopening the last session at start-up only offers to connect. A connection
+    whose password is not saved asks for it in its tabs; server tabs and shells wait for their
+    connection too.
+  - **Commands:** New session, Open session…, Rename session… and Delete session… in the File
+    menu and the command palette. The sidebar names the session open, and says when it is not
+    saved.
+  - Deleting a connection says how many tabs in saved sessions use it, and removes them.
+  - New IPC: `sessions:list`, `sessions:create`, `sessions:open`, `sessions:save`,
+    `sessions:rename`, `sessions:delete`. Settings gain `sessions.keep` and `sessions.startup`.
 - **Milestone 10, part 2: updates and releases.**
   - **Opt-in updates** (Settings > Updates, off by default): a daily check of GitHub Releases
     when turned on, or Check now. Nothing downloads or installs without a click; each download

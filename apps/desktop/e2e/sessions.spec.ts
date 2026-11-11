@@ -24,6 +24,7 @@ import {
 import {
   auditAccessibility,
   editorText,
+  focusStopsWithoutRing,
   openByKeyboard,
   press,
   queryEditor,
@@ -356,4 +357,38 @@ test('asks in the tab for a password not saved, and removes a deleted connection
   await expect.poll(() => sessionFiles().filter((text) => text.includes(connectionId))).toEqual([]);
   // A named session stays, without the tab.
   expect(sessionFiles().join('')).toContain('"name": "Locked"');
+});
+
+test('the picker and the rename dialog pass the accessibility checks in both themes', async () => {
+  const page = await app!.firstWindow();
+  const setTheme = (theme: 'light' | 'dark' | 'system') =>
+    page.evaluate(
+      (value) =>
+        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+      theme,
+    );
+  await page.emulateMedia({ colorScheme: null });
+  try {
+    for (const theme of ['light', 'dark'] as const) {
+      await setTheme(theme);
+      await runFromPalette(page, 'Open session');
+      const picker = page.getByRole('dialog', { name: 'Sessions' });
+      await expect(picker.getByRole('listbox', { name: 'Sessions' })).toBeFocused();
+      expect(await auditAccessibility(page)).toEqual([]);
+      // Every stop in the picker shows where focus is: the list, the boxes and the buttons.
+      expect(await focusStopsWithoutRing(page, 8)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(picker).toBeHidden();
+
+      await runFromPalette(page, 'Rename session');
+      const rename = page.getByRole('dialog', { name: 'Rename session' });
+      await expect(rename.getByRole('textbox', { name: 'Name' })).toBeFocused();
+      expect(await auditAccessibility(page)).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(rename).toBeHidden();
+    }
+  } finally {
+    await setTheme('system');
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
 });

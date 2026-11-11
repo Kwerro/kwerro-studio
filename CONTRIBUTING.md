@@ -66,8 +66,15 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
 - **Accessibility.** Every control needs a name, every widget follows its WAI-ARIA pattern
   (tree, grid, tabs, combobox), and every focusable element shows a focus ring. The E2E test
   "passes the accessibility checks in every view and both themes" checks names, ARIA
-  references, landmarks and focus rings; add a new view to it. Colours come from the tokens,
+  references, landmarks and focus rings; add a new view to it. The shared helpers
+  (`auditAccessibility`, `focusStopsWithoutRing`, editor and tree helpers) live in
+  `apps/desktop/e2e/helpers.ts`. Tests that must restart the app go in their own spec file with
+  their own user data folder, as `e2e/sessions.spec.ts` does. Colours come from the tokens,
   whose contrast `token-contrast.test.ts` checks: a new token pair goes into that test.
+- **Sessions.** A tab kind's state that a session keeps is listed in
+  `packages/shared/src/sessions/session.ts` (strict schemas) and copied in
+  `renderer/src/sessions/session-snapshot.ts`. Keep only what the user typed or chose: never
+  results, documents, output or anything read from a server, and never connect or run on restore.
 - **New IPC channels** are added to `packages/shared/src/ipc/contract.ts` with Zod schemas for
   request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
   as a named function in the preload API. Never expose `ipcRenderer` itself.

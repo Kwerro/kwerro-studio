@@ -237,6 +237,20 @@ impact, should be reported to those projects.
     code and stack frames without paths, never its message. The app never sends it; "Report
     on GitHub" opens a filled-in issue in the browser for the user to send. E2E proves no dump
     is written (and fails when the reporter is started).
+- **Sessions** (Milestone 10.5):
+  - Each named session is one file, `sessions/<id>.json`, in a folder readable by the user only
+    (0700, files 0600), written atomically. Files are named by a random id: a session's name never
+    reaches the file system or the logs, which hold only counts.
+  - A session holds the open tabs and what was typed in them (query text, scripts, pipelines,
+    shell inputs) as written, like query history. It never holds results, documents, output,
+    connection strings or passwords: tabs name a saved connection by id, and main checks every
+    snapshot against a strict schema (4 MB and 100 tabs at most) and drops tabs of connections
+    that no longer exist. Deleting a connection removes its tabs from every session.
+  - Opening a session never runs anything and never connects by itself: the user ticks the
+    connections to open in the picker, or presses Connect. A password that is not saved is asked
+    for in the tab and used once unless the user saves it.
+  - A session file that cannot be read is moved aside (never deleted) and counted in the picker.
+    Settings → Sessions turns writing off and offers to delete the files kept.
 - **Updates** (Milestone 10), off until the user turns them on:
   - Checks go to GitHub Releases over HTTPS, daily when on or when the user asks. Nothing
     downloads or installs without a click; electron-updater never downloads, installs on quit

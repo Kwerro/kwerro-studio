@@ -34,13 +34,18 @@ The only connections Burrowly makes are the ones you ask for:
 
 In Burrowly's user data folder, readable by your account only:
 
-| File                                                   | What                                                                                         |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `connections.json`                                     | Your connections, without passwords                                                          |
-| `secrets.json`                                         | Passwords and keys, encrypted by your operating system's keychain                            |
-| `queries.json`, `pipelines.json`, `shell-history.json` | Query, pipeline and shell history and what you saved, unless history is off for a connection |
-| `settings.json`                                        | Your settings                                                                                |
-| `crashes.json`                                         | The crashes described above, if you keep them                                                |
+| File                                                   | What                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `connections.json`                                     | Your connections, without passwords                                                                        |
+| `secrets.json`                                         | Passwords and keys, encrypted by your operating system's keychain                                          |
+| `queries.json`, `pipelines.json`, `shell-history.json` | Query, pipeline and shell history and what you saved, unless history is off for a connection               |
+| `sessions/<id>.json`                                   | Each named session: its open tabs and what you typed in them, query text included, unless sessions are off |
+| `settings.json`                                        | Your settings                                                                                              |
+| `crashes.json`                                         | The crashes described above, if you keep them                                                              |
+
+A session never holds results, documents, connection strings or passwords: it names each
+connection by an id only. Turning sessions off (Settings → Sessions) stops writing them and offers
+to delete those kept; deleting a connection removes its tabs from every session.
 
 Logs hold operation names, error codes and counts only: never documents, queries, names of
 databases or collections, file paths, server messages or credentials.
