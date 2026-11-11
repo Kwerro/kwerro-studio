@@ -71,6 +71,12 @@ const api: BurrowlyApi = {
     rename: (request) => invoke('sessions:rename', request),
     delete: (request) => invoke('sessions:delete', request),
   },
+  compare: {
+    start: (request) => invoke('compare:start', request),
+    result: (request) => invoke('compare:result', request),
+    documents: (request) => invoke('compare:documents', request),
+    onProgress: (listener) => subscribe('compare:progress', listener),
+  },
   connections: {
     list: () => invoke('connections:list', undefined),
     save: (request) => invoke('connections:save', request),

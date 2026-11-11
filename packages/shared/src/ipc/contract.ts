@@ -5,6 +5,15 @@ import { CommandIdSchema } from '../app/commands';
 import { CrashDeleteRequestSchema, CrashListResponseSchema } from '../app/crashes';
 import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
+  CompareDocumentsRequestSchema,
+  CompareDocumentsResponseSchema,
+  CompareProgressSchema,
+  CompareResultRequestSchema,
+  CompareResultResponseSchema,
+  CompareStartRequestSchema,
+  CompareStartResponseSchema,
+} from '../compare/compare';
+import {
   SessionCreateResponseSchema,
   SessionDeleteRequestSchema,
   SessionDeleteResponseSchema,
@@ -350,6 +359,18 @@ export const ipcContract = {
   'sessions:delete': {
     request: SessionDeleteRequestSchema,
     response: SessionDeleteResponseSchema,
+  },
+  'compare:start': {
+    request: CompareStartRequestSchema,
+    response: CompareStartResponseSchema,
+  },
+  'compare:result': {
+    request: CompareResultRequestSchema,
+    response: CompareResultResponseSchema,
+  },
+  'compare:documents': {
+    request: CompareDocumentsRequestSchema,
+    response: CompareDocumentsResponseSchema,
   },
   'connections:list': {
     request: z.undefined(),
@@ -723,6 +744,8 @@ export const ipcEvents = {
   'connections:state-changed': ConnectionStateSchema,
   'export:progress': ExportProgressSchema,
   'jobs:progress': JobInfoSchema,
+  /** A compare's counts as it runs, a few times a second at most, and when it ends. */
+  'compare:progress': CompareProgressSchema,
   'script:watch-events': WatchEventsSchema,
   'shell:output': ShellOutputSchema,
   'shell:status': ShellStatusEventSchema,

@@ -5,6 +5,15 @@ import type { CrashDeleteRequest, CrashListResponse } from '../app/crashes';
 import type { Settings, SettingsPatch } from '../app/settings';
 import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '../app/updates';
 import type {
+  CompareDocumentsRequest,
+  CompareDocumentsResponse,
+  CompareProgress,
+  CompareResultRequest,
+  CompareResultResponse,
+  CompareStartRequest,
+  CompareStartResponse,
+} from '../compare/compare';
+import type {
   SessionCreateResponse,
   SessionDeleteRequest,
   SessionDeleteResponse,
@@ -249,6 +258,16 @@ export interface BurrowlyApi {
     save(request: SessionSaveRequest): Promise<SessionSaveResponse>;
     rename(request: SessionRenameRequest): Promise<SessionRenameResponse>;
     delete(request: SessionDeleteRequest): Promise<SessionDeleteResponse>;
+  };
+  /** Basic data compare: two collections or query results, matched by `_id`; it only reads. */
+  compare: {
+    /** Starts a compare as a job; stop it with `jobs.cancel`. */
+    start(request: CompareStartRequest): Promise<CompareStartResponse>;
+    /** A page of the differences kept, with the counts so far. */
+    result(request: CompareResultRequest): Promise<CompareResultResponse>;
+    /** Both sides' document of one `_id`, read again now. */
+    documents(request: CompareDocumentsRequest): Promise<CompareDocumentsResponse>;
+    onProgress(listener: (progress: CompareProgress) => void): () => void;
   };
   connections: {
     list(): Promise<ListConnectionsResponse>;

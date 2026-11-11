@@ -354,6 +354,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'aggregate',
       'app',
       'browse',
+      'compare',
       'connections',
       'crashes',
       'dialog',
