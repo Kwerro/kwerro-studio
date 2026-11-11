@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useCompareUi } from '../compare/compare-store';
 import { useRef, useState, type CSSProperties } from 'react';
 import {
   SYSTEM_COLLECTION_PREFIX,
@@ -212,6 +213,15 @@ export function NavigatorTree({
           {
             label: t('tree.openAggregation'),
             onSelect: () => openTab(target(row), { section: 'aggregation' }),
+          },
+          {
+            label: t('tree.compare'),
+            onSelect: () =>
+              useCompareUi.getState().openSetup({
+                connectionId: row.connectionId,
+                database: row.database,
+                collection: row.collection.name,
+              }),
           },
           ...(bucketOfEither(row.collection.name) !== null
             ? [

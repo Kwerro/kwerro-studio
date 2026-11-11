@@ -19,6 +19,8 @@ function tabLabel(tab: OpenTab): string {
       return t('tabs.shellName', { database: tab.database });
     case 'server':
       return t('tabs.serverName');
+    case 'compare':
+      return t('tabs.compareName');
     case 'collection':
       return tab.collection;
   }
@@ -128,10 +130,12 @@ export function TabStrip() {
                       })
                     : tab.kind === 'server'
                       ? t('tabs.serverTitle', { connection: connection?.name ?? '' })
-                      : t('tabs.title', {
-                          connection: connection?.name ?? '',
-                          namespace: `${tab.database}.${tab.collection}`,
-                        })
+                      : tab.kind === 'compare'
+                        ? t('tabs.compareTitle', { left: tab.left, right: tab.right })
+                        : t('tabs.title', {
+                            connection: connection?.name ?? '',
+                            namespace: `${tab.database}.${tab.collection}`,
+                          })
                 }
                 onClick={() => activateTab(tab.id)}
                 onAuxClick={(event) => {

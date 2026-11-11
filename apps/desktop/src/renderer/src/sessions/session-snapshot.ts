@@ -52,7 +52,12 @@ function collectionPart(tab: CollectionTab): SessionCollectionTab {
   };
 }
 
-function sessionTab(tab: OpenTab, drafts: ShellDrafts): SessionTab {
+type KeptTab = Exclude<OpenTab, { kind: 'compare' }>;
+
+/** Compare tabs show results, which a session never keeps. */
+const isKept = (tab: OpenTab): tab is KeptTab => tab.kind !== 'compare';
+
+function sessionTab(tab: KeptTab, drafts: ShellDrafts): SessionTab {
   switch (tab.kind) {
     case 'collection':
       return collectionPart(tab);
@@ -79,7 +84,7 @@ export function snapshotOf(
   activeTabId: string | null,
   drafts: ShellDrafts,
 ): SessionSnapshot {
-  const kept = tabs.slice(0, SESSION_TABS_MAX);
+  const kept = tabs.filter(isKept).slice(0, SESSION_TABS_MAX);
   const active = kept.findIndex((tab) => tab.id === activeTabId);
   return {
     tabs: kept.map((tab) => sessionTab(tab, drafts)),

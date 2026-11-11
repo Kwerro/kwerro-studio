@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { SecretStorageStatus } from '@burrowly/shared';
 import { Button } from '@burrowly/ui';
 import { NavigatorTree } from '../browse/navigator-tree';
+import { CompareJobs } from '../compare/compare-jobs';
 import { SessionBar } from '../sessions/session-bar';
 import { DumpCentre } from '../transfer/dump-centre';
 import { browseRootKey } from '../browse/queries';
@@ -59,6 +60,7 @@ export function ConnectionSidebar() {
           <NavigatorTree connections={list.data.connections} labelledBy="sidebar-heading" />
         )}
       </nav>
+      <CompareJobs />
       <DumpCentre />
     </aside>
   );
