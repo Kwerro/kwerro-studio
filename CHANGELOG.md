@@ -8,6 +8,35 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 10.6: visual fixes, duplicate tabs, copy menus, connection files.**
+  - **Duplicate tab:** right-click a collection or shell tab (or Shift+F10 on it, or the
+    Duplicate tab command) to open a copy right after it, named "orders (duplicate)", then
+    "(duplicate 2)". A collection copy keeps the editors, query, page and view (not the results);
+    a shell copy keeps the input. Sessions keep and restore duplicates.
+  - **Copy menus:** right-click any field or value in the tree, table or JSON view (Shift+F10 in
+    the tree and table): Copy value, Copy value as JSON (in the view's Extended JSON mode), Copy
+    field (`"name": value`), Copy key, Copy path (`address.city`), and Copy document, then the
+    edit actions and the document's actions, grouped with dividers. **Add field…** is always
+    offered: on a value that holds no fields it adds next to it. Results, shells and pipelines get
+    the Copy items too. "Copied to the clipboard" says it worked.
+  - **Connection files:** Export connections… and Import connections… (the ⋯ menu beside Refresh
+    in the sidebar, the palette and the File menu) as Burrowly JSON (everything: folders, colours,
+    read-only, SSH tunnels), MongoDB Compass JSON ("Compass Connections", which Compass imports),
+    or connection strings one per line (mongosh and clients that import from a URI). Passwords go
+    in a file only when "Include passwords" is ticked, with a warning that they are then plain
+    text. Import tells the format by the content, never replaces a connection (a taken name gets
+    a number) and reports what it left out.
+  - **History button** (a clock) at the left of the filter, opening the same history as History.
+  - New IPC: `app:copy-text`, `connections:export`, `connections:import`; session tabs gain an
+    optional `title`. New commands: Duplicate tab, Import connections…, Export connections….
+
+### Fixed
+
+- Drop-downs (Per page and every other) draw their arrow clear of the right border.
+- Add index: the kind drop-down no longer covers the field box (a set width lost to `w-full`).
+- Fields mode: the Options toggle sits right under the filter, at text size, with the options it
+  opens, instead of beside the mode switch.
+
 - **Milestone 10.5, part 2: basic data compare.**
   - **Compare collections…** (File menu, palette) or **Compare with…** on a collection in the
     tree: two sides, each a collection, its tab's Fields query or its pipeline, on the same

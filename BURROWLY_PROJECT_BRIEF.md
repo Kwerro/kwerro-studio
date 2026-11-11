@@ -942,16 +942,33 @@ Two free features of section 4 that no milestone built yet; added on 2026-11-09 
 >   - An `_id` longer than 16 KB of Extended JSON is counted but not listed; it is in the export.
 >   - Not verified by hand on Windows and Linux, nor with screen readers: see [docs/manual-testing/sessions-compare.md](docs/manual-testing/sessions-compare.md).
 
-### Milestone 10.6: Visual fixes, duplicate tabs, copy menus, connection files
+### Milestone 10.6: Visual fixes, duplicate tabs, copy menus, connection files ✅ (completed 2026-11-11)
 Added on 2026-11-11 from a visual review of 10.5. Decisions approved on 2026-11-11: no new dependencies; new IPC `app:copy-text`, `connections:export`, `connections:import`; session tabs gain an optional `title`.
 
-- [ ] Drop-downs: the arrow keeps clear of the right border everywhere (one chevron drawn by the shared `Select`, padded on the right)
-- [ ] Add index: the field box and the kind drop-down sit side by side without the drop-down covering the field
-- [ ] Fields mode: the Options toggle sits right under the filter, at the size of the other controls, with the options it opens
-- [ ] A History button (clock icon) at the left of the filter, opening the same history as the History button below
-- [ ] Duplicate tab: right-click a collection or shell tab → Duplicate, named "<name> (duplicate)", kept and restored by sessions
-- [ ] Right-click on any field or value in the tree, table and JSON views: Copy value, Copy value as JSON, Copy field, Copy key, Copy path; Copy document; the edit actions with Add field; grouped with dividers
-- [ ] Connections: Export… and Import… in the sidebar menu, the command palette and the File menu, as Burrowly JSON (everything but secrets), MongoDB Compass JSON and a list of connection strings; passwords only when "Include passwords" is ticked, with a warning
+- [x] Drop-downs: the arrow keeps clear of the right border everywhere (one chevron drawn by the shared `Select`, padded on the right)
+- [x] Add index: the field box and the kind drop-down sit side by side without the drop-down covering the field
+- [x] Fields mode: the Options toggle sits right under the filter, at the size of the other controls, with the options it opens
+- [x] A History button (clock icon) at the left of the filter, opening the same history as the History button below
+- [x] Duplicate tab: right-click a collection or shell tab → Duplicate, named "<name> (duplicate)", kept and restored by sessions
+- [x] Right-click on any field or value in the tree, table and JSON views: Copy value, Copy value as JSON, Copy field, Copy key, Copy path; Copy document; the edit actions with Add field; grouped with dividers
+- [x] Connections: Export… and Import… in the sidebar menu, the command palette and the File menu, as Burrowly JSON (everything but secrets), MongoDB Compass JSON and a list of connection strings; passwords only when "Include passwords" is ticked, with a warning
+
+> **Notes (2026-11-11):**
+> - **Decisions** (asked before building): the Copy menu's groups as listed above (Copy value as JSON is Extended JSON in the view's mode, not shell syntax); passwords in an export only when ticked, in plain text with a warning (Compass's own choice); three formats, Burrowly, Compass and connection strings, because Studio 3T and NoSQLBooster do not document theirs (their "From URI" import reads the connection-string list); copying through main, since the renderer has no clipboard permission.
+> - **New dependencies:** none. No CSP or credential-storage change.
+> - **New IPC:** `app:copy-text` (text only, at most 16 MiB), `connections:export`, `connections:import` (main shows the Save and Open dialogs). Additive: the session tab field `title`. New commands: Duplicate tab, Import connections…, Export connections….
+> - **Causes of the visual bugs.** The native select arrow sits on the border in Chromium; `Select` now draws its own chevron in the text colour (`.bw-select`) and keeps the system arrow in forced colours. The add-index overlap came from `cn`, which joins classes without merging: `w-full` beat the caller's `w-40`; controls now fill only when no width is given.
+> - **Facts.**
+>   - A collection's first tab keeps the id `collectionKey(…)`; a duplicate's id adds `#<uuid>`, and a session with the same collection twice opens both (it used to open one). The tree highlights the collection of whichever tab is active.
+>   - JSON view lines now carry their field's path (core `toJsonLines`), so the JSON view has the same menu. Lines inside a `$code`/`$scope` wrapper have no path and no menu.
+>   - Compass files are written as Compass writes them (`version: {"$numberInt": "1"}`, `lastUsed` as `$date`/`$numberLong`); colours are not mapped, since Compass does not document its colour names. Entries with an SSH tunnel or proxy in Compass's options are skipped, not imported without the tunnel.
+>   - An export is 0600 even when it replaces a file (`writeFile`'s mode applies only to new files, so main also runs `chmod`).
+> - **Tests.** Unit: copy texts for every kind of place, menu groups, JSON line paths, duplicate names and copies, session titles and two tabs of one collection, the three formats both ways (secrets only when asked, stale secrets never, Compass encrypted entries, tunnels skipped, broken and foreign files, the 1,000 limit), the export/import service (0600 also on a replaced file, cancel, unknown ids, names taken, 4 MB), `app:copy-text` within and over its limit. E2E (`e2e/polish.spec.ts`, 6 tests): every item above, the clipboard read back, the export dialog's accessibility. Break proofs after a passing baseline: the `chmod`, the session title, the copy action; each caught.
+> - **Known limitations:**
+>   - The JSON view's lines take no keyboard focus, so its menu opens with the mouse only (the tree and table open theirs with Shift+F10).
+>   - Duplicated tabs cannot be renamed yet.
+>   - Exports to Compass or connection strings leave out SSH tunnels and AWS keys (the dialog says how many); Burrowly's own format keeps everything but secrets unless asked.
+>   - Not verified by hand on Windows and Linux, against a real Compass import, nor with screen readers: see [docs/manual-testing/polish-10-6.md](docs/manual-testing/polish-10-6.md).
 
 ### Milestone 11: Documentation site and website
 Moved out of Milestone 10 on 2026-11-09. Needs §12 #2 (trademark) and #6 (visual identity) settled first.

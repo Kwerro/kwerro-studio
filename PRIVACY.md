@@ -47,6 +47,13 @@ A session never holds results, documents, connection strings or passwords: it na
 connection by an id only. Turning sessions off (Settings → Sessions) stops writing them and offers
 to delete those kept; deleting a connection removes its tabs from every session.
 
+A session's duplicated tab keeps its name (e.g. "orders (duplicate)") in the session file.
+
+Exporting connections writes a file you choose, readable by your account only. It holds your
+connections' names, folders, addresses and options; passwords only when you tick "Include
+passwords", and then in plain text. Copying a value puts it on your system clipboard, where other
+apps can read it.
+
 A data compare keeps nothing on disk. An export of its differences is a file you choose, holding
 the documents that differ, readable by your account only.
 
