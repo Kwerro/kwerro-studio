@@ -36,6 +36,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       delete: vi.fn(),
       deleteConnection: vi.fn(() => Promise.resolve({ tabs: 0, sessions: 0 })),
     },
+    compare: { start: vi.fn(), result: vi.fn(), documents: vi.fn(), export: vi.fn() },
     updates: { check: vi.fn(), download: vi.fn(), install: vi.fn() },
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
     passwordPrompts: { answer: vi.fn() },
@@ -522,5 +523,61 @@ describe('export handlers', () => {
       documents: 0,
     });
     expect(deps.exporter.export).not.toHaveBeenCalled();
+  });
+});
+
+describe('compare handlers', () => {
+  const connectionId = '11111111-1111-4111-8111-111111111111';
+  const compareId = '44444444-4444-4444-8444-444444444444';
+  const side = { connectionId, database: 'db', collection: 'c' };
+
+  it('pass requests to the compare service', async () => {
+    const deps = makeDeps();
+    const handlers = createHandlers(deps);
+    const request = {
+      compareId,
+      left: side,
+      right: side,
+      options: { keyOrder: false, numberTypes: true },
+    };
+    await handlers['compare:start'](request);
+    await handlers['compare:result']({ compareId, offset: 0, limit: 10 });
+    await handlers['compare:documents']({ compareId, id: '{"$numberInt":"1"}' });
+    await handlers['compare:export']({ compareId });
+    expect(deps.compare.export).toHaveBeenCalledWith(compareId);
+    expect(deps.compare.start).toHaveBeenCalledWith(request);
+    expect(deps.compare.result).toHaveBeenCalledWith({ compareId, offset: 0, limit: 10 });
+    expect(deps.compare.documents).toHaveBeenCalledWith(compareId, '{"$numberInt":"1"}');
+  });
+
+  it('refuse a side that is both a query and a pipeline, and a page too large', async () => {
+    const logger = makeLogger();
+    const deps = makeDeps({ logger });
+    const options = { logger, isTrustedSender: (url?: string) => url === trusted.senderUrl };
+    const start = createIpcHandler('compare:start', createHandlers(deps)['compare:start'], options);
+    const both = {
+      ...side,
+      query: { filter: '', projection: '', sort: '', skip: 0, limit: 0 },
+      pipeline: '[]',
+    };
+    await expect(
+      start(trusted, {
+        compareId,
+        left: both,
+        right: side,
+        options: { keyOrder: false, numberTypes: true },
+      }),
+    ).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
+    const result = createIpcHandler(
+      'compare:result',
+      createHandlers(deps)['compare:result'],
+      options,
+    );
+    await expect(result(trusted, { compareId, offset: 0, limit: 501 })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_REQUEST' },
+    });
+    expect(deps.compare.start).not.toHaveBeenCalled();
+    expect(deps.compare.result).not.toHaveBeenCalled();
   });
 });

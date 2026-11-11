@@ -51,6 +51,7 @@ import {
 import {
   codeDialogOptions,
   dumpDialogOptions,
+  compareDialogOptions,
   exportDialogOptions,
   gridfsDialogOptions,
 } from './save-file';
@@ -58,6 +59,7 @@ import { createLogger } from './logger';
 import { buildMenuTemplate } from './menu/app-menu';
 import { crashError, crashProcessOf, crashReason, isCrash } from './crashes/crash-record';
 import { CrashStore } from './crashes/crash-store';
+import { CompareService } from './compare/compare-service';
 import { SessionStore } from './sessions/session-store';
 import { SettingsStore } from './settings/settings-store';
 import { UPDATE_PUBLIC_KEY } from './updates/update-key';
@@ -316,6 +318,22 @@ if (!app.requestSingleInstanceLock()) {
       send: (job) => sendEvent('jobs:progress', job),
     });
     app.once('before-quit', () => jobs.cancelAll());
+    // Compares only read, through the connections' live clients; each runs as a job.
+    const compare = new CompareService({
+      sessions,
+      jobs,
+      logger,
+      send: (summary) => sendEvent('compare:progress', summary),
+      fork: forkDataHost,
+      saveFile: async (name) => {
+        const options = compareDialogOptions(name, app.getPath('downloads'));
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showSaveDialog(parent, options)
+          : await dialog.showSaveDialog(options);
+        return result.canceled ? null : (result.filePath ?? null);
+      },
+    });
     const exporter = new Exporter({
       fork: forkDataHost,
       jobs,
@@ -477,6 +495,7 @@ if (!app.requestSingleInstanceLock()) {
         settings,
         crashes,
         querySessions,
+        compare,
         updates,
         connections,
         sessions,

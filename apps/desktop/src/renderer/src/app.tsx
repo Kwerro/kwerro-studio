@@ -20,6 +20,9 @@ import { runCommand, useCommand, useGlobalShortcuts } from './commands/registry'
 import { ServerTabView } from './server/server-tab';
 import { DEFAULT_SHELL_DATABASE, openShell } from './shell/shell-store';
 import { ShellTabView } from './shell/shell-tab';
+import { CompareDialog } from './compare/compare-dialog';
+import { useCompareUi } from './compare/compare-store';
+import { CompareTabView } from './compare/compare-tab';
 import { ReconnectBar } from './sessions/reconnect-offer';
 import { SessionUi } from './sessions/session-ui';
 import { beginSessions } from './sessions/start-up';
@@ -70,6 +73,17 @@ export function App() {
     connected,
   );
   useCommand('server.open', () => connectionId && openServerTab(connectionId, 'status'), connected);
+  useCommand('compare.open', () =>
+    useCompareUi.getState().openSetup(
+      activeTab?.kind === 'collection'
+        ? {
+            connectionId: activeTab.connectionId,
+            database: activeTab.database,
+            collection: activeTab.collection,
+          }
+        : null,
+    ),
+  );
 
   return (
     <div className="flex h-full">
@@ -93,6 +107,8 @@ export function App() {
                 <ShellTabView key={activeTab.id} tab={activeTab} />
               ) : activeTab.kind === 'server' ? (
                 <ServerTabView key={activeTab.id} tab={activeTab} />
+              ) : activeTab.kind === 'compare' ? (
+                <CompareTabView key={activeTab.id} tab={activeTab} />
               ) : (
                 <CollectionTabView key={activeTab.id} tab={activeTab} />
               )}
@@ -112,6 +128,7 @@ export function App() {
       <SettingsDialog />
       <ShortcutSheet />
       <SessionUi />
+      <CompareDialog />
       <ConnectionEditorHost />
       <DeleteConnectionDialog />
     </div>

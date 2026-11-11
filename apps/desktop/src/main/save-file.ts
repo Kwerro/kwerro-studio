@@ -93,3 +93,14 @@ export function gridfsDialogOptions(filename: string, folder: string): SaveDialo
     properties: ['createDirectory', 'showOverwriteConfirmation'],
   };
 }
+
+/** Options for the native Save dialog of a compare's differences (canonical Extended JSON). */
+export function compareDialogOptions(name: string, folder: string): SaveDialogOptions {
+  return {
+    title: 'Export differences',
+    buttonLabel: 'Export',
+    defaultPath: join(folder, `${safeFileName(name)}.json`),
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    properties: ['createDirectory', 'showOverwriteConfirmation'],
+  };
+}

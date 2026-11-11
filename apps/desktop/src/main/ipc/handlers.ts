@@ -32,6 +32,7 @@ import type { RestoreService } from '../transfer/restore-service';
 import type { JobRunner } from '../transfer/job-runner';
 import type { CrashStore } from '../crashes/crash-store';
 import type { UpdateService } from '../updates/update-service';
+import type { CompareService } from '../compare/compare-service';
 import type { SessionStore } from '../sessions/session-store';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Logger } from '../logger';
@@ -60,6 +61,7 @@ export function createHandlers(deps: {
     SessionStore,
     'list' | 'create' | 'open' | 'save' | 'setName' | 'delete' | 'deleteConnection'
   >;
+  compare: Pick<CompareService, 'start' | 'result' | 'documents' | 'export'>;
   updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<
@@ -180,6 +182,10 @@ export function createHandlers(deps: {
     'sessions:save': ({ id, snapshot }) => deps.querySessions.save(id, snapshot),
     'sessions:rename': ({ id, name }) => deps.querySessions.setName(id, name),
     'sessions:delete': ({ id }) => deps.querySessions.delete(id),
+    'compare:start': (request) => deps.compare.start(request),
+    'compare:result': (request) => deps.compare.result(request),
+    'compare:documents': ({ compareId, id }) => deps.compare.documents(compareId, id),
+    'compare:export': ({ compareId }) => deps.compare.export(compareId),
     'connections:list': () => deps.connections.list(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);

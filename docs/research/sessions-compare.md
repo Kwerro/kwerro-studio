@@ -1,6 +1,7 @@
 # Sessions and basic data compare (Milestone 10.5): research
 
-Status: **sessions built 2026-11-11** (part 1); basic data compare follows in part 2. This note
+Status: **built 2026-11-11** (Milestone 10.5): named sessions (part 1) and basic data compare
+(part 2). This note
 records what the plan rested on: what the code already had, the choices and their costs, and
 what was decided. Each decision was approved one at a time on 2026-11-11.
 
@@ -117,3 +118,105 @@ gain `sessions.keep` and `sessions.startup` through the existing `settings:set`.
 ### 1.8 Dependencies
 
 None.
+
+## Part 2: basic data compare
+
+### 2.1 Matching at any size (decision 7)
+
+Three ways were weighed:
+
+| Way                                        | Memory                    | Cost                                                                  |
+| ------------------------------------------ | ------------------------- | --------------------------------------------------------------------- |
+| **Sorted `_id` merge in main** (chosen)    | one batch a side          | needs Burrowly's BSON order to match the server's, checked as it goes |
+| The same merge in the data host            | one batch a side          | twice the bytes between processes; the host would follow two cursors  |
+| One side in a hash map, the other streamed | grows with the collection | a cap (say 200,000 documents); breaks "stream, don't load"            |
+
+- Each side runs as an aggregation ending in `$sort: { _id: 1 }` with `collation: { locale:
+'simple' }` and `allowDiskUse`. A collection whose default collation is not simple would
+  otherwise sort string `_id`s its own way (`B` before `a` in English, but not in BSON). The
+  `_id` index serves the sort when the collation matches.
+- Main reads raw BSON in batches of 1,000 and decodes each document exactly (core's decoder).
+  Documents with the same bytes are the same; only the others are diffed.
+- **The order guard:** each side's `_id` must be greater than the one before, by Burrowly's
+  order. Equal means the same `_id` twice (`DUPLICATE_ID`, possible in a pipeline); smaller means
+  the server and Burrowly disagree (`OUT_OF_ORDER`), and the compare stops instead of reporting
+  wrong differences.
+- **Measured** (macOS arm64, local mongod): 100,000 documents a side, 100 changed, about 0.4 s,
+  heap +10 to +22 MB.
+
+### 2.2 BSON order
+
+`compareBson` in core follows the server's canonical type order: MinKey, undefined, null,
+numbers, strings and symbols, documents, arrays, binary, ObjectId, booleans, dates, timestamps,
+regular expressions, DBPointer, code, code with scope, MaxKey. Within a type:
+
+- **Numbers** are exact rationals in BigInt: a Double is its exact binary value, a Decimal128
+  its digits and exponent. So Int32 1, Int64 1, Double 1.0 and Decimal 1.00 are equal, Double 0.1
+  is above Decimal 0.1, and an Int64 above 2^53 is not rounded. NaN is below every number.
+- **Strings** compare by UTF-8 bytes, which is code point order. JavaScript's `<` compares UTF-16
+  units and puts U+1F600 before U+FF5E; the server does the opposite.
+- **Binary** compares length, then subtype, then bytes. **Documents** compare field by field:
+  the value's type, then the name, then the value.
+
+The integration test inserts 25 kinds of `_id` and checks the compare against a brute-force diff:
+it would stop with `OUT_OF_ORDER` if the orders differed.
+
+### 2.3 What counts as a difference (decision 8)
+
+| Case                      | Default                                                          | Switch                      |
+| ------------------------- | ---------------------------------------------------------------- | --------------------------- |
+| Int32 1 and Double 1.0    | different, marked "another number type, same value"              | "Number types" off: same    |
+| `{ a, b }` and `{ b, a }` | the same                                                         | "Field order" on: different |
+| NaN and NaN               | the same                                                         |                             |
+| Dates                     | by millisecond                                                   |                             |
+| Binary                    | by subtype and bytes                                             |                             |
+| Regular expressions       | by pattern and flags, in any order                               |                             |
+| Strings                   | by code units, no collation, no Unicode normalisation            |                             |
+| Arrays                    | position by position (a moved item is a change at each position) |                             |
+
+Field changes are listed by path (`address.city`, `tags.1`), at most 50 a document and a count
+of the rest: added, removed, another value, another type, another number type, field order.
+
+### 2.4 What is kept, and export (decision 9)
+
+- Main keeps the counts and the first 10,000 differences as `_id` (canonical Extended JSON, at
+  most 16 KB) and changed paths: about 10 MB at most, and never a document value. The five most
+  recent finished compares are kept for their tabs.
+- Opening a difference reads both documents again by `_id`, through the side's own stages, so a
+  pipeline's output is found too. The view says when they no longer differ as they did.
+- **Export** runs the compare again and writes every difference as `{ _id, status, left, right,
+changes }` through the data host's existing export task (canonical Extended JSON, one record
+  per line in an array). No document values are spooled to a temporary file during a compare.
+  Rejected: spooling every difference to a file in user data while comparing, which keeps values
+  on disk until the tab closes, or after a crash.
+
+### 2.5 Jobs, cancelling and connections (decisions 10 and 11)
+
+- A compare is a job of the new kind `compare`: it outlives a window reload (the renderer finds
+  its compares again from `sessionStorage` and asks main for their summaries), at most two run
+  at once, and quitting stops them. Counts reach the window on `compare:progress`, at most every
+  250 ms and when it ends.
+- **Stop** goes through `jobs:cancel`. After an abort the driver resets a cursor's id to 0
+  without telling the server (seen in testing: one cursor stayed open), so Burrowly keeps each
+  cursor's id from its first batch and sends `killCursors` for it.
+- A side can be on any connected connection: two clients, each side's own.
+- A side is a collection, its open tab's Fields query (filter, projection, sort, skip and limit,
+  as a `$match`, `$sort`, `$skip`, `$limit` and `$project`), or its pipeline (read-only).
+
+### 2.6 IPC
+
+| Channel             | Request                                        | Response                                            |
+| ------------------- | ---------------------------------------------- | --------------------------------------------------- |
+| `compare:start`     | `{ compareId, left, right, options }`          | `{ jobId }`                                         |
+| `compare:result`    | `{ compareId, status?, offset, limit ≤ 500 }`  | `{ summary, entries, total }`                       |
+| `compare:documents` | `{ compareId, id }` (canonical Extended JSON)  | `{ left, right, changes, more, changedSince }`      |
+| `compare:export`    | `{ compareId }`                                | `{ jobId }`, null when the Save dialog is cancelled |
+| `compare:progress`  | push: the summary (state, counts, kept, error) |                                                     |
+
+A side is `{ connectionId, database, collection, query? | pipeline? }`, never both.
+
+### 2.7 Dependencies (decision 6)
+
+None. A diff library such as `jsondiffpatch` works on plain JSON: it would lose BSON types or
+need a wrapper for them anyway, and its array matching (longest common subsequence) costs more
+than a basic compare needs.

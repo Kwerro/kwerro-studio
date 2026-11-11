@@ -41,6 +41,7 @@ export const COMMAND_IDS = [
   'query.save',
   'shell.open',
   'server.open',
+  'compare.open',
 ] as const;
 export type CommandId = (typeof COMMAND_IDS)[number];
 export const CommandIdSchema = z.enum(COMMAND_IDS);
@@ -214,6 +215,7 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
   },
   'shell.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 2 } },
   'server.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 2 } },
+  'compare.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 2 } },
 };
 
 /** The keys a command has on a platform. */

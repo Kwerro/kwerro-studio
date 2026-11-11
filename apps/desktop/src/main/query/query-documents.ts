@@ -5,7 +5,7 @@ import { parseQueryDocument } from '@burrowly/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument } from './to-driver';
 
-export type QueryPart = 'filter' | 'projection';
+export type QueryPart = 'filter' | 'projection' | 'sort';
 
 /** Line and column (both from 1) of an offset, so messages can point without quoting. */
 export function position(text: string, offset: number): { line: number; column: number } {

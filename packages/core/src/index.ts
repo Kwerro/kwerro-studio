@@ -11,3 +11,4 @@ export * from './edit';
 export * from './aggregate';
 export * from './ops';
 export * from './fuzzy-match';
+export * from './compare';

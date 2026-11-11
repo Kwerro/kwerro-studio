@@ -48,6 +48,8 @@ function tabTitle(tab: OpenTab): string {
       return t('tabs.shellName', { database: tab.database });
     case 'server':
       return t('tabs.serverName');
+    case 'compare':
+      return t('tabs.compareTitle', { left: tab.left, right: tab.right });
   }
 }
 

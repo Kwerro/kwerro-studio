@@ -141,7 +141,23 @@ export interface ServerTab {
   database: string | null;
 }
 
-export type OpenTab = CollectionTab | ShellTab | ServerTab;
+/**
+ * A compare of two collections or query results. Its connection and
+ * database are the left side's; the results live in main and in the
+ * compare store, so a session never keeps this tab.
+ */
+export interface CompareTab {
+  kind: 'compare';
+  id: string;
+  connectionId: string;
+  database: string;
+  compareId: string;
+  /** The sides as the tab names them, such as `shop.orders` and `shop.orders (query)`. */
+  left: string;
+  right: string;
+}
+
+export type OpenTab = CollectionTab | ShellTab | ServerTab | CompareTab;
 
 /** The one server tab a connection has. */
 export const serverTabId = (connectionId: string): string => `server:${connectionId}`;
@@ -201,6 +217,8 @@ interface BrowseUiState {
     target: CollectionTarget,
     options?: { mode?: QueryEditorMode; section?: CollectionSection },
   ) => void;
+  /** Opens a compare's tab and shows it (again, if it is open). */
+  openCompareTab: (tab: Omit<CompareTab, 'kind' | 'id'>) => void;
   /** Opens a new shell tab and shows it; returns its id. */
   openShellTab: (target: { connectionId: string; database: string }) => string;
   /** A shell's database changed (`use`). */
@@ -264,6 +282,16 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
         activeTabId: id,
       };
     });
+    useConnectionsUi.getState().select(null);
+  },
+  openCompareTab: (compare) => {
+    const id = `compare:${compare.compareId}`;
+    set((ui) => ({
+      tabs: ui.tabs.some((tab) => tab.id === id)
+        ? ui.tabs
+        : [...ui.tabs, { ...compare, kind: 'compare', id }],
+      activeTabId: id,
+    }));
     useConnectionsUi.getState().select(null);
   },
   openShellTab: ({ connectionId, database }) => {

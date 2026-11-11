@@ -354,6 +354,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'aggregate',
       'app',
       'browse',
+      'compare',
       'connections',
       'crashes',
       'dialog',
@@ -4750,6 +4751,95 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   await expect(page.getByTestId('editor-status')).toContainText('Kerberos sign-in failed');
   await editor.getByRole('button', { name: 'Cancel' }).click();
   await expect(editor).toBeHidden();
+});
+
+test('compares two collections by the keyboard: counts, the differences and both documents', async () => {
+  const seed = new MongoClient(mongod.getUri());
+  const db = seed.db('cmpe');
+  await db.collection<{ _id: number; name: string; n?: number }>('leftside').insertMany([
+    { _id: 1, name: 'same' },
+    { _id: 2, name: 'before', n: 1 },
+    { _id: 3, name: 'only left' },
+  ]);
+  await db.collection<{ _id: number; name: string; n?: Double }>('rightside').insertMany([
+    { _id: 1, name: 'same' },
+    { _id: 2, name: 'after', n: new Double(1) },
+    { _id: 4, name: 'only right' },
+  ]);
+  const page = await app.firstWindow();
+  const id = await saveTestConnection('Compare UI', false);
+  await page.reload();
+  try {
+    await openByKeyboard(page, /Compare UI/, 'cmpe', 'leftside');
+    await page.keyboard.press('ControlOrMeta+Shift+P');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await expect(palette.getByRole('combobox')).toBeFocused();
+    await page.keyboard.type('Compare collections');
+    await expect(palette.getByRole('option').first()).toContainText('Compare collections');
+    await page.keyboard.press('Enter');
+
+    // The left side is the tab's collection; the right is chosen.
+    const dialog = page.getByRole('dialog', { name: 'Compare' });
+    const left = dialog.getByRole('group', { name: 'Left' });
+    const right = dialog.getByRole('group', { name: 'Right' });
+    await expect(left.getByLabel('Collection')).toHaveValue('leftside');
+    await right.getByLabel('Database').selectOption('cmpe');
+    await right.getByLabel('Collection').selectOption('rightside');
+    expect(await auditAccessibility(page)).toEqual([]);
+    await press(dialog.getByRole('button', { name: 'Compare', exact: true }));
+    await expect(dialog).toBeHidden();
+
+    const status = page.getByTestId('compare-status');
+    await expect(status).toHaveText(
+      'Done. 1 only on the left, 1 only on the right, 1 changed, 1 the same.',
+    );
+    const list = page.getByRole('listbox', { name: 'Differences' });
+    await expect(list.getByRole('option')).toHaveCount(3);
+    await list.focus();
+    await expect(list).toBeFocused();
+    // The changed document comes first (_id order); its fields and both sides show.
+    const changes = page.getByRole('list', { name: 'What differs' });
+    await expect(changes).toContainText('name — another value');
+    await expect(changes).toContainText('n — another number type, same value');
+    await expect(page.getByRole('region', { name: 'Left' })).toContainText('"before"');
+    await expect(page.getByRole('region', { name: 'Right' })).toContainText('"after"');
+    await page.keyboard.press('ArrowDown');
+    await expect(list.getByRole('option', { selected: true })).toContainText('Only left');
+    await expect(page.getByRole('region', { name: 'Right' })).toContainText(
+      'Not on this side now.',
+    );
+    await choose(page.getByRole('group', { name: 'Show' }), 'Only right');
+    await expect(list.getByRole('option')).toHaveCount(1);
+    expect(await auditAccessibility(page)).toEqual([]);
+
+    // Every difference, with both documents, to a file main asks for.
+    const exportDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-compare-'));
+    const exported = join(exportDir, 'differences.json');
+    try {
+      await answerSaveDialog(exported);
+      await press(page.getByRole('button', { name: 'Export differences…' }));
+      await expect(page.getByTestId('compare-export-status')).toHaveText('Exported 3 differences.');
+      const records = JSON.parse(readFileSync(exported, 'utf8')) as { status: string }[];
+      expect(records.map((record) => record.status)).toEqual(['changed', 'removed', 'added']);
+    } finally {
+      rmSync(exportDir, { recursive: true, force: true });
+    }
+
+    // Compare only read: nothing changed on either side.
+    expect(await db.collection('leftside').countDocuments()).toBe(3);
+    expect(await db.collection<{ _id: number }>('rightside').findOne({ _id: 2 })).toMatchObject({
+      name: 'after',
+    });
+    await page.keyboard.press('ControlOrMeta+W');
+  } finally {
+    await db.dropDatabase();
+    await seed.close();
+    await page.evaluate(async (connectionId) => {
+      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      await api.connections.disconnect({ id: connectionId });
+      await api.connections.delete({ id: connectionId });
+    }, id);
+  }
 });
 
 test('watches changes live on a replica set, and stops on Stop', async () => {

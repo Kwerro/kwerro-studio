@@ -38,6 +38,7 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
   'query.save': 'Save the query',
   'shell.open': 'Open a shell',
   'server.open': 'Open server status',
+  'compare.open': 'Compare collections…',
 };
 
 /** The categories' names, as the palette and the shortcut sheet group commands. */
