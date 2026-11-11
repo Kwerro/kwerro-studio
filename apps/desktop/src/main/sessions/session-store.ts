@@ -166,7 +166,7 @@ export class SessionStore {
     });
   }
 
-  rename(id: string, name: string): Promise<{ name: string }> {
+  setName(id: string, name: string): Promise<{ name: string }> {
     return this.serialised(async () => {
       const sessions = await this.load();
       const session = sessions.get(id);

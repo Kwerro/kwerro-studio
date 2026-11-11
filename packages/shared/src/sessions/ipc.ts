@@ -10,7 +10,6 @@ import {
 } from './session';
 
 /** `sessions:list`: every readable session, the last one used first. */
-export const SessionListRequestSchema = z.strictObject({});
 export const SessionListResponseSchema = z.object({
   sessions: z.array(SessionSummarySchema).max(SESSIONS_MAX),
   /** The session opened last; null when none was. */
@@ -24,7 +23,6 @@ export type SessionListResponse = z.infer<typeof SessionListResponseSchema>;
  * `sessions:create`: a new session with the next free `Unnamed-N`. Nothing
  * is written until it has a tab or a name of the user's choosing.
  */
-export const SessionCreateRequestSchema = z.strictObject({});
 export const SessionCreateResponseSchema = z.object({ id: z.uuid(), name: SessionNameSchema });
 export type SessionCreateResponse = z.infer<typeof SessionCreateResponseSchema>;
 

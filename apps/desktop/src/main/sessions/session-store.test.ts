@@ -140,7 +140,7 @@ describe('SessionStore', () => {
   it('keeps a named session without tabs, even before its first tab', async () => {
     const { dir, store } = await makeStore();
     const { id } = await store.create();
-    await store.rename(id, 'Reports');
+    await store.setName(id, 'Reports');
     expect(await files(dir)).toEqual([`${id}.json`]);
     await store.save(id, snapshotOf());
     expect((await store.list()).sessions).toMatchObject([{ name: 'Reports', tabCount: 0 }]);
@@ -149,20 +149,20 @@ describe('SessionStore', () => {
   it('refuses a name another session has, ignoring case', async () => {
     const { store } = await makeStore();
     const first = await store.create();
-    await store.rename(first.id, 'Reports');
+    await store.setName(first.id, 'Reports');
     const second = await store.create();
     await store.save(second.id, snapshotOf(tab()));
-    await expect(store.rename(second.id, ' REPORTS ')).rejects.toMatchObject({
+    await expect(store.setName(second.id, ' REPORTS ')).rejects.toMatchObject({
       code: 'INVALID_REQUEST',
     });
-    await expect(store.rename(first.id, 'reports')).resolves.toEqual({ name: 'reports' });
+    await expect(store.setName(first.id, 'reports')).resolves.toEqual({ name: 'reports' });
   });
 
   it('refuses a session that does not exist', async () => {
     const { store } = await makeStore();
     await expect(store.save(A, snapshotOf(tab()))).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(store.open(A)).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(store.rename(A, 'x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(store.setName(A, 'x')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(store.delete(A)).resolves.toEqual({ deleted: false });
   });
 
@@ -228,7 +228,7 @@ describe('SessionStore', () => {
     });
     const other = await kept.store.create();
     await kept.store.save(other.id, snapshotOf(tab()));
-    await kept.store.rename(other.id, 'Not written');
+    await kept.store.setName(other.id, 'Not written');
     expect(await readFile(join(kept.dir, `${id}.json`), 'utf8')).toBe(before);
     expect(await files(kept.dir)).toEqual([`${id}.json`]);
     await expect(kept.store.delete(id)).resolves.toEqual({ deleted: true });
@@ -242,7 +242,7 @@ describe('SessionStore', () => {
     const onlyB = await store.create();
     await store.save(onlyB.id, snapshotOf(tab(B)));
     const named = await store.create();
-    await store.rename(named.id, 'Keep me');
+    await store.setName(named.id, 'Keep me');
     await store.save(named.id, snapshotOf(tab(B)));
     await expect(store.deleteConnection(B)).resolves.toEqual({ tabs: 3, sessions: 3 });
     const reopened = open();
@@ -274,7 +274,7 @@ describe('SessionStore', () => {
     const { store, logger } = await makeStore();
     const { id } = await store.create();
     await store.save(id, snapshotOf(tab()));
-    await store.rename(id, 'Secret project name');
+    await store.setName(id, 'Secret project name');
     await store.deleteConnection(A);
     await store.delete(id);
     const logged = JSON.stringify(

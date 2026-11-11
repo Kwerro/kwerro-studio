@@ -32,6 +32,7 @@ import type { RestoreService } from '../transfer/restore-service';
 import type { JobRunner } from '../transfer/job-runner';
 import type { CrashStore } from '../crashes/crash-store';
 import type { UpdateService } from '../updates/update-service';
+import type { SessionStore } from '../sessions/session-store';
 import type { SettingsStore } from '../settings/settings-store';
 import type { Logger } from '../logger';
 import type { IpcHandler } from './create-handler';
@@ -54,6 +55,11 @@ export function createHandlers(deps: {
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
+  /** Named query sessions (not the live connections, which are `sessions`). */
+  querySessions: Pick<
+    SessionStore,
+    'list' | 'create' | 'open' | 'save' | 'setName' | 'delete' | 'deleteConnection'
+  >;
   updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<
@@ -168,6 +174,12 @@ export function createHandlers(deps: {
     'updates:install': (request) => deps.updates.install(request),
     'crashes:list': () => deps.crashes.list(),
     'crashes:delete': (request) => deps.crashes.delete(request),
+    'sessions:list': () => deps.querySessions.list(),
+    'sessions:create': () => deps.querySessions.create(),
+    'sessions:open': ({ id }) => deps.querySessions.open(id),
+    'sessions:save': ({ id, snapshot }) => deps.querySessions.save(id, snapshot),
+    'sessions:rename': ({ id, name }) => deps.querySessions.setName(id, name),
+    'sessions:delete': ({ id }) => deps.querySessions.delete(id),
     'connections:list': () => deps.connections.list(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);
@@ -186,6 +198,7 @@ export function createHandlers(deps: {
       await deps.queries.deleteConnection(id);
       await deps.pipelines.deleteConnection(id);
       await deps.shellHistory.forgetConnection(id);
+      await deps.querySessions.deleteConnection(id);
       return result;
     },
     'connections:test': (request) => deps.sessions.test(request),

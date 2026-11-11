@@ -27,6 +27,15 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     now: () => new Date('2026-01-01T00:00:00.000Z'),
     settings: { get: vi.fn(), set: vi.fn() },
     crashes: { list: vi.fn(), delete: vi.fn() },
+    querySessions: {
+      list: vi.fn(),
+      create: vi.fn(),
+      open: vi.fn(),
+      save: vi.fn(),
+      setName: vi.fn(),
+      delete: vi.fn(),
+      deleteConnection: vi.fn(() => Promise.resolve({ tabs: 0, sessions: 0 })),
+    },
     updates: { check: vi.fn(), download: vi.fn(), install: vi.fn() },
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
     passwordPrompts: { answer: vi.fn() },
@@ -272,6 +281,8 @@ describe('query history handlers', () => {
     expect(deps.queries.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
     expect(deps.pipelines.clearConnectionHistory).toHaveBeenCalledWith(connectionId);
     expect(deps.shellHistory.forgetConnection).toHaveBeenCalledTimes(1);
+    // History is not sessions: switching it off leaves the session tabs as they are.
+    expect(deps.querySessions.deleteConnection).not.toHaveBeenCalled();
 
     vi.mocked(deps.connections.delete).mockResolvedValue({ deleted: true });
     await handlers['connections:delete']({ id: connectionId });
@@ -279,6 +290,53 @@ describe('query history handlers', () => {
     expect(deps.pipelines.deleteConnection).toHaveBeenCalledWith(connectionId);
     expect(deps.shellHistory.forgetConnection).toHaveBeenCalledTimes(2);
     expect(deps.shellHistory.forgetConnection).toHaveBeenLastCalledWith(connectionId);
+    expect(deps.querySessions.deleteConnection).toHaveBeenCalledWith(connectionId);
+  });
+});
+
+describe('session handlers', () => {
+  const connectionId = '11111111-1111-4111-8111-111111111111';
+  const id = '33333333-3333-4333-8333-333333333333';
+  const shellTab = { kind: 'shell', connectionId, database: 'test', draft: 'db.stats()' } as const;
+  const snapshot = { tabs: [shellTab], activeTab: 0 };
+
+  it('pass each request to the session store', async () => {
+    const deps = makeDeps();
+    const handlers = createHandlers(deps);
+    await handlers['sessions:list'](undefined);
+    await handlers['sessions:create'](undefined);
+    await handlers['sessions:open']({ id });
+    await handlers['sessions:save']({ id, snapshot });
+    await handlers['sessions:rename']({ id, name: 'Reports' });
+    await handlers['sessions:delete']({ id });
+    expect(deps.querySessions.list).toHaveBeenCalled();
+    expect(deps.querySessions.create).toHaveBeenCalled();
+    expect(deps.querySessions.open).toHaveBeenCalledWith(id);
+    expect(deps.querySessions.save).toHaveBeenCalledWith(id, snapshot);
+    expect(deps.querySessions.setName).toHaveBeenCalledWith(id, 'Reports');
+    expect(deps.querySessions.delete).toHaveBeenCalledWith(id);
+  });
+
+  it('refuse a snapshot carrying more than a tab keeps, never logging it', async () => {
+    const logger = makeLogger();
+    const deps = makeDeps({ logger });
+    const save = createIpcHandler('sessions:save', createHandlers(deps)['sessions:save'], {
+      logger,
+      isTrustedSender: (url) => url === trusted.senderUrl,
+    });
+    const leaky = {
+      id,
+      snapshot: {
+        tabs: [{ ...shellTab, output: 'secret-output', uri: 'mongodb://u:p@h' }],
+        activeTab: 0,
+      },
+    };
+    await expect(save(trusted, leaky)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_REQUEST' },
+    });
+    expect(deps.querySessions.save).not.toHaveBeenCalled();
+    expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toMatch(/secret-output|u:p@h/);
   });
 });
 
