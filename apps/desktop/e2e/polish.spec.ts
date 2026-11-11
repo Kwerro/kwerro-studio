@@ -228,9 +228,17 @@ test('copies values, fields, keys, paths and documents in the tree, table and JS
   await openRowMenu(page, name);
   await page.getByRole('menuitem', { name: 'Add field…' }).click();
   const add = page.getByRole('dialog', { name: 'Add a field' });
-  await expect(add).toBeVisible();
-  await page.keyboard.press('Escape');
+  await add.getByRole('textbox', { name: 'Field name' }).fill('note');
+  await add.getByRole('textbox', { name: 'Value' }).fill('hi');
+  await add.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(add).toBeHidden();
+  // Staged in the same document, beside "name" (same level), not inside it.
+  const note = panel.getByRole('treeitem', { name: /^note hi/ });
+  await expect(note).toBeVisible();
+  await expect(note).toHaveAttribute('aria-level', (await name.getAttribute('aria-level'))!);
+  await openRowMenu(page, name);
+  await page.getByRole('menuitem', { name: 'Discard changes' }).click();
+  await expect(note).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'Table', exact: true }).click();
   await panel.getByRole('gridcell', { name: 'Bob' }).click({ button: 'right' });
