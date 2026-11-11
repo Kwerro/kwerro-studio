@@ -942,6 +942,17 @@ Two free features of section 4 that no milestone built yet; added on 2026-11-09 
 >   - An `_id` longer than 16 KB of Extended JSON is counted but not listed; it is in the export.
 >   - Not verified by hand on Windows and Linux, nor with screen readers: see [docs/manual-testing/sessions-compare.md](docs/manual-testing/sessions-compare.md).
 
+### Milestone 10.6: Visual fixes, duplicate tabs, copy menus, connection files
+Added on 2026-11-11 from a visual review of 10.5. Decisions approved on 2026-11-11: no new dependencies; new IPC `app:copy-text`, `connections:export`, `connections:import`; session tabs gain an optional `title`.
+
+- [ ] Drop-downs: the arrow keeps clear of the right border everywhere (one chevron drawn by the shared `Select`, padded on the right)
+- [ ] Add index: the field box and the kind drop-down sit side by side without the drop-down covering the field
+- [ ] Fields mode: the Options toggle sits right under the filter, at the size of the other controls, with the options it opens
+- [ ] A History button (clock icon) at the left of the filter, opening the same history as the History button below
+- [ ] Duplicate tab: right-click a collection or shell tab → Duplicate, named "<name> (duplicate)", kept and restored by sessions
+- [ ] Right-click on any field or value in the tree, table and JSON views: Copy value, Copy value as JSON, Copy field, Copy key, Copy path; Copy document; the edit actions with Add field; grouped with dividers
+- [ ] Connections: Export… and Import… in the sidebar menu, the command palette and the File menu, as Burrowly JSON (everything but secrets), MongoDB Compass JSON and a list of connection strings; passwords only when "Include passwords" is ticked, with a warning
+
 ### Milestone 11: Documentation site and website
 Moved out of Milestone 10 on 2026-11-09. Needs §12 #2 (trademark) and #6 (visual identity) settled first.
 

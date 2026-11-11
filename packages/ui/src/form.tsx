@@ -10,22 +10,31 @@ import {
 import { cn } from './cn';
 
 const control = cn(
-  'w-full rounded-md border border-control-border bg-bg px-2.5 text-sm text-text',
+  'rounded-md border border-control-border bg-bg px-2.5 text-sm text-text',
   'placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus',
   'disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger',
 );
 
+/**
+ * Controls fill their container unless the caller gives a width: `cn` does not
+ * merge classes, and `w-full` would otherwise win over e.g. `w-40`.
+ */
+const width = (className: string | undefined) =>
+  className && /(^|\s)w-/.test(className) ? 'shrink-0' : 'w-full';
+
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(control, 'h-9', className)} {...rest} />;
+  return <input className={cn(control, width(className), 'h-9', className)} {...rest} />;
 }
 
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(control, 'py-2 font-mono', className)} {...rest} />;
+  return (
+    <textarea className={cn(control, width(className), 'py-2 font-mono', className)} {...rest} />
+  );
 }
 
-/** A native select; takes a `ref`, e.g. to move focus to it. */
+/** A native select with its own chevron (`.bw-select`); takes a `ref`, e.g. to move focus to it. */
 export function Select({ className, ...rest }: ComponentProps<'select'>) {
-  return <select className={cn(control, 'h-9', className)} {...rest} />;
+  return <select className={cn(control, width(className), 'bw-select h-9', className)} {...rest} />;
 }
 
 export interface FieldControlProps {

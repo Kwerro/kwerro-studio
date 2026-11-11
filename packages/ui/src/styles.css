@@ -1,3 +1,29 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 @import './tokens.css';
+
+/*
+ * Drop-downs draw their own chevron, in the text colour, with room to the
+ * right border: the native arrow sits almost on the border. Forced colours
+ * (Windows contrast themes) get the system's own arrow back.
+ */
+.bw-select {
+  appearance: none;
+  padding-right: 1.75rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 0.9rem) 50%,
+    calc(100% - 0.6rem) 50%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+  .bw-select {
+    appearance: auto;
+    padding-right: 0.5rem;
+    background-image: none;
+  }
+}
