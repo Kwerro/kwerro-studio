@@ -8,6 +8,22 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Milestone 10.5, part 2: basic data compare.**
+  - **Compare collections…** (File menu, palette) or **Compare with…** on a collection in the
+    tree: two sides, each a collection, its tab's Fields query or its pipeline, on the same
+    connection or two. Documents are matched by `_id`.
+  - A compare tab shows the counts as it runs (with Stop), then what is only on the left, only on
+    the right, and changed, as a list worked by the keyboard. Choosing one reads both documents
+    again, side by side, with the fields that differ and whether they changed since.
+  - Number types count by default (1 and 1.0 differ, marked "another number type, same
+    value"); field order does not. Both are switches.
+  - **Export differences…** writes every difference with both documents as canonical Extended
+    JSON, to a file you choose.
+  - Compare only reads, streams both sides sorted by `_id` with no document limit (100,000
+    documents a side in about 0.4 s), runs as a job in the sidebar, and stops with no cursor left
+    on the server.
+  - New IPC: `compare:start`, `compare:result`, `compare:documents`, `compare:export`; push event
+    `compare:progress`; the job kind `compare`.
 - **Milestone 10.5, part 1: named sessions.**
   - **Sessions** keep the open tabs and what is typed in them (Fields queries, scripts,
     pipelines, shell inputs, sections and views; never results) as you work: about a second

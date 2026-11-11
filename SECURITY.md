@@ -251,6 +251,16 @@ impact, should be reported to those projects.
     for in the tab and used once unless the user saves it.
   - A session file that cannot be read is moved aside (never deleted) and counted in the picker.
     Settings → Sessions turns writing off and offers to delete the files kept.
+- **Data compare** (Milestone 10.5):
+  - Compare only reads. Both sides run as aggregations through `aggregateRead`, which refuses
+    `$out`, `$merge` and `$changeStream`; a side's pipeline is checked before anything is sent. An
+    integration test counts the commands a 100,000-document compare sends: aggregate, getMore and
+    killCursors only.
+  - Main keeps the first differences' `_id`s and changed field paths, never document values;
+    documents reach the window only when the user opens a difference. Logs hold states and counts.
+  - Stopping kills both cursors on the server. An export of differences is written by the data
+    host (canonical Extended JSON, readable by the user only, as `.partial` until complete) to a
+    file main asks for; the renderer never names a path.
 - **Updates** (Milestone 10), off until the user turns them on:
   - Checks go to GitHub Releases over HTTPS, daily when on or when the user asks. Nothing
     downloads or installs without a click; electron-updater never downloads, installs on quit

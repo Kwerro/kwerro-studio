@@ -904,19 +904,43 @@ Themes, keyboard shortcuts, a command palette, an accessibility pass, opt-in upd
 >   - Linux high-contrast themes are not followed; shortcuts can't be changed; menu items stay enabled when their command can't run (the palette greys them).
 >   - Not verified by hand with screen readers, nor on Windows and Linux; see [docs/manual-testing/polish-release.md](docs/manual-testing/polish-release.md).
 
-### Milestone 10.5: Sessions and basic data compare (sessions done 2026-11-11; compare in progress)
-Two free features of section 4 that no milestone built yet; added on 2026-11-09 so that a public 1.0 does not ship without them. Releases stay 0.x until this milestone is done.
+### Milestone 10.5: Sessions and basic data compare ✅ (completed 2026-11-11)
+Two free features of section 4 that no milestone built yet; added on 2026-11-09 so that a public 1.0 does not ship without them. The research and the decisions are in [docs/research/sessions-compare.md](docs/research/sessions-compare.md).
 
 - [x] Named query sessions: query windows autosaved to session files (`Unnamed-1`, `Unnamed-2`, …), a name per session, a session picker on start-up, and reconnecting to the connections a session's tabs used
-- [ ] Basic data compare: two collections (or two query results), documents matched by `_id`, with what was added, removed and changed
+- [x] Basic data compare: two collections (or two query results), documents matched by `_id`, with what was added, removed and changed
 
-> **Sessions notes (2026-11-11):** one file per session in `sessions/` (0600), the editors only
-> (never results), saved about a second after typing stops; the picker at start-up (or the last
-> session, or a new one); nothing connects until the user ticks and opens, and a password not
-> saved is asked for in the tab. Six new IPC channels (`sessions:*`), no new dependency, no CSP
-> change. Research: [docs/research/sessions-compare.md](docs/research/sessions-compare.md);
-> manual checklist: [docs/manual-testing/sessions-compare.md](docs/manual-testing/sessions-compare.md).
-> The full notes block comes with the compare part.
+> **Notes (2026-11-11):**
+> - **Decisions** (all approved in the plan, one at a time):
+>   - **Sessions:** one file per session, `sessions/<id>.json` (0600, folder 0700), holding the editors only, never results or result tabs; nothing runs or connects on opening. Query text is kept as written, like `queries.json`, under a new "Keep sessions" setting (on by default). Tabs name connections by id; deleting a connection removes its tabs. Start-up shows the picker (or, as Settings say, the last session or a new one); the picker's ticked connections connect on Open, and a password not saved is asked for in the tab.
+>   - **Compare:** both sides read as aggregations sorted by `_id` (simple collation, `allowDiskUse`) and merged in main as they stream, with no document limit. Types count by default (Int32 1 and Double 1.0 differ, marked "type only"), field order does not; both can be switched. The first 10,000 differences are kept as ids and paths, never values; opening one reads both documents again. Export runs the compare again through the data host. Compares are jobs of the new kind `compare`. A side is a collection, its tab's Fields query or a read-only pipeline, on any connection.
+> - **New dependencies:** none. No CSP or credential change.
+> - **New IPC:** `sessions:list`, `sessions:create`, `sessions:open`, `sessions:save`, `sessions:rename`, `sessions:delete`, `compare:start`, `compare:result`, `compare:documents`, `compare:export`; push event `compare:progress`. Additive: the job kind `compare`, the settings `sessions.keep` and `sessions.startup`. New commands: New session, Open session…, Rename session…, Delete session…, Compare collections….
+> - **Sessions facts.** Saved 1 s after typing stops, at most every 5 s while typing, and at once on blur and close; a crash loses about a second. An empty unnamed session is never written; new names take the lowest free number. A damaged file is moved aside and counted. Limits: 200 sessions, 100 tabs, 4 MB a file. Shells restored from a session wait for their connection; server tabs show the same Connect panel as collection tabs.
+> - **Compare facts.**
+>   - Burrowly's BSON order (`compareBson` in core) matches the server's for every type tried, numbers compared exactly across Int32, Int64, Double and Decimal128 (NaN lowest), strings by code point (UTF-8 order, not JavaScript's UTF-16 order), binary by length, then subtype, then bytes. Each side is checked against it as it streams: no `_id`, the same `_id` twice or one out of order stops the compare with a message instead of a wrong report.
+>   - Measured on macOS arm64: 100,000 documents a side (100 changed) in about 0.4 s, heap +10 to +22 MB.
+>   - Stopping kills both cursors on the server by id: after an abort the driver forgets a cursor's id without telling the server.
+>   - Arrays are compared position by position: a moved item shows as changes at each position.
+> - **Built differently from the plan:**
+>   - A window reload (development builds only) starts a new session without asking, rather than reopening the one shown: the E2E suite relies on a clean reload, and main never reloads a crashed renderer.
+>   - The session store's method is `setName`: the write guard rightly refuses any `.rename(…)` outside `main/edit`.
+>   - Main also drops, on every save, tabs of connections that no longer exist, so an autosave on its way during a deletion cannot bring them back.
+>   - `compare:export` answers `{ jobId: null }` when the Save dialog is cancelled; a compare's error is an IPC code or one of `NO_ID`, `DUPLICATE_ID`, `OUT_OF_ORDER`.
+>   - The sidebar lists running compares only; a finished compare lives in its tab, and its end is announced.
+>   - The E2E helpers moved to `apps/desktop/e2e/helpers.ts`; sessions have their own `e2e/sessions.spec.ts`, which restarts its own app.
+> - **Tests.**
+>   - Unit: the session store (modes, quarantine, limits, names, sessions off, a deleted connection, unknown connections, logs), snapshots and restore, autosave timing, the start-up choice, names; core's exact numbers, BSON order (a table of server orders and a seeded property test), field diffs; the compare side reader (no `_id`, duplicates, order, killing its cursor), side stages; the handlers.
+>   - Integration against real servers: a brute-force diff over 25 kinds of `_id`, queries and pipelines (a pipeline that writes refused before anything runs), two connections, a collection with a non-simple default collation, documents read again with what changed since, 100,000 documents a side within a heap budget sending only reads, Stop with no cursor left on the server, and the export (records, 0600, no file after Stop).
+>   - E2E (77): sessions across restarts (first run, autosave, the picker by the keyboard connecting only what is ticked, rename, new, open and delete, the last session only offering to connect, a password typed in the tab, a deleted connection's tabs), the accessibility checks on the picker and the rename dialog in both themes, and a compare set up, read, filtered and exported by the keyboard with nothing written.
+>   - Break proofs, each after a passing baseline: 7 for the session store, 2 for the handlers, 6 for snapshots and autosave, 5 in E2E for start-up, reconnecting and the delete note; 4 for core compare, 4 for the merge (order guard, killing cursors, the simple collation, the byte shortcut), 1 for the IPC shape, 2 in E2E for the compare tab, 2 for the export. One break was first counted caught for the wrong reason (it did not compile) and was run again correctly.
+> - **Releases and 1.0.** This milestone was the last feature gap before a public 1.0. 1.0 is now blocked only by §12 #2 (trademark clearance) and #6 (visual identity), and, for signed installers, by the credentials listed in [docs/releasing.md](docs/releasing.md).
+> - **Known limitations:**
+>   - Result tabs are not restored with a session: press Run again.
+>   - Menu items stay enabled when their command cannot run (Milestone 10's limitation); Rename and Delete session then do nothing.
+>   - Compare reads a view or a pipeline side in full on the server to sort it by `_id` (`allowDiskUse`); a view with its own collation may refuse the simple collation.
+>   - An `_id` longer than 16 KB of Extended JSON is counted but not listed; it is in the export.
+>   - Not verified by hand on Windows and Linux, nor with screen readers: see [docs/manual-testing/sessions-compare.md](docs/manual-testing/sessions-compare.md).
 
 ### Milestone 11: Documentation site and website
 Moved out of Milestone 10 on 2026-11-09. Needs §12 #2 (trademark) and #6 (visual identity) settled first.

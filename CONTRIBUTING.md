@@ -75,6 +75,10 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
   `packages/shared/src/sessions/session.ts` (strict schemas) and copied in
   `renderer/src/sessions/session-snapshot.ts`. Keep only what the user typed or chose: never
   results, documents, output or anything read from a server, and never connect or run on restore.
+- **Compare.** Order and equality live in `packages/core/src/compare`. `compareBson` must keep
+  matching the server's sort order: the integration test "matches a brute-force diff over every
+  kind of _id" fails when it does not, and the compare itself stops with `OUT_OF_ORDER` rather
+  than report wrong differences. Compare reads only through `aggregateRead`.
 - **New IPC channels** are added to `packages/shared/src/ipc/contract.ts` with Zod schemas for
   request and response, then implemented in `apps/desktop/src/main/ipc/handlers.ts` and exposed
   as a named function in the preload API. Never expose `ipcRenderer` itself.

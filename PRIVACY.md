@@ -47,6 +47,9 @@ A session never holds results, documents, connection strings or passwords: it na
 connection by an id only. Turning sessions off (Settings → Sessions) stops writing them and offers
 to delete those kept; deleting a connection removes its tabs from every session.
 
+A data compare keeps nothing on disk. An export of its differences is a file you choose, holding
+the documents that differ, readable by your account only.
+
 Logs hold operation names, error codes and counts only: never documents, queries, names of
 databases or collections, file paths, server messages or credentials.
 
