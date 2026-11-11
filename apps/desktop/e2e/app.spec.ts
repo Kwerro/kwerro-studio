@@ -4812,6 +4812,19 @@ test('compares two collections by the keyboard: counts, the differences and both
     await expect(list.getByRole('option')).toHaveCount(1);
     expect(await auditAccessibility(page)).toEqual([]);
 
+    // Every difference, with both documents, to a file main asks for.
+    const exportDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-compare-'));
+    const exported = join(exportDir, 'differences.json');
+    try {
+      await answerSaveDialog(exported);
+      await press(page.getByRole('button', { name: 'Export differences…' }));
+      await expect(page.getByTestId('compare-export-status')).toHaveText('Exported 3 differences.');
+      const records = JSON.parse(readFileSync(exported, 'utf8')) as { status: string }[];
+      expect(records.map((record) => record.status)).toEqual(['changed', 'removed', 'added']);
+    } finally {
+      rmSync(exportDir, { recursive: true, force: true });
+    }
+
     // Compare only read: nothing changed on either side.
     expect(await db.collection('leftside').countDocuments()).toBe(3);
     expect(await db.collection<{ _id: number }>('rightside').findOne({ _id: 2 })).toMatchObject({

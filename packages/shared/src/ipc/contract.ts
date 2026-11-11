@@ -7,6 +7,8 @@ import { SettingsPatchSchema, SettingsSchema } from '../app/settings';
 import {
   CompareDocumentsRequestSchema,
   CompareDocumentsResponseSchema,
+  CompareExportRequestSchema,
+  CompareExportResponseSchema,
   CompareProgressSchema,
   CompareResultRequestSchema,
   CompareResultResponseSchema,
@@ -371,6 +373,10 @@ export const ipcContract = {
   'compare:documents': {
     request: CompareDocumentsRequestSchema,
     response: CompareDocumentsResponseSchema,
+  },
+  'compare:export': {
+    request: CompareExportRequestSchema,
+    response: CompareExportResponseSchema,
   },
   'connections:list': {
     request: z.undefined(),

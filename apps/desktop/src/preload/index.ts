@@ -75,6 +75,7 @@ const api: BurrowlyApi = {
     start: (request) => invoke('compare:start', request),
     result: (request) => invoke('compare:result', request),
     documents: (request) => invoke('compare:documents', request),
+    export: (request) => invoke('compare:export', request),
     onProgress: (listener) => subscribe('compare:progress', listener),
   },
   connections: {

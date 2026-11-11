@@ -61,7 +61,7 @@ export function createHandlers(deps: {
     SessionStore,
     'list' | 'create' | 'open' | 'save' | 'setName' | 'delete' | 'deleteConnection'
   >;
-  compare: Pick<CompareService, 'start' | 'result' | 'documents'>;
+  compare: Pick<CompareService, 'start' | 'result' | 'documents' | 'export'>;
   updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
   sessions: Pick<
@@ -185,6 +185,7 @@ export function createHandlers(deps: {
     'compare:start': (request) => deps.compare.start(request),
     'compare:result': (request) => deps.compare.result(request),
     'compare:documents': ({ compareId, id }) => deps.compare.documents(compareId, id),
+    'compare:export': ({ compareId }) => deps.compare.export(compareId),
     'connections:list': () => deps.connections.list(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);

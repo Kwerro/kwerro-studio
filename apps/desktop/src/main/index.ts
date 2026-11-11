@@ -51,6 +51,7 @@ import {
 import {
   codeDialogOptions,
   dumpDialogOptions,
+  compareDialogOptions,
   exportDialogOptions,
   gridfsDialogOptions,
 } from './save-file';
@@ -323,6 +324,15 @@ if (!app.requestSingleInstanceLock()) {
       jobs,
       logger,
       send: (summary) => sendEvent('compare:progress', summary),
+      fork: forkDataHost,
+      saveFile: async (name) => {
+        const options = compareDialogOptions(name, app.getPath('downloads'));
+        const parent = BrowserWindow.getFocusedWindow();
+        const result = parent
+          ? await dialog.showSaveDialog(parent, options)
+          : await dialog.showSaveDialog(options);
+        return result.canceled ? null : (result.filePath ?? null);
+      },
     });
     const exporter = new Exporter({
       fork: forkDataHost,

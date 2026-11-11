@@ -128,6 +128,7 @@ export function CompareTabView({ tab }: { tab: CompareTab }) {
                   ? t('compare.failed')
                   : t('compare.done', { counts: countsText(summary) })}
         </p>
+        {summary && summary.state === 'succeeded' && <ExportButton compareId={tab.compareId} />}
         {running && entry && (
           <Button
             size="sm"
@@ -354,5 +355,94 @@ function DifferenceDetail({ compareId, entry }: { compareId: string; entry: Comp
         </div>
       )}
     </div>
+  );
+}
+
+/** What an export of differences is doing, followed through its job. */
+type ExportState =
+  | { kind: 'idle' }
+  | { kind: 'running'; jobId: string; read: number }
+  | { kind: 'done'; written: number }
+  | { kind: 'failed'; message: string };
+
+/**
+ * Runs the compare again, writing every difference with both documents to a
+ * file main asks for (canonical Extended JSON). Its progress is its job's.
+ */
+function ExportButton({ compareId }: { compareId: string }) {
+  const [state, setState] = useState<ExportState>({ kind: 'idle' });
+  const jobId = state.kind === 'running' ? state.jobId : null;
+
+  useEffect(() => {
+    if (!jobId) return;
+    return window.burrowly.jobs.onProgress((job) => {
+      if (job.jobId !== jobId) return;
+      if (job.state === 'running' || job.state === 'cancelling') {
+        setState({ kind: 'running', jobId, read: job.documents });
+        return;
+      }
+      void window.burrowly.jobs
+        .result({ jobId })
+        .then(({ job: ended, report }) =>
+          setState(
+            ended.state === 'succeeded'
+              ? { kind: 'done', written: report?.written ?? 0 }
+              : {
+                  kind: 'failed',
+                  message:
+                    report?.message ??
+                    t(
+                      ended.state === 'cancelled'
+                        ? 'compare.exportStopped'
+                        : 'compare.exportFailed',
+                    ),
+                },
+          ),
+        )
+        .catch((error: unknown) => setState({ kind: 'failed', message: errorMessage(error) }));
+    });
+  }, [jobId]);
+
+  return (
+    <>
+      {state.kind === 'running' ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            void window.burrowly.jobs.cancel({ jobId: state.jobId }).catch(() => undefined)
+          }
+        >
+          {t('compare.exportStop')}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            void window.burrowly.compare
+              .export({ compareId })
+              .then(({ jobId: started }) => {
+                if (started) setState({ kind: 'running', jobId: started, read: 0 });
+              })
+              .catch((error: unknown) => setState({ kind: 'failed', message: errorMessage(error) }))
+          }
+        >
+          {t('compare.export')}
+        </Button>
+      )}
+      <span role="status" className="text-sm text-muted" data-testid="compare-export-status">
+        {state.kind === 'running'
+          ? t('compare.exporting', { read: formatCount(state.read) })
+          : state.kind === 'done'
+            ? t('compare.exported', { count: formatCount(state.written) })
+            : ''}
+      </span>
+      {state.kind === 'failed' && (
+        <span role="alert" className="text-sm text-danger">
+          {state.message}
+        </span>
+      )}
+    </>
   );
 }

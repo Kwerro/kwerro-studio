@@ -7,6 +7,8 @@ import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '
 import type {
   CompareDocumentsRequest,
   CompareDocumentsResponse,
+  CompareExportRequest,
+  CompareExportResponse,
   CompareProgress,
   CompareResultRequest,
   CompareResultResponse,
@@ -267,6 +269,8 @@ export interface BurrowlyApi {
     result(request: CompareResultRequest): Promise<CompareResultResponse>;
     /** Both sides' document of one `_id`, read again now. */
     documents(request: CompareDocumentsRequest): Promise<CompareDocumentsResponse>;
+    /** Runs the compare again, writing every difference to a file main asks for; a job. */
+    export(request: CompareExportRequest): Promise<CompareExportResponse>;
     onProgress(listener: (progress: CompareProgress) => void): () => void;
   };
   connections: {

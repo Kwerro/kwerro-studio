@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   Binary,
   Decimal128,
@@ -31,6 +34,7 @@ import type {
 import { makeLogger } from '../connections/test-helpers';
 import { startMongod } from '../test-mongod';
 import { JobRunner } from '../transfer/job-runner';
+import { forkTestDataHost } from '../transfer/test-data-host';
 import { CompareService } from './compare-service';
 
 /*
@@ -69,7 +73,9 @@ afterAll(async () => {
   await Promise.all([serverA?.stop(), serverB?.stop()]);
 });
 
-function makeService() {
+function makeService(
+  saveFile: (name: string) => Promise<string | null> = () => Promise.resolve(null),
+) {
   const logger = makeLogger();
   const jobs = new JobRunner({ logger, send: () => undefined });
   const finished = new Map<string, (summary: CompareSummary) => void>();
@@ -78,6 +84,8 @@ function makeService() {
     sessions: { client: (id) => (id === A ? clientA : id === B ? clientB : undefined) },
     jobs,
     logger,
+    fork: forkTestDataHost,
+    saveFile,
     send: (summary) => {
       progress.push(summary);
       if (summary.state !== 'running') finished.get(summary.compareId)?.(summary);
@@ -351,4 +359,62 @@ describe('CompareService', () => {
     expect(summary.state).toBe('cancelled');
     await vi.waitFor(async () => expect(await openCursors()).toBe(baseline), { timeout: 10_000 });
   }, 60_000);
+
+  it('exports every difference with both documents, and leaves no file when stopped', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'burrowly-compare-'));
+    try {
+      const file = join(dir, 'differences.json');
+      const { service, compare, jobs, progress } = makeService(() => Promise.resolve(file));
+      const run = compare(side('mixedL'), side('mixedR'));
+      const summary = await run.done;
+      const sent = progress.length;
+      const { jobId } = await service.export(run.compareId);
+      expect(jobId).not.toBeNull();
+      await vi.waitFor(() =>
+        expect(jobs.list().find((job) => job.jobId === jobId)?.state).toBe('succeeded'),
+      );
+      // The export's progress is its job's: the compare's own summary does not change.
+      expect(progress.length).toBe(sent);
+      const text = await readFile(file, 'utf8');
+      const records = JSON.parse(text) as { status: string; left?: unknown; right?: unknown }[];
+      const { added, removed, changed } = summary.counts;
+      expect(records).toHaveLength(added + removed + changed);
+      expect(
+        records.filter((record) => record.status === 'changed').every((r) => r.left && r.right),
+      ).toBe(true);
+      expect(
+        records.filter((record) => record.status === 'removed').every((r) => r.left && !r.right),
+      ).toBe(true);
+      expect(text).toContain('"$numberInt"');
+      if (process.platform !== 'win32') expect((await stat(file)).mode & 0o777).toBe(0o600);
+
+      // Stopped midway: no file, partial or not.
+      const big = join(dir, 'big.json');
+      const second = makeService(() => Promise.resolve(big));
+      const bigRun = second.compare(side('bigL'), side('bigR'));
+      await bigRun.done;
+      const started = await second.service.export(bigRun.compareId);
+      await vi.waitFor(() =>
+        expect(
+          second.jobs.list().find((job) => job.jobId === started.jobId)?.documents,
+        ).toBeGreaterThan(0),
+      );
+      second.jobs.cancel(started.jobId!);
+      await vi.waitFor(() =>
+        expect(second.jobs.list().find((job) => job.jobId === started.jobId)?.state).toBe(
+          'cancelled',
+        ),
+      );
+      expect((await readdir(dir)).filter((name) => name.startsWith('big'))).toEqual([]);
+
+      // Cancelling the Save dialog starts nothing.
+      const none = makeService();
+      const quick = none.compare(side('shared'), side('shared', {}, B));
+      await quick.done;
+      await expect(none.service.export(quick.compareId)).resolves.toEqual({ jobId: null });
+      expect(none.jobs.list()).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

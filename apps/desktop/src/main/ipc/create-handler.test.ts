@@ -36,7 +36,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       delete: vi.fn(),
       deleteConnection: vi.fn(() => Promise.resolve({ tabs: 0, sessions: 0 })),
     },
-    compare: { start: vi.fn(), result: vi.fn(), documents: vi.fn() },
+    compare: { start: vi.fn(), result: vi.fn(), documents: vi.fn(), export: vi.fn() },
     updates: { check: vi.fn(), download: vi.fn(), install: vi.fn() },
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
     passwordPrompts: { answer: vi.fn() },
@@ -543,6 +543,8 @@ describe('compare handlers', () => {
     await handlers['compare:start'](request);
     await handlers['compare:result']({ compareId, offset: 0, limit: 10 });
     await handlers['compare:documents']({ compareId, id: '{"$numberInt":"1"}' });
+    await handlers['compare:export']({ compareId });
+    expect(deps.compare.export).toHaveBeenCalledWith(compareId);
     expect(deps.compare.start).toHaveBeenCalledWith(request);
     expect(deps.compare.result).toHaveBeenCalledWith({ compareId, offset: 0, limit: 10 });
     expect(deps.compare.documents).toHaveBeenCalledWith(compareId, '{"$numberInt":"1"}');

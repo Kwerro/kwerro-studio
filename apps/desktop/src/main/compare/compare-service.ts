@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { rename, rm } from 'node:fs/promises';
 import type { AggregationCursor, Document, Long, MongoClient } from 'mongodb';
 import {
+  BatchPacker,
   compareBson,
   compareDocuments,
   decodeBsonDocument,
+  encodeBsonDocument,
   fieldOf,
   parseCanonical,
   toExtendedJsonText,
@@ -18,6 +21,7 @@ import {
   COMPARE_KEPT_MAX,
   COMPARES_RUNNING_MAX,
   emptyCompareCounts,
+  ExportTaskSummarySchema,
   type CompareCounts,
   type CompareDocumentsResponse,
   type CompareEntry,
@@ -37,6 +41,7 @@ import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { queryDocument } from '../query/query-documents';
 import { toDriverValue } from '../query/to-driver';
+import { DataHostError, DataHostProcess, type DataChild } from '../transfer/data-host-process';
 import { EMPTY_JOB_REPORT, type JobRunner } from '../transfer/job-runner';
 
 /*
@@ -64,6 +69,51 @@ export interface CompareServiceOptions {
   send: (summary: CompareSummary) => void;
   maxTimeMs?: number;
   now?: () => number;
+  /** Starts a data host, which writes an export's file (main never writes it itself). */
+  fork?: () => DataChild;
+  /** Shows the Save dialog for an export of differences; null when cancelled. */
+  saveFile?: (name: string) => Promise<string | null>;
+}
+
+/** A difference as the export file holds it, with both documents as they were read. */
+type Difference = {
+  status: CompareStatus;
+  id: BsonValue;
+  left?: BsonDocument;
+  right?: BsonDocument;
+  changes: FieldChange[];
+};
+
+const text = (value: string): BsonValue => ({ type: 'string', value });
+
+/** One record of the export: `{ _id, status, left?, right?, changes? }`. */
+export function differenceRecord({ status, id, left, right, changes }: Difference): BsonDocument {
+  return {
+    type: 'document',
+    fields: [
+      ['_id', id],
+      ['status', text(status)],
+      ...(left ? ([['left', left]] as [string, BsonValue][]) : []),
+      ...(right ? ([['right', right]] as [string, BsonValue][]) : []),
+      ...(changes.length > 0
+        ? ([
+            [
+              'changes',
+              {
+                type: 'array',
+                items: changes.map((change): BsonValue => ({
+                  type: 'document',
+                  fields: [
+                    ['path', { type: 'array', items: change.path.map(text) }],
+                    ['change', text(change.change)],
+                  ],
+                })),
+              },
+            ],
+          ] as [string, BsonValue][])
+        : []),
+    ],
+  };
 }
 
 /** A difference kept: the `_id` and, when changed, the paths that differ. */
@@ -79,6 +129,8 @@ interface Run {
   kept: Kept[];
   error: CompareSummary['error'];
   lastSent: number;
+  /** An export's run: its progress shows through its job, not as the compare's. */
+  silent?: boolean;
 }
 
 /** A side's document as read: its bytes, its `_id` and (once needed) the whole of it. */
@@ -305,6 +357,125 @@ export class CompareService {
     };
   }
 
+  /**
+   * Runs a compare again, writing every difference (not only those kept)
+   * with both documents to a file the user picks. The data host writes it
+   * as canonical Extended JSON, readable by the user only; a stopped or
+   * failed export leaves no file. Resolves null when the user cancels.
+   */
+  async export(compareId: string): Promise<{ jobId: string | null }> {
+    const known = this.run(compareId);
+    const { fork, saveFile } = this.options;
+    if (!fork || !saveFile) throw new UserFacingError('UNAVAILABLE', 'Export is not available.');
+    const { left, right } = known.request;
+    const stages = { left: sideStages(left), right: sideStages(right) };
+    const clients = { left: this.client(left), right: this.client(right) };
+    const path = await saveFile(`${left.collection}-${right.collection}-differences`);
+    if (path === null) return { jobId: null };
+    const run: Run = {
+      request: known.request,
+      jobId: '',
+      state: 'running',
+      counts: { ...emptyCompareCounts },
+      kept: [],
+      error: null,
+      lastSent: 0,
+      silent: true,
+    };
+    const job = this.options.jobs.start(
+      {
+        kind: 'compare',
+        connectionId: left.connectionId,
+        database: left.database,
+        collection: left.collection,
+      },
+      async (control) => {
+        const written = await this.writeDifferences(
+          fork,
+          path,
+          run,
+          clients,
+          stages,
+          control.signal,
+          (documents) => control.progress({ documents, bytes: 0 }),
+        );
+        return { ...EMPTY_JOB_REPORT, written };
+      },
+    );
+    this.options.logger.info('compare.export_started');
+    return { jobId: job.jobId };
+  }
+
+  private async writeDifferences(
+    fork: () => DataChild,
+    path: string,
+    run: Run,
+    clients: { left: MongoClient; right: MongoClient },
+    stages: { left: Document[]; right: Document[] },
+    signal: AbortSignal,
+    onRead: (documents: number) => void,
+  ): Promise<number> {
+    const partial = `${path}.partial`;
+    const rows = `${path}.rows.partial`;
+    let host: DataHostProcess;
+    try {
+      host = await DataHostProcess.start({ fork, logger: this.options.logger });
+    } catch {
+      throw new UserFacingError('UNAVAILABLE', 'The export could not start. Try again.');
+    }
+    const outcome = host.run(
+      'export',
+      {
+        path: partial,
+        rowsPath: rows,
+        format: 'json',
+        jsonMode: 'canonical',
+        formulaProtection: false,
+        fields: [],
+      },
+      ExportTaskSummarySchema,
+      {},
+    );
+    const stop = () => host.cancel();
+    signal.addEventListener('abort', stop, { once: true });
+    const packer = new BatchPacker();
+    let written = 0;
+    try {
+      // The merge's own errors end up in run.error; a host that ended says why in its outcome.
+      await this.merge(run, clients, stages, signal, onRead, async (difference) => {
+        written += 1;
+        for (const batch of packer.add(encodeBsonDocument(differenceRecord(difference)))) {
+          await host.send(batch);
+        }
+      });
+      if (run.state !== 'succeeded') {
+        host.cancel();
+        await outcome;
+        signal.throwIfAborted();
+        throw new UserFacingError('DATABASE_ERROR', run.error?.message ?? 'The compare stopped.');
+      }
+      const last = packer.flush();
+      if (last) await host.send(last);
+      host.endBatches();
+      const ended = await outcome;
+      if (ended.kind !== 'done') {
+        throw new UserFacingError('INTERNAL', 'The file could not be written. No file was kept.');
+      }
+      await rename(partial, path);
+      this.options.logger.info('compare.exported', { differences: written });
+      return written;
+    } catch (error: unknown) {
+      if (!(error instanceof DataHostError) && !(error instanceof UserFacingError)) host.cancel();
+      await rm(partial, { force: true }).catch(() => undefined);
+      throw error instanceof DataHostError
+        ? new UserFacingError('INTERNAL', 'The export stopped unexpectedly. No file was kept.')
+        : error;
+    } finally {
+      signal.removeEventListener('abort', stop);
+      await rm(rows, { force: true }).catch(() => undefined);
+    }
+  }
+
   private run(compareId: string): Run {
     const run = this.runs.get(compareId);
     if (!run)
@@ -363,6 +534,7 @@ export class CompareService {
     stages: { left: Document[]; right: Document[] },
     signal: AbortSignal,
     onRead: (documents: number) => void,
+    onDifference?: (difference: Difference) => Promise<void>,
   ): Promise<void> {
     const { left: leftSide, right: rightSide, options } = run.request;
     const compareOptions: CompareOptions = options;
@@ -394,11 +566,23 @@ export class CompareService {
         if (order < 0 && left) {
           counts.removed += 1;
           keep({ key: left.id, status: 'removed', changes: [], more: 0 });
+          await onDifference?.({
+            status: 'removed',
+            id: left.id,
+            left: left.document,
+            changes: [],
+          });
           left = await leftReader.next();
           if (left) counts.left += 1;
         } else if (order > 0 && right) {
           counts.added += 1;
           keep({ key: right.id, status: 'added', changes: [], more: 0 });
+          await onDifference?.({
+            status: 'added',
+            id: right.id,
+            right: right.document,
+            changes: [],
+          });
           right = await rightReader.next();
           if (right) counts.right += 1;
         } else if (left && right) {
@@ -411,6 +595,13 @@ export class CompareService {
           } else {
             counts.changed += 1;
             keep({ key: left.id, status: 'changed', changes: diff.changes, more: diff.more });
+            await onDifference?.({
+              status: 'changed',
+              id: left.id,
+              left: left.document,
+              right: right.document,
+              changes: diff.changes,
+            });
           }
           left = await leftReader.next();
           right = await rightReader.next();
@@ -469,6 +660,7 @@ export class CompareService {
 
   private send(run: Run): void {
     run.lastSent = this.now();
+    if (run.silent) return;
     this.options.send(this.summary(run.request.compareId, run));
   }
 
