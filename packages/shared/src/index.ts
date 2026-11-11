@@ -15,3 +15,4 @@ export * from './shell/sensitive-input';
 export * from './transfer';
 export * from './ops';
 export * from './sessions';
+export * from './compare';

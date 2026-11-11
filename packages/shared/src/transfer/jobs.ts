@@ -13,6 +13,7 @@ export const jobKinds = [
   'restore',
   'gridfsUpload',
   'gridfsDownload',
+  'compare',
 ] as const;
 export type JobKind = (typeof jobKinds)[number];
 
