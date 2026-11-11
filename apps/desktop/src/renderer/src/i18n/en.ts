@@ -1984,6 +1984,11 @@ export const en = {
   'delete.title': 'Delete “{name}”?',
   'delete.body':
     'This removes the connection and its saved passwords from this computer. It cannot be undone.',
+  'delete.sessionTab': 'One tab in a saved session uses it; that tab is removed too.',
+  'delete.sessionTabsOneSession':
+    '{tabs} tabs in a saved session use it; those tabs are removed too.',
+  'delete.sessionTabs':
+    '{tabs} tabs in {sessions} saved sessions use it; those tabs are removed too.',
   'delete.confirm': 'Delete',
   'delete.cancel': 'Cancel',
 

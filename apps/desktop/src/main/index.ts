@@ -232,13 +232,6 @@ if (!app.requestSingleInstanceLock()) {
         arch: process.arch,
       },
     });
-    // Named query sessions, one file each; they hold query text as typed, so readable
-    // by the user only, and nothing is written while the user keeps them off.
-    const querySessions = new SessionStore({
-      dir: join(userData, 'sessions'),
-      logger,
-      keeps: async () => (await settings.get()).sessions.keep,
-    });
     app.on('render-process-gone', (_event, _contents, { reason, exitCode }) => {
       if (isCrash(reason)) {
         void crashes.record({ process: 'renderer', reason: crashReason(reason), exitCode });
@@ -279,6 +272,15 @@ if (!app.requestSingleInstanceLock()) {
       file: join(userData, 'connections.json'),
       secrets,
       logger,
+    });
+    // Named query sessions, one file each; they hold query text as typed, so readable
+    // by the user only, and nothing is written while the user keeps them off.
+    const querySessions = new SessionStore({
+      dir: join(userData, 'sessions'),
+      logger,
+      keeps: async () => (await settings.get()).sessions.keep,
+      connectionIds: async () =>
+        new Set((await connections.list()).connections.map((stored) => stored.profile.id)),
     });
     const sendEvent = createEventSender(() => mainWindows().map((window) => window.webContents), {
       logger,

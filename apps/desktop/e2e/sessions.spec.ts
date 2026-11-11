@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BurrowlyApi } from '@burrowly/shared';
@@ -95,6 +103,8 @@ test.beforeAll(async () => {
     .collection('alpha')
     .insertMany([{ n: 1 }, { n: 2 }]);
   await seed.db('sess').collection('beta').insertOne({ n: 3 });
+  // A user, so a connection can need a password the app has not saved.
+  await seed.db('admin').command({ createUser: 'sess-user', pwd: 'sess-pass', roles: ['root'] });
   await seed.close();
 });
 
@@ -240,4 +250,110 @@ test('reopens the last session when asked, and only offers to connect', async ()
   await expect.poll(async () => (await connectedIds(page)).length).toBe(1);
   await expect(offer).toBeHidden();
   await setStartUp(page, 'picker');
+});
+
+test('asks in the tab for a password not saved, and removes a deleted connection’s tabs', async () => {
+  let page = await app!.firstWindow();
+  const port = Number(new URL(mongod.getUri()).port);
+  const connectionId = await page.evaluate(async (port) => {
+    const saved = await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.save({
+      profile: {
+        name: 'Needs password',
+        folder: '',
+        color: 'none',
+        readOnly: false,
+        editorMode: 'form',
+        connection: {
+          scheme: 'mongodb',
+          hosts: [{ host: '127.0.0.1', port }],
+          auth: { mechanism: 'DEFAULT', username: 'sess-user' },
+          tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
+          options: [],
+        },
+      },
+      secrets: {},
+    });
+    return saved.profile.id;
+  }, port);
+
+  // A session an earlier run left, with a tab on that connection and a filter typed.
+  const sessionId = 'eeeeeeee-0000-4000-8000-000000000001';
+  mkdirSync(sessionsDir, { recursive: true });
+  writeFileSync(
+    join(sessionsDir, `${sessionId}.json`),
+    JSON.stringify({
+      version: 1,
+      id: sessionId,
+      name: 'Locked',
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+      openedAt: '2099-01-01T00:00:00.000Z',
+      snapshot: {
+        tabs: [
+          {
+            kind: 'collection',
+            connectionId,
+            database: 'sess',
+            collection: 'alpha',
+            type: 'collection',
+            editorMode: 'fields',
+            draft: { filter: '{ n: 1 }', projection: '', sort: '', skip: 0, limit: 0 },
+            script: '',
+            optionsOpen: false,
+            section: 'documents',
+            view: 'tree',
+            jsonMode: 'relaxed',
+            pageSize: 50,
+            pipeline: { mode: 'builder', stages: [], raw: '[]', sampleInput: false },
+          },
+        ],
+        activeTab: 0,
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  page = await launch();
+  const picker = page.getByRole('dialog', { name: 'Sessions' });
+  const list = picker.getByRole('listbox', { name: 'Sessions' });
+  await expect(list).toBeFocused();
+  await expect(list.getByRole('option', { name: /Locked/ })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(picker.getByRole('checkbox', { name: 'Needs password' })).toBeChecked();
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeHidden();
+
+  // No dialog: the tab itself asks, and the password is used once, not saved.
+  const panel = page.getByRole('tabpanel');
+  await expect(panel).toContainText('needs a password that is not saved');
+  const password = panel.getByLabel('Enter the password for this connection');
+  await password.focus();
+  await expect(password).toBeFocused();
+  await page.keyboard.type('sess-pass');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await connectedIds(page)).includes(connectionId)).toBe(true);
+  await expect.poll(async () => editorText(await queryEditor(panel, 'Filter'))).toBe('{ n: 1 }');
+  const listed = await page.evaluate(() =>
+    (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.list(),
+  );
+  expect(
+    listed.connections.find((stored) => stored.profile.id === connectionId)?.savedSecrets.password,
+  ).toBeFalsy();
+  expect(sessionFiles().join('')).not.toContain('sess-pass');
+
+  // Deleting the connection says what goes with it, and takes its tabs out of the session.
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await press(tree.getByRole('treeitem', { name: /Needs password/ }));
+  await expect(page.getByRole('heading', { level: 2, name: 'Needs password' })).toBeVisible();
+  await press(page.getByRole('button', { name: 'More actions' }));
+  await page.getByRole('menuitem', { name: 'Delete' }).press('Enter');
+  const confirm = page.getByRole('alertdialog');
+  await expect(confirm).toContainText('One tab in a saved session uses it');
+  await press(confirm.getByRole('button', { name: 'Delete' }));
+  await expect(page.getByRole('tab', { name: /alpha/ })).toHaveCount(0);
+  await expect.poll(() => sessionFiles().filter((text) => text.includes(connectionId))).toEqual([]);
+  // A named session stays, without the tab.
+  expect(sessionFiles().join('')).toContain('"name": "Locked"');
 });

@@ -259,6 +259,23 @@ describe('SessionStore', () => {
     await expect(reopened.deleteConnection(B)).resolves.toEqual({ tabs: 0, sessions: 0 });
   });
 
+  it('never writes tabs of a connection that no longer exists', async () => {
+    const dir = join(await tempDir(), 'sessions');
+    const store = new SessionStore({
+      dir,
+      logger: makeLogger(),
+      keeps: () => Promise.resolve(true),
+      connectionIds: () => Promise.resolve(new Set([A])),
+    });
+    const { id } = await store.create();
+    await store.save(id, { tabs: [tab(B), tab(A), tab(B, 'users')], activeTab: 1 });
+    const { session } = await store.open(id);
+    expect(session.snapshot).toEqual({ tabs: [tab(A)], activeTab: 0 });
+    // Only tabs of deleted connections: nothing to keep, so an unnamed session is not written.
+    const other = await store.create();
+    await expect(store.save(other.id, snapshotOf(tab(B)))).resolves.toEqual({ updatedAt: null });
+  });
+
   it('runs saves one at a time, so the last one wins', async () => {
     const { store, open } = await makeStore();
     const { id } = await store.create();

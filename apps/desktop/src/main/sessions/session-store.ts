@@ -28,6 +28,11 @@ export interface SessionStoreOptions {
   logger: Logger;
   /** Whether the user keeps sessions (Settings); when not, nothing is written. */
   keeps: () => Promise<boolean>;
+  /**
+   * The saved connections' ids. Tabs of any other connection (one deleted
+   * while a save was on its way) are never written.
+   */
+  connectionIds?: () => Promise<ReadonlySet<string>>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -131,8 +136,9 @@ export class SessionStore {
   }
 
   /** Keeps a session's tabs. Resolves when it was written, or null when nothing was. */
-  save(id: string, snapshot: SessionSnapshot): Promise<{ updatedAt: string | null }> {
+  save(id: string, given: SessionSnapshot): Promise<{ updatedAt: string | null }> {
     return this.serialised(async () => {
+      const snapshot = await this.withKnownConnections(given);
       const sessions = await this.load();
       const session = sessions.get(id);
       const pending = this.pending?.id === id ? this.pending : undefined;
@@ -237,6 +243,16 @@ export class SessionStore {
         this.options.logger.info('sessions.connection_removed', { tabs, sessions: changed });
       return { tabs, sessions: changed };
     });
+  }
+
+  private async withKnownConnections(snapshot: SessionSnapshot): Promise<SessionSnapshot> {
+    const known = await this.options.connectionIds?.();
+    if (!known) return snapshot;
+    let kept = snapshot;
+    for (const tab of snapshot.tabs) {
+      if (!known.has(tab.connectionId)) kept = withoutConnection(kept, tab.connectionId);
+    }
+    return kept;
   }
 
   private serialised<R>(task: () => Promise<R>): Promise<R> {

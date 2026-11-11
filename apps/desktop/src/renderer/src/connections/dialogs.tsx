@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { ConfirmDialog } from '@burrowly/ui';
 import { useBrowseUi } from '../browse/store';
+import { useSessionList } from '../sessions/session-queries';
 import { t } from '../i18n';
 import { ConnectionEditor } from './editor/connection-editor';
 import { duplicateState, editorStateFrom, newEditorState } from './editor-model';
@@ -47,6 +48,20 @@ export function ConnectionEditorHost() {
   );
 }
 
+/** How many tabs, in how many kept sessions, use a connection. */
+function useSessionTabsOf(connectionId: string | null): { tabs: number; sessions: number } {
+  const { data } = useSessionList(connectionId !== null);
+  let tabs = 0;
+  let sessions = 0;
+  for (const session of data?.sessions ?? []) {
+    const used = session.connections.find((entry) => entry.connectionId === connectionId)?.tabs;
+    if (!used) continue;
+    tabs += used;
+    sessions += 1;
+  }
+  return { tabs, sessions };
+}
+
 export function DeleteConnectionDialog() {
   const deletingId = useConnectionsUi((ui) => ui.deletingId);
   const askDelete = useConnectionsUi((ui) => ui.askDelete);
@@ -54,13 +69,25 @@ export function DeleteConnectionDialog() {
   const { data } = useConnectionList();
   const remove = useDeleteConnection();
   const stored = data?.connections.find((c) => c.profile.id === deletingId);
+  const inSessions = useSessionTabsOf(deletingId);
 
   return (
     <ConfirmDialog
       open={stored !== undefined}
       onOpenChange={(open) => !open && askDelete(null)}
       title={t('delete.title', { name: stored?.profile.name ?? '' })}
-      description={t('delete.body')}
+      description={
+        inSessions.tabs > 0
+          ? `${t('delete.body')} ${t(
+              inSessions.tabs === 1
+                ? 'delete.sessionTab'
+                : inSessions.sessions === 1
+                  ? 'delete.sessionTabsOneSession'
+                  : 'delete.sessionTabs',
+              { tabs: String(inSessions.tabs), sessions: String(inSessions.sessions) },
+            )}`
+          : t('delete.body')
+      }
       confirmLabel={t('delete.confirm')}
       cancelLabel={t('delete.cancel')}
       destructive
