@@ -499,6 +499,7 @@ export const en = {
     'Fields mode holds one query, and this script has {count}. Run them here, or keep one.',
   'query.runAll': 'Run All',
   'library.history': 'History',
+  'library.recent': 'Recent queries',
   'library.historyOf': 'Queries run on {collection}',
   'library.historyEmpty': 'Queries you run on this collection appear here.',
   'library.deleteHistory': 'Remove from history',

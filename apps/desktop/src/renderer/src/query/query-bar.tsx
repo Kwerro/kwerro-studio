@@ -13,7 +13,7 @@ import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from './completion-registry';
 import { ExplainButton } from './explain-button';
-import { QueryLibrary } from './query-library';
+import { QueryHistoryButton, QueryLibrary } from './query-library';
 import { QueryEditor, type TextRange } from './query-editor';
 import {
   optionsInUse,
@@ -145,7 +145,11 @@ export function QueryBar({
   };
 
   const inUse = optionsInUse(draft);
-  const label = 'mt-1 w-20 shrink-0 text-xs font-medium text-muted';
+  const openQuery = (query: QueryText) => {
+    setNotice(null);
+    const offset = onOpenQuery(query);
+    if (offset !== undefined) setCursor({ offset });
+  };
   const fieldRun = () => run({ start: 0, end: 0 });
   const fieldExplain = () => explain({ start: 0, end: 0 });
 
@@ -156,48 +160,150 @@ export function QueryBar({
       className="flex shrink-0 flex-col gap-2 border-b border-border px-4 py-2"
     >
       <div className="flex items-start gap-2">
-        {mode === 'fields' ? (
-          <>
-            <span className={label}>{t('query.filter')}</span>
-            <QueryEditor
-              key="filter"
-              className="flex-1"
-              label={t('query.filter')}
-              completion={sources.filter}
-              onFocus={onEditorFocus}
-              placeholder={t('query.filterPlaceholder')}
-              value={draft.filter}
-              onChange={(filter) => change({ filter })}
-              onRun={fieldRun}
-              onExplain={fieldExplain}
-              problems={markersFor('filter')}
-            />
-          </>
-        ) : (
-          <QueryEditor
-            key="script"
-            className="flex-1"
-            label={t('query.script')}
-            completion={sources.script}
-            onFocus={onEditorFocus}
-            placeholder={t('query.scriptPlaceholder')}
-            value={script}
-            onChange={(text) => {
-              setNotice(null);
-              onScriptChange(text);
-            }}
-            onRun={run}
-            onRunAll={() => run('all')}
-            onExplain={explain}
-            onSelectionChange={setSelection}
-            problems={problems}
-            highlight={highlight}
-            cursor={cursor}
-            minLines={8}
-            maxLines={24}
-            lineNumbers
-          />
-        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {mode === 'fields' ? (
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 flex w-20 shrink-0 items-center justify-between gap-1">
+                <span className="text-xs font-medium text-muted">{t('query.filter')}</span>
+                <QueryHistoryButton target={library} onOpen={openQuery} />
+              </span>
+              <QueryEditor
+                key="filter"
+                className="flex-1"
+                label={t('query.filter')}
+                completion={sources.filter}
+                onFocus={onEditorFocus}
+                placeholder={t('query.filterPlaceholder')}
+                value={draft.filter}
+                onChange={(filter) => change({ filter })}
+                onRun={fieldRun}
+                onExplain={fieldExplain}
+                problems={markersFor('filter')}
+              />
+            </div>
+          ) : (
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 shrink-0">
+                <QueryHistoryButton target={library} onOpen={openQuery} />
+              </span>
+              <QueryEditor
+                key="script"
+                className="flex-1"
+                label={t('query.script')}
+                completion={sources.script}
+                onFocus={onEditorFocus}
+                placeholder={t('query.scriptPlaceholder')}
+                value={script}
+                onChange={(text) => {
+                  setNotice(null);
+                  onScriptChange(text);
+                }}
+                onRun={run}
+                onRunAll={() => run('all')}
+                onExplain={explain}
+                onSelectionChange={setSelection}
+                problems={problems}
+                highlight={highlight}
+                cursor={cursor}
+                minLines={8}
+                maxLines={24}
+                lineNumbers
+              />
+            </div>
+          )}
+          {mode === 'fields' && (
+            <div className="pl-22">
+              <button
+                type="button"
+                aria-expanded={optionsOpen}
+                onClick={() => onOptionsOpenChange(!optionsOpen)}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm text-muted hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <svg
+                  aria-hidden
+                  viewBox="0 0 16 16"
+                  className={cn('size-3.5 transition-transform', optionsOpen && 'rotate-90')}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
+                {!optionsOpen && inUse.length > 0
+                  ? t('query.optionsInUse', {
+                      parts: inUse.map((part) => t(`query.${part}`)).join(', '),
+                    })
+                  : t('query.options')}
+              </button>
+            </div>
+          )}
+          {mode === 'fields' && optionsOpen && (
+            <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2 md:grid-cols-[5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]">
+              <span className="mt-1 text-xs font-medium text-muted">{t('query.projection')}</span>
+              <QueryEditor
+                label={t('query.projection')}
+                completion={sources.projection}
+                onFocus={onEditorFocus}
+                placeholder={t('query.projectionPlaceholder')}
+                value={draft.projection}
+                onChange={(projection) => change({ projection })}
+                onRun={fieldRun}
+                onExplain={fieldExplain}
+                problems={markersFor('projection')}
+                maxLines={5}
+              />
+              <span className="mt-1 text-xs font-medium text-muted md:text-right">
+                {t('query.sort')}
+              </span>
+              <QueryEditor
+                label={t('query.sort')}
+                completion={sources.sort}
+                onFocus={onEditorFocus}
+                placeholder={t('query.sortPlaceholder')}
+                value={draft.sort}
+                onChange={(sort) => change({ sort })}
+                onRun={fieldRun}
+                onExplain={fieldExplain}
+                problems={markersFor('sort')}
+                maxLines={5}
+              />
+              <label className="contents">
+                <span className="mt-1.5 text-xs font-medium text-muted">{t('query.skip')}</span>
+                <Input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  className="h-7! w-32 font-mono text-xs"
+                  value={draft.skip === 0 ? '' : draft.skip}
+                  placeholder="0"
+                  onChange={(event) => change({ skip: nonNegative(event.target.value) })}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') fieldRun();
+                  }}
+                />
+              </label>
+              <label className="contents">
+                <span className="mt-1.5 text-xs font-medium text-muted md:text-right">
+                  {t('query.limit')}
+                </span>
+                <Input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  className="h-7! w-32 font-mono text-xs"
+                  value={draft.limit === 0 ? '' : draft.limit}
+                  placeholder={t('query.limitNone')}
+                  onChange={(event) => change({ limit: nonNegative(event.target.value) })}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') fieldRun();
+                  }}
+                />
+              </label>
+            </div>
+          )}
+        </div>
         <div className="flex shrink-0 flex-col gap-2">
           {running ? (
             <Button size="sm" variant="secondary" onClick={onStop}>
@@ -246,98 +352,16 @@ export function QueryBar({
             </button>
           ))}
         </div>
-        {mode === 'fields' ? (
-          <button
-            type="button"
-            aria-expanded={optionsOpen}
-            onClick={() => onOptionsOpenChange(!optionsOpen)}
-            className="rounded px-1 text-xs text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            <span aria-hidden>{optionsOpen ? '▾ ' : '▸ '}</span>
-            {!optionsOpen && inUse.length > 0
-              ? t('query.optionsInUse', {
-                  parts: inUse.map((part) => t(`query.${part}`)).join(', '),
-                })
-              : t('query.options')}
-          </button>
-        ) : (
+        {mode === 'script' && (
           <p className="text-xs text-muted">{t('query.runHint', { mod: modifierKey })}</p>
         )}
         <QueryLibrary
           target={library}
           toSave={queryToSave}
-          onOpen={(query) => {
-            setNotice(null);
-            const offset = onOpenQuery(query);
-            if (offset !== undefined) setCursor({ offset });
-          }}
+          onOpen={openQuery}
           onNotice={setNotice}
         />
       </div>
-      {mode === 'fields' && optionsOpen && (
-        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2 md:grid-cols-[5rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)]">
-          <span className="mt-1 text-xs font-medium text-muted">{t('query.projection')}</span>
-          <QueryEditor
-            label={t('query.projection')}
-            completion={sources.projection}
-            onFocus={onEditorFocus}
-            placeholder={t('query.projectionPlaceholder')}
-            value={draft.projection}
-            onChange={(projection) => change({ projection })}
-            onRun={fieldRun}
-            onExplain={fieldExplain}
-            problems={markersFor('projection')}
-            maxLines={5}
-          />
-          <span className="mt-1 text-xs font-medium text-muted md:text-right">
-            {t('query.sort')}
-          </span>
-          <QueryEditor
-            label={t('query.sort')}
-            completion={sources.sort}
-            onFocus={onEditorFocus}
-            placeholder={t('query.sortPlaceholder')}
-            value={draft.sort}
-            onChange={(sort) => change({ sort })}
-            onRun={fieldRun}
-            onExplain={fieldExplain}
-            problems={markersFor('sort')}
-            maxLines={5}
-          />
-          <label className="contents">
-            <span className="mt-1.5 text-xs font-medium text-muted">{t('query.skip')}</span>
-            <Input
-              type="number"
-              min={0}
-              inputMode="numeric"
-              className="h-7! w-32 font-mono text-xs"
-              value={draft.skip === 0 ? '' : draft.skip}
-              placeholder="0"
-              onChange={(event) => change({ skip: nonNegative(event.target.value) })}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') fieldRun();
-              }}
-            />
-          </label>
-          <label className="contents">
-            <span className="mt-1.5 text-xs font-medium text-muted md:text-right">
-              {t('query.limit')}
-            </span>
-            <Input
-              type="number"
-              min={0}
-              inputMode="numeric"
-              className="h-7! w-32 font-mono text-xs"
-              value={draft.limit === 0 ? '' : draft.limit}
-              placeholder={t('query.limitNone')}
-              onChange={(event) => change({ limit: nonNegative(event.target.value) })}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') fieldRun();
-              }}
-            />
-          </label>
-        </div>
-      )}
       {notice && (
         <p role="alert" className="text-xs text-danger">
           {notice}
