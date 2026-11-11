@@ -551,7 +551,7 @@ describe('compare handlers', () => {
   it('refuse a side that is both a query and a pipeline, and a page too large', async () => {
     const logger = makeLogger();
     const deps = makeDeps({ logger });
-    const options = { logger, isTrustedSender: (url: string) => url === trusted.senderUrl };
+    const options = { logger, isTrustedSender: (url?: string) => url === trusted.senderUrl };
     const start = createIpcHandler('compare:start', createHandlers(deps)['compare:start'], options);
     const both = {
       ...side,
