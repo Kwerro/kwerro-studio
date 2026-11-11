@@ -13,6 +13,8 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
   'help.shortcuts': 'Keyboard shortcuts',
   'help.reportIssue': 'Report a problem…',
   'connection.new': 'New connection…',
+  'connection.import': 'Import connections…',
+  'connection.export': 'Export connections…',
   'session.new': 'New session',
   'session.open': 'Open session…',
   'session.rename': 'Rename session…',

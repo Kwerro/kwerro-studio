@@ -8,6 +8,7 @@ import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
 import { TabStrip } from './browse/tab-strip';
 import { Welcome } from './components/welcome';
 import { ConnectionDetails } from './connections/connection-details';
+import { ConnectionFilesHost } from './connections/connection-files';
 import { ConnectionSidebar } from './connections/connection-sidebar';
 import { ConnectionEditorHost, DeleteConnectionDialog } from './connections/dialogs';
 import { useConnectionList, useConnectionStateSync } from './connections/queries';
@@ -133,6 +134,7 @@ export function App() {
       <ConnectionEditorHost />
       <DeleteConnectionDialog />
       <CopyStatus />
+      <ConnectionFilesHost />
     </div>
   );
 }

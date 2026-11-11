@@ -16,6 +16,8 @@ export const COMMAND_IDS = [
   'help.shortcuts',
   'help.reportIssue',
   'connection.new',
+  'connection.import',
+  'connection.export',
   'session.new',
   'session.open',
   'session.rename',
@@ -120,6 +122,16 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
     category: 'connection',
     scope: 'global',
     keys: { all: [{ key: 'N', mod: true }] },
+    menu: { name: 'file', group: 0 },
+  },
+  'connection.import': {
+    category: 'connection',
+    scope: 'global',
+    menu: { name: 'file', group: 0 },
+  },
+  'connection.export': {
+    category: 'connection',
+    scope: 'global',
     menu: { name: 'file', group: 0 },
   },
   // Sessions have no keys of their own: the palette and the File menu reach them.

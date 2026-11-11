@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import type { SecretStorageStatus } from '@burrowly/shared';
-import { Button } from '@burrowly/ui';
+import { Button, Menu } from '@burrowly/ui';
 import { NavigatorTree } from '../browse/navigator-tree';
 import { CompareJobs } from '../compare/compare-jobs';
 import { SessionBar } from '../sessions/session-bar';
@@ -10,7 +10,8 @@ import { DumpCentre } from '../transfer/dump-centre';
 import { browseRootKey } from '../browse/queries';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
-import { useConnectionList } from './queries';
+import { importConnections, openConnectionExport } from './connection-files-state';
+import { connectionsQueryKey, useConnectionList } from './queries';
 import { useConnectionsUi } from './store';
 
 export function ConnectionSidebar() {
@@ -39,13 +40,41 @@ export function ConnectionSidebar() {
           >
             {t('sidebar.heading')}
           </h2>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void queryClient.invalidateQueries({ queryKey: browseRootKey })}
-          >
-            {t('sidebar.refresh')}
-          </Button>
+          <div className="flex items-center">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void queryClient.invalidateQueries({ queryKey: browseRootKey })}
+            >
+              {t('sidebar.refresh')}
+            </Button>
+            <Menu
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t('sidebar.more')}
+                  title={t('sidebar.more')}
+                >
+                  ⋯
+                </Button>
+              }
+              items={[
+                {
+                  label: t('sidebar.import'),
+                  onSelect: () =>
+                    void importConnections(
+                      () => void queryClient.invalidateQueries({ queryKey: connectionsQueryKey }),
+                    ),
+                },
+                {
+                  label: t('sidebar.export'),
+                  onSelect: openConnectionExport,
+                  disabled: (list.data?.connections.length ?? 0) === 0,
+                },
+              ]}
+            />
+          </div>
         </div>
         {list.isPending && <p className="px-4 text-sm text-muted">{t('sidebar.loading')}</p>}
         {list.isError && (

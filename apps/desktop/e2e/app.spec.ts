@@ -855,7 +855,7 @@ test('runs a query typed in the query bar', async () => {
   // The folded options row says what is in use; Reset clears everything.
   await bar.getByRole('button', { name: /^Options/ }).click();
   await expect(bar.getByRole('button', { name: /^Options/ })).toHaveText(
-    '▸ Options · Projection, Sort, Limit',
+    'Options · Projection, Sort, Limit',
   );
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(range).toHaveText('1–25 of about 120');
@@ -3771,9 +3771,11 @@ test('says why a tab cannot change data: read-only connections and views', async
   const notice = page.getByRole('tabpanel').getByRole('note');
   await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.readOnly');
   await expect(notice).toContainText('Read-only');
-  // No edit actions at all: a document's context menu has nothing to offer.
+  // No edit actions at all: a document's context menu only copies.
   await page.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('menuitem')).toHaveText(['Copy document']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();

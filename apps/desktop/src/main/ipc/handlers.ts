@@ -12,6 +12,7 @@ import type { AggregateService } from '../aggregate/aggregate-service';
 import type { PipelineStore } from '../aggregate/pipeline-store';
 import type { BrowseService } from '../browse/browse-service';
 import type { ConnectionService } from '../connections/connection-service';
+import type { ConnectionFiles } from '../connections/connection-files';
 import type { ConnectionStore } from '../connections/connection-store';
 import type { WriteService } from '../edit/write-service';
 import type { Exporter } from '../query/exporter';
@@ -66,6 +67,8 @@ export function createHandlers(deps: {
   compare: Pick<CompareService, 'start' | 'result' | 'documents' | 'export'>;
   updates: Pick<UpdateService, 'check' | 'download' | 'install'>;
   connections: Pick<ConnectionStore, 'list' | 'save' | 'delete'>;
+  /** Connection files: export and import, with main's file dialogs. */
+  connectionFiles: Pick<ConnectionFiles, 'export' | 'import'>;
   sessions: Pick<
     ConnectionService,
     'test' | 'cancelTest' | 'connect' | 'disconnect' | 'states' | 'authSupport'
@@ -193,6 +196,8 @@ export function createHandlers(deps: {
     'compare:documents': ({ compareId, id }) => deps.compare.documents(compareId, id),
     'compare:export': ({ compareId }) => deps.compare.export(compareId),
     'connections:list': () => deps.connections.list(),
+    'connections:export': (request) => deps.connectionFiles.export(request),
+    'connections:import': () => deps.connectionFiles.import(),
     'connections:save': async (request) => {
       const saved = await deps.connections.save(request);
       // Switching history off forgets what was kept.

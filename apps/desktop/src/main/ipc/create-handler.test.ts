@@ -40,6 +40,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
     compare: { start: vi.fn(), result: vi.fn(), documents: vi.fn(), export: vi.fn() },
     updates: { check: vi.fn(), download: vi.fn(), install: vi.fn() },
     connections: { list: vi.fn(), save: vi.fn(), delete: vi.fn() },
+    connectionFiles: { export: vi.fn(), import: vi.fn() },
     passwordPrompts: { answer: vi.fn() },
     openFile: vi.fn(),
     sessions: {

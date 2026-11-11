@@ -195,6 +195,12 @@ import {
   secretStorageStatuses,
 } from '../connections/profile';
 import {
+  ConnectionExportRequestSchema,
+  ConnectionExportResponseSchema,
+  ConnectionImportRequestSchema,
+  ConnectionImportResponseSchema,
+} from '../connections/files';
+import {
   AuthSupportSchema,
   ConnectionStateSchema,
   TestConnectionRequestSchema,
@@ -401,6 +407,14 @@ export const ipcContract = {
   'connections:save': {
     request: SaveConnectionRequestSchema,
     response: StoredConnectionSchema,
+  },
+  'connections:export': {
+    request: ConnectionExportRequestSchema,
+    response: ConnectionExportResponseSchema,
+  },
+  'connections:import': {
+    request: ConnectionImportRequestSchema,
+    response: ConnectionImportResponseSchema,
   },
   'connections:delete': {
     request: DeleteConnectionRequestSchema,
