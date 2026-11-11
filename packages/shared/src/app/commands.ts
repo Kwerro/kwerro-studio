@@ -16,6 +16,10 @@ export const COMMAND_IDS = [
   'help.shortcuts',
   'help.reportIssue',
   'connection.new',
+  'session.new',
+  'session.open',
+  'session.rename',
+  'session.delete',
   'tab.close',
   'tab.next',
   'tab.previous',
@@ -59,7 +63,7 @@ export interface KeyChord {
 /** Where a command's keys work: everywhere, or only in an editor (Monaco handles those). */
 export type CommandScope = 'global' | 'editor';
 
-export type CommandCategory = 'app' | 'tabs' | 'view' | 'query' | 'connection' | 'help';
+export type CommandCategory = 'app' | 'session' | 'tabs' | 'view' | 'query' | 'connection' | 'help';
 
 /** The menus Burrowly builds; macOS adds the app menu, named after the app. */
 export type MenuName = 'app' | 'file' | 'edit' | 'view' | 'help';
@@ -116,6 +120,11 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
     keys: { all: [{ key: 'N', mod: true }] },
     menu: { name: 'file', group: 0 },
   },
+  // Sessions have no keys of their own: the palette and the File menu reach them.
+  'session.new': { category: 'session', scope: 'global', menu: { name: 'file', group: 1 } },
+  'session.open': { category: 'session', scope: 'global', menu: { name: 'file', group: 1 } },
+  'session.rename': { category: 'session', scope: 'global', menu: { name: 'file', group: 1 } },
+  'session.delete': { category: 'session', scope: 'global', menu: { name: 'file', group: 1 } },
   'tab.close': {
     category: 'tabs',
     scope: 'global',
@@ -126,7 +135,7 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
         { key: 'F4', ctrl: true },
       ],
     },
-    menu: { name: 'file', group: 2 },
+    menu: { name: 'file', group: 3 },
   },
   'tab.next': {
     category: 'tabs',
@@ -203,8 +212,8 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
     keys: { all: [{ key: 'S', mod: true }] },
     palette: false,
   },
-  'shell.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 1 } },
-  'server.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 1 } },
+  'shell.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 2 } },
+  'server.open': { category: 'connection', scope: 'global', menu: { name: 'file', group: 2 } },
 };
 
 /** The keys a command has on a platform. */

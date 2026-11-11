@@ -34,7 +34,10 @@ import { DocumentTreeView } from '../browse/document-tree-view';
 import { cancellable } from '../browse/document-queries';
 import { browseKey } from '../browse/queries';
 import { useBrowseUi, type ServerSection, type ServerTab } from '../browse/store';
+import { NotConnected } from '../connections/not-connected';
 import { useConnectionList } from '../connections/queries';
+import { useConnectionState } from '../connections/store';
+import { isConnectionOpen } from '../sessions/reconnect';
 import { useReadOnly } from '../edit/edit-queries';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount, formatDuration } from '../format';
@@ -60,6 +63,7 @@ export function ServerTabView({ tab }: { tab: ServerTab }) {
   const connection = useConnectionList().data?.connections.find(
     (entry) => entry.profile.id === tab.connectionId,
   )?.profile;
+  const { status } = useConnectionState(tab.connectionId);
   return (
     <section aria-label={t('server.label')} className="flex h-full min-h-0 flex-col">
       <header className="shrink-0 px-4 pt-3">
@@ -67,28 +71,33 @@ export function ServerTabView({ tab }: { tab: ServerTab }) {
           {t('server.heading', { connection: connection?.name ?? '' })}
         </h2>
       </header>
-      <Tabs
-        value={tab.section}
-        onValueChange={(section) => setSection(tab.id, section as ServerSection)}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <TabsList aria-label={t('server.sections')} className="shrink-0 px-4">
-          {SHOWN_SECTIONS.map((section) => (
-            <TabsTrigger key={section} value={section}>
-              {t(`server.section.${section}`)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value="status" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
-          <StatusSection connectionId={tab.connectionId} />
-        </TabsContent>
-        <TabsContent value="operations" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
-          <OperationsSection connectionId={tab.connectionId} />
-        </TabsContent>
-        <TabsContent value="users" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
-          <UsersSection tab={tab} />
-        </TabsContent>
-      </Tabs>
+      {/* A server tab of a session opened again waits, like the others, for its connection. */}
+      {!isConnectionOpen(status) ? (
+        <NotConnected connectionId={tab.connectionId} />
+      ) : (
+        <Tabs
+          value={tab.section}
+          onValueChange={(section) => setSection(tab.id, section as ServerSection)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <TabsList aria-label={t('server.sections')} className="shrink-0 px-4">
+            {SHOWN_SECTIONS.map((section) => (
+              <TabsTrigger key={section} value={section}>
+                {t(`server.section.${section}`)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="status" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+            <StatusSection connectionId={tab.connectionId} />
+          </TabsContent>
+          <TabsContent value="operations" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+            <OperationsSection connectionId={tab.connectionId} />
+          </TabsContent>
+          <TabsContent value="users" className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+            <UsersSection tab={tab} />
+          </TabsContent>
+        </Tabs>
+      )}
     </section>
   );
 }
