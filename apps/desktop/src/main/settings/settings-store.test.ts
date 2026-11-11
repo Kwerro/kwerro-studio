@@ -45,6 +45,20 @@ describe('SettingsStore', () => {
     });
   });
 
+  it('changes one session setting without the other, and older files read as the defaults', async () => {
+    const { store, file, open } = await makeStore();
+    await writeFile(file, JSON.stringify({ version: 1, theme: 'dark' }));
+    await expect(open().get()).resolves.toMatchObject({
+      sessions: { keep: true, startup: 'picker' },
+    });
+    await expect(store.set({ sessions: { startup: 'last' } })).resolves.toMatchObject({
+      sessions: { keep: true, startup: 'last' },
+    });
+    await expect(store.set({ sessions: { keep: false } })).resolves.toMatchObject({
+      sessions: { keep: false, startup: 'last' },
+    });
+  });
+
   it('falls back to the default of each value that is not valid, keeping the others', async () => {
     const { file, open } = await makeStore();
     await writeFile(
@@ -55,12 +69,14 @@ describe('SettingsStore', () => {
         collectionOpenMode: 'script',
         updates: 'yes',
         crashes: { keep: false },
+        sessions: { keep: 'no', startup: 'last' },
       }),
     );
     await expect(open().get()).resolves.toEqual({
       ...DEFAULT_SETTINGS,
       collectionOpenMode: 'script',
       crashes: { keep: false },
+      sessions: { keep: true, startup: 'last' },
     });
   });
 

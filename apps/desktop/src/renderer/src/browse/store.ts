@@ -4,10 +4,14 @@ import { create } from 'zustand';
 import { queryScriptText, type EJsonMode } from '@burrowly/core';
 import {
   emptyQuery,
+  type CollectionSection,
   type CollectionType,
+  type DocumentView,
   type Query,
+  type QueryEditorMode,
   type QueryText,
   type ScriptWriteRunResponse,
+  type ServerSection,
   type Sort,
 } from '@burrowly/shared';
 import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
@@ -21,23 +25,14 @@ export interface CollectionTarget {
   type: CollectionType;
 }
 
-export const documentViews = ['tree', 'table', 'json'] as const;
-export type DocumentView = (typeof documentViews)[number];
-
-export const collectionSections = [
-  'documents',
-  'aggregation',
-  'stats',
-  'indexes',
-  'schema',
-  'validation',
-  'files',
-] as const;
-export type CollectionSection = (typeof collectionSections)[number];
-
-/** How the query is edited: one editor per part, or one shell-style script. */
-export const queryEditorModes = ['fields', 'script'] as const;
-export type QueryEditorMode = (typeof queryEditorModes)[number];
+export {
+  collectionSections,
+  documentViews,
+  queryEditorModes,
+  type CollectionSection,
+  type DocumentView,
+  type QueryEditorMode,
+} from '@burrowly/shared';
 
 /**
  * The parts of the last query run, apart from its sort (which is `sort`).
@@ -134,9 +129,7 @@ export interface ShellTab {
   database: string;
 }
 
-/** The parts of a server tab. */
-export const serverSections = ['status', 'operations', 'users'] as const;
-export type ServerSection = (typeof serverSections)[number];
+export { serverSections, type ServerSection } from '@burrowly/shared';
 
 /** A connection's server: its status, operations, users and roles. One per connection. */
 export interface ServerTab {

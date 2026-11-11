@@ -10,6 +10,10 @@ export type Theme = (typeof THEMES)[number];
 export const COLLECTION_OPEN_MODES = ['fields', 'script'] as const;
 export type CollectionOpenMode = (typeof COLLECTION_OPEN_MODES)[number];
 
+/** What start-up shows when sessions exist: the picker, the last session, or a new one. */
+export const SESSION_STARTUPS = ['picker', 'last', 'new'] as const;
+export type SessionStartup = (typeof SESSION_STARTUPS)[number];
+
 /** The app's settings, kept by main in `settings.json`. */
 export const SettingsSchema = z.object({
   version: z.literal(1),
@@ -19,6 +23,8 @@ export const SettingsSchema = z.object({
   updates: z.object({ enabled: z.boolean() }),
   /** Keeping a list of crashes on this machine. It is never sent by the app. */
   crashes: z.object({ keep: z.boolean() }),
+  /** Named sessions: kept on this machine as the user works (on by default). */
+  sessions: z.object({ keep: z.boolean(), startup: z.enum(SESSION_STARTUPS) }),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -28,6 +34,7 @@ export const DEFAULT_SETTINGS: Settings = {
   collectionOpenMode: 'fields',
   updates: { enabled: false },
   crashes: { keep: true },
+  sessions: { keep: true, startup: 'picker' },
 };
 
 /**
@@ -44,6 +51,12 @@ export const SettingsFileSchema = z.object({
   crashes: z
     .object({ keep: z.boolean().catch(DEFAULT_SETTINGS.crashes.keep) })
     .catch(DEFAULT_SETTINGS.crashes),
+  sessions: z
+    .object({
+      keep: z.boolean().catch(DEFAULT_SETTINGS.sessions.keep),
+      startup: z.enum(SESSION_STARTUPS).catch(DEFAULT_SETTINGS.sessions.startup),
+    })
+    .catch(DEFAULT_SETTINGS.sessions),
 });
 
 /** A change to some settings; what it leaves out stays as it is. */
@@ -53,6 +66,10 @@ export const SettingsPatchSchema = z
     collectionOpenMode: z.enum(COLLECTION_OPEN_MODES).optional(),
     updates: z.strictObject({ enabled: z.boolean() }).optional(),
     crashes: z.strictObject({ keep: z.boolean() }).optional(),
+    sessions: z
+      .strictObject({ keep: z.boolean().optional(), startup: z.enum(SESSION_STARTUPS).optional() })
+      .refine((part) => Object.keys(part).length > 0, { message: 'Nothing to change' })
+      .optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, { message: 'Nothing to change' });
 export type SettingsPatch = z.input<typeof SettingsPatchSchema>;
@@ -67,5 +84,6 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     }),
     ...(patch.updates !== undefined && { updates: { ...patch.updates } }),
     ...(patch.crashes !== undefined && { crashes: { ...patch.crashes } }),
+    ...(patch.sessions !== undefined && { sessions: { ...settings.sessions, ...patch.sessions } }),
   };
 }
