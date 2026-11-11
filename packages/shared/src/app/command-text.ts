@@ -18,6 +18,7 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
   'session.rename': 'Rename session…',
   'session.delete': 'Delete session…',
   'tab.close': 'Close tab',
+  'tab.duplicate': 'Duplicate tab',
   'tab.next': 'Next tab',
   'tab.previous': 'Previous tab',
   'tab.go1': 'Tab 1',

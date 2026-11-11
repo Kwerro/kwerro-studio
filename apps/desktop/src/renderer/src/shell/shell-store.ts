@@ -232,7 +232,7 @@ async function loadHistory(tabId: string): Promise<void> {
 /** The database a shell opens on when nothing names one, as mongosh does. */
 export const DEFAULT_SHELL_DATABASE = 'test';
 
-export function openShell(ref: ShellRef): void {
+export function openShell(ref: ShellRef): string {
   start();
   const tabId = useBrowseUi.getState().openShellTab(ref);
   useShells.setState((state) => ({
@@ -252,6 +252,7 @@ export function openShell(ref: ShellRef): void {
   }));
   void startShell(tabId);
   void loadHistory(tabId);
+  return tabId;
 }
 
 /** `cls` (as in mongosh) clears the output instead of running. */

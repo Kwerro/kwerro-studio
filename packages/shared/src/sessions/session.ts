@@ -44,6 +44,9 @@ export const SessionNameSchema = z
 
 const TextSchema = z.string().max(QUERY_TEXT_MAX_LENGTH);
 
+/** A tab's own name, e.g. a duplicate's "orders (duplicate)"; absent in older files. */
+export const SessionTabTitleSchema = z.string().trim().min(1).max(SESSION_NAME_MAX_LENGTH);
+
 const PipelineStageSchema = z.strictObject({
   operator: z.string().max(64),
   body: TextSchema,
@@ -55,6 +58,7 @@ export const SessionCollectionTabSchema = z.strictObject({
   connectionId: z.uuid(),
   database: DatabaseNameSchema,
   collection: CollectionNameSchema,
+  title: SessionTabTitleSchema.optional(),
   type: z.enum(collectionTypes),
   editorMode: z.enum(queryEditorModes),
   /** The Fields-mode query as typed, which may never have run. */
@@ -78,6 +82,7 @@ export const SessionShellTabSchema = z.strictObject({
   kind: z.literal('shell'),
   connectionId: z.uuid(),
   database: DatabaseNameSchema,
+  title: SessionTabTitleSchema.optional(),
   /** The input as typed; the output is never kept. */
   draft: z.string().max(SHELL_CODE_MAX_LENGTH),
 });

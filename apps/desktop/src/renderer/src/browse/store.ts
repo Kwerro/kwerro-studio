@@ -118,7 +118,10 @@ export interface TabQuery {
 /** A collection open in the main area. */
 export interface CollectionTab extends CollectionTarget, TabQuery {
   kind: 'collection';
+  /** The collection's key for its first tab; a duplicate's id adds `#<uuid>`. */
   id: string;
+  /** A name of its own, e.g. a duplicate's "orders (duplicate)". */
+  title?: string;
 }
 
 /** A shell open in the main area; what it shows lives in the shell store. */
@@ -127,6 +130,8 @@ export interface ShellTab {
   id: string;
   connectionId: string;
   database: string;
+  /** A name of its own, e.g. a duplicate's. */
+  title?: string;
 }
 
 export { serverSections, type ServerSection } from '@burrowly/shared';
@@ -197,6 +202,10 @@ export const databaseKey = (connectionId: string, database: string): string =>
 export const collectionKey = (connectionId: string, database: string, collection: string): string =>
   `collection:${JSON.stringify([connectionId, database, collection])}`;
 
+/** The collection a tab shows, as `collectionKey` names it; null for other tabs. */
+export const tabCollectionKey = (tab: OpenTab | undefined): string | null =>
+  tab?.kind === 'collection' ? collectionKey(tab.connectionId, tab.database, tab.collection) : null;
+
 /** Ids that tie the tab strip to the panel showing the active tab. */
 export const tabPanelId = 'collection-tabpanel';
 export const tabButtonId = (index: number): string => `collection-tab-${index}`;
@@ -235,6 +244,10 @@ interface BrowseUiState {
   /** Replaces every open tab, as opening a session does. */
   replaceTabs: (tabs: OpenTab[], activeTabId: string | null) => void;
   updateTab: (id: string, update: (tab: CollectionTab) => Partial<TabQuery>) => void;
+  /** Puts a tab right after another and shows it, as Duplicate does. */
+  placeAfter: (id: string, afterId: string) => void;
+  /** Gives a collection or shell tab a name of its own. */
+  setTitle: (id: string, title: string) => void;
 }
 
 export const useBrowseUi = create<BrowseUiState>()((set) => ({
@@ -375,6 +388,22 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     set((ui) => ({
       tabs: ui.tabs.map((tab) =>
         tab.id === id && isCollectionTab(tab) ? { ...tab, ...update(tab) } : tab,
+      ),
+    })),
+  placeAfter: (id, afterId) =>
+    set((ui) => {
+      const moved = ui.tabs.find((tab) => tab.id === id);
+      const rest = ui.tabs.filter((tab) => tab.id !== id);
+      const at = rest.findIndex((tab) => tab.id === afterId);
+      if (!moved || at === -1) return ui;
+      return { tabs: [...rest.slice(0, at + 1), moved, ...rest.slice(at + 1)], activeTabId: id };
+    }),
+  setTitle: (id, title) =>
+    set((ui) => ({
+      tabs: ui.tabs.map((tab) =>
+        tab.id === id && (tab.kind === 'collection' || tab.kind === 'shell')
+          ? { ...tab, title }
+          : tab,
       ),
     })),
 }));

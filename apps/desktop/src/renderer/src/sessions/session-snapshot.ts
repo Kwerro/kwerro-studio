@@ -30,6 +30,7 @@ function collectionPart(tab: CollectionTab): SessionCollectionTab {
     connectionId: tab.connectionId,
     database: tab.database,
     collection: tab.collection,
+    ...(tab.title && { title: tab.title }),
     type: tab.type,
     editorMode: tab.editorMode,
     draft: tab.draft,
@@ -66,6 +67,7 @@ function sessionTab(tab: KeptTab, drafts: ShellDrafts): SessionTab {
         kind: 'shell',
         connectionId: tab.connectionId,
         database: tab.database,
+        ...(tab.title && { title: tab.title }),
         draft: drafts[tab.id] ?? '',
       };
     case 'server':
@@ -99,13 +101,13 @@ export interface RestoredTabs {
   shells: { tabId: string; connectionId: string; database: string; draft: string }[];
 }
 
-function restoredCollection(tab: SessionCollectionTab): CollectionTab {
+function restoredCollection(tab: SessionCollectionTab, id: string): CollectionTab {
   const { kind, pipeline, ...kept } = tab;
   return {
     ...initialQuery,
     ...kept,
     kind,
-    id: collectionKey(tab.connectionId, tab.database, tab.collection),
+    id,
     pipeline: {
       ...emptyPipeline,
       mode: pipeline.mode,
@@ -123,7 +125,8 @@ function restoredCollection(tab: SessionCollectionTab): CollectionTab {
 
 /**
  * Opens a session's tabs again: editors as they were, with no results.
- * A collection or server tab that appears twice is opened once.
+ * A server tab that appears twice is opened once; a collection's second tab
+ * (a duplicate) gets an id of its own, as Duplicate gives it.
  */
 export function restoreTabs(snapshot: SessionSnapshot): RestoredTabs {
   const tabs: OpenTab[] = [];
@@ -132,7 +135,9 @@ export function restoreTabs(snapshot: SessionSnapshot): RestoredTabs {
   for (const tab of snapshot.tabs) {
     let opened: OpenTab;
     if (tab.kind === 'collection') {
-      opened = restoredCollection(tab);
+      const key = collectionKey(tab.connectionId, tab.database, tab.collection);
+      const taken = tabs.some((other) => other.id === key);
+      opened = restoredCollection(tab, taken ? `${key}#${crypto.randomUUID()}` : key);
     } else if (tab.kind === 'server') {
       opened = { ...tab, id: serverTabId(tab.connectionId) };
     } else {
@@ -141,6 +146,7 @@ export function restoreTabs(snapshot: SessionSnapshot): RestoredTabs {
         id: `shell:${crypto.randomUUID()}`,
         connectionId: tab.connectionId,
         database: tab.database,
+        ...(tab.title && { title: tab.title }),
       };
       shells.push({
         tabId: opened.id,

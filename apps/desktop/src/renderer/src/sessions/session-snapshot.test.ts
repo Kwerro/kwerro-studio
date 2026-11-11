@@ -157,15 +157,52 @@ describe('restoreTabs', () => {
     );
   });
 
-  it('opens a collection or server tab named twice once, showing the right one', () => {
+  it('opens a server tab named twice once, and a collection twice as a duplicate', () => {
     const orders = snapshotOf([collection('orders')], null, {}).tabs[0]!;
+    const copy = { ...orders, title: 'orders (duplicate)' };
     const server = { kind: 'server', connectionId: A, section: 'status', database: null } as const;
-    const snapshot: SessionSnapshot = { tabs: [orders, server, orders, server], activeTab: 2 };
+    const snapshot: SessionSnapshot = { tabs: [orders, server, copy, server], activeTab: 2 };
     const restored = restoreTabs(snapshot);
+    const key = collectionKey(A, 'shop', 'orders');
     expect(restored.tabs.map((tab) => tab.id)).toEqual([
-      collectionKey(A, 'shop', 'orders'),
+      key,
       serverTabId(A),
+      expect.stringMatching(new RegExp(`^${key.replace(/[[\]"]/g, '\\$&')}#`)),
     ]);
-    expect(restored.activeTabId).toBe(collectionKey(A, 'shop', 'orders'));
+    expect(restored.activeTabId).toBe(restored.tabs[2]!.id);
+    expect(restored.tabs[2]).toMatchObject({ kind: 'collection', title: 'orders (duplicate)' });
+    expect(restored.tabs[0]).not.toHaveProperty('title');
+  });
+
+  it("keeps a duplicate's title, for collections and shells, and older files without one", () => {
+    const tab = collection('orders', {
+      id: `${collectionKey(A, 'shop', 'orders')}#x`,
+      title: 'orders (duplicate)',
+    });
+    const shell: OpenTab = {
+      kind: 'shell',
+      id: 's1',
+      connectionId: A,
+      database: 'shop',
+      title: 'Shell: shop (duplicate)',
+    };
+    const snapshot = snapshotOf([tab, shell], null, { s1: 'db.a.find()' });
+    expect(SessionSnapshotSchema.parse(snapshot)).toEqual(snapshot);
+    expect(snapshot.tabs.map((kept) => ('title' in kept ? kept.title : undefined))).toEqual([
+      'orders (duplicate)',
+      'Shell: shop (duplicate)',
+    ]);
+    const restored = restoreTabs(snapshot);
+    expect(restored.tabs.map((opened) => ('title' in opened ? opened.title : undefined))).toEqual([
+      'orders (duplicate)',
+      'Shell: shop (duplicate)',
+    ]);
+    expect(snapshotOf([collection('plain')], null, {}).tabs[0]).not.toHaveProperty('title');
+    expect(
+      SessionSnapshotSchema.safeParse({
+        tabs: [{ ...snapshot.tabs[0], title: '' }],
+        activeTab: null,
+      }).success,
+    ).toBe(false);
   });
 });

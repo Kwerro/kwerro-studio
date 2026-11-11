@@ -21,6 +21,7 @@ export const COMMAND_IDS = [
   'session.rename',
   'session.delete',
   'tab.close',
+  'tab.duplicate',
   'tab.next',
   'tab.previous',
   'tab.go1',
@@ -138,6 +139,7 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
     },
     menu: { name: 'file', group: 3 },
   },
+  'tab.duplicate': { category: 'tabs', scope: 'global', menu: { name: 'file', group: 3 } },
   'tab.next': {
     category: 'tabs',
     scope: 'global',
