@@ -10,6 +10,7 @@ import {
   type ShellStatusEvent,
 } from '@burrowly/shared';
 import { useBrowseUi, type OpenTab } from '../browse/store';
+import { useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { freshWalk, remember, type HistoryWalk } from './history-walk';
 import { appendLines, trimEntries, type InputEntry, type ShellEntry } from './output';
@@ -25,8 +26,11 @@ export interface ShellSession {
   ref: ShellRef;
   /** Main's id; null until the shell has started, or when it could not. */
   shellId: string | null;
-  /** `starting` until main answers; `failed` when it could not start. */
-  status: 'starting' | 'failed' | ShellStatus;
+  /**
+   * `waiting` for its connection (a shell of a session opened again),
+   * `starting` until main answers, `failed` when it could not start.
+   */
+  status: 'waiting' | 'starting' | 'failed' | ShellStatus;
   /** Why it could not start. */
   startError?: string;
   entries: ShellEntry[];
@@ -144,6 +148,51 @@ function start(): void {
   useBrowseUi.subscribe((ui, previous) => {
     if (ui.tabs !== previous.tabs) sync(ui.tabs);
   });
+  useConnectionsUi.subscribe((ui, previous) => {
+    if (ui.states !== previous.states) startWaiting();
+  });
+}
+
+const isConnected = (connectionId: string): boolean => {
+  const status = useConnectionsUi.getState().states[connectionId]?.status;
+  return status === 'connected' || status === 'reconnecting';
+};
+
+/** Starts the shells that wait for a connection now connected. */
+function startWaiting(): void {
+  for (const [tabId, session] of Object.entries(useShells.getState().sessions)) {
+    if (session.status !== 'waiting' || !isConnected(session.ref.connectionId)) continue;
+    update(tabId, () => ({ status: 'starting' }));
+    void startShell(tabId);
+  }
+}
+
+/**
+ * The shells of a session opened again, with their inputs as typed. Each
+ * starts once its connection is connected; nothing typed is run.
+ */
+export function restoreShells(
+  shells: readonly { tabId: string; connectionId: string; database: string; draft: string }[],
+): void {
+  start();
+  useShells.setState((state) => {
+    const sessions = { ...state.sessions };
+    for (const { tabId, connectionId, database, draft } of shells) {
+      sessions[tabId] = {
+        ref: { connectionId, database },
+        shellId: null,
+        status: 'waiting',
+        entries: [],
+        removed: 0,
+        draft,
+        history: [],
+        walk: freshWalk,
+      };
+    }
+    return { sessions };
+  });
+  for (const { tabId } of shells) void loadHistory(tabId);
+  startWaiting();
 }
 
 async function startShell(tabId: string): Promise<void> {
@@ -267,6 +316,10 @@ export async function restartShell(tabId: string): Promise<void> {
   const session = useShells.getState().sessions[tabId];
   if (!session || session.status === 'starting') return;
   const { shellId } = session;
+  if (!shellId && !isConnected(session.ref.connectionId)) {
+    update(tabId, () => ({ status: 'waiting' }));
+    return;
+  }
   update(tabId, () => ({ status: 'starting' }));
   if (!shellId) {
     await startShell(tabId);

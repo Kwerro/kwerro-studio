@@ -2072,6 +2072,7 @@ export const en = {
   'edit.unchanged': 'Nothing to save: the document is unchanged.',
   'shell.label': 'Shell',
   'shell.title': '{connection} · {database}',
+  'shell.status.waiting': 'Waiting for the connection',
   'shell.status.starting': 'Starting…',
   'shell.status.idle': 'Ready',
   'shell.status.running': 'Running…',
@@ -2091,6 +2092,7 @@ export const en = {
   'shell.banner.closed':
     'The connection closed, so the shell ended. Connect again, then restart the shell.',
   'shell.connectFirst': 'Connect first to open a shell.',
+  'shell.waiting': 'This shell starts once its connection is connected.',
   'shell.empty':
     'Type JavaScript below and press Enter to run it. Shift+Enter starts a new line, and Up and Down go through earlier inputs.',
   'shell.input': 'Shell input',

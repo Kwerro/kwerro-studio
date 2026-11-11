@@ -69,13 +69,29 @@ export function ShellTabView({ tab }: { tab: ShellTab }) {
           <Button
             size="sm"
             variant="ghost"
-            disabled={status === 'starting'}
+            disabled={status === 'starting' || status === 'waiting'}
             onClick={() => void restartShell(tab.id)}
           >
             {t('shell.restart')}
           </Button>
         </div>
       </div>
+      {status === 'waiting' && (
+        <div className="flex shrink-0 items-center gap-3 border-b border-border bg-surface px-4 py-2 text-sm">
+          <span className="min-w-0 flex-1 text-muted">{t('shell.waiting')}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              void window.burrowly.connections
+                .connect({ id: tab.connectionId })
+                .catch(() => undefined)
+            }
+          >
+            {t('details.connect')}
+          </Button>
+        </div>
+      )}
       {ended && (
         <div
           role="alert"

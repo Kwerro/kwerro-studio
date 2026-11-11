@@ -152,7 +152,8 @@ export const DEFAULT_PAGE_SIZE = 50;
 
 export const noQuery: AppliedQuery = { filter: '', projection: '', skip: 0, limit: 0 };
 
-const initialQuery: TabQuery = {
+/** A new tab's query and views: nothing typed or run yet. */
+export const initialQuery: TabQuery = {
   editorMode: 'fields',
   draft: emptyQuery,
   script: '',
@@ -213,6 +214,8 @@ interface BrowseUiState {
   activateTab: (id: string) => void;
   closeTab: (id: string) => void;
   closeConnectionTabs: (connectionId: string) => void;
+  /** Replaces every open tab, as opening a session does. */
+  replaceTabs: (tabs: OpenTab[], activeTabId: string | null) => void;
   updateTab: (id: string, update: (tab: CollectionTab) => Partial<TabQuery>) => void;
 }
 
@@ -332,6 +335,14 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
       const keepActive = tabs.some((tab) => tab.id === ui.activeTabId);
       return { tabs, activeTabId: keepActive ? ui.activeTabId : null };
     }),
+  replaceTabs: (tabs, activeTabId) => {
+    set({
+      tabs,
+      activeTabId:
+        activeTabId !== null && tabs.some((tab) => tab.id === activeTabId) ? activeTabId : null,
+    });
+    if (activeTabId !== null) useConnectionsUi.getState().select(null);
+  },
   updateTab: (id, update) =>
     set((ui) => ({
       tabs: ui.tabs.map((tab) =>

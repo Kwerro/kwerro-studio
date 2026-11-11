@@ -20,6 +20,7 @@ import { runCommand, useCommand, useGlobalShortcuts } from './commands/registry'
 import { ServerTabView } from './server/server-tab';
 import { DEFAULT_SHELL_DATABASE, openShell } from './shell/shell-store';
 import { ShellTabView } from './shell/shell-tab';
+import { beginSessions } from './sessions/start-up';
 
 /** Where problems are reported: a new issue on the project's GitHub. */
 const REPORT_ISSUE_URL = 'https://github.com/Burrowly-DB/burrowly/issues/new';
@@ -46,6 +47,7 @@ export function App() {
   useGlobalShortcuts();
   useEffect(() => window.burrowly.app.onMenuCommand(({ command }) => runCommand(command)), []);
   useEffect(followUpdateStatus, []);
+  useEffect(beginSessions, []);
   useCommand('help.reportIssue', () => {
     window.open(REPORT_ISSUE_URL, '_blank', 'noopener');
   });
