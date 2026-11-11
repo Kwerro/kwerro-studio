@@ -203,6 +203,8 @@ import type {
 } from '../connections/status';
 import type {
   AppInfo,
+  CopyTextRequest,
+  CopyTextResponse,
   ConnectionIdRequest,
   ConnectRequest,
   DeleteConnectionRequest,
@@ -224,6 +226,8 @@ import type {
 export interface BurrowlyApi {
   app: {
     getInfo(): Promise<AppInfo>;
+    /** Puts text on the clipboard (main writes it). */
+    copyText(request: CopyTextRequest): Promise<CopyTextResponse>;
     /** A command chosen in the application menu. */
     onMenuCommand(listener: (event: { command: CommandId }) => void): () => void;
   };

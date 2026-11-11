@@ -53,6 +53,8 @@ function toPlatform(platform: NodeJS.Platform): AppInfo['platform'] {
 /** The handler for each contract channel. Kept free of Electron imports for testability. */
 export function createHandlers(deps: {
   appInfo: AppInfoSource;
+  /** Writes plain text to the system clipboard. */
+  writeClipboard: (text: string) => void;
   now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
@@ -165,6 +167,10 @@ export function createHandlers(deps: {
         node: deps.appInfo.versions.node,
       },
     }),
+    'app:copy-text': ({ text }) => {
+      deps.writeClipboard(text);
+      return { copied: true as const };
+    },
     'system:ping': ({ message }) => ({
       message: `pong: ${message}`,
       receivedAt: deps.now().toISOString(),

@@ -140,7 +140,43 @@ describe('toJsonLines', () => {
         { kind: 'punctuation', text: ' }' },
         { kind: 'punctuation', text: ',' },
       ],
+      path: ['_id'],
     });
+  });
+
+  it('names the field or item each line opens and closes, never inside a wrapper', () => {
+    const value: BsonValue = {
+      type: 'document',
+      fields: [
+        ['a', { type: 'document', fields: [['b', { type: 'int32', value: '1' }]] }],
+        ['list', { type: 'array', items: [{ type: 'string', value: 'x' }] }],
+        [
+          'code',
+          {
+            type: 'code',
+            code: 'f',
+            scope: { type: 'document', fields: [['v', { type: 'int32', value: '2' }]] },
+          },
+        ],
+      ],
+    };
+    const lines = toJsonLines(value, 'relaxed');
+    expect(lines.map((line) => line.path)).toEqual([
+      [],
+      ['a'],
+      ['a', 'b'],
+      ['a'],
+      ['list'],
+      ['list', 0],
+      ['list'],
+      ['code'],
+      undefined, // "$code"
+      undefined, // "$scope": {
+      undefined, // "v"
+      undefined, // }
+      ['code'],
+      [],
+    ]);
   });
 
   it('relaxes only what plain JSON can carry without loss', () => {

@@ -25,6 +25,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       versions: { node: '24.0.0' },
     },
     now: () => new Date('2026-01-01T00:00:00.000Z'),
+    writeClipboard: vi.fn(),
     settings: { get: vi.fn(), set: vi.fn() },
     crashes: { list: vi.fn(), delete: vi.fn() },
     querySessions: {
@@ -141,6 +142,25 @@ function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
     isTrustedSender: (url) => url === trusted.senderUrl,
   });
 }
+
+describe('app:copy-text', () => {
+  it('puts the text on the clipboard, and refuses text over the limit before main sees it', async () => {
+    const deps = makeDeps();
+    const logger = makeLogger();
+    const copy = createIpcHandler('app:copy-text', createHandlers(deps)['app:copy-text'], {
+      logger,
+      isTrustedSender: (url) => url === trusted.senderUrl,
+    });
+    await expect(copy(trusted, { text: 'Ann' })).resolves.toEqual({
+      ok: true,
+      data: { copied: true },
+    });
+    expect(deps.writeClipboard).toHaveBeenCalledWith('Ann');
+    const huge = await copy(trusted, { text: 'x'.repeat(16 * 1024 * 1024 + 1) });
+    expect(huge).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
+    expect(deps.writeClipboard).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('createIpcHandler', () => {
   it('runs the handler for a valid request from a trusted sender', async () => {

@@ -777,7 +777,8 @@ function treeEditing(inline: InlineEditing): TreeEditing {
 /** The table's in-place editing of top-level values. */
 function tableEditing(inline: InlineEditing): TableEditing {
   return {
-    actions: (index) => inline.actionsFor({ index, path: [] }),
+    actions: (index, field) =>
+      inline.actionsFor({ index, path: field === undefined ? [] : [field] }, { rename: false }),
     editorFor: (index, field) => {
       const { editing } = inline;
       const document = inline.shown[index];
@@ -819,6 +820,7 @@ function DocumentViewFor({
           documents={documents}
           firstNumber={firstNumber}
           editing={treeEditing(inline)}
+          jsonMode={tab.jsonMode}
         />
       );
     case 'table':
@@ -829,10 +831,18 @@ function DocumentViewFor({
           sort={tab.sort}
           onSort={onSort}
           editing={tableEditing(inline)}
+          jsonMode={tab.jsonMode}
         />
       );
     case 'json':
-      return <JsonView documents={documents} firstNumber={firstNumber} mode={tab.jsonMode} />;
+      return (
+        <JsonView
+          documents={documents}
+          firstNumber={firstNumber}
+          mode={tab.jsonMode}
+          actions={(index, path) => inline.actionsFor({ index, path }, { inline: false })}
+        />
+      );
   }
 }
 

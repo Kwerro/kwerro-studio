@@ -236,6 +236,18 @@ import {
  * the handler's result against `response` before replying.
  */
 
+/** The most text one copy puts on the clipboard: a large document as Extended JSON. */
+export const COPY_TEXT_MAX_LENGTH = 16 * 1024 * 1024;
+
+/** Text for main to put on the clipboard; the renderer has no clipboard permission. */
+export const CopyTextRequestSchema = z.strictObject({
+  text: z.string().max(COPY_TEXT_MAX_LENGTH),
+});
+export type CopyTextRequest = z.infer<typeof CopyTextRequestSchema>;
+
+export const CopyTextResponseSchema = z.object({ copied: z.literal(true) });
+export type CopyTextResponse = z.infer<typeof CopyTextResponseSchema>;
+
 export const AppInfoSchema = z.object({
   name: z.string(),
   version: z.string(),
@@ -305,6 +317,10 @@ export const ipcContract = {
   'app:get-info': {
     request: z.undefined(),
     response: AppInfoSchema,
+  },
+  'app:copy-text': {
+    request: CopyTextRequestSchema,
+    response: CopyTextResponseSchema,
   },
   'system:ping': {
     request: PingRequestSchema,

@@ -19,6 +19,7 @@ import {
 } from '@burrowly/core';
 import type { MenuItem } from '@burrowly/ui';
 import { resultsQueryKeys, shownTarget } from '../browse/document-queries';
+import { menuGroups } from '../browse/copy-menu';
 import { rowKeyOf } from '../browse/document-rows';
 import type { CollectionTab } from '../browse/store';
 import { errorMessage } from '../error-message';
@@ -202,20 +203,41 @@ export function useInlineEditing({
     if (key) remove(tab.id, [key]);
   };
 
-  /** The context menu of one row of a document in the tree; the document itself has path []. */
-  const actionsFor = ({ index, path }: DocumentPlace): MenuItem[] => {
+  /**
+   * The edit groups of a place's context menu (the document itself has path
+   * []): the field, the staged changes, then the document. Add field is always
+   * offered: on a value that holds no fields it adds next to it. `inline`
+   * false leaves out what needs an editor in the row (the JSON view);
+   * `rename` false leaves out Rename (the table).
+   */
+  const actionsFor = (
+    { index, path }: DocumentPlace,
+    { inline = true, rename = true }: { inline?: boolean; rename?: boolean } = {},
+  ): MenuItem[] => {
     const entry = entries[index];
     if (!entry || tabOff) return [];
     const rule = rules(index, path);
     const last = path.at(-1);
-    const items: MenuItem[] = [
-      ...item('edit.inline.editValue', rule?.editValue, () =>
-        startEdit({ index, path, kind: 'value' }),
-      ),
-      ...item('edit.inline.rename', rule?.rename, () => startEdit({ index, path, kind: 'name' })),
-      ...item('edit.inline.addField', rule?.addField, () =>
-        setAdding({ index, path, kind: 'field' }),
-      ),
+    const parent = path.slice(0, -1);
+    const parentRule =
+      path.length > 0 && typeof last === 'string' ? rules(index, parent) : undefined;
+    const addHere = rule?.addField !== undefined;
+    const field: MenuItem[] = [
+      ...(inline
+        ? item('edit.inline.editValue', rule?.editValue, () =>
+            startEdit({ index, path, kind: 'value' }),
+          )
+        : []),
+      ...(inline && rename
+        ? item('edit.inline.rename', rule?.rename, () => startEdit({ index, path, kind: 'name' }))
+        : []),
+      ...(addHere
+        ? item('edit.inline.addField', rule?.addField, () =>
+            setAdding({ index, path, kind: 'field' }),
+          )
+        : item('edit.inline.addField', parentRule?.addField, () =>
+            setAdding({ index, path: parent, kind: 'field' }),
+          )),
       ...item('edit.inline.addItem', rule?.addItem, () => setAdding({ index, path, kind: 'item' })),
       ...item(
         typeof last === 'number' ? 'edit.inline.removeItem' : 'edit.inline.removeField',
@@ -223,12 +245,12 @@ export function useInlineEditing({
         () => removeAtPlace({ index, path }),
       ),
     ];
-    if (entry.draft) {
-      items.push(
-        { label: t('edit.inline.save'), onSelect: () => saveDocument(index), disabled: saving },
-        { label: t('edit.inline.discard'), onSelect: () => discardDocument(index) },
-      );
-    }
+    const staged: MenuItem[] = entry.draft
+      ? [
+          { label: t('edit.inline.save'), onSelect: () => saveDocument(index), disabled: saving },
+          { label: t('edit.inline.discard'), onSelect: () => discardDocument(index) },
+        ]
+      : [];
     const documentReason: MessageKey | null =
       editable.editDocument ??
       (entry.id ? null : 'edit.off.noId') ??
@@ -236,15 +258,15 @@ export function useInlineEditing({
     const { id } = entry;
     const cloneReason: MessageKey | null = editable.insert ?? (id ? null : 'edit.off.noId');
     const deleteReason: MessageKey | null = editable.delete ?? (id ? null : 'edit.off.noId');
-    items.push(
+    const whole: MenuItem[] = [
       ...item('edit.document.open', documentReason, () => id && editDocument(id)),
       ...item('edit.clone.open', cloneReason, () => id && cloneDocument(id)),
       ...item('edit.delete.open', deleteReason, () => id && deleteDocument(id)).map((entry) => ({
         ...entry,
         destructive: true,
       })),
-    );
-    return items;
+    ];
+    return menuGroups(field, staged, whole);
   };
 
   return {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { ContextMenu as ContextMenuPrimitive, DropdownMenu } from 'radix-ui';
 import { cn } from './cn';
 
@@ -11,7 +11,11 @@ export interface MenuItem {
   destructive?: boolean;
   /** A second, quieter line: e.g. why the item is disabled. */
   hint?: string;
+  /** Starts a new group: a divider is drawn before the item (never before the first). */
+  separator?: boolean;
 }
+
+const separatorClass = 'my-1 h-px bg-border';
 
 function ItemContent({ item }: { item: MenuItem }) {
   if (!item.hint) return item.label;
@@ -45,15 +49,17 @@ export function Menu({ trigger, items }: MenuProps) {
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className={contentClass}>
-          {items.map((item) => (
-            <DropdownMenu.Item
-              key={item.label}
-              disabled={item.disabled}
-              onSelect={item.onSelect}
-              className={itemClass(item)}
-            >
-              <ItemContent item={item} />
-            </DropdownMenu.Item>
+          {items.map((item, index) => (
+            <Fragment key={item.label}>
+              {item.separator && index > 0 && <DropdownMenu.Separator className={separatorClass} />}
+              <DropdownMenu.Item
+                disabled={item.disabled}
+                onSelect={item.onSelect}
+                className={itemClass(item)}
+              >
+                <ItemContent item={item} />
+              </DropdownMenu.Item>
+            </Fragment>
           ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -78,15 +84,19 @@ export function ContextMenu({ children, items }: ContextMenuProps) {
       <ContextMenuPrimitive.Trigger asChild>{children}</ContextMenuPrimitive.Trigger>
       <ContextMenuPrimitive.Portal>
         <ContextMenuPrimitive.Content className={contentClass}>
-          {items.map((item) => (
-            <ContextMenuPrimitive.Item
-              key={item.label}
-              disabled={item.disabled}
-              onSelect={item.onSelect}
-              className={itemClass(item)}
-            >
-              <ItemContent item={item} />
-            </ContextMenuPrimitive.Item>
+          {items.map((item, index) => (
+            <Fragment key={item.label}>
+              {item.separator && index > 0 && (
+                <ContextMenuPrimitive.Separator className={separatorClass} />
+              )}
+              <ContextMenuPrimitive.Item
+                disabled={item.disabled}
+                onSelect={item.onSelect}
+                className={itemClass(item)}
+              >
+                <ItemContent item={item} />
+              </ContextMenuPrimitive.Item>
+            </Fragment>
           ))}
         </ContextMenuPrimitive.Content>
       </ContextMenuPrimitive.Portal>

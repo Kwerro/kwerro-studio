@@ -484,6 +484,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registerIpcHandlers(
       createHandlers({
+        writeClipboard: (text) => clipboard.writeText(text),
         appInfo: {
           name: app.getName(),
           version: app.getVersion(),

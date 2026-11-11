@@ -2,15 +2,24 @@
 
 import { useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { toJsonLines, type BsonValue, type EJsonMode, type JsonLine } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import {
+  toJsonLines,
+  type BsonValue,
+  type EJsonMode,
+  type JsonLine,
+  type PathSegment,
+} from '@burrowly/core';
+import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
 import { t } from '../i18n';
+import { copyMenu, menuGroups } from './copy-menu';
 import { tokenClasses } from './json-tokens';
 
 const LINE_HEIGHT = 20;
 const INDENT_PX = 16;
 
-type Row = { kind: 'header'; number: number } | { kind: 'line'; line: JsonLine };
+type Row =
+  | { kind: 'header'; number: number; index: number }
+  | { kind: 'line'; line: JsonLine; index: number };
 
 /**
  * Documents as pretty-printed Extended JSON. Virtualized by line rather than
@@ -20,18 +29,21 @@ export function JsonView({
   documents,
   firstNumber,
   mode,
+  actions,
 }: {
   documents: BsonValue[];
   /** 1-based number of the first document, shown in each document's header. */
   firstNumber: number;
   mode: EJsonMode;
+  /** The edit actions of a field (path) of a document (index), after the Copy items. */
+  actions?: (index: number, path: PathSegment[]) => MenuItem[];
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () =>
       documents.flatMap((document, index): Row[] => [
-        { kind: 'header', number: firstNumber + index },
-        ...toJsonLines(document, mode).map((line): Row => ({ kind: 'line', line })),
+        { kind: 'header', number: firstNumber + index, index },
+        ...toJsonLines(document, mode).map((line): Row => ({ kind: 'line', line, index })),
       ]),
     [documents, firstNumber, mode],
   );
@@ -59,7 +71,7 @@ export function JsonView({
         {virtualizer.getVirtualItems().map((item) => {
           const row = rows[item.index];
           if (!row) return null;
-          return (
+          const element = (
             <div
               key={item.key}
               className={cn(
@@ -80,6 +92,19 @@ export function JsonView({
                 </span>
               )}
             </div>
+          );
+          const path = row.kind === 'header' ? [] : row.line.path;
+          if (!path) return element;
+          return (
+            <ContextMenu
+              key={item.key}
+              items={menuGroups(
+                copyMenu(documents[row.index], path, mode),
+                actions?.(row.index, path) ?? [],
+              )}
+            >
+              {element}
+            </ContextMenu>
           );
         })}
       </div>

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CollectionTabView } from './browse/collection-tab';
+import { CopyStatus } from './browse/copy-status';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
 import { TabStrip } from './browse/tab-strip';
 import { Welcome } from './components/welcome';
@@ -131,6 +132,7 @@ export function App() {
       <CompareDialog />
       <ConnectionEditorHost />
       <DeleteConnectionDialog />
+      <CopyStatus />
     </div>
   );
 }

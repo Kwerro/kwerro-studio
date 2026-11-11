@@ -44,6 +44,7 @@ function subscribe<C extends IpcEventChannel>(
 const api: BurrowlyApi = {
   app: {
     getInfo: () => invoke('app:get-info', undefined),
+    copyText: (request) => invoke('app:copy-text', request),
     onMenuCommand: (listener) => subscribe('app:menu-command', listener),
   },
   system: {
