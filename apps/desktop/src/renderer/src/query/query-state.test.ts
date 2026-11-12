@@ -440,17 +440,16 @@ describe('Script mode', () => {
     });
   });
 
-  it('switches to Fields only for a plain find', () => {
-    const refused = switchEditorMode(
-      script('db.users.countDocuments({ a: 1 })'),
-      'fields',
-      'users',
-    );
-    expect(refused.ok).toBe(false);
-    expect(refused.ok ? '' : refused.notice).toContain('Only a find');
+  it('carries a script to Fields only when it is a plain find', () => {
+    // countDocuments is more than Fields holds: Fields shows its own query, the script stays.
+    const counting = {
+      ...script('db.users.countDocuments({ a: 1 })'),
+      draft: tab({ filter: '{ b: 2 }' }).draft,
+    };
+    expect(switchEditorMode(counting, 'fields', 'users')).toEqual({ editorMode: 'fields' });
     expect(
       switchEditorMode(script('db.users.find({ a: 1 }).toArray()'), 'fields', 'users'),
-    ).toMatchObject({ ok: true, update: { draft: { filter: '{ a: 1 }' } } });
+    ).toMatchObject({ draft: { filter: '{ a: 1 }' } });
   });
 
   it('runs the one query of a script in a result tab named by its query', () => {
@@ -623,35 +622,36 @@ describe('Script mode', () => {
   it('switches from Fields to Script by writing the chain', () => {
     const fields = tab({ filter: '{ a: 1 }', limit: 5 });
     expect(switchEditorMode(fields, 'script', 'users')).toEqual({
-      ok: true,
-      update: { editorMode: 'script', script: 'db.users.find({ a: 1 })\n  .limit(5)' },
+      editorMode: 'script',
+      script: 'db.users.find({ a: 1 })\n  .limit(5)',
     });
   });
 
-  it('switches from Script to Fields only for one query on the tab’s collection that parses', () => {
+  it('carries one plain find on the tab’s collection from Script to Fields', () => {
     expect(
       switchEditorMode(script('db.users.find({ a: 1 }).sort({ a: 1 })'), 'fields', 'users'),
     ).toEqual({
-      ok: true,
-      update: {
-        editorMode: 'fields',
-        draft: { filter: '{ a: 1 }', projection: '', sort: '{ a: 1 }', skip: 0, limit: 0 },
-        optionsOpen: true,
-      },
+      editorMode: 'fields',
+      draft: { filter: '{ a: 1 }', projection: '', sort: '{ a: 1 }', skip: 0, limit: 0 },
+      optionsOpen: true,
     });
-    expect(switchEditorMode(script('db.users.find({ a: '), 'fields', 'users')).toEqual({
-      ok: false,
-      notice: 'Fix the marked script before switching to Fields.',
-    });
-    expect(switchEditorMode(script('db.orders.find()'), 'fields', 'users')).toEqual({
-      ok: false,
-      notice:
-        'Fields mode queries this tab’s collection “users”, and this script queries “orders”.',
-    });
-    expect(switchEditorMode(script(three), 'fields', 'users')).toEqual({
-      ok: false,
-      notice: 'Fields mode holds one query, and this script has 3. Run them here, or keep one.',
-    });
+  });
+
+  it('keeps each mode’s own query when a script is more than Fields holds', () => {
+    // Several queries, a script that does not parse, another collection: never refused, never lost.
+    for (const text of [three, 'db.users.find({ a: ', 'db.orders.find()']) {
+      const scripted = { ...script(text), draft: tab({ filter: '{ kept: 1 }' }).draft };
+      const toFields = switchEditorMode(scripted, 'fields', 'users');
+      expect(toFields).toEqual({ editorMode: 'fields' });
+      const inFields = { ...scripted, ...toFields };
+      expect(inFields.draft.filter).toBe('{ kept: 1 }');
+      // Editing Fields, then back to Script: the script is as typed.
+      const edited = { ...inFields, draft: { ...inFields.draft, filter: '{ changed: 1 }' } };
+      expect(switchEditorMode(edited, 'script', 'users')).toEqual({
+        editorMode: 'script',
+        script: text,
+      });
+    }
   });
 
   it('rewrites only the sort call of a one-query script on a header click', () => {

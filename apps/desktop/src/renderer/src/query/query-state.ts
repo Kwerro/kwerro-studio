@@ -30,6 +30,7 @@ import {
 } from '@burrowly/shared';
 import { firstPage } from '../browse/page-state';
 import { t } from '../i18n';
+import { scriptAfterFields, scriptAsDraft } from './script-draft';
 import { noQuery, type AppliedQuery, type ResultView, type TabQuery } from '../browse/store';
 
 /** The parts of a query typed as text, each in its own editor. */
@@ -489,59 +490,23 @@ export function closeResult(tab: TabQuery, index: number): Partial<TabQuery> {
   return next ? { results, activeResult, ...showing(next) } : {};
 }
 
-export type SwitchResult = { ok: true; update: Partial<TabQuery> } | { ok: false; notice: string };
-
 /**
- * Switching the editor mode. Fields → Script writes the chain from the
- * fields. Script → Fields puts each part of the script's query in its field;
- * it is refused, with the reason, when the script does not parse, holds
- * several queries, or queries another collection, so nothing typed is lost.
+ * Switching the editor mode never refuses: each mode keeps its own query in
+ * the tab. The query is carried across only when nothing is lost (see
+ * script-draft.ts); otherwise the other mode shows what it held before.
  */
 export function switchEditorMode(
   tab: TabQuery,
   mode: 'fields' | 'script',
   collection: string,
-): SwitchResult {
-  if (mode === tab.editorMode) return { ok: true, update: {} };
+): Partial<TabQuery> {
+  if (mode === tab.editorMode) return {};
   if (mode === 'script') {
-    return {
-      ok: true,
-      update: { editorMode: 'script', script: queryScriptText(tab.draft, collection) },
-    };
+    return { editorMode: 'script', script: scriptAfterFields(tab.script, tab.draft, collection) };
   }
-  const { statements, errors } = parseQueryScripts(tab.script);
-  if (errors.length > 0) return { ok: false, notice: t('query.cannotSwitch') };
-  if (statements.length > 1) {
-    return {
-      ok: false,
-      notice: t('query.cannotSwitchMany', { count: String(statements.length) }),
-    };
-  }
-  const [first] = statements;
-  const statement = first && fieldsQuery(first);
-  if (first && !statement) return { ok: false, notice: t('query.cannotSwitchMethod') };
-  if (statement && collectionOf(statement, collection) !== collection) {
-    return {
-      ok: false,
-      notice: t('query.cannotSwitchOther', {
-        collection,
-        name: collectionOf(statement, collection),
-      }),
-    };
-  }
-  const draft: Query = statement
-    ? {
-        filter: statement.filter,
-        projection: statement.projection,
-        sort: statement.sort,
-        skip: statement.skip,
-        limit: statement.limit,
-      }
-    : emptyQuery;
-  return {
-    ok: true,
-    update: { editorMode: 'fields', draft, optionsOpen: tab.optionsOpen || usesOptions(draft) },
-  };
+  const draft = scriptAsDraft(tab.script, collection);
+  if (draft === null) return { editorMode: 'fields' };
+  return { editorMode: 'fields', draft, optionsOpen: tab.optionsOpen || usesOptions(draft) };
 }
 
 /** Clears the query: the tab's whole collection, unsorted, from the top. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import { queryScriptText, type EJsonMode } from '@burrowly/core';
+import { type EJsonMode } from '@burrowly/core';
 import {
   emptyQuery,
   type CollectionSection,
@@ -16,6 +16,7 @@ import {
 } from '@burrowly/shared';
 import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
 import { useConnectionsUi } from '../connections/store';
+import { scriptAfterFields } from '../query/script-draft';
 
 /** What to open: a collection (or view) of a connection. */
 export interface CollectionTarget {
@@ -264,9 +265,10 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
     }),
   openTab: (target, options = {}) => {
     const id = collectionKey(target.connectionId, target.database, target.collection);
-    const toScript = (draft: Query): Partial<TabQuery> => ({
+    // A script Fields cannot hold (several queries, say) stays as typed.
+    const toScript = (tab: TabQuery): Partial<TabQuery> => ({
       editorMode: 'script',
-      script: queryScriptText(draft, target.collection),
+      script: scriptAfterFields(tab.script, tab.draft, target.collection),
     });
     set((ui) => {
       const open = ui.tabs.filter(isCollectionTab).find((tab) => tab.id === id);
@@ -279,7 +281,7 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
           kind: 'collection',
           id,
         };
-        const opened = options.mode === 'script' ? { ...tab, ...toScript(tab.draft) } : tab;
+        const opened = options.mode === 'script' ? { ...tab, ...toScript(tab) } : tab;
         return { tabs: [...ui.tabs, opened], activeTabId: id };
       }
       const switching = options.mode === 'script' && open.editorMode !== 'script';
@@ -288,7 +290,7 @@ export const useBrowseUi = create<BrowseUiState>()((set) => ({
         tabs: changed
           ? ui.tabs.map((tab) =>
               tab.id === id && isCollectionTab(tab)
-                ? { ...tab, ...(switching && toScript(tab.draft)), ...section }
+                ? { ...tab, ...(switching && toScript(tab)), ...section }
                 : tab,
             )
           : ui.tabs,
