@@ -8,6 +8,9 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **View document…** in a document's right-click menu, beside Edit document…: the whole document
+  (read again by its `_id`, so a projected result shows in full) in a read-only editor that can be
+  searched and selected. Offered on read-only connections and views too.
 - **Milestone 10.6: visual fixes, duplicate tabs, copy menus, connection files.**
   - **Duplicate tab:** right-click a collection or shell tab (or Shift+F10 on it, or the
     Duplicate tab command) to open a copy right after it, named "orders (duplicate)", then

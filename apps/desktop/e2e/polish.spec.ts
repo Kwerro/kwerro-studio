@@ -205,6 +205,7 @@ test('copies values, fields, keys, paths and documents in the tree, table and JS
     'Rename field',
     'Add field…',
     'Remove field',
+    'View document…',
     'Edit document…',
     'Clone document…',
     'Delete document…',
@@ -223,6 +224,21 @@ test('copies values, fields, keys, paths and documents in the tree, table and JS
       name: 'Ann',
       address: { city: 'Oslo' },
     });
+
+  // View document shows the whole document, and typing does not change it.
+  await openRowMenu(page, name);
+  await page.getByRole('menuitem', { name: 'View document…' }).click();
+  const view = page.getByRole('dialog', { name: 'View document' });
+  const viewer = await queryEditor(view, 'Document');
+  await expect.poll(() => editorText(viewer)).toContain('city: "Oslo"');
+  expect(await auditAccessibility(page)).toEqual([]);
+  await viewer.click();
+  await page.keyboard.type('xyz');
+  // An editable editor shows typed keys at once; nothing to wait for when it is read-only.
+  await page.waitForTimeout(800);
+  expect(await editorText(viewer)).not.toContain('xyz');
+  await view.getByRole('button', { name: 'Close' }).click();
+  await expect(view).toHaveCount(0);
 
   // Add field on a value with no fields of its own adds next to it.
   await openRowMenu(page, name);

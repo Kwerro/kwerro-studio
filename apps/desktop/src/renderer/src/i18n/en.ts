@@ -2054,6 +2054,12 @@ export const en = {
   'edit.notice.view': 'View (read-only)',
   'edit.notice.unknown': 'Checking…',
   'edit.off.noId': 'This result has no _id, so its documents cannot be found to edit.',
+  'view.document.open': 'View document…',
+  'view.document.title': 'View document',
+  'view.document.hint': 'The whole document as stored, read again by its _id. Read-only.',
+  'view.document.hintPage':
+    'The document as shown on the page: it has no _id to read it again by. Read-only.',
+  'view.document.close': 'Close',
   'edit.document.open': 'Edit document…',
   'edit.document.title': 'Edit document',
   'edit.document.hint':
