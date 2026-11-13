@@ -10,12 +10,20 @@ export type Area = (typeof AREAS)[number];
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** The first match not inside an inert part, such as an open tab that is not showing. */
+function firstLive(area: HTMLElement, selector: string): HTMLElement | null {
+  for (const element of area.querySelectorAll<HTMLElement>(selector)) {
+    if (!element.closest('[inert]')) return element;
+  }
+  return null;
+}
+
 /** Where focus lands in an area: its tree's or tab list's current item, else its first control. */
 function focusTarget(area: HTMLElement): HTMLElement {
   return (
-    area.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') ??
-    area.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ??
-    area.querySelector<HTMLElement>(FOCUSABLE) ??
+    firstLive(area, '[role="treeitem"][tabindex="0"]') ??
+    firstLive(area, '[role="tab"][tabindex="0"]') ??
+    firstLive(area, FOCUSABLE) ??
     area
   );
 }

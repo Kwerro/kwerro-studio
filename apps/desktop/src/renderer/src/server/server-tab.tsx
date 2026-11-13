@@ -43,6 +43,7 @@ import { errorMessage } from '../error-message';
 import { formatBytes, formatCount, formatDuration } from '../format';
 import { t } from '../i18n';
 import { UsersSection } from './users-section';
+import { useTabActive } from '../browse/tab-activity';
 
 /*
  * A connection's server tab: its status, polled at a safe interval, and the
@@ -175,6 +176,8 @@ const megabytes = (value: number | undefined) =>
 
 function StatusSection({ connectionId }: { connectionId: string }) {
   const [poll, setPoll] = useState<StatusPollSeconds>(5);
+  // A hidden tab stays mounted; it stops polling until it shows again.
+  const active = useTabActive();
   const [raw, setRaw] = useState(false);
   const queryClient = useQueryClient();
   const statusKey = [...browseKey(connectionId), 'server', 'status'] as const;
@@ -188,7 +191,7 @@ function StatusSection({ connectionId }: { connectionId: string }) {
       const previous = queryClient.getQueryData<PolledStatus>(statusKey)?.latest;
       return previous ? { latest, previous } : { latest };
     },
-    refetchInterval: poll === 0 ? false : poll * 1000,
+    refetchInterval: poll === 0 || !active ? false : poll * 1000,
     // Polling stops while the window is hidden, and on errors.
     refetchIntervalInBackground: false,
     retry: false,
@@ -346,6 +349,7 @@ function OperationsSection({ connectionId }: { connectionId: string }) {
   const [mine, setMine] = useState(false);
   const [idle, setIdle] = useState(false);
   const [poll, setPoll] = useState<OpsPoll>(0);
+  const active = useTabActive();
   const [selected, setSelected] = useState<string | null>(null);
   const [killing, setKilling] = useState<Operation | null>(null);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
@@ -367,7 +371,7 @@ function OperationsSection({ connectionId }: { connectionId: string }) {
       cancellable(signal, (requestId) =>
         window.burrowly.ops.current({ requestId, connectionId, filter }),
       ),
-    refetchInterval: poll === 0 ? false : poll * 1000,
+    refetchInterval: poll === 0 || !active ? false : poll * 1000,
     refetchIntervalInBackground: false,
     retry: false,
     staleTime: Infinity,

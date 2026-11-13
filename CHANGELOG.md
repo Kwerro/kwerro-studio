@@ -6,6 +6,12 @@ All notable changes to Burrowly are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A tab is as you left it.** Coming back to a tab no longer reads its results again or jumps
+  to the top: open tabs stay loaded once shown, with their scroll position, expanded rows and
+  results. Refresh still reads them again. A hidden server tab stops polling until shown.
+
 ### Added
 
 - **Milestone 10.6: visual fixes, duplicate tabs, copy menus, connection files.**
