@@ -378,9 +378,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
         onDraftChange={(draft) => update(() => ({ draft }))}
         onScriptChange={(script) => update(() => ({ script }))}
         onModeChange={(mode) => {
-          const change = switchEditorMode(tab, mode, tab.collection);
-          if (!change.ok) return change.notice;
-          update(() => change.update);
+          update((query) => switchEditorMode(query, mode, tab.collection));
           return null;
         }}
         onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}

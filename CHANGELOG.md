@@ -6,6 +6,13 @@ All notable changes to Burrowly are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Fields and Script keep their own query.** Switching between them is never refused: a script
+  Fields cannot hold (several queries, other methods or collections, or one that does not parse)
+  stays as typed in Script, and Fields shows its own query. A script of one plain find on the
+  tab's collection still carries across both ways, as before.
+
 ### Added
 
 - **View document…** in a document's right-click menu, beside Edit document…: the whole document
