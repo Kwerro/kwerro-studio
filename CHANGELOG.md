@@ -13,6 +13,12 @@ All notable changes to Burrowly are documented here. The format follows
   stays as typed in Script, and Fields shows its own query. A script of one plain find on the
   tab's collection still carries across both ways, as before.
 
+### Fixed
+
+- **A tab is as you left it.** Coming back to a tab no longer reads its results again or jumps
+  to the top: open tabs stay loaded once shown, with their scroll position, expanded rows and
+  results. Refresh still reads them again. A hidden server tab stops polling until shown.
+
 ### Added
 
 - **View document…** in a document's right-click menu, beside Edit document…: the whole document

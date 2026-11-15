@@ -65,6 +65,10 @@ test.beforeAll(async () => {
       { _id: 1, name: 'Ann', address: { city: 'Oslo' } },
       { _id: 2, name: 'Bob', address: { city: 'Rome' } },
     ]);
+  await seed
+    .db('shop')
+    .collection<{ _id: number; label: string }>('many')
+    .insertMany(Array.from({ length: 200 }, (_, i) => ({ _id: i + 1, label: `item ${i + 1}` })));
   await seed.close();
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
@@ -336,4 +340,45 @@ test('imports connection strings and reports what it left out', async () => {
       name: /imported\.example:27017/,
     }),
   ).toBeVisible();
+});
+
+test('keeps a tab as it was left: no reload, the same scroll and the same expanded rows', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await tree.getByRole('treeitem', { name: 'many', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { name: 'shop.many' })).toBeVisible();
+  const documents = panel.getByRole('tree', { name: 'Documents as a tree' });
+  const first = documents.getByRole('treeitem', { name: /^Document 1\b/ });
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await first.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
+  await documents.evaluate((element) => element.scrollTo(0, 600));
+  await expect.poll(() => documents.evaluate((element) => element.scrollTop)).toBe(600);
+
+  // The server changes, and the tab is left for longer than unseen results used to be kept.
+  const client = new MongoClient(mongod.getUri());
+  await client
+    .db('shop')
+    .collection<{ _id: number; label: string }>('many')
+    .updateOne({ _id: 1 }, { $set: { label: 'changed' } });
+  await client.close();
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  await expect(
+    page.getByRole('tabpanel').getByRole('heading', { name: 'shop.orders' }),
+  ).toBeVisible();
+  await page.waitForTimeout(16_000);
+  await page.getByRole('tab', { name: 'many', exact: true }).click();
+
+  // Back as it was: same place, same rows open and closed, and nothing read again.
+  await expect(documents).toBeVisible();
+  expect(await documents.evaluate((element) => element.scrollTop)).toBe(600);
+  await documents.evaluate((element) => element.scrollTo(0, 0));
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(documents.getByRole('treeitem', { name: /^label item 1 String/ })).toBeVisible();
+  // Refresh still reads it again when asked.
+  await panel.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(documents.getByRole('treeitem', { name: /^label changed/ })).toBeVisible();
 });
