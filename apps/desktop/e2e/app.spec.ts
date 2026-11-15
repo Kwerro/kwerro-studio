@@ -1261,9 +1261,10 @@ test('pages a find with cursor options, and counts a chain ending in size()', as
   await expect(bar.getByRole('alert')).toHaveCount(0);
   await queryEditor(bar, 'Filter');
   await modes.getByRole('button', { name: 'Script' }).click();
+  // Monaco wraps a long line wherever the window is narrow, so compare without whitespace.
   await expect
-    .poll(async () => editorText(await queryEditor(bar, 'Query script')))
-    .toContain('.hint({ _id: 1 })');
+    .poll(async () => (await editorText(await queryEditor(bar, 'Query script'))).replace(/\s/g, ''))
+    .toContain('.hint({_id:1}).comment("e2e").limit(4)');
 
   // count() ignores the chain's skip and limit; size() applies them.
   await typeQuery(
