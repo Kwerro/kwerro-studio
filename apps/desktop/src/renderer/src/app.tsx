@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { cn } from '@burrowly/ui';
 import { CollectionTabView } from './browse/collection-tab';
 import { CopyStatus } from './browse/copy-status';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
+import { TabActive } from './browse/tab-activity';
 import { TabStrip } from './browse/tab-strip';
 import { Welcome } from './components/welcome';
 import { ConnectionDetails } from './connections/connection-details';
@@ -41,6 +43,13 @@ export function App() {
   const activeTabId = useBrowseUi((ui) => ui.activeTabId);
   const activeIndex = tabs.findIndex((tab) => tab.id === activeTabId);
   const activeTab = tabs[activeIndex];
+  // Tabs mount when first shown (a restored session reads only the front one), then stay.
+  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set());
+  if (activeTabId !== null && !shown.has(activeTabId)) {
+    setShown(
+      new Set([...shown].filter((id) => tabs.some((tab) => tab.id === id)).concat(activeTabId)),
+    );
+  }
   const openEditor = useConnectionsUi((ui) => ui.openEditor);
   const states = useConnectionsUi((ui) => ui.states);
   const openServerTab = useBrowseUi((ui) => ui.openServerTab);
@@ -98,24 +107,35 @@ export function App() {
           tabIndex={-1}
           className="relative min-h-0 flex-1 overflow-y-auto focus:outline-none"
         >
-          {activeTab ? (
-            <div
-              role="tabpanel"
-              id={tabPanelId}
-              aria-labelledby={tabButtonId(activeIndex)}
-              className="absolute inset-0"
-            >
-              {activeTab.kind === 'shell' ? (
-                <ShellTabView key={activeTab.id} tab={activeTab} />
-              ) : activeTab.kind === 'server' ? (
-                <ServerTabView key={activeTab.id} tab={activeTab} />
-              ) : activeTab.kind === 'compare' ? (
-                <CompareTabView key={activeTab.id} tab={activeTab} />
-              ) : (
-                <CollectionTabView key={activeTab.id} tab={activeTab} />
-              )}
-            </div>
-          ) : selected && data ? (
+          {tabs.map((tab, index) => {
+            const active = index === activeIndex;
+            if (!active && !shown.has(tab.id)) return null;
+            // Every open tab stays mounted, so coming back finds its results and scroll as
+            // left. Hidden ones keep their layout (visibility, not display: a box that is not
+            // laid out loses its scroll position) and take no focus, clicks or screen reader.
+            return (
+              <div
+                key={tab.id}
+                {...(active
+                  ? { role: 'tabpanel', id: tabPanelId, 'aria-labelledby': tabButtonId(index) }
+                  : { inert: true, 'aria-hidden': true })}
+                className={cn('absolute inset-0', !active && 'invisible')}
+              >
+                <TabActive.Provider value={active}>
+                  {tab.kind === 'shell' ? (
+                    <ShellTabView tab={tab} />
+                  ) : tab.kind === 'server' ? (
+                    <ServerTabView tab={tab} />
+                  ) : tab.kind === 'compare' ? (
+                    <CompareTabView tab={tab} />
+                  ) : (
+                    <CollectionTabView tab={tab} />
+                  )}
+                </TabActive.Provider>
+              </div>
+            );
+          })}
+          {activeTab ? null : selected && data ? (
             <ConnectionDetails
               key={selected.profile.id}
               connection={selected}

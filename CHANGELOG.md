@@ -6,8 +6,24 @@ All notable changes to Burrowly are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Fields and Script keep their own query.** Switching between them is never refused: a script
+  Fields cannot hold (several queries, other methods or collections, or one that does not parse)
+  stays as typed in Script, and Fields shows its own query. A script of one plain find on the
+  tab's collection still carries across both ways, as before.
+
+### Fixed
+
+- **A tab is as you left it.** Coming back to a tab no longer reads its results again or jumps
+  to the top: open tabs stay loaded once shown, with their scroll position, expanded rows and
+  results. Refresh still reads them again. A hidden server tab stops polling until shown.
+
 ### Added
 
+- **View document…** in a document's right-click menu, beside Edit document…: the whole document
+  (read again by its `_id`, so a projected result shows in full) in a read-only editor that can be
+  searched and selected. Offered on read-only connections and views too.
 - **Milestone 10.6: visual fixes, duplicate tabs, copy menus, connection files.**
   - **Duplicate tab:** right-click a collection or shell tab (or Shift+F10 on it, or the
     Duplicate tab command) to open a copy right after it, named "orders (duplicate)", then

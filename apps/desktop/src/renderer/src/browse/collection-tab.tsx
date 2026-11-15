@@ -53,6 +53,7 @@ import { FilesPanel } from './files-panel';
 import { bucketOf } from './gridfs-buckets';
 import { AddValueDialog } from '../edit/add-value-dialog';
 import { EditDocumentDialog } from '../edit/edit-document-dialog';
+import { ViewDocumentDialog } from '../edit/view-document-dialog';
 import { EditNotice } from '../edit/edit-notice';
 import { useEditability, useShardKey } from '../edit/edit-queries';
 import { tabEditNotice } from '../edit/editability';
@@ -254,6 +255,9 @@ function Documents({ tab }: { tab: CollectionTab }) {
   // The tree's "Import into a new collection…" opens this tab with its dialog showing.
   const importRequested = useImportRequest((request) => request.tabId === tab.id);
   const [editing, setEditing] = useState<BsonValue | null>(null);
+  const [viewing, setViewing] = useState<{ document: BsonValue; id: BsonValue | undefined } | null>(
+    null,
+  );
   /** What the last change did, with the id that undoes it when it can be. */
   const [editNotice, setEditNotice] = useState<{ key: MessageKey; undoId?: string } | null>(null);
   const notify = (key: MessageKey, undoId?: string) =>
@@ -274,6 +278,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
     documents: page.data?.documents,
     editable,
     shardKey: useShardKey(tab),
+    viewDocument: (document, id) => setViewing({ document, id }),
     editDocument: setEditing,
     cloneDocument: (cloneOf) => setInserting({ cloneOf }),
     deleteDocument: setDeleting,
@@ -373,9 +378,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
         onDraftChange={(draft) => update(() => ({ draft }))}
         onScriptChange={(script) => update(() => ({ script }))}
         onModeChange={(mode) => {
-          const change = switchEditorMode(tab, mode, tab.collection);
-          if (!change.ok) return change.notice;
-          update(() => change.update);
+          update((query) => switchEditorMode(query, mode, tab.collection));
           return null;
         }}
         onOptionsOpenChange={(optionsOpen) => update(() => ({ optionsOpen }))}
@@ -666,6 +669,14 @@ function Documents({ tab }: { tab: CollectionTab }) {
               isTaken={(name) => (inline.adding ? inline.isTaken(inline.adding, name) : false)}
               onAdd={inline.finishAdd}
               onClose={inline.cancelAdd}
+            />
+          )}
+          {viewing && (
+            <ViewDocumentDialog
+              target={writeTarget}
+              document={viewing.document}
+              id={viewing.id}
+              onClose={() => setViewing(null)}
             />
           )}
           {editing && (

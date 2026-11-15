@@ -514,9 +514,6 @@ export const en = {
   'query.script': 'Query script',
   'query.scriptPlaceholder':
     'db.collection.find({ field: "value" }).sort({ field: -1 })  ·  Ctrl+Enter to run',
-  'query.cannotSwitch': 'Fix the marked script before switching to Fields.',
-  'query.cannotSwitchMethod':
-    'Only a find with a filter, projection, sort, skip and limit can be shown in Fields.',
   'query.notRunnableYet': 'This cannot be run from a script.',
   'watch.result': 'Change stream',
   'watch.opening': 'Opening the change stream…',
@@ -541,8 +538,6 @@ export const en = {
   'query.notRunScript': 'The query was not run: fix the marked script first.',
   'query.nothingToRun': 'There is no query to run. Write one, such as db.collection.find({}).',
   'query.tooManyQueries': 'Run at most {max} queries at once.',
-  'query.cannotSwitchMany':
-    'Fields mode holds one query, and this script has {count}. Run them here, or keep one.',
   'query.runAll': 'Run All',
   'library.history': 'History',
   'library.recent': 'Recent queries',
@@ -773,8 +768,6 @@ export const en = {
   'script.noValues': 'There are no values to show.',
   'script.values': 'Values',
   'query.closeResult': 'Close {label}',
-  'query.cannotSwitchOther':
-    'Fields mode queries this tab’s collection “{collection}”, and this script queries “{name}”.',
   'completion.field': '{types} · in {share} of sampled documents',
   'completion.fieldOnPage': '{types} · from the documents on screen',
   'completion.fieldFromStage': 'Output of the stage before',
@@ -2054,6 +2047,12 @@ export const en = {
   'edit.notice.view': 'View (read-only)',
   'edit.notice.unknown': 'Checking…',
   'edit.off.noId': 'This result has no _id, so its documents cannot be found to edit.',
+  'view.document.open': 'View document…',
+  'view.document.title': 'View document',
+  'view.document.hint': 'The whole document as stored, read again by its _id. Read-only.',
+  'view.document.hintPage':
+    'The document as shown on the page: it has no _id to read it again by. Read-only.',
+  'view.document.close': 'Close',
   'edit.document.open': 'Edit document…',
   'edit.document.title': 'Edit document',
   'edit.document.hint':

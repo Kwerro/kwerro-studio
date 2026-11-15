@@ -896,17 +896,24 @@ test('edits a query as a script, opened from the context menu', async () => {
   await panel.getByRole('button', { name: 'JSON', exact: true }).click();
   await expect(panel.getByTestId('json-view')).toContainText('"label": "item 9"');
 
-  // Methods Script mode does not have are marked; nothing runs, and Fields refuses the switch.
+  // Methods Script mode does not have are marked, and nothing runs.
   await typeQuery(script, 'db.paged.reIndex()');
   await expect(script.locator('.squiggly-error')).toBeVisible();
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(bar.getByRole('alert')).toHaveText(
     'The query was not run: fix the marked script first.',
   );
+  // Fields cannot hold it, so Fields shows its own query (the last one run) and the
+  // script waits as typed.
   await modes.getByRole('button', { name: 'Fields' }).click();
-  await expect(bar.getByRole('alert')).toHaveText(
-    'Fix the marked script before switching to Fields.',
-  );
+  await expect(bar.getByRole('alert')).toHaveCount(0);
+  await expect
+    .poll(async () => editorText(await queryEditor(bar, 'Filter')))
+    .toBe('{ n: { $lt: 10 } }');
+  await modes.getByRole('button', { name: 'Script' }).click();
+  await expect
+    .poll(async () => editorText(await queryEditor(bar, 'Query script')))
+    .toBe('db.paged.reIndex()');
   await expect(range).toHaveText('1–3 of 3');
 
   // A header click rewrites only the script's sort call.
@@ -988,14 +995,24 @@ test('runs the query at the cursor, a selection of queries, or all of them', asy
   await expect(second).toHaveAttribute('aria-selected', 'true');
   await expect(range).toHaveText('1–2 of 2');
 
-  // Fields mode holds one query.
-  await bar
-    .getByRole('group', { name: 'Query editor' })
-    .getByRole('button', { name: 'Fields' })
-    .click();
-  await expect(bar.getByRole('alert')).toHaveText(
-    'Fields mode holds one query, and this script has 3. Run them here, or keep one.',
-  );
+  // Fields mode keeps its own query: switching neither refuses nor loses the three.
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(bar.getByRole('alert')).toHaveCount(0);
+  const filter = await queryEditor(bar, 'Filter');
+  await expect.poll(() => editorText(filter)).toBe('');
+  await typeQuery(filter, '{ n: 7 }');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(range).toHaveText('1–1 of 1');
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const kept = await queryEditor(bar, 'Query script');
+  await expect
+    .poll(() => editorText(kept))
+    .toBe('find({ n: { $lt: 3 } })\nfind({ n: { $gte: 118 } })\nfind({ label: "item 50" })');
+  // And back again: Fields still holds what was typed there.
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect.poll(async () => editorText(await queryEditor(bar, 'Filter'))).toBe('{ n: 7 }');
+  await modes.getByRole('button', { name: 'Script' }).click();
 
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
@@ -1152,15 +1169,16 @@ test('runs queries on other collections of the database, each in a named tab', a
   await expect(results.getByRole('button', { name: /^Close/ })).toHaveCount(0);
   await expect(range).toHaveText('1–2 of 2');
 
-  // Fields mode edits only the tab's own collection.
+  // Fields mode edits only the tab's own collection: a script on another one stays in Script.
   await typeQuery(script, 'db.orders.find({})');
-  await bar
-    .getByRole('group', { name: 'Query editor' })
-    .getByRole('button', { name: 'Fields' })
-    .click();
-  await expect(bar.getByRole('alert')).toHaveText(
-    'Fields mode queries this tab’s collection “paged”, and this script queries “orders”.',
-  );
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(bar.getByRole('alert')).toHaveCount(0);
+  await queryEditor(bar, 'Filter');
+  await modes.getByRole('button', { name: 'Script' }).click();
+  await expect
+    .poll(async () => editorText(await queryEditor(bar, 'Query script')))
+    .toBe('db.orders.find({})');
 
   await bar.getByRole('button', { name: 'Reset' }).click();
   await expect(results).toHaveCount(0);
@@ -1237,12 +1255,16 @@ test('pages a find with cursor options, and counts a chain ending in size()', as
   await panel.getByRole('button', { name: 'JSON', exact: true }).click();
   await expect(panel.getByTestId('json-view')).toContainText('"label": "item 3"');
 
-  // Fields mode cannot hold a hint, so the switch is refused.
-  await bar
-    .getByRole('group', { name: 'Query editor' })
-    .getByRole('button', { name: 'Fields' })
-    .click();
-  await expect(bar.getByRole('alert')).toContainText('Only a find');
+  // Fields mode cannot hold a hint, so the script keeps it, untouched, across a switch.
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(bar.getByRole('alert')).toHaveCount(0);
+  await queryEditor(bar, 'Filter');
+  await modes.getByRole('button', { name: 'Script' }).click();
+  // Monaco wraps a long line wherever the window is narrow, so compare without whitespace.
+  await expect
+    .poll(async () => (await editorText(await queryEditor(bar, 'Query script'))).replace(/\s/g, ''))
+    .toContain('.hint({_id:1}).comment("e2e").limit(4)');
 
   // count() ignores the chain's skip and limit; size() applies them.
   await typeQuery(
@@ -3771,11 +3793,17 @@ test('says why a tab cannot change data: read-only connections and views', async
   const notice = page.getByRole('tabpanel').getByRole('note');
   await expect(notice).toHaveAttribute('data-edit-notice', 'edit.off.readOnly');
   await expect(notice).toContainText('Read-only');
-  // No edit actions at all: a document's context menu only copies.
+  // No edit actions at all: a document's context menu only copies and views.
   await page.getByRole('treeitem', { name: /^Document 1/ }).click({ button: 'right' });
-  await expect(page.getByRole('menuitem')).toHaveText(['Copy document']);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('menuitem')).toHaveText(['Copy document', 'View document…']);
+  await page.getByRole('menuitem', { name: 'View document…' }).click();
+  const viewing = page.getByRole('dialog', { name: 'View document' });
+  await expect
+    .poll(async () => editorText(await queryEditor(viewing, 'Document')))
+    .toContain('_id');
+  await expect(viewing.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await viewing.getByRole('button', { name: 'Close' }).click();
+  await expect(viewing).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Insert document' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Bulk/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Import…' })).toBeDisabled();

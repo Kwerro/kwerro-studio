@@ -52,6 +52,8 @@ export interface QueryEditorProps {
   minLines?: number;
   maxLines?: number;
   lineNumbers?: boolean;
+  /** Shows the text without letting it be changed; fixed for the editor's life. */
+  readOnly?: boolean;
   className?: string;
 }
 
@@ -81,6 +83,7 @@ export function QueryEditor({
   minLines = 1,
   maxLines = 8,
   lineNumbers = false,
+  readOnly = false,
   className,
 }: QueryEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -129,6 +132,8 @@ export function QueryEditor({
         model,
         ariaLabel: label,
         placeholder,
+        readOnly,
+        domReadOnly: readOnly,
         automaticLayout: true,
         tabFocusMode: true,
         fixedOverflowWidgets: true,

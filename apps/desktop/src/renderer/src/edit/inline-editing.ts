@@ -53,6 +53,8 @@ export interface InlineEditingOptions {
   documents: BsonValue[] | undefined;
   editable: Editability;
   shardKey: string[] | null;
+  /** Shows the whole document, read-only: its `_id` when it has one, and the page's copy. */
+  viewDocument: (document: BsonValue, id: BsonValue | undefined) => void;
   /** Opens the whole-document editor. */
   editDocument: (id: BsonValue) => void;
   /** Opens the editor on a copy of the document, to insert. */
@@ -73,6 +75,7 @@ export function useInlineEditing({
   documents,
   editable,
   shardKey,
+  viewDocument,
   editDocument,
   cloneDocument,
   deleteDocument,
@@ -215,7 +218,13 @@ export function useInlineEditing({
     { inline = true, rename = true }: { inline?: boolean; rename?: boolean } = {},
   ): MenuItem[] => {
     const entry = entries[index];
-    if (!entry || tabOff) return [];
+    if (!entry) return [];
+    // Viewing needs no write: it is offered on read-only tabs too.
+    const view: MenuItem = {
+      label: t('view.document.open'),
+      onSelect: () => viewDocument(entry.original, entry.id),
+    };
+    if (tabOff) return [view];
     const rule = rules(index, path);
     const last = path.at(-1);
     const parent = path.slice(0, -1);
@@ -259,6 +268,7 @@ export function useInlineEditing({
     const cloneReason: MessageKey | null = editable.insert ?? (id ? null : 'edit.off.noId');
     const deleteReason: MessageKey | null = editable.delete ?? (id ? null : 'edit.off.noId');
     const whole: MenuItem[] = [
+      view,
       ...item('edit.document.open', documentReason, () => id && editDocument(id)),
       ...item('edit.clone.open', cloneReason, () => id && cloneDocument(id)),
       ...item('edit.delete.open', deleteReason, () => id && deleteDocument(id)).map((entry) => ({
