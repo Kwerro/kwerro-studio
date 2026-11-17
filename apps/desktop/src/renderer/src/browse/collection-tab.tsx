@@ -99,6 +99,8 @@ import { PipelineWriteDialog } from '../aggregate/write-dialog';
 import { ScriptWriteDialog } from '../query/script-write-dialog';
 import { WriteSummaryPanel } from '../query/write-summary-panel';
 import { ScriptPipelineResults } from '../query/script-pipeline-results';
+import { EditorSplitter } from '../query/editor-splitter';
+import { useScriptHeight } from '../query/script-height';
 import { WatchPanel } from '../query/watch-panel';
 import { startWatchStreams, streamKey, useWatchStreams } from '../query/watch-streams';
 import { ScriptResultPanel } from '../query/script-result-panel';
@@ -222,6 +224,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const queryClient = useQueryClient();
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
+  const scriptHeight = useScriptHeight((state) => state.height);
   const shown = page.data?.documents.length ?? 0;
   const filtered = tab.applied.filter.trim() !== '' || tab.applied.skip > 0;
   // The collection is sampled for autocomplete once the query editor is first used.
@@ -401,7 +404,15 @@ function Documents({ tab }: { tab: CollectionTab }) {
           update(() => opened.update);
           return opened.cursor;
         }}
+        scriptHeight={tab.editorMode === 'script' ? scriptHeight : null}
       />
+      {tab.editorMode === 'script' && (
+        <EditorSplitter
+          editorLabel={t('query.script')}
+          height={scriptHeight}
+          onChange={(height) => useScriptHeight.setState({ height })}
+        />
+      )}
       {tab.results.length > 0 && (
         <ResultTabs
           tab={tab}
@@ -738,7 +749,8 @@ function Documents({ tab }: { tab: CollectionTab }) {
               }}
             />
           )}
-          <div className="min-h-0 flex-1">
+          {/* The splitter above sizes the script editor against this. */}
+          <div className="min-h-0 flex-1" data-results-area>
             {page.data === undefined ? (
               !page.isError && (
                 <p className="p-4 text-sm text-muted">{t('page.loadingDocuments')}</p>

@@ -30,6 +30,7 @@ export function TabStrip() {
   const listRef = useRef<HTMLDivElement>(null);
   const { data } = useConnectionList();
   const drafts = useDrafts((state) => state.byTab);
+  const states = useConnectionsUi((ui) => ui.states);
   /** A tab whose unsaved changes the user is asked about before it closes. */
   const [closing, setClosing] = useState<OpenTab | null>(null);
   const close = (tab: OpenTab) => {
@@ -104,6 +105,8 @@ export function TabStrip() {
         {tabs.map((tab, index) => {
           const active = tab.id === activeTabId;
           const connection = connectionOf(tab);
+          const database = shellDatabase(tab);
+          const connected = isConnected(states[tab.connectionId]?.status);
           return (
             <ContextMenu
               key={tab.id}
@@ -113,6 +116,12 @@ export function TabStrip() {
                   onSelect: () => duplicateTab(tab.id),
                   disabled: !canDuplicate(tab),
                   ...(!canDuplicate(tab) && { hint: t('tabs.menu.duplicateOff') }),
+                },
+                {
+                  label: t('tabs.menu.openShell', { database }),
+                  onSelect: () => openShell({ connectionId: tab.connectionId, database }),
+                  disabled: !connected,
+                  ...(!connected && { hint: t('shell.connectFirst') }),
                 },
                 { label: t('tabs.menu.close'), onSelect: () => requestClose(tab) },
               ]}
@@ -229,12 +238,19 @@ function showTab(target: TabTarget): void {
   requestAnimationFrame(() => document.getElementById(tabButtonId(index))?.focus());
 }
 
+/** The database a shell opened from a tab uses: a server tab's, or the shell's default. */
+function shellDatabase(tab: OpenTab): string {
+  return tab.kind === 'server' ? (tab.database ?? DEFAULT_SHELL_DATABASE) : tab.database;
+}
+
+const isConnected = (status: string | undefined): boolean =>
+  status === 'connected' || status === 'reconnecting';
+
 /** Opens a shell on the database of a tab, while its connection is connected. */
 function OpenShellButton({ tab }: { tab: OpenTab }) {
   const status = useConnectionsUi((ui) => ui.states[tab.connectionId]?.status);
-  // A server tab's shell opens on its database, or on the shell's default.
-  const database = tab.kind === 'server' ? (tab.database ?? DEFAULT_SHELL_DATABASE) : tab.database;
-  const connected = status === 'connected' || status === 'reconnecting';
+  const database = shellDatabase(tab);
+  const connected = isConnected(status);
   return (
     <button
       type="button"

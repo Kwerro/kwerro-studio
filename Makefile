@@ -14,7 +14,7 @@ PNPM ?= pnpm
 
 .PHONY: help install dev build typecheck lint lint-fix format format-check test test-watch \
         test-integration \
-        e2e check licenses notices package package-dir clean distclean
+        e2e check licenses notices package package-dir dmg-arm64 clean distclean
 
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*##"; printf "Burrowly make targets:\n\n"} \
@@ -70,6 +70,17 @@ package: ## Build installers for the current OS into apps/desktop/release
 
 package-dir: ## Build an unpacked app for the current OS (fast, for smoke tests)
 	$(PNPM) package:dir
+
+# Signed ad hoc (identity "-"), which an Apple Silicon Mac needs to run it at all. The hardened
+# runtime is off because, with an ad-hoc signature, it stops the app loading its Electron
+# framework ("different Team IDs"). Releases are signed and notarized by CI instead.
+dmg-arm64: ## Build an Apple Silicon DMG to try on this Mac (ad-hoc signed, not notarized)
+	rm -rf apps/desktop/release
+	cd apps/desktop && $(PNPM) build
+	cd apps/desktop && $(PNPM) native:stage --arch arm64
+	cd apps/desktop && $(PNPM) exec electron-builder --mac dmg --arm64 --publish never \
+	  -c.mac.identity=- -c.mac.hardenedRuntime=false
+	@echo "Built $$(ls apps/desktop/release/*/*-mac-arm64.dmg)"
 
 clean: ## Remove build and test output
 	rm -rf apps/desktop/out apps/desktop/release apps/desktop/test-results \

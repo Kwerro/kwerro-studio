@@ -8,6 +8,18 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Search the connections tree.** A box above the tree finds databases and collections by name,
+  ignoring case, on every connected connection (expanded or not). The tree shows the matches and
+  the way to them: a database with matching collections opens on just those. Escape clears it,
+  Down moves into the tree and Enter opens the first collection found.
+- **Open shell from a tab's menu.** Right-click any tab (or Shift+F10 on it) for Open shell on
+  its database; a server tab without one opens on the shell's default.
+- **Script editor height.** In Script mode a bar under the editor sets its height: drag it, or
+  use the arrow keys, Page Up and Down, Home and End. A double-click fits it to the script again.
+  The height is the same in every tab while the app runs.
+- **`make dmg-arm64`** builds an Apple Silicon DMG to try on this Mac: signed ad hoc, not
+  notarized, in `apps/desktop/release`.
+
 - **Search in document editors.** Ctrl/Cmd+F opens a search bar in View document, Edit document
   and Insert document, the script editor, the raw pipeline and the bulk update editor (with
   replace where the text can be changed). Escape closes the bar and leaves the dialog open. The

@@ -157,7 +157,7 @@ export function ScriptPipelineResults({
           {t('page.truncated')}
         </p>
       )}
-      <div className="min-h-64 flex-1">
+      <div className="min-h-64 flex-1" data-results-area>
         {page.data === undefined ? (
           !page.isError && <p className="p-4 text-sm text-muted">{t('aggregate.running')}</p>
         ) : shown === 0 ? (

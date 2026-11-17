@@ -90,11 +90,14 @@ function connect(id: string): void {
 export function NavigatorTree({
   connections,
   labelledBy,
+  search = '',
 }: {
   connections: StoredConnection[];
   labelledBy: string;
+  /** Shows only databases and collections whose names hold this, ignoring case. */
+  search?: string;
 }) {
-  const rows = useTreeRows(connections);
+  const rows = useTreeRows(connections, search);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toggleFolder = useConnectionsUi((ui) => ui.toggleFolder);
   const select = useConnectionsUi((ui) => ui.select);
@@ -272,6 +275,11 @@ export function NavigatorTree({
 
   return (
     <>
+      {rows.length === 0 && search.trim() !== '' && (
+        <p role="status" className="px-4 text-sm text-muted">
+          {t('sidebar.noMatch')}
+        </p>
+      )}
       <div
         ref={scrollRef}
         role="tree"
@@ -340,6 +348,7 @@ function TreeItem({
     <div
       role="treeitem"
       data-key={row.key}
+      data-kind={row.kind}
       tabIndex={tabbable ? 0 : -1}
       aria-level={row.depth + 1}
       aria-posinset={row.position}

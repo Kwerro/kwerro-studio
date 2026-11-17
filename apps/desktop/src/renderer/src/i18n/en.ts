@@ -32,6 +32,9 @@ export const en = {
   'sidebar.loading': 'Loading connections…',
   'sidebar.loadFailed': 'Could not load connections: {message}',
   'sidebar.empty': 'No connections yet.',
+  'sidebar.search': 'Search databases and collections',
+  'sidebar.noMatch':
+    'No database or collection has that in its name. Only connected connections are searched.',
   'sidebar.readOnly': 'Read-only',
   'sidebar.refresh': 'Refresh',
   'sidebar.more': 'More connection actions',
@@ -94,6 +97,7 @@ export const en = {
   'tabs.shellName': 'Shell: {database}',
   'tabs.duplicateName': '{name} (duplicate)',
   'tabs.duplicateNameNumbered': '{name} (duplicate {number})',
+  'tabs.menu.openShell': 'Open shell on {database}',
   'tabs.menu.duplicate': 'Duplicate tab',
   'tabs.menu.duplicateOff': 'Only collection and shell tabs can be duplicated.',
   'tabs.menu.close': 'Close tab',
@@ -511,6 +515,9 @@ export const en = {
   'query.mode': 'Query editor',
   'query.mode.fields': 'Fields',
   'query.mode.script': 'Script',
+  'query.resizeScript': 'Script editor height',
+  'query.resizeScriptHint':
+    'Drag to size the script editor, or use the arrow keys. Double-click to fit it to the script again.',
   'query.script': 'Query script',
   'query.scriptPlaceholder':
     'db.collection.find({ field: "value" }).sort({ field: -1 })  ·  Ctrl+Enter to run',

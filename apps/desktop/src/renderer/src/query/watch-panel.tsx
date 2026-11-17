@@ -97,7 +97,7 @@ export function WatchPanel({ tab, streamKey }: { tab: CollectionTab; streamKey: 
           {t('watch.shortened')}
         </p>
       )}
-      <div className="min-h-64 flex-1">
+      <div className="min-h-64 flex-1" data-results-area>
         {documents.length === 0 ? (
           live && <p className="p-4 text-sm text-muted">{t('watch.waiting')}</p>
         ) : tab.view === 'tree' ? (

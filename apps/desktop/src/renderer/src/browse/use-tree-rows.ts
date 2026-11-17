@@ -7,7 +7,7 @@ import { buildFolderTree } from '../connections/folders';
 import { useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { collectionsQuery, databasesQuery } from './queries';
-import { flattenTree, isOpen, type ListState, type TreeRow } from './sidebar-tree';
+import { filterTree, flattenTree, isOpen, type ListState, type TreeRow } from './sidebar-tree';
 import { connectionKey, databaseKey, useBrowseUi } from './store';
 
 function listState<T, R>(result: UseQueryResult<R>, pick: (data: R) => T[]): ListState<T> {
@@ -19,8 +19,11 @@ function listState<T, R>(result: UseQueryResult<R>, pick: (data: R) => T[]): Lis
 /**
  * The sidebar's rows. Loads databases of expanded open connections and
  * collections of expanded databases; nothing is fetched for collapsed nodes.
+ * While there is a search, every open connection's databases and all their
+ * collections are loaded, so the search finds what is not expanded yet.
  */
-export function useTreeRows(connections: StoredConnection[]): TreeRow[] {
+export function useTreeRows(connections: StoredConnection[], search = ''): TreeRow[] {
+  const searching = search.trim() !== '';
   const collapsedFolders = useConnectionsUi((ui) => ui.collapsedFolders);
   const states = useConnectionsUi((ui) => ui.states);
   const expanded = useBrowseUi((ui) => ui.expanded);
@@ -34,7 +37,9 @@ export function useTreeRows(connections: StoredConnection[]): TreeRow[] {
 
   const openIds = connections
     .map(({ profile }) => profile.id)
-    .filter((id) => expanded[connectionKey(id)] && isOpen(statuses[id] ?? 'disconnected'));
+    .filter(
+      (id) => (searching || expanded[connectionKey(id)]) && isOpen(statuses[id] ?? 'disconnected'),
+    );
   const databaseResults = useQueries({ queries: openIds.map(databasesQuery) });
   const databases = new Map(
     openIds.map((id, i) => [id, listState(databaseResults[i]!, (r) => r.databases)]),
@@ -44,7 +49,7 @@ export function useTreeRows(connections: StoredConnection[]): TreeRow[] {
     const state = databases.get(id);
     if (state?.status !== 'success') return [];
     return state.items
-      .filter(({ name }) => expanded[databaseKey(id, name)])
+      .filter(({ name }) => searching || expanded[databaseKey(id, name)])
       .map(({ name }) => [id, name] as const);
   });
   const collectionResults = useQueries({
@@ -57,5 +62,6 @@ export function useTreeRows(connections: StoredConnection[]): TreeRow[] {
     ]),
   );
 
-  return flattenTree({ root, collapsedFolders, expanded, statuses, databases, collections });
+  const input = { root, collapsedFolders, expanded, statuses, databases, collections };
+  return flattenTree(searching ? filterTree(input, search) : input);
 }

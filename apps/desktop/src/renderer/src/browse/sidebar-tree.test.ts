@@ -9,7 +9,14 @@ import {
   type StoredConnection,
 } from '@burrowly/shared';
 import { buildFolderTree } from '../connections/folders';
-import { flattenTree, type ListState, type TreeInput, type TreeRow } from './sidebar-tree';
+import {
+  filterTree,
+  flattenTree,
+  nameMatches,
+  type ListState,
+  type TreeInput,
+  type TreeRow,
+} from './sidebar-tree';
 import { connectionKey, databaseKey } from './store';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -158,5 +165,90 @@ describe('flattenTree', () => {
     const tricky = ['a", "b', 'a/b'];
     const keys = tricky.map((name) => databaseKey(A, name));
     expect(new Set(keys).size).toBe(2);
+  });
+});
+
+describe('filterTree', () => {
+  const C = '00000000-0000-4000-8000-00000000000c';
+  const searched = (overrides: Partial<TreeInput> = {}): TreeInput =>
+    input({
+      root: buildFolderTree([
+        connection(A, 'Alpha', 'Prod'),
+        connection(B, 'Beta'),
+        connection(C, 'Gamma'),
+      ]),
+      // Searching does not need anything expanded: Beta is not.
+      statuses: { [A]: 'connected', [B]: 'connected', [C]: 'disconnected' },
+      databases: new Map<string, ListState<DatabaseInfo>>([
+        [A, ok([{ name: 'shop' }, { name: 'Logs' }])],
+        [B, ok([{ name: 'crm' }, { name: 'shop_archive' }])],
+      ]),
+      collections: new Map<string, ListState<CollectionInfo>>([
+        [
+          databaseKey(A, 'shop'),
+          ok<CollectionInfo>([
+            { name: 'Orders', type: 'collection' },
+            { name: 'users', type: 'collection' },
+            { name: 'order_view', type: 'view' },
+          ]),
+        ],
+        [databaseKey(A, 'Logs'), ok<CollectionInfo>([{ name: 'events', type: 'collection' }])],
+        [databaseKey(B, 'crm'), ok<CollectionInfo>([{ name: 'contacts', type: 'collection' }])],
+        [databaseKey(B, 'shop_archive'), ok<CollectionInfo>([{ name: 'old', type: 'collection' }])],
+      ]),
+      ...overrides,
+    });
+
+  it('matches names whatever their case', () => {
+    expect(nameMatches('Orders', 'ORD')).toBe(true);
+    expect(nameMatches('orders', 'x')).toBe(false);
+  });
+
+  it('shows matching collections in their opened databases, and the way to them only', () => {
+    expect(outline(flattenTree(filterTree(searched(), 'ORDER')))).toEqual([
+      'folder Prod',
+      '  connection Alpha',
+      '    database shop',
+      '      collection Orders (collection)',
+      '      collection order_view (view)',
+    ]);
+  });
+
+  it('shows a database that matches by name closed, and whole once opened', () => {
+    expect(outline(flattenTree(filterTree(searched(), 'shop')))).toEqual([
+      'folder Prod',
+      '  connection Alpha',
+      '    database shop',
+      'connection Beta',
+      '  database shop_archive',
+    ]);
+    const opened = searched({ expanded: { [databaseKey(B, 'shop_archive')]: true } });
+    expect(outline(flattenTree(filterTree(opened, 'archive')))).toEqual([
+      'connection Beta',
+      '  database shop_archive',
+      '    collection old (collection)',
+    ]);
+  });
+
+  it('counts positions among the rows shown', () => {
+    const rows = flattenTree(filterTree(searched(), 'order'));
+    expect(rows.find((row) => row.kind === 'collection')).toMatchObject({
+      position: 1,
+      setSize: 2,
+    });
+    expect(rows.find((row) => row.kind === 'database')).toMatchObject({ position: 1, setSize: 1 });
+  });
+
+  it('shows nothing when nothing matches, and everything for no search', () => {
+    expect(flattenTree(filterTree(searched(), 'nothing like it'))).toEqual([]);
+    expect(filterTree(searched(), '  ')).toEqual(searched());
+  });
+
+  it('keeps a connection whose databases are still loading, and leaves disconnected ones out', () => {
+    const loading = searched({ databases: new Map([[A, ok([{ name: 'x' }])]]) });
+    expect(outline(flattenTree(filterTree(loading, 'contacts')))).toEqual([
+      'connection Beta',
+      '  loading',
+    ]);
   });
 });

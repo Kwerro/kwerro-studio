@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { SecretStorageStatus } from '@burrowly/shared';
-import { Button, Menu } from '@burrowly/ui';
+import { Button, Input, Menu } from '@burrowly/ui';
 import { NavigatorTree } from '../browse/navigator-tree';
 import { CompareJobs } from '../compare/compare-jobs';
 import { SessionBar } from '../sessions/session-bar';
@@ -18,6 +19,7 @@ export function ConnectionSidebar() {
   const list = useConnectionList();
   const openEditor = useConnectionsUi((ui) => ui.openEditor);
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState('');
 
   return (
     <aside
@@ -86,7 +88,40 @@ export function ConnectionSidebar() {
           <p className="px-4 text-sm text-muted">{t('sidebar.empty')}</p>
         )}
         {list.data && list.data.connections.length > 0 && (
-          <NavigatorTree connections={list.data.connections} labelledBy="sidebar-heading" />
+          <>
+            <div className="px-3 pb-2">
+              <Input
+                type="search"
+                aria-label={t('sidebar.search')}
+                placeholder={t('sidebar.search')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && search !== '') {
+                    event.preventDefault();
+                    setSearch('');
+                  } else if (event.key === 'ArrowDown' || event.key === 'Enter') {
+                    // Into the tree: its row in the Tab order, or the first collection found.
+                    const tree = document.querySelector('[data-testid="connection-list"]');
+                    const row =
+                      event.key === 'Enter'
+                        ? tree?.querySelector<HTMLElement>('[data-kind="collection"]')
+                        : tree?.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]');
+                    if (!row) return;
+                    event.preventDefault();
+                    if (event.key === 'Enter') row.click();
+                    else row.focus();
+                  }
+                }}
+                className="h-8 text-sm"
+              />
+            </div>
+            <NavigatorTree
+              connections={list.data.connections}
+              labelledBy="sidebar-heading"
+              search={search}
+            />
+          </>
         )}
       </nav>
       <CompareJobs />
