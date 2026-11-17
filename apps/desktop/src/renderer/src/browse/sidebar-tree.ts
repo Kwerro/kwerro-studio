@@ -177,3 +177,79 @@ export function flattenTree(input: TreeInput): TreeRow[] {
   addFolder(input.root, 0, null);
   return rows;
 }
+
+/** Whether a name holds the text searched for, ignoring case. */
+export function nameMatches(name: string, search: string): boolean {
+  return name.toLocaleLowerCase().includes(search.toLocaleLowerCase());
+}
+
+/**
+ * The tree's input narrowed to databases and collections whose names hold
+ * `search` (ignoring case), so `flattenTree` shows only them and the way to
+ * them. Connected connections are searched; folders and connections show only
+ * on the way to a match, or while their databases are still loading.
+ *
+ * - A database with matching collections opens and shows only those.
+ * - A database whose own name matches shows whole, and opens as usual.
+ *
+ * The caller loads every connected connection's databases, and every one of
+ * their databases' collections, while there is a search.
+ */
+export function filterTree(input: TreeInput, search: string): TreeInput {
+  const text = search.trim();
+  if (text === '') return input;
+  const expanded: Record<string, true> = { ...input.expanded };
+  const databases = new Map<string, ListState<DatabaseInfo>>();
+  const collections = new Map<string, ListState<CollectionInfo>>();
+
+  /** Narrows a connection's lists; false when nothing of it is left to show. */
+  const keepConnection = (connection: StoredConnection): boolean => {
+    const { id } = connection.profile;
+    if (!isOpen(input.statuses[id] ?? 'disconnected')) return false;
+    const list = input.databases.get(id);
+    // Still loading, or failed: the connection shows why.
+    if (list?.status !== 'success') {
+      if (list) databases.set(id, list);
+      expanded[connectionKey(id)] = true;
+      return true;
+    }
+    const shown = list.items.filter((database) => {
+      const key = databaseKey(id, database.name);
+      const own = input.collections.get(key);
+      const matching =
+        own?.status === 'success'
+          ? own.items.filter((collection) => nameMatches(collection.name, text))
+          : [];
+      if (matching.length > 0) {
+        collections.set(key, { status: 'success', items: matching });
+        expanded[key] = true;
+        return true;
+      }
+      if (!nameMatches(database.name, text)) return false;
+      if (own) collections.set(key, own);
+      return true;
+    });
+    if (shown.length === 0) return false;
+    databases.set(id, { status: 'success', items: shown });
+    expanded[connectionKey(id)] = true;
+    return true;
+  };
+
+  const prune = (node: FolderNode): FolderNode | null => {
+    const folders = node.folders.flatMap((folder) => prune(folder) ?? []);
+    const connections = node.connections.filter(keepConnection);
+    return folders.length + connections.length === 0 && node.path !== ''
+      ? null
+      : { ...node, folders, connections };
+  };
+
+  return {
+    ...input,
+    root: prune(input.root) ?? { ...input.root, folders: [], connections: [] },
+    // Every folder on the way to a match is open.
+    collapsedFolders: {},
+    expanded,
+    databases,
+    collections,
+  };
+}

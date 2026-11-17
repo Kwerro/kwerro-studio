@@ -188,7 +188,11 @@ test('duplicates a tab by the keyboard, and the session keeps the copy', async (
   await original.focus();
   await page.keyboard.press('Shift+F10');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['Duplicate tab', 'Close tab']);
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Duplicate tab',
+    'Open shell on shop',
+    'Close tab',
+  ]);
   await page.keyboard.press('Enter');
   const copy = page.getByRole('tab', { name: 'orders (duplicate)' });
   await expect(copy).toHaveAttribute('aria-selected', 'true');
@@ -620,4 +624,107 @@ test('expands a tree row by its arrow, and copies one document or every one show
   expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual([{ _id: 2, name: 'Bob' }]);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await panel.getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('sizes the script editor by dragging or by the keyboard, and back to its own height', async () => {
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  // Only Script mode has the bar.
+  await expect(panel.getByRole('separator', { name: 'Script editor height' })).toHaveCount(0);
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const splitter = panel.getByRole('separator', { name: 'Script editor height' });
+  const editor = panel.locator('[data-query-editor="Query script"]');
+  await expect(splitter).toBeVisible();
+  const height = async () => (await editor.boundingBox())!.height;
+  const own = await height();
+
+  const box = (await splitter.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(height).toBeCloseTo(own + 100, 0);
+  await expect(splitter).toHaveAttribute('aria-valuenow', String(Math.round(own + 100)));
+  // The results keep room below.
+  const results = panel.locator(
+    '[data-testid="tree-view"], [data-testid="table-view"], [data-testid="json-view"]',
+  );
+  await expect(results).toBeVisible();
+  expect((await results.boundingBox())!.height).toBeGreaterThan(100);
+
+  await splitter.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(height).toBeCloseTo(own + 80, 0);
+  await page.keyboard.press('Home');
+  await expect.poll(height).toBeCloseTo(66, 0);
+  expect(await auditAccessibility(page)).toEqual([]);
+
+  // Every tab's script editor has the height chosen.
+  await page.getByRole('tab', { name: 'many', exact: true }).click();
+  const many = page.getByRole('tabpanel');
+  await many.getByRole('search', { name: 'Query' }).getByRole('button', { name: 'Script' }).click();
+  await expect
+    .poll(
+      async () => (await many.locator('[data-query-editor="Query script"]').boundingBox())!.height,
+    )
+    .toBeCloseTo(66, 0);
+  await many.getByRole('search', { name: 'Query' }).getByRole('button', { name: 'Fields' }).click();
+
+  // A double-click gives the editor its own height again.
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  await splitter.dblclick();
+  await expect.poll(height).toBeCloseTo(own, 0);
+  await modes.getByRole('button', { name: 'Fields' }).click();
+  await expect(splitter).toHaveCount(0);
+});
+
+test('searches the connections tree for databases and collections, whatever the case', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const search = page.getByRole('searchbox', { name: 'Search databases and collections' });
+  await search.fill('MAN');
+  // Only the way to "many": the connection, its database, and the collection.
+  await expect(tree.getByRole('treeitem', { name: 'many', exact: true })).toBeVisible();
+  await expect(tree.getByRole('treeitem', { name: 'orders', exact: true })).toHaveCount(0);
+  await expect(tree.getByRole('treeitem', { name: 'wide', exact: true })).toHaveCount(0);
+  await expect(tree.getByRole('treeitem', { name: /^admin/ })).toHaveCount(0);
+  await expect(tree.getByRole('treeitem', { name: /^shop/ })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+
+  // A database found by its name; the system ones are searched too.
+  await search.fill('Adm');
+  await expect(tree.getByRole('treeitem', { name: /^admin/ })).toBeVisible();
+  await expect(tree.getByRole('treeitem', { name: /^shop/ })).toHaveCount(0);
+
+  await search.fill('nothing called this');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'No database or collection' }),
+  ).toBeVisible();
+  expect(await auditAccessibility(page)).toEqual([]);
+
+  // Enter opens the first collection found; Escape shows the whole tree again.
+  await search.fill('wid');
+  await search.press('Enter');
+  await expect(page.getByRole('tab', { name: 'wide', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(tree.getByRole('treeitem', { name: 'orders', exact: true })).toBeVisible();
+});
+
+test('opens a shell on a tab’s database from the tab’s menu', async () => {
+  await page.getByRole('tab', { name: 'orders', exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open shell on shop' }).click();
+  const shellTab = page.getByRole('tab', { name: 'Shell: shop' });
+  await expect(shellTab).toHaveAttribute('aria-selected', 'true');
+  // A shell tab's menu offers another shell on the same database.
+  await shellTab.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Open shell on shop' })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Close Shell: shop/ }).click();
 });

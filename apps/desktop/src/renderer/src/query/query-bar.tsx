@@ -58,6 +58,8 @@ export interface QueryBarProps {
   queryToSave: () => QueryText | null;
   /** Puts a query from history or the saved list in the editor; returns where the script cursor goes. */
   onOpenQuery: (query: QueryText) => number | undefined;
+  /** The script editor's height as dragged; null grows it with its text. */
+  scriptHeight?: number | null;
 }
 
 const nonNegative = (value: string): number => {
@@ -97,6 +99,7 @@ export function QueryBar({
   library,
   queryToSave,
   onOpenQuery,
+  scriptHeight = null,
 }: QueryBarProps) {
   const sources = useMemo(() => {
     const source = (kind: CompletionSource['kind']): CompletionSource => ({
@@ -208,6 +211,7 @@ export function QueryBar({
                 cursor={cursor}
                 minLines={8}
                 maxLines={24}
+                height={scriptHeight}
                 lineNumbers
               />
             </div>

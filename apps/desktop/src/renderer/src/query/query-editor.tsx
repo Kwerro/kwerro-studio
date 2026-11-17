@@ -50,6 +50,8 @@ export interface QueryEditorProps {
   highlight?: TextRange | undefined;
   /** Lines shown at least, and at most before the editor scrolls. */
   minLines?: number;
+  /** A height chosen by the user, in pixels, instead of growing with the text. */
+  height?: number | null;
   maxLines?: number;
   lineNumbers?: boolean;
   /** Shows the text without letting it be changed; fixed for the editor's life. */
@@ -94,6 +96,7 @@ export function QueryEditor({
   cursor,
   minLines = 1,
   maxLines = 8,
+  height: chosenHeight = null,
   lineNumbers = false,
   readOnly = false,
   search = false,
@@ -360,7 +363,7 @@ export function QueryEditor({
   }, [highlight, ready, value]);
 
   const shown = Math.min(Math.max(lines, minLines), Math.max(maxLines, minLines));
-  const height = shown * LINE_HEIGHT + PADDING;
+  const height = chosenHeight ?? shown * LINE_HEIGHT + PADDING;
   const invalid = problems?.some((problem) => problem.severity !== 'warning') ?? false;
   return (
     <div
