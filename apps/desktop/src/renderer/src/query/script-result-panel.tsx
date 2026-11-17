@@ -103,7 +103,7 @@ export function ScriptResultPanel({
           {t('script.truncated')}
         </p>
       )}
-      <div className="min-h-64 flex-1">
+      <div className="min-h-64 flex-1" data-results-area>
         {result === undefined ? (
           isFetching && <p className="p-4 text-sm text-muted">{t('script.running')}</p>
         ) : (

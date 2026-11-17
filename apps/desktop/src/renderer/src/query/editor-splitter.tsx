@@ -7,7 +7,10 @@ import { t } from '../i18n';
 /** The editor never gets smaller than about three lines. */
 const MIN_EDITOR_HEIGHT = 66;
 /** Room left below the editor for the results, at the most. */
-const MIN_RESULTS_HEIGHT = 160;
+/** The results area (marked `data-results-area`) keeps at least this much room. */
+const MIN_RESULTS_HEIGHT = 120;
+/** Without a results area to measure: room kept below the editor's top for everything else. */
+const MIN_BELOW_EDITOR = 280;
 const STEP = 20;
 const PAGE = 100;
 
@@ -35,12 +38,24 @@ export function EditorSplitter({
     ref.current?.parentElement?.querySelector<HTMLElement>(
       `[data-query-editor="${CSS.escape(editorLabel)}"]`,
     ) ?? null;
-  /** The tallest the editor may be: the panel, less room for the results. */
+  /**
+   * The tallest the editor may be: as tall as it is, plus what the results area has beyond
+   * its minimum. The buttons, bars and notices between them keep their own room.
+   */
   const largest = (): number => {
     const panel = ref.current?.closest<HTMLElement>('[role="tabpanel"]');
-    const top = editor()?.getBoundingClientRect().top ?? 0;
-    const bottom = panel?.getBoundingClientRect().bottom ?? window.innerHeight;
-    return Math.max(MIN_EDITOR_HEIGHT, Math.round(bottom - top - MIN_RESULTS_HEIGHT));
+    const box = editor()?.getBoundingClientRect();
+    const results = panel?.querySelector<HTMLElement>('[data-results-area]');
+    // An area with a minimum height of its own keeps that, else MIN_RESULTS_HEIGHT.
+    const keep = results
+      ? Math.max(MIN_RESULTS_HEIGHT, parseFloat(getComputedStyle(results).minHeight) || 0)
+      : 0;
+    const most = results
+      ? (box?.height ?? 0) + results.getBoundingClientRect().height - keep
+      : (panel?.getBoundingClientRect().bottom ?? window.innerHeight) -
+        (box?.top ?? 0) -
+        MIN_BELOW_EDITOR;
+    return Math.max(MIN_EDITOR_HEIGHT, Math.round(most));
   };
   const clamp = (value: number): number =>
     Math.round(Math.min(largest(), Math.max(MIN_EDITOR_HEIGHT, value)));

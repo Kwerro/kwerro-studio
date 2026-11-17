@@ -640,23 +640,39 @@ test('sizes the script editor by dragging or by the keyboard, and back to its ow
   const height = async () => (await editor.boundingBox())!.height;
   const own = await height();
 
-  const box = (await splitter.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 100, { steps: 5 });
-  await page.mouse.up();
-  await expect.poll(height).toBeCloseTo(own + 100, 0);
-  await expect(splitter).toHaveAttribute('aria-valuenow', String(Math.round(own + 100)));
-  // The results keep room below.
-  const results = panel.locator(
-    '[data-testid="tree-view"], [data-testid="table-view"], [data-testid="json-view"]',
-  );
-  await expect(results).toBeVisible();
-  expect((await results.boundingBox())!.height).toBeGreaterThan(100);
+  const dragBy = async (dy: number) => {
+    const box = (await splitter.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  const area = panel.locator('[data-results-area]');
 
+  // Dragged far down, the editor stops where the results keep their room, whatever the window.
+  await dragBy(2000);
+  await expect.poll(height).toBeGreaterThan(own);
+  const tallest = await height();
+  await expect(splitter).toHaveAttribute('aria-valuenow', String(Math.round(tallest)));
+  await expect(splitter).toHaveAttribute('aria-valuemax', String(Math.round(tallest)));
+  expect((await area.boundingBox())!.height).toBeGreaterThanOrEqual(119);
+  await expect(
+    panel.locator(
+      '[data-testid="tree-view"], [data-testid="table-view"], [data-testid="json-view"]',
+    ),
+  ).toBeVisible();
+
+  // The keyboard moves it a line at a time, and to either end.
   await splitter.focus();
   await page.keyboard.press('ArrowUp');
-  await expect.poll(height).toBeCloseTo(own + 80, 0);
+  await expect.poll(height).toBeCloseTo(tallest - 20, 0);
+  await page.keyboard.press('Home');
+  await expect.poll(height).toBeCloseTo(66, 0);
+  // A short drag moves it by as much.
+  await dragBy(30);
+  await expect.poll(height).toBeCloseTo(96, 0);
   await page.keyboard.press('Home');
   await expect.poll(height).toBeCloseTo(66, 0);
   expect(await auditAccessibility(page)).toEqual([]);
