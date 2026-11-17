@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { pageSizes } from '@burrowly/shared';
 import { Button, Select } from '@burrowly/ui';
+import { copyDocuments } from '../browse/copy-menu';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { JsonView } from '../browse/json-view';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
@@ -128,6 +129,16 @@ export function PipelineResults({ tab }: { tab: CollectionTab }) {
               onChange={(jsonMode) => updateTab(tab.id, () => ({ jsonMode }))}
             />
           )}
+          {shown > 0 && page.data && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title={t('copy.allHint', { count: formatCount(shown) })}
+              onClick={() => void copyDocuments(page.data.documents, tab.jsonMode)}
+            >
+              {t('copy.all')}
+            </Button>
+          )}
           <ViewSwitch view={tab.view} onChange={(view) => updateTab(tab.id, () => ({ view }))} />
           <Button
             size="sm"
@@ -167,6 +178,7 @@ export function PipelineResults({ tab }: { tab: CollectionTab }) {
             key={`${run.id}:${run.skip}`}
             documents={page.data.documents}
             firstNumber={run.skip + 1}
+            jsonMode={tab.jsonMode}
           />
         ) : tab.view === 'table' ? (
           <TableView documents={page.data.documents} firstNumber={run.skip + 1} sort={[]} />

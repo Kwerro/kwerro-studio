@@ -2108,6 +2108,12 @@ export const en = {
   'copy.key': 'Copy key',
   'copy.path': 'Copy path',
   'copy.document': 'Copy document',
+  'copy.documentNumbered': 'Copy document {number}',
+  'copy.button': 'Copy',
+  'copy.all': 'Copy all',
+  'copy.allHint': 'Copy the {count} documents shown as a JSON array',
+  'copy.allTooLarge':
+    'Too much to copy: the documents shown are over 16 MB as JSON. Export them instead.',
   'copy.done': 'Copied to the clipboard.',
   'copy.failed': 'Could not copy: {message}',
   'edit.inline.editValue': 'Edit value',

@@ -92,6 +92,7 @@ import {
 } from './store';
 import { TableView, type TableEditing } from './table-view';
 import { ColumnsMenu } from './columns-menu';
+import { copyDocuments } from './copy-menu';
 import { tableColumns } from './document-rows';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
 import { PipelineWriteDialog } from '../aggregate/write-dialog';
@@ -558,6 +559,16 @@ function Documents({ tab }: { tab: CollectionTab }) {
                   hidden={tab.hiddenColumns ?? []}
                   onChange={(hiddenColumns) => update(() => ({ hiddenColumns }))}
                 />
+              )}
+              {shown > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  title={t('copy.allHint', { count: formatCount(shown) })}
+                  onClick={() => void copyDocuments(inline.shown, tab.jsonMode)}
+                >
+                  {t('copy.all')}
+                </Button>
               )}
               <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
               {insertOff !== undefined && (

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { BsonValue, EJsonMode } from '@burrowly/core';
 import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
+import { CopyDocumentButton } from './copy-document-button';
 import { copyMenu, menuGroups } from './copy-menu';
 import { t } from '../i18n';
 import { documentIndexOf, flattenDocuments, type ValueRow } from './document-rows';
@@ -38,8 +39,10 @@ export interface TreeEditing {
   editingKey: string | null;
 }
 
+/** An inline editor's control: its clicks are its own, not the row's. */
 const isTypingTarget = (element: HTMLElement): boolean =>
-  element.getAttribute('role') !== 'treeitem';
+  element.closest('input, textarea, select, button, [contenteditable="true"], .monaco-editor') !==
+  null;
 
 function Label({ row }: { row: ValueRow }) {
   const { label } = row;
@@ -142,8 +145,8 @@ export function DocumentTreeView({
         aria-label={t('tree.label')}
         onKeyDown={(event) => {
           const element = event.target as HTMLElement;
-          // Keys typed into an editor belong to the editor.
-          if (isTypingTarget(element)) return;
+          // Keys typed into an editor (or anything else but a row) belong to it.
+          if (element.getAttribute('role') !== 'treeitem') return;
           const row = rows.find((entry) => entry.key === element.dataset['key']);
           if (row && isContextMenuKey(event)) {
             event.preventDefault();
@@ -194,14 +197,17 @@ export function DocumentTreeView({
                   if (event.target === event.currentTarget) setFocusedKey(row.key);
                 }}
                 onClick={(event) => {
-                  if (!isTypingTarget(event.target as HTMLElement)) toggle(row);
+                  const target = event.target as HTMLElement;
+                  // The arrow, the key and the value all toggle; an editor (or a dialog
+                  // portalled from the row) does not.
+                  if (event.currentTarget.contains(target) && !isTypingTarget(target)) toggle(row);
                 }}
                 onDoubleClick={() => {
                   if (editing && !row.expandable && row.depth > 0) editing.edit(row, index);
                 }}
                 style={{ height: item.size, transform: `translateY(${item.start}px)` }}
                 className={cn(
-                  'absolute top-0 left-0 grid w-full grid-cols-[minmax(12rem,2fr)_3fr_7rem] items-center gap-3 px-4',
+                  'group absolute top-0 left-0 grid w-full grid-cols-[minmax(12rem,2fr)_3fr_7rem] items-center gap-3 px-4',
                   'cursor-default hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                   row.depth === 0 && 'border-t border-border',
                   (changed || edited) && 'bg-warning-soft',
@@ -242,6 +248,14 @@ export function DocumentTreeView({
                     <ValueText value={row.value} />
                     <span className="truncate font-sans text-muted">{typeLabel(row.value)}</span>
                   </>
+                )}
+                {row.depth === 0 && documents[index] && !editor && (
+                  <CopyDocumentButton
+                    document={documents[index]}
+                    number={firstNumber + index}
+                    mode={jsonMode}
+                    className="absolute top-1/2 right-4 -translate-y-1/2"
+                  />
                 )}
               </div>
             );
