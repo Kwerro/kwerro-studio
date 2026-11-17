@@ -1452,6 +1452,8 @@ export const en = {
   'export.open': 'Export…',
   'export.title': 'Export documents',
   'export.descriptionAll': 'Every document of {namespace}, in the order shown.',
+  'export.descriptionPipeline':
+    'Everything the pipeline outputs from {namespace}, in its order; not only this page.',
   'export.descriptionQuery':
     'Every document of {namespace} the query selects, in the order shown; not only this page.',
   'export.format': 'Format',
@@ -2108,6 +2110,12 @@ export const en = {
   'copy.key': 'Copy key',
   'copy.path': 'Copy path',
   'copy.document': 'Copy document',
+  'copy.documentNumbered': 'Copy document {number}',
+  'copy.button': 'Copy',
+  'copy.all': 'Copy all',
+  'copy.allHint': 'Copy the {count} documents shown as a JSON array',
+  'copy.allTooLarge':
+    'Too much to copy: the documents shown are over 16 MB as JSON. Export them instead.',
   'copy.done': 'Copied to the clipboard.',
   'copy.failed': 'Could not copy: {message}',
   'edit.inline.editValue': 'Edit value',

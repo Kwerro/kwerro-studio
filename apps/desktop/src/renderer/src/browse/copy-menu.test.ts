@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { BsonValue } from '@burrowly/core';
-import { copyMenu, copyTexts, menuGroups, plainText } from './copy-menu';
+import { copyMenu, copyTexts, documentsText, menuGroups, plainText } from './copy-menu';
 
 const doc: BsonValue = {
   type: 'document',
@@ -79,5 +79,20 @@ describe('copyMenu and menuGroups', () => {
     const one = { label: 'a', onSelect: () => undefined };
     const two = { label: 'b', onSelect: () => undefined };
     expect(menuGroups([one], [], [two]).map((item) => item.separator)).toEqual([true, true]);
+  });
+});
+
+describe('documentsText', () => {
+  it('writes the documents shown as one pretty JSON array, in the mode asked', () => {
+    const two: BsonValue[] = [
+      { type: 'document', fields: [['n', { type: 'int32', value: '1' }]] },
+      { type: 'document', fields: [['n', { type: 'int32', value: '2' }]] },
+    ];
+    expect(documentsText(two, 'relaxed')).toBe('[\n  {\n    "n": 1\n  },\n  {\n    "n": 2\n  }\n]');
+    expect(JSON.parse(documentsText(two, 'canonical'))).toEqual([
+      { n: { $numberInt: '1' } },
+      { n: { $numberInt: '2' } },
+    ]);
+    expect(documentsText([], 'relaxed')).toBe('[]');
   });
 });

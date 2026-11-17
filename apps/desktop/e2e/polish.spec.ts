@@ -544,3 +544,80 @@ test('keeps where each view was scrolled: after a click on empty space, a tab an
   await documents.evaluate((element) => element.scrollTo(0, 0));
   await expect(first).toHaveAttribute('aria-expanded', 'true');
 });
+
+test('expands a tree row by its arrow, and copies one document or every one shown', async () => {
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+  const arrow = (row: Locator) => row.locator('span[aria-hidden]').first();
+  const ann = { _id: 1, name: 'Ann', address: { city: 'Oslo' } };
+  const bob = { _id: 2, name: 'Bob', address: { city: 'Rome' } };
+
+  // The arrow, and the key beside it, open and close a row.
+  const first = tree.getByRole('treeitem', { name: /^Document 1\b/ });
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await arrow(first).click();
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
+  await arrow(first).click();
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  const address = tree.getByRole('treeitem', { name: /^address/ }).first();
+  await expect(address).toHaveAttribute('aria-expanded', 'false');
+  await arrow(address).click();
+  await expect(address).toHaveAttribute('aria-expanded', 'true');
+  await expect(tree.getByRole('treeitem', { name: /^city Oslo/ })).toBeVisible();
+  await address.getByText('address', { exact: true }).click();
+  await expect(address).toHaveAttribute('aria-expanded', 'false');
+
+  // A document's Copy shows on hover, copies it whole, and leaves the row as it was.
+  const second = tree.getByRole('treeitem', { name: /^Document 2\b/ });
+  const copy = second.getByRole('button', { name: 'Copy document 2' });
+  await expect(copy).toHaveCSS('opacity', '0');
+  await second.hover();
+  await expect(copy).toHaveCSS('opacity', '1');
+  await copy.click();
+  await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual(bob);
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  expect(await auditAccessibility(page)).toEqual([]);
+
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  const jsonCopy = panel.getByTestId('json-view').getByRole('button', { name: 'Copy document 1' });
+  await jsonCopy.locator('..').hover();
+  await expect(jsonCopy).toHaveCSS('opacity', '1');
+  await jsonCopy.click();
+  await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual(ann);
+
+  // Copy all: every document shown, as one JSON array.
+  await panel.getByRole('button', { name: 'Copy all', exact: true }).click();
+  await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual([ann, bob]);
+
+  // Aggregation results have it too.
+  await panel.getByRole('tab', { name: 'Aggregation' }).click();
+  await panel.getByRole('button', { name: 'Add stage' }).click();
+  await typeQuery(await queryEditor(panel, 'Stage 1 ($match)'), '{ _id: 2 }');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const results = panel.getByRole('region', { name: 'Results' });
+  await expect(results.getByTestId('pipeline-range')).toHaveText('1–1 of 1');
+  await results.getByRole('button', { name: 'Copy all', exact: true }).click();
+  await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual([bob]);
+  await results.getByRole('button', { name: 'Copy document 1' }).click();
+  await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual(bob);
+
+  // Export writes everything the pipeline outputs; Choose fields offers the output's fields.
+  const exported = join(filesDir, 'pipeline.json');
+  await answerSave(exported);
+  await results.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export documents' });
+  await expect(dialog).toContainText('Everything the pipeline outputs from shop.orders');
+  await dialog.getByRole('button', { name: 'Choose fields…' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'address.city' })).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'address.city' }).uncheck();
+  await dialog.getByText('Relaxed', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Export…' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(`Exported 1 documents to ${exported}`);
+  // With its only field left out, address is left out too.
+  expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual([{ _id: 2, name: 'Bob' }]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await panel.getByRole('tab', { name: 'Documents' }).click();
+});

@@ -11,6 +11,7 @@ import {
 } from '@burrowly/core';
 import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
 import { t } from '../i18n';
+import { CopyDocumentButton } from './copy-document-button';
 import { copyMenu, menuGroups } from './copy-menu';
 import { tokenClasses } from './json-tokens';
 import { useRememberedScroll } from './view-memory';
@@ -81,17 +82,23 @@ export function JsonView({
         {virtualizer.getVirtualItems().map((item) => {
           const row = rows[item.index];
           if (!row) return null;
+          const header = row.kind === 'header' ? documents[row.index] : undefined;
           const element = (
             <div
               key={item.key}
               className={cn(
-                'absolute top-0 left-0 flex w-max min-w-full items-center px-4 whitespace-pre',
+                'group absolute top-0 left-0 flex w-max min-w-full items-center gap-3 px-4 whitespace-pre',
                 row.kind === 'header' && 'border-t border-border font-sans text-[11px] text-muted',
               )}
               style={{ height: LINE_HEIGHT, transform: `translateY(${item.start}px)` }}
             >
               {row.kind === 'header' ? (
-                t('json.document', { number: row.number.toLocaleString('en') })
+                <>
+                  {t('json.document', { number: row.number.toLocaleString('en') })}
+                  {header && (
+                    <CopyDocumentButton document={header} number={row.number} mode={mode} />
+                  )}
+                </>
               ) : (
                 <span style={{ paddingLeft: row.line.depth * INDENT_PX }}>
                   {row.line.tokens.map((token, index) => (

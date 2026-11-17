@@ -16,8 +16,20 @@ All notable changes to Burrowly are documented here. The format follows
   field, Show all, Hide all and, for long lists, a box to find a field by name. Hidden columns
   stay hidden on the tab's other pages and views until shown again; a session does not keep them.
 
+- **Export aggregation results.** Export… in the results of a pipeline (built, raw or a
+  Script-mode `aggregate(…)`) writes everything the pipeline outputs, not only the page, to JSON,
+  CSV or BSON. Choose fields offers the fields of the output shown. `export:start` takes an
+  optional `pipeline`, parsed again in main as for a run: `$out`, `$merge` and `$changeStream` are
+  refused, and a pipeline naming `$currentOp` waits for a password asked, as a run does.
+- **Copy buttons.** Hovering over a document in the tree or JSON view shows a Copy button that
+  puts the whole document on the clipboard, as Copy document in its menu does. Copy all, beside
+  the views in the results toolbar (and in aggregation results), copies every document shown as
+  one JSON array, in the tab's JSON mode; over 16 MB, it suggests Export instead.
+
 ### Fixed
 
+- **A tree row opens and closes when its arrow is clicked**, or its key or value. Only a click on
+  the row's bare background used to toggle it.
 - **Each view keeps where it was scrolled.** A click on empty space in the table no longer
   scrolls back to the first cell: focus goes to a cell in view. Switching from one view to another
   and back (Tree, Table, JSON) finds each one where it was left, sideways too, and the tree with

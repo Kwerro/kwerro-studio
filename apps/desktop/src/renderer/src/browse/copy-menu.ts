@@ -12,6 +12,7 @@ import {
   type EJsonMode,
   type PathSegment,
 } from '@burrowly/core';
+import { COPY_TEXT_MAX_LENGTH } from '@burrowly/shared';
 import type { MenuItem } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { t, type MessageKey } from '../i18n';
@@ -86,6 +87,26 @@ export async function copyText(text: string): Promise<void> {
       at: Date.now(),
     });
   }
+}
+
+/** Documents as one pretty Extended JSON array, as Copy all puts them on the clipboard. */
+export function documentsText(documents: BsonValue[], mode: EJsonMode): string {
+  return pretty({ type: 'array', items: documents }, mode);
+}
+
+/** Copies a whole document, as Copy document in its menu does. */
+export function copyDocument(document: BsonValue, mode: EJsonMode): Promise<void> {
+  return copyText(pretty(document, mode));
+}
+
+/** Copies every document shown as one JSON array, unless that is more than the clipboard takes. */
+export async function copyDocuments(documents: BsonValue[], mode: EJsonMode): Promise<void> {
+  const text = documentsText(documents, mode);
+  if (text.length > COPY_TEXT_MAX_LENGTH) {
+    useCopyNotice.setState({ message: t('copy.allTooLarge'), at: Date.now() });
+    return;
+  }
+  await copyText(text);
 }
 
 /**

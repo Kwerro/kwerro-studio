@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { rename, rm } from 'node:fs/promises';
-import type { FindCursor } from 'mongodb';
+import type { AggregationCursor, FindCursor, MongoClient } from 'mongodb';
 import { BatchPacker, checkFieldPaths } from '@burrowly/core';
 import {
   ExportTaskSummarySchema,
@@ -13,6 +13,8 @@ import {
   type ExportRequest,
   type ExportResponse,
 } from '@burrowly/shared';
+import { runSource } from '../aggregate/aggregate-service';
+import { aggregateRead } from '../aggregate/read-pipeline';
 import { queryRejection } from '../browse/browse-errors';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { pageSort } from '../browse/paging';
@@ -20,6 +22,7 @@ import type { ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { findRead, findStatement } from '../script/find-statement';
+import { namesCurrentOps } from '../shell/password-gate';
 import {
   DataHostError,
   DataHostProcess,
@@ -41,7 +44,7 @@ const PROGRESS_INTERVAL_MS = 250;
 type JobStarter = Pick<JobRunner, 'start'>;
 
 export interface ExporterOptions {
-  operations: Pick<ReadOperations, 'run' | 'cancel'>;
+  operations: Pick<ReadOperations, 'run' | 'cancel' | 'passwordGate'>;
   logger: Logger;
   onProgress: (progress: ExportProgress) => void;
   /** Starts the data host that writes the file. */
@@ -104,6 +107,75 @@ function exportFailure(ended: Exclude<DataHostOutcome<unknown>, { kind: 'done' }
     );
   }
   return new UserFacingError('INTERNAL', `The export failed (${code}).`);
+}
+
+/** The documents a query selects, each as raw BSON. */
+function findCursor(
+  client: MongoClient,
+  request: ExportRequest,
+  maxTimeMs: number,
+  signal: AbortSignal,
+): FindCursor<Uint8Array> {
+  const { query } = request;
+  // A Script-mode find with cursor options carries its statement; main reads it again.
+  const scripted = query.script ? findRead(findStatement(query.script), maxTimeMs) : undefined;
+  const projection = scripted ? scripted.projection : queryDocument(query.projection, 'projection');
+  const skip = scripted?.skip ?? query.skip;
+  const limit = scripted?.limit ?? query.limit;
+  return client
+    .db(request.database)
+    .collection(request.collection)
+    .find<Uint8Array>(scripted?.filter ?? queryDocument(query.filter, 'filter') ?? {}, {
+      ...PRESERVE_TYPES,
+      allowDiskUse: true,
+      ...scripted?.options,
+      raw: true,
+      ...(projection && { projection }),
+      sort: pageSort(request.sort),
+      ...(skip > 0 && { skip }),
+      ...(limit > 0 && { limit }),
+      batchSize: BATCH_SIZE,
+      maxTimeMS: scripted?.maxTimeMS ?? maxTimeMs,
+      signal,
+    });
+}
+
+/**
+ * Everything a pipeline outputs, each document as raw BSON. The pipeline is
+ * parsed again here, as for `aggregate:run`, and refused if it writes.
+ */
+function pipelineCursor(
+  client: MongoClient,
+  request: ExportRequest,
+  pipeline: NonNullable<ExportRequest['pipeline']>,
+  maxTimeMs: number,
+  signal: AbortSignal,
+): { cursor: AggregationCursor<Uint8Array>; seesOperations: boolean } {
+  const source = runSource(
+    client,
+    {
+      database: request.database,
+      collection: request.collection,
+      pipeline: pipeline.text,
+      script: pipeline.script,
+    },
+    maxTimeMs,
+  );
+  const { stages } = source.pipeline;
+  const cursor: AggregationCursor<unknown> = aggregateRead(source.target, stages, {
+    ...PRESERVE_TYPES,
+    allowDiskUse: true,
+    ...source.options,
+    raw: true,
+    batchSize: BATCH_SIZE,
+    maxTimeMS: source.maxTimeMS,
+    signal,
+  });
+  return {
+    // `raw: true`: the driver hands out each document's bytes, not a parsed document.
+    cursor: cursor as AggregationCursor<Uint8Array>,
+    seesOperations: namesCurrentOps(stages),
+  };
 }
 
 /**
@@ -180,35 +252,15 @@ export class Exporter {
         'export',
         request.connectionId,
         async (client, signal) => {
-          const { query } = request;
           const maxTimeMs = this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS;
-          // A Script-mode find with cursor options carries its statement; main reads it again.
-          const scripted = query.script
-            ? findRead(findStatement(query.script), maxTimeMs)
-            : undefined;
-          const projection = scripted
-            ? scripted.projection
-            : queryDocument(query.projection, 'projection');
-          const skip = scripted?.skip ?? query.skip;
-          const limit = scripted?.limit ?? query.limit;
-          const cursor = client
-            .db(request.database)
-            .collection(request.collection)
-            .find<Uint8Array>(scripted?.filter ?? queryDocument(query.filter, 'filter') ?? {}, {
-              ...PRESERVE_TYPES,
-              allowDiskUse: true,
-              ...scripted?.options,
-              raw: true,
-              ...(projection && { projection }),
-              sort: pageSort(request.sort),
-              ...(skip > 0 && { skip }),
-              ...(limit > 0 && { limit }),
-              batchSize: BATCH_SIZE,
-              maxTimeMS: scripted?.maxTimeMS ?? maxTimeMs,
-              signal,
-            });
+          const { cursor, seesOperations } = request.pipeline
+            ? pipelineCursor(client, request, request.pipeline, maxTimeMs, signal)
+            : { cursor: findCursor(client, request, maxTimeMs, signal), seesOperations: false };
           try {
-            return await this.throughHost(cursor, request, partial, rows, signal, onDocuments);
+            // A pipeline that names $currentOp waits, as a run of it does, for a password asked.
+            return await this.options.operations.passwordGate.readingWhen(seesOperations, () =>
+              this.throughHost(cursor, request, partial, rows, signal, onDocuments),
+            );
           } catch (error: unknown) {
             throw queryRejection(error) ?? error;
           } finally {
@@ -246,7 +298,7 @@ export class Exporter {
 
   /** Feeds the cursor to a host, as fast as the host takes it, and returns the count. */
   private async throughHost(
-    cursor: FindCursor<Uint8Array>,
+    cursor: AsyncIterable<Uint8Array>,
     request: ExportRequest,
     path: string,
     rowsPath: string,

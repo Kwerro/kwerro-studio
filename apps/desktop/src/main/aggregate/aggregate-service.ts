@@ -45,7 +45,7 @@ interface RunSource {
  * a Script statement, the statement's pipeline, options and scope, parsed
  * again here.
  */
-function runSource(
+export function runSource(
   client: MongoClient,
   request: { database: string; collection: string; pipeline: string; script?: string | undefined },
   cap: number,
