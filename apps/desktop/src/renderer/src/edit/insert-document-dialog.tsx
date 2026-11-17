@@ -117,6 +117,7 @@ export function InsertDocumentDialog({
           </p>
         ) : (
           <QueryEditor
+            search
             value={text}
             onChange={setText}
             onRun={() => undefined}

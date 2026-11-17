@@ -54,6 +54,11 @@ export interface QueryEditorProps {
   lineNumbers?: boolean;
   /** Shows the text without letting it be changed; fixed for the editor's life. */
   readOnly?: boolean;
+  /**
+   * Ctrl/Cmd+F opens a search bar (with replace, unless read-only); fixed for the editor's
+   * life. Off for one-line fields, where the bar has no room.
+   */
+  search?: boolean;
   className?: string;
 }
 
@@ -62,6 +67,13 @@ export interface QueryEditorProps {
  * from `minLines` to `maxLines`. Until Monaco has loaded, the text shows in a
  * plain box of the same size. Tab moves focus on, as in any form field.
  */
+/** The part of Monaco's find controller read here: whether its search bar is shown. */
+interface FindState {
+  readonly isRevealed: boolean;
+  onFindReplaceStateChange(listener: () => void): { dispose(): void };
+}
+const FIND_CONTROLLER = 'editor.contrib.findController';
+
 /** How many emitted texts are remembered while waiting to be rendered back. */
 const MAX_PENDING_EMITS = 200;
 
@@ -84,6 +96,7 @@ export function QueryEditor({
   maxLines = 8,
   lineNumbers = false,
   readOnly = false,
+  search = false,
   className,
 }: QueryEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -197,6 +210,27 @@ export function QueryEditor({
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyE],
         run: () => latest.current.onExplain?.(selection()),
       });
+      // While the search bar is open, Escape closes it and not the dialog around the editor.
+      const element = host.current;
+      const findState = editor
+        .getContribution<{ dispose(): void; getState(): FindState }>(FIND_CONTROLLER)
+        ?.getState();
+      const searchBar = findState?.onFindReplaceStateChange(() => {
+        element.dataset['claimsEscape'] = String(findState.isRevealed);
+      });
+      if (!search) {
+        // The find feature is loaded for every editor; here its keys do nothing.
+        editor.addAction({
+          id: 'burrowly.noSearch',
+          label: 'Search is off in this field',
+          keybindings: [
+            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF,
+            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyH,
+            monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyF,
+          ],
+          run: () => undefined,
+        });
+      }
       if (latest.current.onSave) {
         editor.addAction({
           id: 'burrowly.save',
@@ -225,6 +259,7 @@ export function QueryEditor({
       setLines(model.getLineCount());
       setReady(true);
       cleanup = () => {
+        searchBar?.dispose();
         unregister();
         focus.dispose();
         changes.dispose();

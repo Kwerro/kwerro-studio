@@ -187,6 +187,7 @@ export function QueryBar({
                 <QueryHistoryButton target={library} onOpen={openQuery} />
               </span>
               <QueryEditor
+                search
                 key="script"
                 className="flex-1"
                 label={t('query.script')}

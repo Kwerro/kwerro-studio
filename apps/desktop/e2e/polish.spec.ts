@@ -69,6 +69,19 @@ test.beforeAll(async () => {
     .db('shop')
     .collection<{ _id: number; label: string }>('many')
     .insertMany(Array.from({ length: 200 }, (_, i) => ({ _id: i + 1, label: `item ${i + 1}` })));
+  // Wider than any window: 30 fields of 5 documents, so the table scrolls right with room below.
+  await seed
+    .db('shop')
+    .collection<Record<string, number | string>>('wide')
+    .insertMany(
+      Array.from({ length: 5 }, (_, i): Record<string, number | string> => {
+        const document: Record<string, number | string> = { _id: i + 1 };
+        for (let f = 1; f <= 30; f += 1) {
+          document[`f${String(f).padStart(2, '0')}`] = `r${i + 1}c${f}`;
+        }
+        return document;
+      }),
+    );
   await seed.close();
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
@@ -381,4 +394,153 @@ test('keeps a tab as it was left: no reload, the same scroll and the same expand
   // Refresh still reads it again when asked.
   await panel.getByRole('button', { name: 'Refresh', exact: true }).click();
   await expect(documents.getByRole('treeitem', { name: /^label changed/ })).toBeVisible();
+});
+
+test('searches a document being viewed or edited, and not in one-line fields', async () => {
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  const name = panel.getByRole('treeitem', { name: /^name Ann/ });
+
+  await openRowMenu(page, name);
+  await page.getByRole('menuitem', { name: 'View document…' }).click();
+  const view = page.getByRole('dialog', { name: 'View document' });
+  const viewer = await queryEditor(view, 'Document');
+  await expect.poll(() => editorText(viewer)).toContain('city: "Oslo"');
+  await viewer.click();
+  await page.keyboard.press('ControlOrMeta+f');
+  const find = view.locator('.find-widget.visible');
+  await expect(find).toBeVisible();
+  await page.keyboard.type('Oslo');
+  await expect(find.locator('.matchesCount')).toHaveText('1 of 1');
+  await expect(view.locator('.findMatch, .currentFindMatch').first()).toBeVisible();
+  // Read-only: there is nothing to replace.
+  await expect(find.getByRole('button', { name: /Toggle Replace/ })).toBeHidden();
+  // Escape closes the search bar, not the dialog.
+  await page.keyboard.press('Escape');
+  await expect(find).toHaveCount(0);
+  await expect(view).toBeVisible();
+  await view.getByRole('button', { name: 'Close' }).click();
+
+  await openRowMenu(page, name);
+  await page.getByRole('menuitem', { name: 'Edit document…' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit document' });
+  const editor = await queryEditor(edit, 'Document');
+  await expect.poll(() => editorText(editor)).toContain('name: "Ann"');
+  await editor.click();
+  await page.keyboard.press('ControlOrMeta+f');
+  const editFind = edit.locator('.find-widget.visible');
+  await expect(editFind).toBeVisible();
+  await page.keyboard.type('Ann');
+  await expect(editFind.locator('.matchesCount')).toHaveText('1 of 1');
+  await expect(editFind.getByRole('button', { name: /Toggle Replace/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(editFind).toHaveCount(0);
+  await edit.getByRole('button', { name: 'Cancel' }).click();
+  await expect(edit).toHaveCount(0);
+
+  // The one-line filter has no room for the bar, so the keys do nothing there.
+  const filter = await queryEditor(panel, 'Filter');
+  await filter.click();
+  await page.keyboard.press('ControlOrMeta+f');
+  await page.waitForTimeout(300);
+  await expect(panel.locator('.find-widget.visible')).toHaveCount(0);
+});
+
+test('chooses the columns a table shows, and keeps them on the tab', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await tree.getByRole('treeitem', { name: 'wide', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { name: 'shop.wide' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  const grid = panel.getByRole('grid', { name: 'Documents as a table' });
+  await expect(grid.getByRole('columnheader', { name: /^f02/ })).toBeVisible();
+
+  // Only the table offers the menu.
+  const columnsButton = panel.getByRole('button', { name: /^Columns/ });
+  await expect(columnsButton).toHaveText(/^Columns ▾$/);
+  await columnsButton.click();
+  const menu = page.getByRole('dialog', { name: 'Columns shown' });
+  await expect(menu.getByRole('checkbox')).toHaveCount(31);
+  await menu.getByRole('checkbox', { name: 'f02' }).uncheck();
+  await menu.getByRole('checkbox', { name: 'f03' }).uncheck();
+  await expect(grid.getByRole('columnheader', { name: /^f02/ })).toHaveCount(0);
+  await expect(grid.getByRole('columnheader', { name: /^f03/ })).toHaveCount(0);
+  await expect(columnsButton).toHaveText('Columns: 29 of 31 ▾');
+  // A long list can be narrowed by name.
+  await menu.getByRole('searchbox', { name: 'Find a field' }).fill('f1');
+  await expect(menu.getByRole('checkbox')).toHaveCount(10);
+  await menu.getByRole('searchbox', { name: 'Find a field' }).fill('');
+  expect(await auditAccessibility(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // Kept across another view and back.
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(columnsButton).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(grid.getByRole('columnheader', { name: /^f01/ })).toBeVisible();
+  await expect(grid.getByRole('columnheader', { name: /^f02/ })).toHaveCount(0);
+
+  await columnsButton.click();
+  await menu.getByRole('button', { name: 'Show all' }).click();
+  await expect(columnsButton).toHaveText(/^Columns ▾$/);
+  await page.keyboard.press('Escape');
+  await expect(grid.getByRole('columnheader', { name: /^f02/ })).toBeVisible();
+});
+
+test('keeps where each view was scrolled: after a click on empty space, a tab and a view switch', async () => {
+  const panel = page.getByRole('tabpanel');
+  await expect(panel.getByRole('heading', { name: 'shop.wide' })).toBeVisible();
+  const grid = panel.getByRole('grid', { name: 'Documents as a table' });
+  await grid.evaluate((element) => element.scrollTo(1500, 0));
+  await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(1500);
+
+  // Empty space under the five rows: focus lands on a cell in view, and nothing scrolls.
+  const box = (await grid.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20);
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute('data-cell')))
+    .toMatch(/^\d+:\d+$/);
+  expect(await grid.evaluate((element) => element.scrollLeft)).toBe(1500);
+  const focused = page.locator(':focus');
+  await expect(focused).toBeInViewport();
+  // The arrow keys go on from there.
+  await page.keyboard.press('ArrowRight');
+  expect(await grid.evaluate((element) => element.scrollLeft)).toBeGreaterThanOrEqual(1500);
+
+  // Another tab and back.
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  await page.getByRole('tab', { name: 'wide', exact: true }).click();
+  await expect(grid).toBeVisible();
+  expect(await grid.evaluate((element) => element.scrollLeft)).toBeGreaterThanOrEqual(1500);
+  await grid.evaluate((element) => element.scrollTo(1500, 0));
+
+  // Another view and back: each view is where it was left.
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  const json = panel.getByTestId('json-view');
+  await json.evaluate((element) => element.scrollTo(0, 300));
+  await panel.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(grid).toBeVisible();
+  expect(await grid.evaluate((element) => element.scrollLeft)).toBe(1500);
+  await panel.getByRole('button', { name: 'JSON', exact: true }).click();
+  await expect(json).toBeVisible();
+  expect(await json.evaluate((element) => element.scrollTop)).toBe(300);
+
+  // The tree keeps its scroll and its expanded rows too.
+  await page.getByRole('tab', { name: 'many', exact: true }).click();
+  const many = page.getByRole('tabpanel');
+  const documents = many.getByRole('tree', { name: 'Documents as a tree' });
+  const first = documents.getByRole('treeitem', { name: /^Document 1\b/ });
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
+  await documents.evaluate((element) => element.scrollTo(0, 500));
+  await many.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(many.getByRole('grid')).toBeVisible();
+  await many.getByRole('button', { name: 'Tree', exact: true }).click();
+  await expect(documents).toBeVisible();
+  expect(await documents.evaluate((element) => element.scrollTop)).toBe(500);
+  await documents.evaluate((element) => element.scrollTo(0, 0));
+  await expect(first).toHaveAttribute('aria-expanded', 'true');
 });

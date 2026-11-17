@@ -20,6 +20,7 @@ import { t } from '../i18n';
 import { tableColumns } from './document-rows';
 import { gridMove, type GridCell } from './grid-keys';
 import { ValueText } from './value-display';
+import { useRememberedScroll } from './view-memory';
 
 const ROW_HEIGHT = 28;
 const HEADER_HEIGHT = 32;
@@ -67,10 +68,20 @@ export function TableView({
   onSort,
   editing,
   jsonMode = 'relaxed',
+  hiddenColumns,
+  memoryKey = documents,
 }: {
+  /**
+   * The fetched page this view shows, which keeps its scroll (and the tree's expanded rows)
+   * across a switch of view. Staged edits change `documents` but not this. Default: `documents`.
+   */
+  memoryKey?: object;
+
   documents: BsonValue[];
   firstNumber: number;
   sort: Sort;
+  /** Top-level fields not shown as columns, chosen in the Columns menu. */
+  hiddenColumns?: readonly string[];
   /** How Copy value as JSON and Copy document write Extended JSON. */
   jsonMode?: EJsonMode;
   /** Absent where results cannot be sorted by a header click: headers are then plain text. */
@@ -79,7 +90,11 @@ export function TableView({
   editing?: TableEditing;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const columns = useMemo(() => tableColumns(documents), [documents]);
+  const scrolled = useRememberedScroll(scrollRef, memoryKey, 'table');
+  const columns = useMemo(
+    () => tableColumns(documents).filter((field) => !hiddenColumns?.includes(field)),
+    [documents, hiddenColumns],
+  );
   /** The cell a context menu opened on: by the mouse, or the focused cell for the keyboard. */
   const [menuCell, setMenuCell] = useState<{ row: number; field?: string } | null>(null);
   const onContextMenu = (event: MouseEvent<HTMLElement>, row: number): void => {
@@ -100,6 +115,7 @@ export function TableView({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
+    initialOffset: scrolled.top,
   });
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
@@ -107,6 +123,7 @@ export function TableView({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => COLUMN_WIDTH,
     overscan: 3,
+    initialOffset: scrolled.left,
   });
   const width = NUMBER_WIDTH + columnVirtualizer.getTotalSize();
   const visibleColumns = columnVirtualizer.getVirtualItems();
@@ -121,6 +138,8 @@ export function TableView({
   };
   /** Focus goes to the active cell once it is drawn (after a move or a scroll). */
   const focusPending = useRef(false);
+  /** The pending focus must not scroll: the grid took focus where the user had scrolled to. */
+  const focusInPlace = useRef(false);
   const editorWasShown = useRef(false);
   let editorShown = false;
 
@@ -148,7 +167,9 @@ export function TableView({
     const cell = scrollRef.current?.querySelector<HTMLElement>(`[data-cell="${cellKey(active)}"]`);
     if (!cell) return;
     focusPending.current = false;
-    focusTarget(cell).focus();
+    const inPlace = focusInPlace.current;
+    focusInPlace.current = false;
+    focusTarget(cell).focus(inPlace ? { preventScroll: true } : undefined);
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -183,9 +204,13 @@ export function TableView({
   };
 
   const onFocus = (event: FocusEvent<HTMLDivElement>) => {
-    // Tabbing in while the active cell is scrolled away: bring it back, then focus it.
+    // The grid itself took focus: a click on empty space, or Tab while the active cell is
+    // scrolled away. Focus a cell where the user is, and never scroll back to the old one.
     if (event.target === event.currentTarget) {
-      show(active);
+      const grid = event.currentTarget;
+      setActive(inView(grid, active) ? active : firstInView(grid));
+      focusPending.current = true;
+      focusInPlace.current = true;
       return;
     }
     const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]');
@@ -193,6 +218,21 @@ export function TableView({
     if (row === undefined || col === undefined || Number.isNaN(row) || Number.isNaN(col)) return;
     if (row !== active.row || col !== active.col) setActive({ row, col });
   };
+  /** Whether a cell shows at least in part, below the sticky header and right of the numbers. */
+  const inView = (grid: HTMLElement, cell: GridCell): boolean => {
+    const element = grid.querySelector<HTMLElement>(`[data-cell="${cellKey(cell)}"]`);
+    if (!element) return false;
+    const box = grid.getBoundingClientRect();
+    const rect = element.getBoundingClientRect();
+    const top = box.top + (cell.row > 0 ? HEADER_HEIGHT : 0);
+    const left = box.left + (cell.col > 0 ? NUMBER_WIDTH : 0);
+    return rect.bottom > top && rect.top < box.bottom && rect.right > left && rect.left < box.right;
+  };
+  /** The top-left cell in view, from the scroll position (rows and columns have fixed sizes). */
+  const firstInView = (grid: HTMLElement): GridCell => ({
+    row: Math.min(rows - 1, Math.ceil(grid.scrollTop / ROW_HEIGHT) + 1),
+    col: Math.min(cols - 1, Math.ceil(grid.scrollLeft / COLUMN_WIDTH) + 1),
+  });
   const tabIndexOf = (cell: GridCell) =>
     cell.row === active.row && cell.col === active.col ? 0 : -1;
 

@@ -168,6 +168,7 @@ export function BulkDialog({
           <div className="flex flex-col gap-1">
             <span className="font-medium">{t('edit.bulk.updateLabel')}</span>
             <QueryEditor
+              search
               value={update}
               onChange={setUpdate}
               onRun={() => requestPreviewOf(update)}

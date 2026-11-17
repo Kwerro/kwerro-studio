@@ -87,6 +87,7 @@ export function RawPipeline({
   return (
     <div className="flex flex-col gap-3">
       <QueryEditor
+        search
         value={raw}
         onChange={onChange}
         onRun={onRun}

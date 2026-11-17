@@ -1414,6 +1414,13 @@ export const en = {
   'tree.type': 'Type',
 
   'table.label': 'Documents as a table',
+  'table.columns.open': 'Columns',
+  'table.columns.someHidden': 'Columns: {shown} of {total}',
+  'table.columns.label': 'Columns shown',
+  'table.columns.find': 'Find a field',
+  'table.columns.showAll': 'Show all',
+  'table.columns.hideAll': 'Hide all',
+  'table.columns.noMatch': 'No field has that name.',
   'table.sortHint': 'Sort by this field. Shift-click to add it to the current sort.',
 
   'value.field': '{ {count} field }',

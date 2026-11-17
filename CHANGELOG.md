@@ -6,6 +6,23 @@ All notable changes to Burrowly are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Search in document editors.** Ctrl/Cmd+F opens a search bar in View document, Edit document
+  and Insert document, the script editor, the raw pipeline and the bulk update editor (with
+  replace where the text can be changed). Escape closes the bar and leaves the dialog open. The
+  one-line filter, projection and sort fields have no room for it, so the keys do nothing there.
+- **Columns menu in the table view.** A Columns drop-down above the table has a checkbox per
+  field, Show all, Hide all and, for long lists, a box to find a field by name. Hidden columns
+  stay hidden on the tab's other pages and views until shown again; a session does not keep them.
+
+### Fixed
+
+- **Each view keeps where it was scrolled.** A click on empty space in the table no longer
+  scrolls back to the first cell: focus goes to a cell in view. Switching from one view to another
+  and back (Tree, Table, JSON) finds each one where it was left, sideways too, and the tree with
+  the same rows expanded. Pipeline results keep theirs the same way.
+
 ### Changed
 
 - **Fields and Script keep their own query.** Switching between them is never refused: a script

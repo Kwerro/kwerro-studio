@@ -13,6 +13,7 @@ import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
 import { t } from '../i18n';
 import { copyMenu, menuGroups } from './copy-menu';
 import { tokenClasses } from './json-tokens';
+import { useRememberedScroll } from './view-memory';
 
 const LINE_HEIGHT = 20;
 const INDENT_PX = 16;
@@ -30,7 +31,14 @@ export function JsonView({
   firstNumber,
   mode,
   actions,
+  memoryKey = documents,
 }: {
+  /**
+   * The fetched page this view shows, which keeps its scroll (and the tree's expanded rows)
+   * across a switch of view. Staged edits change `documents` but not this. Default: `documents`.
+   */
+  memoryKey?: object;
+
   documents: BsonValue[];
   /** 1-based number of the first document, shown in each document's header. */
   firstNumber: number;
@@ -39,6 +47,7 @@ export function JsonView({
   actions?: (index: number, path: PathSegment[]) => MenuItem[];
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrolled = useRememberedScroll(scrollRef, memoryKey, 'json');
   const rows = useMemo(
     () =>
       documents.flatMap((document, index): Row[] => [
@@ -55,6 +64,7 @@ export function JsonView({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LINE_HEIGHT,
     overscan: 30,
+    initialOffset: scrolled.top,
   });
 
   return (
