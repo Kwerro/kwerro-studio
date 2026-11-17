@@ -6,6 +6,7 @@ import { checkIndexSpec, defaultIndexName, indexScriptText } from '@burrowly/cor
 import {
   indexKeyKinds,
   type IndexChange,
+  type IndexInfo,
   type IndexKeyKind,
   type IndexPreviewResponse,
   type IndexRunResponse,
@@ -18,6 +19,7 @@ import { t } from '../i18n';
 import { collectionQueryKey } from './document-queries';
 import { useIndexBuilds } from './index-build-queries';
 import { BuildProgress } from './index-builds';
+import { specOfIndex } from './index-edit';
 import type { CollectionTab } from './store';
 
 /*
@@ -92,6 +94,100 @@ function useIndexChange(tab: CollectionTab, onDone: (result: IndexRunResponse) =
   return { step, preview, run, stop, reset: () => setStep({ state: 'idle' }) };
 }
 
+type EditStep =
+  | { state: 'idle' }
+  | { state: 'previewing' }
+  | { state: 'previewed'; drop: IndexPreviewResponse }
+  | { state: 'running'; phase: 'drop' | 'build' | 'restore'; requestId: string }
+  | { state: 'failed'; message: string };
+
+/**
+ * Editing an index: the server cannot change one in place, so it is dropped
+ * and built again from the form. Review previews the drop (it asks for the
+ * name typed); Save drops it, then builds the new one. If that build fails
+ * or is stopped, the index as it was is built again, and the user is told.
+ */
+function useIndexEdit(tab: CollectionTab, original: IndexSpec, onDone: (name: string) => void) {
+  const [step, setStep] = useState<EditStep>({ state: 'idle' });
+  const queryClient = useQueryClient();
+  const target = {
+    connectionId: tab.connectionId,
+    database: tab.database,
+    collection: tab.collection,
+  };
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: collectionQueryKey(tab) });
+
+  const review = async (name: string) => {
+    setStep({ state: 'previewing' });
+    try {
+      const drop = await window.burrowly.edit.indexPreview({
+        ...target,
+        change: { kind: 'drop', name },
+      });
+      setStep({ state: 'previewed', drop });
+    } catch (error: unknown) {
+      setStep({ state: 'failed', message: errorMessage(error) });
+    }
+  };
+
+  const build = async (spec: IndexSpec, phase: 'build' | 'restore') => {
+    const shown = await window.burrowly.edit.indexPreview({
+      ...target,
+      change: { kind: 'create', spec },
+    });
+    const requestId = crypto.randomUUID();
+    setStep({ state: 'running', phase, requestId });
+    return window.burrowly.edit.indexRun({ previewId: shown.previewId, requestId });
+  };
+
+  const save = async (spec: IndexSpec, typed: string) => {
+    if (step.state !== 'previewed') return;
+    const dropId = crypto.randomUUID();
+    setStep({ state: 'running', phase: 'drop', requestId: dropId });
+    try {
+      await window.burrowly.edit.indexRun({
+        previewId: step.drop.previewId,
+        requestId: dropId,
+        confirmation: typed,
+      });
+    } catch (error: unknown) {
+      refresh();
+      setStep({
+        state: 'failed',
+        message: t('indexes.edit.dropFailed', { message: errorMessage(error) }),
+      });
+      return;
+    }
+    try {
+      const result = await build(spec, 'build');
+      refresh();
+      onDone(result.name);
+    } catch (error: unknown) {
+      const message = errorMessage(error);
+      try {
+        await build(original, 'restore');
+        refresh();
+        setStep({ state: 'failed', message: t('indexes.edit.restored', { message }) });
+      } catch (again: unknown) {
+        refresh();
+        setStep({
+          state: 'failed',
+          message: t('indexes.edit.lost', { message, again: errorMessage(again) }),
+        });
+      }
+    }
+  };
+
+  // Stopping the new build brings the old index back.
+  const stop = () => {
+    if (step.state === 'running' && step.phase === 'build') {
+      void window.burrowly.edit.cancel({ requestId: step.requestId });
+    }
+  };
+
+  return { step, review, save, stop, reset: () => setStep({ state: 'idle' }) };
+}
+
 /** What main said the change does. */
 function PreviewFacts({ preview }: { preview: IndexPreviewResponse }) {
   return (
@@ -162,6 +258,31 @@ function StepMessage({ step }: { step: Step }) {
   return null;
 }
 
+function EditStepMessage({ step }: { step: EditStep }) {
+  if (step.state === 'previewing') {
+    return (
+      <p role="status" className="text-xs text-muted">
+        {t('indexes.reviewing')}
+      </p>
+    );
+  }
+  if (step.state === 'running') {
+    return (
+      <p role="status" className="text-xs text-muted">
+        {t(`indexes.edit.phase.${step.phase}`)}
+      </p>
+    );
+  }
+  if (step.state === 'failed') {
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {step.message}
+      </p>
+    );
+  }
+  return null;
+}
+
 interface KeyRow {
   id: number;
   field: string;
@@ -176,36 +297,58 @@ interface KeyRow {
 export function CreateIndexDialog({
   tab,
   fields,
+  editing,
   onClose,
+  onEdited,
   onOpenInScript,
 }: {
   tab: CollectionTab;
   /** Field names known from a sample, offered for the keys. */
   fields: string[];
+  /** An index to change: the form starts as it is, and saving drops it and builds it again. */
+  editing?: IndexInfo;
   onClose: (result: IndexRunResponse | null) => void;
+  /** The edited index was built again under this name. */
+  onEdited?: (name: string) => void;
   onOpenInScript: (statement: string) => void;
 }) {
-  const nextId = useRef(1);
-  const [keys, setKeys] = useState<KeyRow[]>([{ id: 0, field: '', kind: '1' }]);
-  const [name, setName] = useState('');
-  const [unique, setUnique] = useState(false);
-  const [sparse, setSparse] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [expires, setExpires] = useState(false);
-  const [ttl, setTtl] = useState('3600');
-  const [partial, setPartial] = useState('');
-  const [collation, setCollation] = useState('');
-  const [projection, setProjection] = useState('');
-  const [weights, setWeights] = useState('');
-  const [language, setLanguage] = useState('');
+  // The index as it is: the form starts from it, and it is built again if the edit fails.
+  const [original] = useState(() => (editing ? specOfIndex(editing) : undefined));
+  const nextId = useRef(original?.keys.length ?? 1);
+  const [keys, setKeys] = useState<KeyRow[]>(() =>
+    original ? original.keys.map((key, id) => ({ id, ...key })) : [{ id: 0, field: '', kind: '1' }],
+  );
+  const [name, setName] = useState(original?.name ?? '');
+  const [unique, setUnique] = useState(original?.unique ?? false);
+  const [sparse, setSparse] = useState(original?.sparse ?? false);
+  const [hidden, setHidden] = useState(original?.hidden ?? false);
+  const [expires, setExpires] = useState(original?.expireAfterSeconds !== undefined);
+  const [ttl, setTtl] = useState(String(original?.expireAfterSeconds ?? 3600));
+  const [partial, setPartial] = useState(original?.partialFilterExpression ?? '');
+  const [collation, setCollation] = useState(original?.collation ?? '');
+  const [projection, setProjection] = useState(original?.wildcardProjection ?? '');
+  const [weights, setWeights] = useState(original?.weights ?? '');
+  const [language, setLanguage] = useState(original?.defaultLanguage ?? '');
+  const [typed, setTyped] = useState('');
   const change = useIndexChange(tab, (result) => onClose(result));
+  const editFlow = useIndexEdit(tab, original ?? { keys: [] }, (built) => {
+    onEdited?.(built);
+    onClose(null);
+  });
   const { step } = change;
+  const editStep = editFlow.step;
   // While it builds, its progress, found by the request id in its comment.
-  const builds = useIndexBuilds(tab, step.state === 'running');
-  const building =
+  const buildingId =
     step.state === 'running'
-      ? builds.data?.find((build) => build.requestId === step.requestId)
-      : undefined;
+      ? step.requestId
+      : editStep.state === 'running' && editStep.phase !== 'drop'
+        ? editStep.requestId
+        : undefined;
+  const builds = useIndexBuilds(tab, buildingId !== undefined);
+  const building =
+    buildingId === undefined
+      ? undefined
+      : builds.data?.find((build) => build.requestId === buildingId);
 
   const spec = useMemo((): IndexSpec => {
     const ttlSeconds = Number(ttl);
@@ -243,8 +386,15 @@ export function CreateIndexDialog({
   // Typing again after a review means reviewing again.
   const edited = () => {
     if (step.state === 'previewed' || step.state === 'failed') change.reset();
+    if (editStep.state === 'previewed' || editStep.state === 'failed') editFlow.reset();
   };
-  const busy = step.state === 'previewing' || step.state === 'running';
+  const busy =
+    step.state === 'previewing' ||
+    step.state === 'running' ||
+    editStep.state === 'previewing' ||
+    editStep.state === 'running';
+  const dropPreview = editStep.state === 'previewed' ? editStep.drop : undefined;
+  const confirmName = dropPreview?.confirm.by === 'name' ? dropPreview.confirm.name : editing?.name;
 
   const setKey = (id: number, update: Partial<KeyRow>) => {
     edited();
@@ -257,23 +407,24 @@ export function CreateIndexDialog({
       open
       size="lg"
       onOpenChange={(open) => {
-        if (!open && step.state !== 'running') onClose(null);
+        if (!open && step.state !== 'running' && editStep.state !== 'running') onClose(null);
       }}
-      title={t('indexes.create.title', { collection: tab.collection })}
-      description={t('indexes.create.description')}
+      title={
+        editing
+          ? t('indexes.edit.title', { name: editing.name })
+          : t('indexes.create.title', { collection: tab.collection })
+      }
+      description={editing ? t('indexes.edit.description') : t('indexes.create.description')}
       footer={
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => onOpenInScript(statement)}
-            disabled={busy}
-          >
-            {t('indexes.openInScript')}
-          </Button>
+        editing ? (
           <div className="ml-auto flex gap-2">
-            {step.state === 'running' ? (
-              <Button size="sm" variant="secondary" onClick={change.stop}>
+            {editStep.state === 'running' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={editStep.phase !== 'build'}
+                onClick={editFlow.stop}
+              >
                 {t('indexes.stop')}
               </Button>
             ) : (
@@ -281,24 +432,69 @@ export function CreateIndexDialog({
                 {t('indexes.cancel')}
               </Button>
             )}
-            {step.state === 'previewed' ? (
-              <Button size="sm" onClick={() => void change.run()}>
-                {t('indexes.create.build')}
+            {dropPreview ? (
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={typed !== confirmName}
+                onClick={() => void editFlow.save(spec, typed)}
+              >
+                {t('indexes.edit.save')}
               </Button>
             ) : (
               <Button
                 size="sm"
                 disabled={busy || problems.length > 0}
-                onClick={() => void change.preview({ kind: 'create', spec })}
+                onClick={() => void editFlow.review(editing.name)}
               >
                 {t('indexes.review')}
               </Button>
             )}
           </div>
-        </>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onOpenInScript(statement)}
+              disabled={busy}
+            >
+              {t('indexes.openInScript')}
+            </Button>
+            <div className="ml-auto flex gap-2">
+              {step.state === 'running' ? (
+                <Button size="sm" variant="secondary" onClick={change.stop}>
+                  {t('indexes.stop')}
+                </Button>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={() => onClose(null)}>
+                  {t('indexes.cancel')}
+                </Button>
+              )}
+              {step.state === 'previewed' ? (
+                <Button size="sm" onClick={() => void change.run()}>
+                  {t('indexes.create.build')}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={busy || problems.length > 0}
+                  onClick={() => void change.preview({ kind: 'create', spec })}
+                >
+                  {t('indexes.review')}
+                </Button>
+              )}
+            </div>
+          </>
+        )
       }
     >
       <div className="flex flex-col gap-4">
+        {editing && (
+          <p role="note" className="rounded bg-warning-soft px-3 py-2 text-sm text-warning">
+            {t('indexes.edit.warning', { name: editing.name })}
+          </p>
+        )}
         <fieldset className="flex flex-col gap-2" disabled={busy}>
           <legend className="mb-1 text-sm font-medium">{t('indexes.create.keys')}</legend>
           <datalist id={listId}>
@@ -508,8 +704,22 @@ export function CreateIndexDialog({
         ) : (
           <Statement text={statement} />
         )}
+        {dropPreview && <PreviewFacts preview={dropPreview} />}
+        {dropPreview && confirmName !== undefined && (
+          <Field label={t('indexes.change.typeName', { name: confirmName })}>
+            {(control) => (
+              <Input
+                {...control}
+                autoComplete="off"
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+            )}
+          </Field>
+        )}
         {building && <BuildProgress build={building} />}
         <StepMessage step={step} />
+        <EditStepMessage step={editStep} />
       </div>
     </Dialog>
   );

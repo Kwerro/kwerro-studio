@@ -20,6 +20,7 @@ import { t } from '../i18n';
 import { useSettings } from '../settings/queries';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { bucketOfEither } from './gridfs-buckets';
+import { copyText, menuGroups } from './copy-menu';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, tabCollectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -77,6 +78,20 @@ function newCollectionItem(database: string, readOnly: boolean, onSelect: () => 
     ...(hint !== null && { hint }),
     onSelect,
   };
+}
+
+/** What Copy name puts on the clipboard: the name the row shows. */
+function rowName(row: Exclude<TreeRow, { kind: 'notice' }>): string {
+  switch (row.kind) {
+    case 'folder':
+      return row.folder.name;
+    case 'connection':
+      return row.connection.profile.name;
+    case 'database':
+      return row.database.name;
+    case 'collection':
+      return row.collection.name;
+  }
 }
 
 function connect(id: string): void {
@@ -170,6 +185,15 @@ export function NavigatorTree({
    * a shell.
    */
   const menuFor = (row: TreeRow): MenuItem[] | undefined => {
+    if (row.kind === 'notice') return undefined;
+    const items = actionsFor(row) ?? [];
+    // Every named row can copy its name, after its own actions.
+    return menuGroups(items, [
+      { label: t('tree.copyName'), onSelect: () => void copyText(rowName(row)) },
+    ]);
+  };
+
+  const actionsFor = (row: TreeRow): MenuItem[] | undefined => {
     if (row.kind === 'database') {
       return [
         {

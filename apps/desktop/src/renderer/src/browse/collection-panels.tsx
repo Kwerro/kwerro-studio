@@ -11,6 +11,7 @@ import { useReadOnly } from '../edit/edit-queries';
 import { t, type MessageKey } from '../i18n';
 import { useSchema } from '../query/schema-queries';
 import { IndexBuildsList } from './index-builds';
+import { editRefusal } from './index-edit';
 import { CreateIndexDialog, IndexChangeDialog } from './index-dialogs';
 import { useCollectionOptions, useCollectionStats, useIndexes } from './info-queries';
 import { tokenClasses } from './json-tokens';
@@ -195,7 +196,8 @@ function Badge({ children }: { children: ReactNode }) {
 
 type IndexAction =
   | { kind: 'drop' | 'hide' | 'unhide'; name: string }
-  | { kind: 'ttl'; name: string; seconds: number | undefined };
+  | { kind: 'ttl'; name: string; seconds: number | undefined }
+  | { kind: 'edit'; index: IndexInfo };
 
 function IndexRow({
   index,
@@ -209,7 +211,14 @@ function IndexRow({
   onAction: (action: IndexAction) => void;
 }) {
   const offHint = readOnly ? t('edit.off.readOnly') : undefined;
+  const editOff = readOnly ? 'edit.off.readOnly' : editRefusal(index);
   const items: MenuItem[] = [
+    {
+      label: t('indexes.action.edit'),
+      onSelect: () => onAction({ kind: 'edit', index }),
+      disabled: editOff !== null,
+      ...(editOff !== null && { hint: t(editOff) }),
+    },
     {
       label: t(index.hidden ? 'indexes.action.unhide' : 'indexes.action.hide'),
       onSelect: () => onAction({ kind: index.hidden ? 'unhide' : 'hide', name: index.name }),
@@ -315,7 +324,7 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
   const [action, setAction] = useState<IndexAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Field names for the new index's keys, sampled once the dialog opens.
-  const schema = useSchema(tab, creating);
+  const schema = useSchema(tab, creating || action?.kind === 'edit');
   const updateTab = useBrowseUi((ui) => ui.updateTab);
   const openInScript = (statement: string) => {
     setCreating(false);
@@ -388,7 +397,20 @@ function IndexesTable({ tab }: { tab: CollectionTab }) {
               }}
             />
           )}
-          {action && (
+          {action?.kind === 'edit' && (
+            <CreateIndexDialog
+              tab={tab}
+              fields={schema.data?.fields.map((field) => field.path) ?? []}
+              editing={action.index}
+              onOpenInScript={(statement) => {
+                setAction(null);
+                openInScript(statement);
+              }}
+              onEdited={(name) => setNotice(t('indexes.done.edited', { name }))}
+              onClose={() => setAction(null)}
+            />
+          )}
+          {action && action.kind !== 'edit' && (
             <IndexChangeDialog
               tab={tab}
               change={action}

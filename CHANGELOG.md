@@ -8,6 +8,21 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Tab groups.** Right-click a tab for Add tab to new group… (a name, optional, and one of nine
+  colours), Add to group: <name>, or Remove from group. A group's tabs sit together behind a
+  coloured chip, and a line of its colour runs under each. Clicking the chip (or Enter on it)
+  folds the group away or opens it; folding the group of the tab shown moves to the nearest tab
+  outside it, and showing a tab of a folded group opens it. The chip's menu folds, edits or
+  ungroups; a group goes when its last tab leaves or closes. Groups last while the app runs: a
+  session does not keep them yet.
+- **Edit an index.** Edit… in an index's actions opens the new-index form filled in as the index
+  is, with a warning that saving drops it and builds a new one. Saving asks for its name typed,
+  drops it, then builds the new one; if that build fails or is stopped, the index is built again
+  as it was, and the dialog says so. The `_id` index, text indexes and indexes with options the
+  form cannot hold are not edited here.
+- **Copy name** in the menu of every row of the connections tree: folders, connections,
+  databases and collections.
+
 - **Sidebar width.** Drag the sidebar's right edge to make it wider or narrower (200 px up to
   60% of the window), or focus it and use the arrow keys, Home and End. A double-click puts it
   back. The width is kept while the app runs.

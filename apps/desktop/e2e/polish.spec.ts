@@ -82,6 +82,16 @@ test.beforeAll(async () => {
         return document;
       }),
     );
+  await seed.db('shop').collection('orders').createIndex({ name: 1 }, { name: 'name_1' });
+  // Repeated values: a unique index on k cannot be built.
+  await seed
+    .db('shop')
+    .collection<{ _id: number; k: number }>('dups')
+    .insertMany([
+      { _id: 1, k: 1 },
+      { _id: 2, k: 1 },
+    ]);
+  await seed.db('shop').collection('dups').createIndex({ k: 1 }, { name: 'k_1' });
   await seed.close();
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
@@ -191,6 +201,7 @@ test('duplicates a tab by the keyboard, and the session keeps the copy', async (
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Duplicate tab',
     'Open shell on shop',
+    'Add tab to new group…',
     'Close tab',
   ]);
   await page.keyboard.press('Enter');
@@ -870,4 +881,135 @@ test('colours a script chain as code, and a stray word in a filter as a mistake'
   }
   await typeQuery(script, '');
   await modes.getByRole('button', { name: 'Fields' }).click();
+});
+
+test('copies the name of any row of the connections tree', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  for (const [row, name] of [
+    [tree.getByRole('treeitem', { name: 'orders', exact: true }), 'orders'],
+    [tree.getByRole('treeitem', { name: /^shop/ }), 'shop'],
+    [tree.getByRole('treeitem', { name: /^Local/ }), 'Local'],
+  ] as const) {
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Copy name' }).click();
+    await expect.poll(clipboard).toBe(name);
+  }
+});
+
+test('edits an index by dropping it and building it again, and builds it back if that fails', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  await tree.getByRole('treeitem', { name: 'orders', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await panel.getByRole('tab', { name: 'Indexes' }).click();
+  const table = panel.getByRole('table', { name: 'Indexes' });
+
+  // The _id index has no actions: it can be neither dropped nor edited.
+  await expect(table.getByRole('button', { name: 'Actions for _id_' })).toHaveCount(0);
+
+  await table.getByRole('button', { name: 'Actions for name_1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit index name_1' });
+  // Warned first, and the form starts as the index is.
+  await expect(dialog.getByRole('note')).toContainText('The index name_1 will be dropped');
+  await expect(dialog.getByRole('combobox', { name: 'Field 1', exact: true })).toHaveValue('name');
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('name_1');
+  await dialog.getByRole('checkbox', { name: /^Unique/ }).check();
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await expect(dialog.getByTestId('index-preview')).toContainText('cannot be undone');
+  const save = dialog.getByRole('button', { name: 'Drop and rebuild' });
+  await expect(save).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Type name_1 to confirm' }).fill('name_1');
+  expect(await auditAccessibility(page)).toEqual([]);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(panel.getByText('Index name_1 changed: dropped and built again.')).toBeVisible();
+  await expect(table.getByRole('row', { name: /name_1/ })).toContainText('Unique');
+
+  // A new index that cannot be built: the index is built back as it was.
+  await tree.getByRole('treeitem', { name: 'dups', exact: true }).click();
+  const dups = page.getByRole('tabpanel');
+  await dups.getByRole('tab', { name: 'Indexes' }).click();
+  const dupsTable = dups.getByRole('table', { name: 'Indexes' });
+  await dupsTable.getByRole('button', { name: 'Actions for k_1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
+  const failing = page.getByRole('dialog', { name: 'Edit index k_1' });
+  await failing.getByRole('checkbox', { name: /^Unique/ }).check();
+  await failing.getByRole('button', { name: 'Review' }).click();
+  await failing.getByRole('textbox', { name: 'Type k_1 to confirm' }).fill('k_1');
+  await failing.getByRole('button', { name: 'Drop and rebuild' }).click();
+  await expect(failing.getByRole('alert')).toContainText('The index was built again as it was.');
+  await failing.getByRole('button', { name: 'Cancel' }).click();
+  const kept = dupsTable.getByRole('row', { name: /k_1/ });
+  await expect(kept).toBeVisible();
+  await expect(kept).not.toContainText('Unique');
+  await dups.getByRole('tab', { name: 'Documents' }).click();
+  await page.getByRole('button', { name: 'Close dups' }).click();
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  await page.getByRole('tabpanel').getByRole('tab', { name: 'Documents' }).click();
+});
+
+test('groups tabs: a named, coloured group that folds away, and goes when emptied', async () => {
+  const strip = page.getByRole('tablist', { name: 'Open collections' });
+  const orders = strip.getByRole('tab', { name: 'orders', exact: true });
+  const many = strip.getByRole('tab', { name: 'many', exact: true });
+  const wide = strip.getByRole('tab', { name: 'wide', exact: true });
+  await expect(orders).toBeVisible();
+  await expect(many).toBeVisible();
+  await expect(wide).toBeVisible();
+
+  // A new group from a tab's menu: a name and a colour.
+  await many.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Add tab to new group…' }).click();
+  const create = page.getByRole('dialog', { name: 'New tab group' });
+  await create.getByRole('textbox', { name: 'Name' }).fill('Work');
+  // The swatch is the radio's label: what a click lands on.
+  await create.getByTitle('Green').click();
+  await expect(create.getByRole('radio', { name: 'Green' })).toBeChecked();
+  expect(await auditAccessibility(page)).toEqual([]);
+  await create.getByRole('button', { name: 'Create group' }).click();
+  const chip = strip.getByRole('tab', { name: 'Group Work, 1 tabs' });
+  await expect(chip).toHaveAttribute('aria-expanded', 'true');
+
+  // Another tab joins it, and sits with the group.
+  await orders.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Add to group: Work' }).click();
+  await expect(strip.getByRole('tab', { name: 'Group Work, 2 tabs' })).toBeVisible();
+  const names = () =>
+    strip.getByRole('tab').evaluateAll((items) => items.map((item) => item.textContent?.trim()));
+  await expect.poll(names).toEqual(['Work', 'many', 'orders', 'wide']);
+
+  // A click on the chip folds the group away; the active tab moves out of it.
+  await orders.click();
+  const folded = strip.getByRole('tab', { name: 'Group Work, 2 tabs' });
+  await folded.click();
+  await expect(folded).toHaveAttribute('aria-expanded', 'false');
+  await expect(wide).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(names).toEqual(['Work', 'wide']);
+  expect(await auditAccessibility(page)).toEqual([]);
+  // The keyboard opens it again from the chip.
+  await wide.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(folded).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(folded).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(names).toEqual(['Work', 'many', 'orders', 'wide']);
+
+  // Renamed and recoloured from the chip's menu.
+  await folded.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit group…' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit tab group' });
+  await expect(edit.getByRole('textbox', { name: 'Name' })).toHaveValue('Work');
+  await expect(edit.getByRole('radio', { name: 'Green' })).toBeChecked();
+  await edit.getByRole('textbox', { name: 'Name' }).fill('Ops');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  const ops = strip.getByRole('tab', { name: 'Group Ops, 2 tabs' });
+  await expect(ops).toBeVisible();
+
+  // Out of the group one by one: the group goes with its last tab.
+  for (const tab of [orders, many]) {
+    await tab.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Remove from group' }).click();
+  }
+  await expect(strip.getByRole('tab', { name: /^Group / })).toHaveCount(0);
+  await expect.poll(names).toEqual(['many', 'orders', 'wide']);
 });
