@@ -175,6 +175,7 @@ export function BulkDialog({
               label={t('edit.bulk.updateLabel')}
               placeholder={UPDATE_PLACEHOLDER}
               problems={problems}
+              autoBraces
               minLines={4}
               maxLines={12}
               lineNumbers

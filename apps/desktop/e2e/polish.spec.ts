@@ -744,3 +744,130 @@ test('opens a shell on a tab’s database from the tab’s menu', async () => {
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^Close Shell: shop/ }).click();
 });
+
+test('sizes the sidebar by dragging or by the keyboard', async () => {
+  const sidebar = page.locator('aside[data-area="sidebar"]');
+  const splitter = page.getByRole('separator', { name: 'Sidebar width' });
+  const width = async () => Math.round((await sidebar.boundingBox())!.width);
+  expect(await width()).toBe(288);
+  const box = (await splitter.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 100, y, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(width).toBe(388);
+  await expect(splitter).toHaveAttribute('aria-valuenow', '388');
+  await splitter.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(width).toBe(372);
+  await page.keyboard.press('Home');
+  await expect.poll(width).toBe(200);
+  expect(await auditAccessibility(page)).toEqual([]);
+  await splitter.dblclick();
+  await expect.poll(width).toBe(288);
+});
+
+test('closes and opens rows of the connections tree while searching', async () => {
+  const tree = page.getByRole('tree', { name: 'Connections' });
+  const search = page.getByRole('searchbox', { name: 'Search databases and collections' });
+  await search.fill('man');
+  const shop = tree.getByRole('treeitem', { name: /^shop/ });
+  const many = tree.getByRole('treeitem', { name: 'many', exact: true });
+  await expect(many).toBeVisible();
+  await shop.click();
+  await expect(shop).toHaveAttribute('aria-expanded', 'false');
+  await expect(many).toHaveCount(0);
+  await shop.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(shop).toHaveAttribute('aria-expanded', 'true');
+  await expect(many).toBeVisible();
+  // The connection closes too, and a new search opens every way to a match again.
+  const local = tree.getByRole('treeitem', { name: /^Local/ });
+  await local.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(local).toHaveAttribute('aria-expanded', 'false');
+  await expect(shop).toHaveCount(0);
+  await search.fill('many');
+  await expect(many).toBeVisible();
+  await search.press('Escape');
+  await expect(tree.getByRole('treeitem', { name: 'orders', exact: true })).toBeVisible();
+});
+
+test('one-line fields do not scroll, and an empty JSON field gets braces to type in', async () => {
+  await page.getByRole('tab', { name: 'orders', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  await bar.getByRole('button', { name: /^Options/ }).click();
+  for (const label of ['Filter', 'Projection', 'Sort']) {
+    const editor = bar.locator(`[data-query-editor="${label}"]`);
+    // The text fits its box: nothing to scroll, so no scroll bar shows on hover.
+    const room = await editor.evaluate((host) => {
+      const scroller = host.querySelector<HTMLElement>(
+        '.monaco-scrollable-element.editor-scrollable',
+      );
+      const lines = host.querySelector<HTMLElement>('.view-lines');
+      return (scroller?.clientHeight ?? 0) - (lines?.offsetHeight ?? Infinity);
+    });
+    expect(room, label).toBeGreaterThanOrEqual(0);
+  }
+
+  // Braces, with the cursor between them, in an empty filter.
+  const filter = await queryEditor(bar, 'Filter');
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect.poll(() => editorText(filter)).toBe('');
+  await filter.click();
+  await expect.poll(() => editorText(filter)).toBe('{}');
+  await page.keyboard.type(' name: "Ann" ');
+  await expect.poll(() => editorText(filter)).toBe('{ name: "Ann" }');
+  await bar.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(panel.getByTestId('page-range')).toHaveText('1–1 of 1');
+  // Left with nothing added, a field is empty again and shows its hint.
+  const projection = await queryEditor(bar, 'Projection');
+  await projection.click();
+  await expect.poll(() => editorText(projection)).toBe('{}');
+  await filter.click();
+  await expect.poll(() => editorText(projection)).toBe('');
+  await bar.getByRole('button', { name: 'Reset' }).click();
+  await expect.poll(() => editorText(filter)).toBe('');
+  await bar.getByRole('button', { name: /^Options/ }).click();
+});
+
+test('colours a script chain as code, and a stray word in a filter as a mistake', async () => {
+  const panel = page.getByRole('tabpanel');
+  const bar = panel.getByRole('search', { name: 'Query' });
+  const modes = bar.getByRole('group', { name: 'Query editor' });
+  const styleOf = (editor: Locator, word: string) =>
+    editor.evaluate((host, text) => {
+      const span = [...host.querySelectorAll<HTMLElement>('.view-line span span')].find(
+        (element) => element.textContent === text,
+      );
+      return span
+        ? { underlined: span.className.includes('mtku'), color: getComputedStyle(span).color }
+        : null;
+    }, word);
+
+  await modes.getByRole('button', { name: 'Script' }).click();
+  const script = await queryEditor(bar, 'Query script');
+  await typeQuery(script, 'db.orders.find({ n: 1 }).limit(2)');
+  for (const word of ['db', 'orders', 'find', 'limit']) {
+    await expect.poll(() => styleOf(script, word)).toMatchObject({ underlined: false });
+  }
+  const invalid = await (async () => {
+    await modes.getByRole('button', { name: 'Fields' }).click();
+    const filter = await queryEditor(bar, 'Filter');
+    await typeQuery(filter, '{ name: stray }');
+    await expect.poll(() => styleOf(filter, 'stray')).toMatchObject({ underlined: true });
+    const style = await styleOf(filter, 'stray');
+    await typeQuery(filter, '');
+    return style!;
+  })();
+  await modes.getByRole('button', { name: 'Script' }).click();
+  // The script editor is made again on the way back: wait for its text.
+  for (const word of ['db', 'find']) {
+    await expect.poll(async () => (await styleOf(script, word))?.color).toBeTruthy();
+    expect((await styleOf(script, word))!.color).not.toBe(invalid.color);
+  }
+  await typeQuery(script, '');
+  await modes.getByRole('button', { name: 'Fields' }).click();
+});

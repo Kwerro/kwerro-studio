@@ -8,6 +8,13 @@ All notable changes to Burrowly are documented here. The format follows
 
 ### Added
 
+- **Sidebar width.** Drag the sidebar's right edge to make it wider or narrower (200 px up to
+  60% of the window), or focus it and use the arrow keys, Home and End. A double-click puts it
+  back. The width is kept while the app runs.
+- **Braces in empty JSON fields.** Entering an empty filter, projection, sort, bulk update,
+  document to insert or document stage body puts in `{}` with the cursor between. Left with
+  nothing added, the field is empty again and shows its hint.
+
 - **Search the connections tree.** A box above the tree finds databases and collections by name,
   ignoring case, on every connected connection (expanded or not). The tree shows the matches and
   the way to them: a database with matching collections opens on just those. Escape clears it,
@@ -39,6 +46,15 @@ All notable changes to Burrowly are documented here. The format follows
   one JSON array, in the tab's JSON mode; over 16 MB, it suggests Export instead.
 
 ### Fixed
+
+- **Rows open and close while searching the connections tree.** A search opens the way to
+  each match; a row closed during the search now stays closed until opened again or the search
+  changes.
+- **No scroll bar on one-line fields.** Every editor was 2 px shorter than its text, so the
+  filter, projection and sort showed a grey scroll bar on hover that did nothing.
+- **Scripts are coloured as code.** `db`, the collection and the methods of a chain such as
+  `db.orders.find(…).limit(2)` were red and underlined, like a mistake; `db` and the methods
+  now have colours of their own. A stray word in a filter is still marked.
 
 - **A tree row opens and closes when its arrow is clicked**, or its key or value. Only a click on
   the row's bare background used to toggle it.

@@ -11,6 +11,8 @@ type Editor = ReturnType<Monaco['editor']['create']>;
 
 const LINE_HEIGHT = 20;
 const PADDING = 6;
+/** The box's border, top and bottom: inside the height set, so the text needs it on top. */
+const BORDER = 2;
 
 /** A range of the text, in UTF-16 code units: a selection, or a cursor when empty. */
 export interface TextRange {
@@ -61,6 +63,11 @@ export interface QueryEditorProps {
    * life. Off for one-line fields, where the bar has no room.
    */
   search?: boolean;
+  /**
+   * The field holds a JSON object: entered empty, it gets `{}` with the cursor
+   * between the braces; left with just that, it is empty again.
+   */
+  autoBraces?: boolean;
   className?: string;
 }
 
@@ -100,6 +107,7 @@ export function QueryEditor({
   lineNumbers = false,
   readOnly = false,
   search = false,
+  autoBraces = false,
   className,
 }: QueryEditorProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -123,6 +131,7 @@ export function QueryEditor({
     onFocus,
     completion,
     value,
+    autoBraces,
   });
   useEffect(() => {
     latest.current = {
@@ -135,6 +144,7 @@ export function QueryEditor({
       onFocus,
       completion,
       value,
+      autoBraces,
     };
   });
 
@@ -182,6 +192,29 @@ export function QueryEditor({
         () => latest.current.completion,
       );
       const focus = editor.onDidFocusEditorText(() => latest.current.onFocus?.());
+      // Braces put in on entering an empty field, taken out again if nothing was added.
+      let braced = false;
+      const braces = !readOnly
+        ? [
+            editor.onDidFocusEditorText(() => {
+              if (!latest.current.autoBraces || model.getValue() !== '') return;
+              braced = true;
+              editor.executeEdits('burrowly.braces', [
+                { range: model.getFullModelRange(), text: '{}' },
+              ]);
+              editor.setPosition({ lineNumber: 1, column: 2 });
+            }),
+            // The click that focused the field then puts the cursor where it landed: back inside.
+            editor.onDidChangeCursorPosition(({ position, source }) => {
+              if (!braced || source !== 'mouse' || model.getValue() !== '{}') return;
+              if (position.column !== 2) editor.setPosition({ lineNumber: 1, column: 2 });
+            }),
+            editor.onDidBlurEditorText(() => {
+              if (braced && model.getValue() === '{}') model.setValue('');
+              braced = false;
+            }),
+          ]
+        : [];
       const selection = (): TextRange => {
         const range = editor.getSelection();
         if (!range) return { start: 0, end: 0 };
@@ -265,6 +298,7 @@ export function QueryEditor({
         searchBar?.dispose();
         unregister();
         focus.dispose();
+        for (const listener of braces) listener.dispose();
         changes.dispose();
         moves.dispose();
         collection.clear();
@@ -363,7 +397,8 @@ export function QueryEditor({
   }, [highlight, ready, value]);
 
   const shown = Math.min(Math.max(lines, minLines), Math.max(maxLines, minLines));
-  const height = chosenHeight ?? shown * LINE_HEIGHT + PADDING;
+  // Without the border the text would be 2 px taller than its box, and scroll by that much.
+  const height = chosenHeight ?? shown * LINE_HEIGHT + PADDING + BORDER;
   const invalid = problems?.some((problem) => problem.severity !== 'warning') ?? false;
   return (
     <div

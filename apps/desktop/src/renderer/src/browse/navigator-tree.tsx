@@ -28,6 +28,8 @@ import { useTreeRows } from './use-tree-rows';
 const ROW_HEIGHT = 28;
 const INDENT_PX = 14;
 
+const NONE_CLOSED: ReadonlySet<string> = new Set();
+
 function isExpanded(row: TreeRow): boolean {
   return 'expanded' in row && row.expanded;
 }
@@ -97,7 +99,14 @@ export function NavigatorTree({
   /** Shows only databases and collections whose names hold this, ignoring case. */
   search?: string;
 }) {
-  const rows = useTreeRows(connections, search);
+  // Rows closed during a search, which opens every way to a match; a new search starts open.
+  const [closedIn, setClosedIn] = useState<{ search: string; keys: ReadonlySet<string> }>({
+    search: '',
+    keys: new Set(),
+  });
+  const searching = search.trim() !== '';
+  const closed = closedIn.search === search ? closedIn.keys : NONE_CLOSED;
+  const rows = useTreeRows(connections, search, closed);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toggleFolder = useConnectionsUi((ui) => ui.toggleFolder);
   const select = useConnectionsUi((ui) => ui.select);
@@ -117,6 +126,17 @@ export function NavigatorTree({
     connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
 
   const setRowExpanded = (row: TreeRow, expand: boolean): void => {
+    if (searching && isExpandable(row)) {
+      const keys = new Set(closed);
+      if (expand) keys.delete(row.key);
+      else keys.add(row.key);
+      setClosedIn({ search, keys });
+      // Opened during a search: a database found by its name opens as it would without one.
+      if (expand && (row.kind === 'database' || row.kind === 'connection')) {
+        setExpanded(row.key, true);
+      }
+      return;
+    }
     if (row.kind === 'folder') {
       if (expand !== row.expanded) toggleFolder(row.folder.path);
     } else if (row.kind === 'connection') {

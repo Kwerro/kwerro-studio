@@ -22,7 +22,12 @@ function listState<T, R>(result: UseQueryResult<R>, pick: (data: R) => T[]): Lis
  * While there is a search, every open connection's databases and all their
  * collections are loaded, so the search finds what is not expanded yet.
  */
-export function useTreeRows(connections: StoredConnection[], search = ''): TreeRow[] {
+export function useTreeRows(
+  connections: StoredConnection[],
+  search = '',
+  /** Rows closed during this search. */
+  closed?: ReadonlySet<string>,
+): TreeRow[] {
   const searching = search.trim() !== '';
   const collapsedFolders = useConnectionsUi((ui) => ui.collapsedFolders);
   const states = useConnectionsUi((ui) => ui.states);
@@ -63,5 +68,5 @@ export function useTreeRows(connections: StoredConnection[], search = ''): TreeR
   );
 
   const input = { root, collapsedFolders, expanded, statuses, databases, collections };
-  return flattenTree(searching ? filterTree(input, search) : input);
+  return flattenTree(searching ? filterTree(input, search, closed) : input);
 }

@@ -13,6 +13,8 @@ import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { importConnections, openConnectionExport } from './connection-files-state';
 import { connectionsQueryKey, useConnectionList } from './queries';
+import { SidebarSplitter } from './sidebar-splitter';
+import { useSidebarWidth } from './sidebar-width';
 import { useConnectionsUi } from './store';
 
 export function ConnectionSidebar() {
@@ -20,12 +22,15 @@ export function ConnectionSidebar() {
   const openEditor = useConnectionsUi((ui) => ui.openEditor);
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const width = useSidebarWidth((state) => state.width);
 
   return (
     <aside
       data-area="sidebar"
-      className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar"
+      className="relative flex shrink-0 flex-col border-r border-border bg-sidebar"
+      style={{ width }}
     >
+      <SidebarSplitter />
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
         <h1 className="text-lg font-bold text-primary">{t('app.title')}</h1>
         <Button size="sm" onClick={() => openEditor({ kind: 'new' })}>

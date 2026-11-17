@@ -244,6 +244,24 @@ describe('filterTree', () => {
     expect(filterTree(searched(), '  ')).toEqual(searched());
   });
 
+  it('keeps closed what was closed during the search, folders too', () => {
+    const closed = new Set([databaseKey(A, 'shop')]);
+    expect(outline(flattenTree(filterTree(searched(), 'order', closed)))).toEqual([
+      'folder Prod',
+      '  connection Alpha',
+      '    database shop',
+    ]);
+    const folder = new Set(['folder:Prod']);
+    expect(outline(flattenTree(filterTree(searched(), 'order', folder)))).toEqual(['folder Prod']);
+    // A database found by its name and opened before stays open unless closed.
+    const opened = searched({ expanded: { [databaseKey(B, 'shop_archive')]: true } });
+    expect(
+      outline(
+        flattenTree(filterTree(opened, 'archive', new Set([databaseKey(B, 'shop_archive')]))),
+      ),
+    ).toEqual(['connection Beta', '  database shop_archive']);
+  });
+
   it('keeps a connection whose databases are still loading, and leaves disconnected ones out', () => {
     const loading = searched({ databases: new Map([[A, ok([{ name: 'x' }])]]) });
     expect(outline(flattenTree(filterTree(loading, 'contacts')))).toEqual([

@@ -46,6 +46,18 @@ const known = new Set<string>(stageOperators);
  * preview of what the pipeline outputs up to here. Alt+↑ and Alt+↓ on the
  * stage's controls move it.
  */
+
+/** Stages whose body is a number, a string or an array, not a document: no braces put in. */
+const NOT_DOCUMENT_BODIES: ReadonlySet<string> = new Set([
+  '$limit',
+  '$skip',
+  '$count',
+  '$unwind',
+  '$sortByCount',
+  '$out',
+  '$documents',
+]);
+
 export function StageCard({
   stage,
   index,
@@ -166,6 +178,7 @@ export function StageCard({
         label={t('aggregate.body', { stage: name, operator: stage.operator })}
         placeholder={t('aggregate.bodyPlaceholder')}
         problems={problems}
+        autoBraces={!NOT_DOCUMENT_BODIES.has(stage.operator)}
         minLines={2}
         maxLines={16}
       />

@@ -33,6 +33,9 @@ export const en = {
   'sidebar.loadFailed': 'Could not load connections: {message}',
   'sidebar.empty': 'No connections yet.',
   'sidebar.search': 'Search databases and collections',
+  'sidebar.resize': 'Sidebar width',
+  'sidebar.resizeHint':
+    'Drag to make the sidebar wider or narrower, or use the arrow keys. Double-click for its usual width.',
   'sidebar.noMatch':
     'No database or collection has that in its name. Only connected connections are searched.',
   'sidebar.readOnly': 'Read-only',
