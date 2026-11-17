@@ -1452,6 +1452,8 @@ export const en = {
   'export.open': 'Export…',
   'export.title': 'Export documents',
   'export.descriptionAll': 'Every document of {namespace}, in the order shown.',
+  'export.descriptionPipeline':
+    'Everything the pipeline outputs from {namespace}, in its order; not only this page.',
   'export.descriptionQuery':
     'Every document of {namespace} the query selects, in the order shown; not only this page.',
   'export.format': 'Format',

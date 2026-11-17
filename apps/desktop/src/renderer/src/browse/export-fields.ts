@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ExportField, SchemaField } from '@burrowly/shared';
+import type { ExportField, ExportRequest, SchemaField } from '@burrowly/shared';
+
+/** No query: a pipeline export reads its pipeline, and main does not use these. */
+export const NO_QUERY: ExportRequest['query'] = { filter: '', projection: '', skip: 0, limit: 0 };
 
 /** One field in the export dialog: where it comes from, and what happens to it. */
 export interface FieldRow {

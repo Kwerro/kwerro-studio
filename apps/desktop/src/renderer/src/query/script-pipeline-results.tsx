@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useState } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { schemaOfDocuments } from '@burrowly/core';
 import { pageSizes, type PipelineCountResponse } from '@burrowly/shared';
 import { Button, Select } from '@burrowly/ui';
 import type { DocumentPage } from '../browse/document-queries';
+import { copyDocuments } from '../browse/copy-menu';
 import { DocumentTreeView } from '../browse/document-tree-view';
+import { ExportDialog } from '../browse/export-dialog';
+import { NO_QUERY } from '../browse/export-fields';
 import { JsonView } from '../browse/json-view';
 import { firstPage, nextPage, previousPage, withPageSize } from '../browse/page-state';
 import { useBrowseUi, type CollectionTab, type TabQuery } from '../browse/store';
@@ -35,6 +40,8 @@ export function ScriptPipelineResults({
   const update = (change: (query: TabQuery) => Partial<TabQuery>) => updateTab(tab.id, change);
   const shown = page.data?.documents.length ?? 0;
   const total = count.data?.count ?? null;
+  const [exporting, setExporting] = useState(false);
+  const view = tab.results[tab.activeResult];
 
   let range = '…';
   if (page.data) {
@@ -116,7 +123,22 @@ export function ScriptPipelineResults({
               onChange={(jsonMode) => update(() => ({ jsonMode }))}
             />
           )}
-          <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
+          {shown > 0 && page.data && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title={t('copy.allHint', { count: formatCount(shown) })}
+              onClick={() => void copyDocuments(page.data.documents, tab.jsonMode)}
+            >
+              {t('copy.all')}
+            </Button>
+          )}
+          <ViewSwitch view={tab.view} onChange={(next) => update(() => ({ view: next }))} />
+          {view && (
+            <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+              {t('export.open')}
+            </Button>
+          )}
         </div>
       </div>
       {page.isError && (
@@ -159,6 +181,23 @@ export function ScriptPipelineResults({
           />
         )}
       </div>
+      {exporting && view && (
+        <ExportDialog
+          source={{
+            connectionId: tab.connectionId,
+            database: tab.database,
+            collection: view.collection,
+            query: NO_QUERY,
+            sort: [],
+            // Main reads the pipeline, options and scope from the statement, as for a run.
+            pipeline: { text: '[]', script: view.text },
+          }}
+          filtered
+          jsonMode={tab.jsonMode}
+          shownFields={() => schemaOfDocuments(page.data?.documents ?? [])}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </section>
   );
 }

@@ -296,6 +296,7 @@ describe('JSON export', () => {
           new AbortController().signal,
         ),
       cancel: () => false,
+      passwordGate: { readingWhen: (_sees: boolean, read: () => Promise<unknown>) => read() },
     } as unknown as ConstructorParameters<typeof Exporter>[0]['operations'];
     const service = new Exporter({
       operations: bad,
@@ -329,6 +330,47 @@ describe('JSON export', () => {
       { query: { filter: '', projection: '', skip: 1, limit: 1 }, jsonMode: 'relaxed' },
     ]);
     expect((JSON.parse(limited.text) as { name: string }[]).map((d) => d.name)).toEqual(['Grace']);
+  });
+
+  it('exports everything a pipeline outputs, not the query, and refuses one that writes', async () => {
+    const { text, result } = await exportTo('pipeline.json', [
+      'people',
+      {
+        // The query is not used when a pipeline is given.
+        query: { filter: '{ nothing: 1 }', projection: '', skip: 0, limit: 0 },
+        pipeline: {
+          text: '[{ $match: { age: { $gt: 40 } } }, { $project: { _id: 0, name: 1 } }, { $sort: { name: -1 } }]',
+          script: '',
+        },
+        jsonMode: 'relaxed',
+      },
+    ]);
+    expect(result.documents).toBe(2);
+    expect(JSON.parse(text)).toEqual([{ name: 'Linus' }, { name: 'Grace' }]);
+
+    // A Script-mode aggregate is read again from its statement, options and all.
+    const scripted = await exportTo('scripted-pipeline.json', [
+      'people',
+      {
+        pipeline: {
+          text: '',
+          script:
+            'db.people.aggregate([{ $match: { age: { $gt: 40 } } }, { $count: "n" }], { maxTimeMS: 5000 })',
+        },
+        jsonMode: 'relaxed',
+      },
+    ]);
+    expect(JSON.parse(scripted.text)).toEqual([{ n: 2 }]);
+
+    const dir = await tempDir();
+    await expect(
+      exporter().export(
+        request('people', { pipeline: { text: '[{ $out: "copied" }]', script: '' } }),
+        join(dir, 'out.json'),
+      ),
+    ).rejects.toThrow('This pipeline writes ($out or $merge).');
+    expect(await readdir(dir)).toEqual([]);
+    expect(await seed.db('export').listCollections({ name: 'copied' }).toArray()).toEqual([]);
   });
 
   it('exports a Script-mode find with cursor options, read again from its statement', async () => {

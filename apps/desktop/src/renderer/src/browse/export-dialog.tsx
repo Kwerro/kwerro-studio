@@ -2,17 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { checkFieldPaths, type EJsonMode } from '@burrowly/core';
-import type { ExportFormat, ExportJsonMode, ExportRequest } from '@burrowly/shared';
+import type { ExportFormat, ExportJsonMode, ExportRequest, SchemaField } from '@burrowly/shared';
 import { Button, Checkbox, Dialog, Input, RadioGroup } from '@burrowly/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { exportFields, fieldRows, moved, type FieldRow } from './export-fields';
 
-/** What to export: a collection of the tab's database and the query shown. */
+/** What to export: a collection of the tab's database and the query (or pipeline) shown. */
 export type ExportSource = Pick<
   ExportRequest,
-  'connectionId' | 'database' | 'collection' | 'query' | 'sort'
+  'connectionId' | 'database' | 'collection' | 'query' | 'sort' | 'pipeline'
 >;
 
 export interface ExportDialogProps {
@@ -21,6 +21,11 @@ export interface ExportDialogProps {
   filtered: boolean;
   /** The JSON mode the tab shows, offered first. */
   jsonMode: EJsonMode;
+  /**
+   * The fields Choose fields offers, when the collection's sample would not
+   * fit them: a pipeline's output, read from the page shown.
+   */
+  shownFields?: () => SchemaField[];
   onClose: () => void;
 }
 
@@ -49,7 +54,13 @@ type ExportStatus =
  * page) to a file chosen in the system's Save dialog. Closing the dialog
  * while it runs cancels the export, and no file is left behind.
  */
-export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDialogProps) {
+export function ExportDialog({
+  source,
+  filtered,
+  jsonMode,
+  shownFields,
+  onClose,
+}: ExportDialogProps) {
   const [format, setFormat] = useState<ExportFormat>('json');
   const [mode, setMode] = useState<ExportJsonMode>(jsonMode);
   const [formulaProtection, setFormulaProtection] = useState(true);
@@ -78,6 +89,11 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
       0;
 
   const chooseFields = async () => {
+    if (shownFields) {
+      const rows = fieldRows(shownFields());
+      setChoice({ step: 'open', original: rows, rows });
+      return;
+    }
     setChoice({ step: 'loading' });
     try {
       const { connectionId, database, collection } = source;
@@ -149,9 +165,14 @@ export function ExportDialog({ source, filtered, jsonMode, onClose }: ExportDial
         if (!open) close();
       }}
       title={t('export.title')}
-      description={t(filtered ? 'export.descriptionQuery' : 'export.descriptionAll', {
-        namespace: `${source.database}.${source.collection}`,
-      })}
+      description={t(
+        source.pipeline
+          ? 'export.descriptionPipeline'
+          : filtered
+            ? 'export.descriptionQuery'
+            : 'export.descriptionAll',
+        { namespace: `${source.database}.${source.collection}` },
+      )}
       footer={
         status.step === 'done' ? (
           <Button onClick={onClose}>{t('export.close')}</Button>

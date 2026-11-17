@@ -603,5 +603,21 @@ test('expands a tree row by its arrow, and copies one document or every one show
   await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual([bob]);
   await results.getByRole('button', { name: 'Copy document 1' }).click();
   await expect.poll(async () => JSON.parse(await clipboard()) as unknown).toEqual(bob);
+
+  // Export writes everything the pipeline outputs; Choose fields offers the output's fields.
+  const exported = join(filesDir, 'pipeline.json');
+  await answerSave(exported);
+  await results.getByRole('button', { name: 'Export…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export documents' });
+  await expect(dialog).toContainText('Everything the pipeline outputs from shop.orders');
+  await dialog.getByRole('button', { name: 'Choose fields…' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'address.city' })).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'address.city' }).uncheck();
+  await dialog.getByText('Relaxed', { exact: true }).click();
+  await dialog.getByRole('button', { name: 'Export…' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(`Exported 1 documents to ${exported}`);
+  // With its only field left out, address is left out too.
+  expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual([{ _id: 2, name: 'Bob' }]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
   await panel.getByRole('tab', { name: 'Documents' }).click();
 });

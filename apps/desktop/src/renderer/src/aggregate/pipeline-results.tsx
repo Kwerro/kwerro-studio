@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { schemaOfDocuments } from '@burrowly/core';
 import { pageSizes } from '@burrowly/shared';
 import { Button, Select } from '@burrowly/ui';
 import { copyDocuments } from '../browse/copy-menu';
 import { DocumentTreeView } from '../browse/document-tree-view';
+import { ExportDialog } from '../browse/export-dialog';
+import { NO_QUERY } from '../browse/export-fields';
 import { JsonView } from '../browse/json-view';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { TableView } from '../browse/table-view';
@@ -32,6 +36,7 @@ export function PipelineResults({ tab }: { tab: CollectionTab }) {
   const queryClient = useQueryClient();
   const page = usePipelinePage(tab);
   const count = usePipelineCount(tab);
+  const [exporting, setExporting] = useState(false);
   const { run, pageSize } = tab.pipeline;
   if (!run) return null;
   const setPipeline = (change: (pipeline: TabPipeline) => TabPipeline) =>
@@ -140,6 +145,9 @@ export function PipelineResults({ tab }: { tab: CollectionTab }) {
             </Button>
           )}
           <ViewSwitch view={tab.view} onChange={(view) => updateTab(tab.id, () => ({ view }))} />
+          <Button size="sm" variant="secondary" onClick={() => setExporting(true)}>
+            {t('export.open')}
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -190,6 +198,22 @@ export function PipelineResults({ tab }: { tab: CollectionTab }) {
           />
         )}
       </div>
+      {exporting && (
+        <ExportDialog
+          source={{
+            connectionId: tab.connectionId,
+            database: tab.database,
+            collection: tab.collection,
+            query: NO_QUERY,
+            sort: [],
+            pipeline: { text: run.pipeline, script: '' },
+          }}
+          filtered
+          jsonMode={tab.jsonMode}
+          shownFields={() => schemaOfDocuments(page.data?.documents ?? [])}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </section>
   );
 }

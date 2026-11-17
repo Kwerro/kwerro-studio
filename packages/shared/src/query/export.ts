@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { RequestIdSchema, SortSchema } from '../browse/documents';
 import { CollectionNameSchema, DatabaseNameSchema } from '../browse/namespaces';
-import { QuerySchema, ScriptTextSchema } from './query';
+import { QUERY_TEXT_MAX_LENGTH, QuerySchema, ScriptTextSchema } from './query';
 
 export const exportFormats = ['json', 'csv', 'bson'] as const;
 export type ExportFormat = (typeof exportFormats)[number];
@@ -39,6 +39,18 @@ export const ExportRequestSchema = z.strictObject({
     script: ScriptTextSchema,
   }),
   sort: SortSchema,
+  /**
+   * An aggregation's output instead of the query's, as `aggregate:run` takes
+   * it: the stages, or a Script-mode `aggregate(…)` statement. Main parses it
+   * again and refuses `$out`, `$merge` and `$changeStream`; `query` and `sort`
+   * are then not used.
+   */
+  pipeline: z
+    .strictObject({
+      text: z.string().max(QUERY_TEXT_MAX_LENGTH),
+      script: ScriptTextSchema,
+    })
+    .optional(),
   format: z.enum(exportFormats),
   /** JSON only: how Extended JSON spells types. */
   jsonMode: z.enum(exportJsonModes),
