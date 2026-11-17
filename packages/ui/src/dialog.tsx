@@ -49,6 +49,17 @@ function useFocusReturn() {
   };
 }
 
+/**
+ * Escape inside an element marked `data-claims-escape="true"` (an editor's open search bar)
+ * is that element's, and leaves the dialog open.
+ */
+function keepClaimedEscape(event: KeyboardEvent): void {
+  const target = event.target;
+  if (target instanceof Element && target.closest('[data-claims-escape="true"]')) {
+    event.preventDefault();
+  }
+}
+
 /** A modal dialog with a title, a scrolling body and an optional footer. */
 export function Dialog({
   open,
@@ -67,6 +78,7 @@ export function Dialog({
         <DialogPrimitive.Overlay className={overlay} />
         <DialogPrimitive.Content
           {...focusReturn}
+          onEscapeKeyDown={keepClaimedEscape}
           className={cn(panel, widths[size], className)}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >

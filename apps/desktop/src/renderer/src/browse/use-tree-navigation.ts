@@ -12,6 +12,8 @@ export interface TreeNavigationOptions<Row extends NavigableRow> {
   rows: Row[];
   rowHeight: number;
   scrollRef: RefObject<HTMLElement | null>;
+  /** Where the list starts scrolled to, such as where it was left before a switch of view. */
+  initialOffset?: number;
   isExpandable: (row: Row) => boolean;
   isExpanded: (row: Row) => boolean;
   setExpanded: (row: Row, expanded: boolean) => void;
@@ -29,6 +31,7 @@ export function useTreeNavigation<Row extends NavigableRow>({
   rows,
   rowHeight,
   scrollRef,
+  initialOffset = 0,
   isExpandable,
   isExpanded,
   setExpanded,
@@ -45,6 +48,7 @@ export function useTreeNavigation<Row extends NavigableRow>({
     estimateSize: () => rowHeight,
     getItemKey: (index) => rows[index]?.key ?? index,
     overscan: 12,
+    initialOffset,
   });
 
   const tabbableKey = rows.some((row) => row.key === focusedKey) ? focusedKey : rows[0]?.key;

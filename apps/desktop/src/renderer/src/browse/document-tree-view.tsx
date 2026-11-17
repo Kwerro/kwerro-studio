@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { BsonValue, EJsonMode } from '@burrowly/core';
 import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
 import { formatCount } from '../format';
@@ -9,6 +9,7 @@ import { t } from '../i18n';
 import { documentIndexOf, flattenDocuments, type ValueRow } from './document-rows';
 import { useTreeNavigation } from './use-tree-navigation';
 import { ValueText } from './value-display';
+import { useRememberedScroll, useViewMemory } from './view-memory';
 import { typeLabel } from './value-text';
 
 const ROW_HEIGHT = 26;
@@ -63,7 +64,14 @@ export function DocumentTreeView({
   firstNumber,
   editing,
   jsonMode = 'relaxed',
+  memoryKey = documents,
 }: {
+  /**
+   * The fetched page this view shows, which keeps its scroll (and the tree's expanded rows)
+   * across a switch of view. Staged edits change `documents` but not this. Default: `documents`.
+   */
+  memoryKey?: object;
+
   documents: BsonValue[];
   firstNumber: number;
   /** Absent when nothing can be changed here. */
@@ -72,7 +80,13 @@ export function DocumentTreeView({
   jsonMode?: EJsonMode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  // Expanded rows and scroll outlive a switch to another view and back.
+  const scrolled = useRememberedScroll(scrollRef, memoryKey, 'tree');
+  const [toggled, setToggled] = useViewMemory<ReadonlySet<string>>(
+    memoryKey,
+    'tree:toggled',
+    () => new Set(),
+  );
   const rows = useMemo(
     () => flattenDocuments(documents, firstNumber, toggled),
     [documents, firstNumber, toggled],
@@ -93,6 +107,7 @@ export function DocumentTreeView({
     rows,
     rowHeight: ROW_HEIGHT,
     scrollRef,
+    initialOffset: scrolled.top,
     isExpandable,
     isExpanded,
     setExpanded,

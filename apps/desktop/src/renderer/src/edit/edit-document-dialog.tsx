@@ -146,6 +146,7 @@ export function EditDocumentDialog({ target, id, onClose, onDone }: EditDocument
           </p>
         ) : (
           <QueryEditor
+            search
             // A reload replaces the text and its undo history.
             key={original}
             value={text}

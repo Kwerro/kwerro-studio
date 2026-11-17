@@ -56,6 +56,7 @@ export function ViewDocumentDialog({ target, document, id, onClose }: ViewDocume
         </p>
       ) : (
         <QueryEditor
+          search
           key={text}
           value={text}
           onChange={() => undefined}

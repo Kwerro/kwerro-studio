@@ -112,6 +112,8 @@ export interface TabQuery {
   section: CollectionSection;
   view: DocumentView;
   jsonMode: EJsonMode;
+  /** Top-level fields the table does not show, on every page; a session does not keep them. */
+  hiddenColumns?: string[];
   /** The aggregation pipeline being built on this collection. */
   pipeline: TabPipeline;
 }

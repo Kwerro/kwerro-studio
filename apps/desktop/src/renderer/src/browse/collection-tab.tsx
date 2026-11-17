@@ -91,6 +91,8 @@ import {
   type TabQuery,
 } from './store';
 import { TableView, type TableEditing } from './table-view';
+import { ColumnsMenu } from './columns-menu';
+import { tableColumns } from './document-rows';
 import { JsonModeSwitch, ViewSwitch } from './view-switches';
 import { PipelineWriteDialog } from '../aggregate/write-dialog';
 import { ScriptWriteDialog } from '../query/script-write-dialog';
@@ -550,6 +552,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
                   onChange={(jsonMode) => update(() => ({ jsonMode }))}
                 />
               )}
+              {tab.view === 'table' && shown > 0 && (
+                <ColumnsMenu
+                  columns={tableColumns(inline.shown)}
+                  hidden={tab.hiddenColumns ?? []}
+                  onChange={(hiddenColumns) => update(() => ({ hiddenColumns }))}
+                />
+              )}
               <ViewSwitch view={tab.view} onChange={(view) => update(() => ({ view }))} />
               {insertOff !== undefined && (
                 <Button
@@ -731,6 +740,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
               <DocumentViewFor
                 tab={tab}
                 documents={inline.shown}
+                memoryKey={page.data.documents}
                 inline={inline}
                 onSort={(field, additive) =>
                   update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
@@ -813,11 +823,14 @@ function tableEditing(inline: InlineEditing): TableEditing {
 function DocumentViewFor({
   tab,
   documents,
+  memoryKey,
   inline,
   onSort,
 }: {
   tab: CollectionTab;
   documents: DocumentPage['documents'];
+  /** The fetched page, which keeps each view's scroll across a switch of view. */
+  memoryKey: object;
   inline: InlineEditing;
   onSort: (field: string, additive: boolean) => void;
 }) {
@@ -830,6 +843,7 @@ function DocumentViewFor({
           key={tab.skip}
           documents={documents}
           firstNumber={firstNumber}
+          memoryKey={memoryKey}
           editing={treeEditing(inline)}
           jsonMode={tab.jsonMode}
         />
@@ -843,6 +857,8 @@ function DocumentViewFor({
           onSort={onSort}
           editing={tableEditing(inline)}
           jsonMode={tab.jsonMode}
+          memoryKey={memoryKey}
+          {...(tab.hiddenColumns && { hiddenColumns: tab.hiddenColumns })}
         />
       );
     case 'json':
@@ -851,6 +867,7 @@ function DocumentViewFor({
           documents={documents}
           firstNumber={firstNumber}
           mode={tab.jsonMode}
+          memoryKey={memoryKey}
           actions={(index, path) => inline.actionsFor({ index, path }, { inline: false })}
         />
       );
