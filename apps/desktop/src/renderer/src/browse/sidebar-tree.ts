@@ -59,6 +59,9 @@ function showsChildren(status: ConnectionStatus): boolean {
   return isOpen(status) || status === 'connecting';
 }
 
+/** A folder row's key: this, then the folder's path. */
+export const FOLDER_KEY = 'folder:';
+
 export function isExpandable(row: TreeRow): boolean {
   return row.kind === 'folder' || row.kind === 'connection' || row.kind === 'database';
 }
@@ -147,7 +150,7 @@ export function flattenTree(input: TreeInput): TreeRow[] {
     const setSize = node.folders.length + node.connections.length;
     let position = 0;
     for (const folder of node.folders) {
-      const key = `folder:${folder.path}`;
+      const key = `${FOLDER_KEY}${folder.path}`;
       const expanded = !input.collapsedFolders[folder.path];
       position += 1;
       rows.push({ kind: 'folder', key, depth, parentKey, position, setSize, folder, expanded });
@@ -195,7 +198,12 @@ export function nameMatches(name: string, search: string): boolean {
  * The caller loads every connected connection's databases, and every one of
  * their databases' collections, while there is a search.
  */
-export function filterTree(input: TreeInput, search: string): TreeInput {
+export function filterTree(
+  input: TreeInput,
+  search: string,
+  /** Keys of rows the user closed during this search: they stay closed. */
+  closed: ReadonlySet<string> = new Set(),
+): TreeInput {
   const text = search.trim();
   if (text === '') return input;
   const expanded: Record<string, true> = { ...input.expanded };
@@ -243,11 +251,17 @@ export function filterTree(input: TreeInput, search: string): TreeInput {
       : { ...node, folders, connections };
   };
 
+  const root = prune(input.root) ?? { ...input.root, folders: [], connections: [] };
+  const collapsedFolders: Record<string, true> = {};
+  for (const key of closed) {
+    delete expanded[key];
+    if (key.startsWith(FOLDER_KEY)) collapsedFolders[key.slice(FOLDER_KEY.length)] = true;
+  }
   return {
     ...input,
-    root: prune(input.root) ?? { ...input.root, folders: [], connections: [] },
-    // Every folder on the way to a match is open.
-    collapsedFolders: {},
+    root,
+    // Every folder on the way to a match is open, unless closed during this search.
+    collapsedFolders,
     expanded,
     databases,
     collections,

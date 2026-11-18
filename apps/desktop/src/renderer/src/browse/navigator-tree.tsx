@@ -20,6 +20,7 @@ import { t } from '../i18n';
 import { useSettings } from '../settings/queries';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { bucketOfEither } from './gridfs-buckets';
+import { copyText, menuGroups } from './copy-menu';
 import { isExpandable, type TreeRow } from './sidebar-tree';
 import { collectionKey, tabCollectionKey, useBrowseUi } from './store';
 import { useTreeNavigation } from './use-tree-navigation';
@@ -27,6 +28,8 @@ import { useTreeRows } from './use-tree-rows';
 
 const ROW_HEIGHT = 28;
 const INDENT_PX = 14;
+
+const NONE_CLOSED: ReadonlySet<string> = new Set();
 
 function isExpanded(row: TreeRow): boolean {
   return 'expanded' in row && row.expanded;
@@ -77,6 +80,20 @@ function newCollectionItem(database: string, readOnly: boolean, onSelect: () => 
   };
 }
 
+/** What Copy name puts on the clipboard: the name the row shows. */
+function rowName(row: Exclude<TreeRow, { kind: 'notice' }>): string {
+  switch (row.kind) {
+    case 'folder':
+      return row.folder.name;
+    case 'connection':
+      return row.connection.profile.name;
+    case 'database':
+      return row.database.name;
+    case 'collection':
+      return row.collection.name;
+  }
+}
+
 function connect(id: string): void {
   // Failures show as the connection's state; the details view explains them.
   void window.burrowly.connections.connect({ id }).catch(() => undefined);
@@ -97,7 +114,14 @@ export function NavigatorTree({
   /** Shows only databases and collections whose names hold this, ignoring case. */
   search?: string;
 }) {
-  const rows = useTreeRows(connections, search);
+  // Rows closed during a search, which opens every way to a match; a new search starts open.
+  const [closedIn, setClosedIn] = useState<{ search: string; keys: ReadonlySet<string> }>({
+    search: '',
+    keys: new Set(),
+  });
+  const searching = search.trim() !== '';
+  const closed = closedIn.search === search ? closedIn.keys : NONE_CLOSED;
+  const rows = useTreeRows(connections, search, closed);
   const scrollRef = useRef<HTMLDivElement>(null);
   const toggleFolder = useConnectionsUi((ui) => ui.toggleFolder);
   const select = useConnectionsUi((ui) => ui.select);
@@ -117,6 +141,17 @@ export function NavigatorTree({
     connections.some(({ profile }) => profile.id === connectionId && profile.readOnly);
 
   const setRowExpanded = (row: TreeRow, expand: boolean): void => {
+    if (searching && isExpandable(row)) {
+      const keys = new Set(closed);
+      if (expand) keys.delete(row.key);
+      else keys.add(row.key);
+      setClosedIn({ search, keys });
+      // Opened during a search: a database found by its name opens as it would without one.
+      if (expand && (row.kind === 'database' || row.kind === 'connection')) {
+        setExpanded(row.key, true);
+      }
+      return;
+    }
     if (row.kind === 'folder') {
       if (expand !== row.expanded) toggleFolder(row.folder.path);
     } else if (row.kind === 'connection') {
@@ -150,6 +185,15 @@ export function NavigatorTree({
    * a shell.
    */
   const menuFor = (row: TreeRow): MenuItem[] | undefined => {
+    if (row.kind === 'notice') return undefined;
+    const items = actionsFor(row) ?? [];
+    // Every named row can copy its name, after its own actions.
+    return menuGroups(items, [
+      { label: t('tree.copyName'), onSelect: () => void copyText(rowName(row)) },
+    ]);
+  };
+
+  const actionsFor = (row: TreeRow): MenuItem[] | undefined => {
     if (row.kind === 'database') {
       return [
         {

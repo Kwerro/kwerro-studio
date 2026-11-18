@@ -80,6 +80,15 @@ monaco.languages.setMonarchTokensProvider(QUERY_LANGUAGE, {
       [/'/, 'string', '@singleQuoted'],
       [/\/(?:[^/\\\n[]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/, 'regexp'],
       [/\$[\w$]+/, 'operator'],
+      // Script chains: `db`, a method called (`.find(`, or `find(` in the short form), and a
+      // collection or property after a dot. A bare word anywhere else is still a mistake.
+      [/\bdb\b(?=\s*\.)/, 'keyword'],
+      [/(\.)(\s*)([A-Za-z_][\w$]*)(?=\s*\()/, ['delimiter', '', 'method']],
+      [/(\.)(\s*)([A-Za-z_][\w$]*)/, ['delimiter', '', 'property']],
+      [
+        /[A-Za-z_][\w$]*(?=\s*\()/,
+        { cases: { '@helpers': 'helper', '@constants': 'constant', '@default': 'method' } },
+      ],
       [
         /[A-Za-z_][\w$]*/,
         { cases: { '@helpers': 'helper', '@constants': 'constant', '@default': 'invalid' } },
@@ -261,6 +270,8 @@ function applyTheme(): void {
       { token: 'helper', foreground: token('primary'), fontStyle: 'bold' },
       { token: 'constant', foreground: token('accent-text') },
       { token: 'keyword', foreground: token('accent-text'), fontStyle: 'bold' },
+      { token: 'method', foreground: token('primary') },
+      { token: 'property', foreground: token('text') },
       { token: 'comment', foreground: token('text-muted'), fontStyle: 'italic' },
       { token: 'invalid', foreground: token('danger'), fontStyle: 'underline' },
     ],

@@ -174,6 +174,7 @@ export function QueryBar({
                 key="filter"
                 className="flex-1"
                 label={t('query.filter')}
+                autoBraces
                 completion={sources.filter}
                 onFocus={onEditorFocus}
                 placeholder={t('query.filterPlaceholder')}
@@ -249,6 +250,7 @@ export function QueryBar({
               <span className="mt-1 text-xs font-medium text-muted">{t('query.projection')}</span>
               <QueryEditor
                 label={t('query.projection')}
+                autoBraces
                 completion={sources.projection}
                 onFocus={onEditorFocus}
                 placeholder={t('query.projectionPlaceholder')}
@@ -264,6 +266,7 @@ export function QueryBar({
               </span>
               <QueryEditor
                 label={t('query.sort')}
+                autoBraces
                 completion={sources.sort}
                 onFocus={onEditorFocus}
                 placeholder={t('query.sortPlaceholder')}

@@ -11,6 +11,19 @@ import { useDrafts } from '../edit/drafts';
 import { t } from '../i18n';
 import { DEFAULT_SHELL_DATABASE, openShell } from '../shell/shell-store';
 import { canDuplicate, duplicateTab, tabTitle } from './duplicate-tab';
+import { groupColorClasses } from './tab-group-colors';
+import { TabGroupDialog } from './tab-group-dialog';
+import {
+  addToGroup,
+  createGroup,
+  editGroup,
+  removeFromGroup,
+  setCollapsed,
+  stripEntries,
+  ungroup,
+  useTabGroups,
+  type TabGroup,
+} from './tab-groups';
 import { tabButtonId, tabPanelId, useBrowseUi, type OpenTab } from './store';
 
 /** A tab's label in the strip, and its name as a sentence uses it. */
@@ -33,6 +46,9 @@ export function TabStrip() {
   const states = useConnectionsUi((ui) => ui.states);
   /** A tab whose unsaved changes the user is asked about before it closes. */
   const [closing, setClosing] = useState<OpenTab | null>(null);
+  const groupState = useTabGroups();
+  /** A group being made from a tab, or one being renamed or recoloured. */
+  const [grouping, setGrouping] = useState<{ tabId: string } | { group: TabGroup } | null>(null);
   const close = (tab: OpenTab) => {
     const unsaved = drafts[tab.id] ?? [];
     useDrafts.getState().remove(
@@ -68,28 +84,37 @@ export function TabStrip() {
     tabs.findIndex((tab) => tab.id === activeTabId),
   );
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>, index: number): void => {
+  /**
+   * Arrow keys, Home and End move along what the strip shows: group chips and
+   * tabs. Reaching a tab shows it; a chip only takes focus (Enter folds it).
+   */
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (isContextMenuKey(event)) {
       event.preventDefault();
       openContextMenu(event.currentTarget);
       return;
     }
+    const items = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+    const at = items.indexOf(event.currentTarget);
+    const count = items.length;
     const target =
       event.key === 'ArrowRight'
-        ? (index + 1) % tabs.length
+        ? (at + 1) % count
         : event.key === 'ArrowLeft'
-          ? (index - 1 + tabs.length) % tabs.length
+          ? (at - 1 + count) % count
           : event.key === 'Home'
             ? 0
             : event.key === 'End'
-              ? tabs.length - 1
+              ? count - 1
               : undefined;
-    const tab = target === undefined ? undefined : tabs[target];
-    if (target === undefined || !tab) return;
+    const element = target === undefined ? undefined : items[target];
+    if (!element) return;
     event.preventDefault();
-    activateTab(tab.id);
-    listRef.current?.querySelector<HTMLElement>(`#${tabButtonId(target)}`)?.focus();
+    const tabId = element.dataset['tabId'];
+    if (tabId !== undefined) activateTab(tabId);
+    element.focus();
   };
+  const entries = stripEntries(tabs, groupState, activeTabId);
 
   const connectionOf = (tab: OpenTab) =>
     data?.connections.find((c) => c.profile.id === tab.connectionId)?.profile;
@@ -102,7 +127,19 @@ export function TabStrip() {
         aria-label={t('tabs.label')}
         className="flex min-w-0 overflow-x-auto"
       >
-        {tabs.map((tab, index) => {
+        {entries.map((entry) => {
+          if (entry.kind === 'group') {
+            return (
+              <GroupChip
+                key={`group:${entry.group.id}`}
+                group={entry.group}
+                count={entry.count}
+                onKeyDown={onKeyDown}
+                onEdit={() => setGrouping({ group: entry.group })}
+              />
+            );
+          }
+          const { tab, index, group } = entry;
           const active = tab.id === activeTabId;
           const connection = connectionOf(tab);
           const database = shellDatabase(tab);
@@ -123,21 +160,60 @@ export function TabStrip() {
                   disabled: !connected,
                   ...(!connected && { hint: t('shell.connectFirst') }),
                 },
-                { label: t('tabs.menu.close'), onSelect: () => requestClose(tab) },
+                {
+                  label: t('tabs.menu.newGroup'),
+                  onSelect: () => setGrouping({ tabId: tab.id }),
+                  separator: true,
+                },
+                ...groupState.groups
+                  .filter((other) => other.id !== group?.id)
+                  .map((other) => ({
+                    label: t('tabs.menu.addToGroup', { name: groupName(other) }),
+                    onSelect: () => addToGroup(tab.id, other.id),
+                  })),
+                ...(group
+                  ? [
+                      {
+                        label: t('tabs.menu.removeFromGroup'),
+                        onSelect: () => removeFromGroup(tab.id),
+                      },
+                    ]
+                  : []),
+                {
+                  label: t('tabs.menu.close'),
+                  onSelect: () => requestClose(tab),
+                  separator: true,
+                },
               ]}
             >
               <div
                 className={cn(
-                  'group flex max-w-60 shrink-0 items-center border-r border-border',
+                  'group relative flex max-w-60 shrink-0 items-center border-r border-border',
                   active ? 'bg-surface' : 'hover:bg-hover',
                 )}
               >
+                {group && (
+                  <>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute inset-x-0 bottom-0 h-0.5',
+                        groupColorClasses[group.color].line,
+                      )}
+                    />
+                    <span id={`${tabButtonId(index)}-group`} className="sr-only">
+                      {t('tabs.group.inGroup', { name: groupName(group) })}
+                    </span>
+                  </>
+                )}
                 <button
                   type="button"
                   role="tab"
                   id={tabButtonId(index)}
                   aria-selected={active}
                   aria-controls={active ? tabPanelId : undefined}
+                  aria-describedby={group ? `${tabButtonId(index)}-group` : undefined}
+                  data-tab-id={tab.id}
                   tabIndex={index === focusIndex ? 0 : -1}
                   title={
                     tab.kind === 'shell'
@@ -158,7 +234,7 @@ export function TabStrip() {
                   onAuxClick={(event) => {
                     if (event.button === 1) requestClose(tab);
                   }}
-                  onKeyDown={(event) => onKeyDown(event, index)}
+                  onKeyDown={onKeyDown}
                   className={cn(
                     'flex min-w-0 items-center gap-2 py-2 pr-1 pl-3 text-sm',
                     'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
@@ -204,7 +280,76 @@ export function TabStrip() {
         }}
         destructive
       />
+      {grouping && (
+        <TabGroupDialog
+          {...('group' in grouping && {
+            initial: { name: grouping.group.name, color: grouping.group.color },
+          })}
+          onSave={(name, color) => {
+            if ('group' in grouping) editGroup(grouping.group.id, name, color);
+            else createGroup(grouping.tabId, name, color);
+          }}
+          onClose={() => setGrouping(null)}
+        />
+      )}
     </div>
+  );
+}
+
+const groupName = (group: TabGroup): string => group.name || t('tabs.group.unnamed');
+
+/**
+ * A group's chip, before its tabs: a click folds the group away or opens it.
+ * In the strip's arrow-key order as a tab of its own, never selected, with
+ * whether its group is open; its menu folds, edits or ungroups.
+ */
+function GroupChip({
+  group,
+  count,
+  onKeyDown,
+  onEdit,
+}: {
+  group: TabGroup;
+  count: number;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  onEdit: () => void;
+}) {
+  const toggle = () => setCollapsed(group.id, !group.collapsed);
+  return (
+    <ContextMenu
+      items={[
+        {
+          label: t(group.collapsed ? 'tabs.group.expand' : 'tabs.group.collapse'),
+          onSelect: toggle,
+        },
+        { label: t('tabs.group.edit'), onSelect: onEdit },
+        { label: t('tabs.group.ungroup'), onSelect: () => ungroup(group.id) },
+      ]}
+    >
+      <div className="flex shrink-0 items-center border-r border-border px-1.5">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          aria-expanded={!group.collapsed}
+          aria-label={t('tabs.group.label', { name: groupName(group), count: String(count) })}
+          tabIndex={-1}
+          onClick={toggle}
+          onKeyDown={onKeyDown}
+          className={cn(
+            'flex h-6 min-w-6 items-center justify-center rounded-md px-2 text-xs font-semibold',
+            'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
+            groupColorClasses[group.color].chip,
+          )}
+        >
+          {group.name ? (
+            <span className="max-w-32 truncate">{group.name}</span>
+          ) : (
+            <span aria-hidden className="size-2 rounded-full bg-current" />
+          )}
+        </button>
+      </div>
+    </ContextMenu>
   );
 }
 

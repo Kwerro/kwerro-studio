@@ -117,6 +117,7 @@ export function InsertDocumentDialog({
           </p>
         ) : (
           <QueryEditor
+            autoBraces
             search
             value={text}
             onChange={setText}
