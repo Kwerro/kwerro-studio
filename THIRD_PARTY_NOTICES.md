@@ -110,6 +110,7 @@ distributed with their own license files (`LICENSE` and
 | @types/trusted-types | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/trusted-types |
 | @types/webidl-conversions | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/webidl-conversions |
 | @types/whatwg-url | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/whatwg-url |
+| @vscode/diff | MIT | https://github.com/microsoft/vscode-packages/tree/main/vscode-diff |
 | argparse | Python-2.0 | https://github.com/nodeca/argparse#readme |
 | aria-hidden | MIT | https://github.com/theKashey/aria-hidden#readme |
 | asn1 | MIT | https://github.com/joyent/node-asn1#readme |
@@ -1188,7 +1189,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @types/react, @types/react-dom, @types/trusted-types, @types/webidl-conversions, @types/whatwg-url
+### @types/react, @types/react-dom, @types/trusted-types, @types/webidl-conversions, @types/whatwg-url, @vscode/diff
 
 ```text
 MIT License
