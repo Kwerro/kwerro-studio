@@ -19,7 +19,7 @@
     "package:dir": "electron-vite build && pnpm native:stage && electron-builder --dir"
   },
   "dependencies": {
-    "@aws-sdk/credential-providers": "3.1166.0",
+    "@aws-sdk/credential-providers": "3.1179.0",
     "@kwerro/core": "workspace:*",
     "@kwerro/plugin-api": "workspace:*",
     "@kwerro/shared": "workspace:*",
