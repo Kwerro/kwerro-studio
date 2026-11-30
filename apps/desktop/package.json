@@ -34,7 +34,7 @@
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "socks": "^2.8.10",
+    "socks": "^2.8.11",
     "ssh2": "^1.17.0",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
