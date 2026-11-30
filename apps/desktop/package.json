@@ -29,7 +29,7 @@
     "@tanstack/react-query": "^5.107.1",
     "@tanstack/react-virtual": "3.14.26",
     "electron-updater": "6.8.12",
-    "monaco-editor": "0.57.0",
+    "monaco-editor": "0.58.0",
     "mongodb": "^7.8.0",
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.3.1",
