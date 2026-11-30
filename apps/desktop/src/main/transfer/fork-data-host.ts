@@ -12,8 +12,8 @@ import type { DataChild } from './data-host-process';
  */
 export function forkDataHost(): DataChild {
   const child = utilityProcess.fork(join(__dirname, 'data-host.js'), [], {
-    serviceName: 'Burrowly Data',
-    env: { BURROWLY_DATA_HOST: '1' },
+    serviceName: 'Kwerro Data',
+    env: { KWERRO_DATA_HOST: '1' },
     stdio: 'ignore',
   });
   return {

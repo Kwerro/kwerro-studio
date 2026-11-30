@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
-import type { ShellCallReply, ShellHostMessage, ShellHostRequest } from '@burrowly/shared/shell';
+import type { ShellCallReply, ShellHostMessage, ShellHostRequest } from '@kwerro/shared/shell';
 import { ShellEngine } from './engine';
 import { PrintBatcher } from './print-batcher';
 

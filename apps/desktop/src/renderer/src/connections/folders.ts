@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { StoredConnection } from '@burrowly/shared';
+import type { StoredConnection } from '@kwerro/shared';
 
 export interface FolderNode {
   /** The last path segment; empty for the root. */

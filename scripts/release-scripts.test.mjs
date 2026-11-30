@@ -12,18 +12,18 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 const folder = () => {
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-release-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-release-'));
   dirs.push(dir);
   return dir;
 };
 
 const VERSION = '1.2.0';
 const NAMES = [
-  'Burrowly-1.2.0-mac-universal.dmg',
-  'Burrowly-1.2.0-win-x64-setup.exe',
-  'Burrowly-1.2.0-win-arm64-setup.exe',
-  'Burrowly-1.2.0-win-x64.zip',
-  'Burrowly-1.2.0-win-arm64.zip',
+  'Kwerro-Studio-1.2.0-mac-universal.dmg',
+  'Kwerro-Studio-1.2.0-win-x64-setup.exe',
+  'Kwerro-Studio-1.2.0-win-arm64-setup.exe',
+  'Kwerro-Studio-1.2.0-win-x64.zip',
+  'Kwerro-Studio-1.2.0-win-arm64.zip',
 ];
 const sums = new Map(NAMES.map((name, n) => [name, String(n).repeat(64).slice(0, 64)]));
 
@@ -54,16 +54,16 @@ describe('release files', () => {
 describe('store manifests', () => {
   it('writes a cask for the universal disk image', () => {
     const cask = homebrewCask(VERSION, sums);
-    expect(cask).toContain(`sha256 "${sums.get('Burrowly-1.2.0-mac-universal.dmg')}"`);
-    expect(cask).toContain('Burrowly-#{version}-mac-universal.dmg');
-    expect(cask).toContain('app "Burrowly.app"');
+    expect(cask).toContain(`sha256 "${sums.get('Kwerro-Studio-1.2.0-mac-universal.dmg')}"`);
+    expect(cask).toContain('Kwerro-Studio-#{version}-mac-universal.dmg');
+    expect(cask).toContain('app "Kwerro Studio.app"');
   });
 
   it('writes a Scoop manifest for the portable zips', () => {
     const manifest = JSON.parse(scoopManifest(VERSION, sums));
     expect(manifest.architecture['64bit']).toEqual({
-      url: 'https://github.com/Burrowly-DB/burrowly/releases/download/v1.2.0/Burrowly-1.2.0-win-x64.zip',
-      hash: sums.get('Burrowly-1.2.0-win-x64.zip'),
+      url: 'https://github.com/Kwerro/kwerro-studio/releases/download/v1.2.0/Kwerro-Studio-1.2.0-win-x64.zip',
+      hash: sums.get('Kwerro-Studio-1.2.0-win-x64.zip'),
     });
     expect(manifest.license).toBe('GPL-3.0-or-later');
   });
@@ -71,13 +71,13 @@ describe('store manifests', () => {
   it("writes winget's three files for the installers, hashes in capitals", () => {
     const files = wingetManifests(VERSION, sums);
     expect(Object.keys(files)).toEqual([
-      'Burrowly-DB.Burrowly.yaml',
-      'Burrowly-DB.Burrowly.installer.yaml',
-      'Burrowly-DB.Burrowly.locale.en-US.yaml',
+      'Kwerro.KwerroStudio.yaml',
+      'Kwerro.KwerroStudio.installer.yaml',
+      'Kwerro.KwerroStudio.locale.en-US.yaml',
     ]);
-    const installer = files['Burrowly-DB.Burrowly.installer.yaml'];
+    const installer = files['Kwerro.KwerroStudio.installer.yaml'];
     expect(installer).toContain(
-      `InstallerSha256: ${sums.get('Burrowly-1.2.0-win-arm64-setup.exe').toUpperCase()}`,
+      `InstallerSha256: ${sums.get('Kwerro-Studio-1.2.0-win-arm64-setup.exe').toUpperCase()}`,
     );
     expect(installer).toContain('InstallerType: nullsoft');
   });

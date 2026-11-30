@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { dumpMetadataDocument, encodeBsonDocument, parseDumpMetadata } from '@burrowly/core';
-import type { CollectionType, DumpNamespace, RestorePreviewRequest } from '@burrowly/shared';
+import { dumpMetadataDocument, encodeBsonDocument, parseDumpMetadata } from '@kwerro/core';
+import type { CollectionType, DumpNamespace, RestorePreviewRequest } from '@kwerro/shared';
 import { describe, expect, it } from 'vitest';
 import { planRestore } from './restore-plan';
 
@@ -97,7 +97,7 @@ describe('planRestore: namespaces', () => {
     const result = plan([
       namespace(long),
       namespace('$cmd'),
-      namespace('burrowly-restore-0123abcd-1'),
+      namespace('kwerro-restore-0123abcd-1'),
       namespace('a'),
       namespace('a'),
     ]);
@@ -247,7 +247,7 @@ describe('planRestore: actions', () => {
     ['view_now', 'view'],
     ['v', 'view'],
     ['s', 'timeseries'],
-    ['burrowly-restore-0123abcd-0', 'collection'],
+    ['kwerro-restore-0123abcd-0', 'collection'],
   ];
 
   it('adds to what exists, and keeps views and collections of another kind', () => {
@@ -267,7 +267,7 @@ describe('planRestore: actions', () => {
     expect(result.sectionItems).toEqual([0, 1, 4]);
     expect(result).toMatchObject({
       needsConfirmation: false,
-      leftovers: ['burrowly-restore-0123abcd-0'],
+      leftovers: ['kwerro-restore-0123abcd-0'],
     });
   });
 

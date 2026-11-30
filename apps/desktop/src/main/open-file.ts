@@ -3,7 +3,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { OpenDialogOptions } from 'electron';
-import type { FilePurpose, RestoreForm } from '@burrowly/shared';
+import type { FilePurpose, RestoreForm } from '@kwerro/shared';
 
 /** Options for the native Open dialog of an import. */
 export function importDialogOptions(): OpenDialogOptions {

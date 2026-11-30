@@ -3,7 +3,7 @@
 import { MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IpcParsedRequest, WatchEvents } from '@burrowly/shared';
+import type { IpcParsedRequest, WatchEvents } from '@kwerro/shared';
 import { makeLogger } from '../connections/test-helpers';
 import type { Logger } from '../logger';
 import { startMongod, startReplSet } from '../test-mongod';

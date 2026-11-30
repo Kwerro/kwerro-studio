@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { indexBuilds } from '@burrowly/core';
-import type { CurrentOpsResponse } from '@burrowly/shared';
+import { indexBuilds } from '@kwerro/core';
+import type { CurrentOpsResponse } from '@kwerro/shared';
 import { cancellable, collectionQueryKey } from './document-queries';
 import type { CollectionTab } from './store';
 
@@ -24,7 +24,7 @@ export function useIndexBuilds(tab: CollectionTab, busy: boolean) {
     queryFn: async ({ signal }) => {
       const before = count(queryClient.getQueryData<CurrentOpsResponse>(key));
       const response = await cancellable(signal, (requestId) =>
-        window.burrowly.ops.current({
+        window.kwerro.ops.current({
           requestId,
           connectionId: tab.connectionId,
           filter: { indexBuildsOn: { database: tab.database, collection: tab.collection } },

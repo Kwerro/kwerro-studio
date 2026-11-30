@@ -39,11 +39,11 @@ import { passwordHandle } from './password';
 import { SHELL_TEXT } from './shell-text';
 
 /*
- * The shell prelude: Burrowly's own code that runs inside QuickJS once, before
+ * The shell prelude: Kwerro's own code that runs inside QuickJS once, before
  * any user input, and defines the shell's globals. It is bundled into one
  * script at build time.
  *
- * The engine installs a bridge object as `__burrowlyHost`. The prelude keeps
+ * The engine installs a bridge object as `__kwerroHost`. The prelude keeps
  * it in this closure and removes the global, so user code reaches the host
  * only through the functions defined here. The prelude adds `display` and
  * `text` to the bridge, which the engine calls to show each input's value.
@@ -68,7 +68,7 @@ interface HostBridge extends CallHost {
 }
 
 declare global {
-  var __burrowlyHost: HostBridge | undefined;
+  var __kwerroHost: HostBridge | undefined;
 }
 
 function line(args: unknown[]): string {
@@ -227,7 +227,7 @@ function install(host: HostBridge): void {
     return displayOf(value, VALUE_MAX_LENGTH);
   };
   // The engine shows an input's value by running this, so that showing may read from main.
-  Object.defineProperty(globalThis, '__burrowlyShow', {
+  Object.defineProperty(globalThis, '__kwerroShow', {
     value: (): Display | undefined => host.display?.(host.value),
     writable: false,
     configurable: false,
@@ -236,6 +236,6 @@ function install(host: HostBridge): void {
   host.text = (value: unknown): string => inspect(value, VALUE_MAX_LENGTH - CUT_SHORT.length);
 }
 
-const bridge = globalThis.__burrowlyHost;
-delete globalThis.__burrowlyHost;
+const bridge = globalThis.__kwerroHost;
+delete globalThis.__kwerroHost;
 if (bridge) install(bridge);

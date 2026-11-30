@@ -2,14 +2,14 @@
 
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
-import { COMMAND_IDS, COMMANDS, type CommandId, type Platform } from '@burrowly/shared';
+import { COMMAND_IDS, COMMANDS, type CommandId, type Platform } from '@kwerro/shared';
 import { buildMenuTemplate, type MenuOptions } from './app-menu';
 
 function build(platform: Platform, overrides: Partial<MenuOptions> = {}) {
   const send = vi.fn<(command: CommandId) => void>();
   const template = buildMenuTemplate({
     platform,
-    appName: 'Burrowly',
+    appName: 'Kwerro',
     dev: false,
     send,
     ...overrides,
@@ -32,14 +32,14 @@ describe('buildMenuTemplate', () => {
   it('has the app menu on macOS, with About, Settings and Quit', () => {
     const { template } = build('mac');
     expect(template.map((menu) => menu.label ?? menu.role)).toEqual([
-      'Burrowly',
+      'Kwerro',
       'File',
       'Edit',
       'View',
       'windowMenu',
       'Help',
     ]);
-    const app = submenuOf(template, 'Burrowly');
+    const app = submenuOf(template, 'Kwerro');
     expect(app.map((item) => item.role ?? item.id).filter(Boolean)).toEqual([
       'about',
       'settings.open',

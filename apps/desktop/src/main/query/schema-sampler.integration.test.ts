@@ -17,7 +17,7 @@ import {
 } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { SampleSchemaRequest } from '@burrowly/shared';
+import type { SampleSchemaRequest } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { startMongod } from '../test-mongod';

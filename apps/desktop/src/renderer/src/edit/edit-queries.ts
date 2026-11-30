@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { parseQueryDocument, parseScriptStatement } from '@burrowly/core';
+import { parseQueryDocument, parseScriptStatement } from '@kwerro/core';
 import { collectionQueryKey, shownTarget } from '../browse/document-queries';
 import type { CollectionTab } from '../browse/store';
 import { useConnectionList } from '../connections/queries';
@@ -15,7 +15,7 @@ function useEditTarget(tab: CollectionTab, enabled: boolean) {
   const { connectionId, database, collection } = tab;
   return useQuery({
     queryKey: [...collectionQueryKey(tab), 'edit-target'] as const,
-    queryFn: () => window.burrowly.edit.targetInfo({ connectionId, database, collection }),
+    queryFn: () => window.kwerro.edit.targetInfo({ connectionId, database, collection }),
     enabled,
     staleTime: STALE_MS,
   });

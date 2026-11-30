@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
-import type { ConnectionStatus, StoredConnection } from '@burrowly/shared';
+import type { ConnectionStatus, StoredConnection } from '@kwerro/shared';
 import { buildFolderTree } from '../connections/folders';
 import { useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';

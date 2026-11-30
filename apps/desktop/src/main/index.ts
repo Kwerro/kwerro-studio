@@ -2,7 +2,7 @@
 
 import { release } from 'node:os';
 import { join } from 'node:path';
-import type { Settings } from '@burrowly/shared';
+import type { Settings } from '@kwerro/shared';
 import { pathToFileURL } from 'node:url';
 import {
   app,
@@ -86,7 +86,7 @@ import {
 const logger = createLogger();
 
 // E2E tests run against a throwaway data directory. Never honoured in packaged builds.
-const userDataOverride = app.isPackaged ? undefined : process.env['BURROWLY_USER_DATA_DIR'];
+const userDataOverride = app.isPackaged ? undefined : process.env['KWERRO_USER_DATA_DIR'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -113,12 +113,12 @@ const mainWindowLoads: Array<() => void> = [];
 
 /**
  * Whether this build updates itself: only packaged builds made by the release
- * workflow (which sets BURROWLY_RELEASE=1 at build time) with the update key.
+ * workflow (which sets KWERRO_RELEASE=1 at build time) with the update key.
  * deb and rpm installs are found but not replaced: their package manager owns them.
  */
 function updateSupport(): UpdateSupport {
   if (!app.isPackaged) return { supported: false, reason: 'development' };
-  if (!__BURROWLY_RELEASE__ || !UPDATE_PUBLIC_KEY) {
+  if (!__KWERRO_RELEASE__ || !UPDATE_PUBLIC_KEY) {
     return { supported: false, reason: 'not-a-release' };
   }
   return { supported: true, canInstall: process.platform !== 'linux' || !!process.env['APPIMAGE'] };
@@ -142,7 +142,7 @@ function createMainWindow(): BrowserWindow {
     show: false,
     // The page's own background, so a dark theme never flashes white while it loads.
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
-    title: 'Burrowly',
+    title: 'Kwerro Studio',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -192,7 +192,7 @@ function hardenWebContents(): void {
     });
   });
 
-  // Burrowly needs no browser permissions (camera, notifications, geolocation...).
+  // Kwerro needs no browser permissions (camera, notifications, geolocation...).
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
     callback(false),
   );
@@ -359,7 +359,7 @@ if (!app.requestSingleInstanceLock()) {
         return result.canceled ? null : (result.filePath ?? null);
       },
       fork: forkDataHost,
-      toolVersion: `burrowly-${app.getVersion()}`,
+      toolVersion: `kwerro-${app.getVersion()}`,
       logger,
     });
     const gridfs = new GridfsService({
@@ -451,7 +451,7 @@ if (!app.requestSingleInstanceLock()) {
       sendStatus: (status) => sendEvent('shell:status', status),
       sendConfirm: (request) => sendEvent('shell:confirm-request', request),
       askPassword: async (connectionId, signal) => {
-        const name = (await connections.profile(connectionId))?.name ?? 'Burrowly';
+        const name = (await connections.profile(connectionId))?.name ?? 'Kwerro';
         return passwordPrompts.ask(`Password: ${name}`, signal);
       },
       passwordGate: operations.passwordGate,

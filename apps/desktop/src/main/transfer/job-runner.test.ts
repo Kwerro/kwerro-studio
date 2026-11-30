@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { JobInfo } from '@burrowly/shared';
-import { JobInfoSchema, JobReportSchema } from '@burrowly/shared';
+import type { JobInfo } from '@kwerro/shared';
+import { JobInfoSchema, JobReportSchema } from '@kwerro/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { makeLogger } from '../connections/test-helpers';
 import { UserFacingError } from '../ipc/user-facing-error';

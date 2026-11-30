@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { defaultConnectionForm, type StoredConnection } from '@burrowly/shared';
+import { defaultConnectionForm, type StoredConnection } from '@kwerro/shared';
 import {
   applyUri,
   duplicateState,

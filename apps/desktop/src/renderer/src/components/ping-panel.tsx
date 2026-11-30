@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useId, useState, type FormEvent } from 'react';
-import { Button, Input } from '@burrowly/ui';
+import { Button, Input } from '@kwerro/ui';
 import { t } from '../i18n';
 import { errorMessage } from '../error-message';
 
@@ -18,7 +18,7 @@ export function PingPanel() {
     setError(null);
     setReply(null);
     try {
-      const response = await window.burrowly.system.ping({ message });
+      const response = await window.kwerro.system.ping({ message });
       setReply(response.message);
     } catch (err: unknown) {
       setError(errorMessage(err));

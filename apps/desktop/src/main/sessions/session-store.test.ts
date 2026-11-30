@@ -3,12 +3,7 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  SESSIONS_MAX,
-  type Session,
-  type SessionSnapshot,
-  type SessionTab,
-} from '@burrowly/shared';
+import { SESSIONS_MAX, type Session, type SessionSnapshot, type SessionTab } from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { SessionStore } from './session-store';
 

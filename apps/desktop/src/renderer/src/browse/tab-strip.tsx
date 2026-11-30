@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { CommandId } from '@burrowly/shared';
-import { ConfirmDialog, ContextMenu, cn, isContextMenuKey, openContextMenu } from '@burrowly/ui';
+import type { CommandId } from '@kwerro/shared';
+import { ConfirmDialog, ContextMenu, cn, isContextMenuKey, openContextMenu } from '@kwerro/ui';
 import { registerCommand, useCommand } from '../commands/registry';
 import { colorSwatches } from '../connections/colors';
 import { useConnectionList } from '../connections/queries';

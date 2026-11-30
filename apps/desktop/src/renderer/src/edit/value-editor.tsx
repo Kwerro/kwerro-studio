@@ -7,8 +7,8 @@ import {
   valueFromInput,
   type BsonType,
   type BsonValue,
-} from '@burrowly/core';
-import { Input, Select, cn } from '@burrowly/ui';
+} from '@kwerro/core';
+import { Input, Select, cn } from '@kwerro/ui';
 import { t, type MessageKey } from '../i18n';
 import {
   initialInput,

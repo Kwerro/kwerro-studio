@@ -7,8 +7,8 @@ import type {
   Query,
   QueryText,
   SchemaField,
-} from '@burrowly/shared';
-import { Button, Input, cn } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Input, cn } from '@kwerro/ui';
 import { queryEditorModes, type QueryEditorMode } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from './completion-registry';

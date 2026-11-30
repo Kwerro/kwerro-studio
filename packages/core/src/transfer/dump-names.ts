@@ -6,7 +6,7 @@ import { decodeUtf8 } from '../bson/utf8';
  * Names in a dump directory, as mongodump writes them: file names are the
  * database and collection names, percent-escaped, with a space as `+`. A
  * name that comes from a file is untrusted, so reading is strict, and every
- * path Burrowly writes is built from an escaped name, which holds no
+ * path Kwerro writes is built from an escaped name, which holds no
  * separator.
  */
 

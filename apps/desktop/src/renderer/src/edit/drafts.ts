@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import { inlineLiteralText, sameValue, type BsonDocument, type BsonValue } from '@burrowly/core';
+import { inlineLiteralText, sameValue, type BsonDocument, type BsonValue } from '@kwerro/core';
 
 /** Why the last save of a draft did not go through. */
 export type DraftProblem =

@@ -8,7 +8,7 @@ import {
   type Document,
   type MongoClient,
 } from 'mongodb';
-import { FIRST_STAGES } from '@burrowly/core';
+import { FIRST_STAGES } from '@kwerro/core';
 import {
   PIPELINE_PREVIEW_SIZE,
   PIPELINE_SAMPLE_INPUT,
@@ -16,7 +16,7 @@ import {
   type PipelineCountResponse,
   type PipelinePreviewResponse,
   type PipelineRunResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';

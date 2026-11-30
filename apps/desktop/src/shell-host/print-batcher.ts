@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { SHELL_PRINT_MAX_BYTES, SHELL_PRINT_MAX_LINES } from '@burrowly/shared/shell';
+import { SHELL_PRINT_MAX_BYTES, SHELL_PRINT_MAX_LINES } from '@kwerro/shared/shell';
 
 /*
  * Collects printed lines into batches, so a loop that prints quickly sends

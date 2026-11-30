@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { parsePipeline } from '@burrowly/core';
-import type { CollectionRef } from '@burrowly/shared';
+import { parsePipeline } from '@kwerro/core';
+import type { CollectionRef } from '@kwerro/shared';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { Library, type LibraryKind } from '../library/library';
@@ -40,20 +40,20 @@ function PipelineLine({ text }: { text: string; collection: string }) {
 const PIPELINES: LibraryKind<string> = {
   cacheKey: 'pipelines',
   historyList: async (ref) =>
-    (await window.burrowly.aggregate.historyList(ref)).entries.map(({ id, ranAt, pipeline }) => ({
+    (await window.kwerro.aggregate.historyList(ref)).entries.map(({ id, ranAt, pipeline }) => ({
       id,
       ranAt,
       text: pipeline,
     })),
-  historyDelete: (request) => window.burrowly.aggregate.historyDelete(request),
+  historyDelete: (request) => window.kwerro.aggregate.historyDelete(request),
   savedList: async (ref) =>
-    (await window.burrowly.aggregate.savedList(ref)).pipelines.map(({ id, name, pipeline }) => ({
+    (await window.kwerro.aggregate.savedList(ref)).pipelines.map(({ id, name, pipeline }) => ({
       id,
       name,
       text: pipeline,
     })),
-  savedSave: (request, pipeline) => window.burrowly.aggregate.savedSave({ ...request, pipeline }),
-  savedDelete: (id) => window.burrowly.aggregate.savedDelete({ id }),
+  savedSave: (request, pipeline) => window.kwerro.aggregate.savedSave({ ...request, pipeline }),
+  savedDelete: (id) => window.kwerro.aggregate.savedDelete({ id }),
   Line: PipelineLine,
   fullText: (text) => text,
   strings: {

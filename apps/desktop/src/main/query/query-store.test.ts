@@ -10,7 +10,7 @@ import {
   SAVED_PER_COLLECTION,
   type CollectionRef,
   type QueryText,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { QueryStore } from './query-store';
 

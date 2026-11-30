@@ -53,7 +53,7 @@ separate regions are not controls, so 1.4.11 does not apply to them.
 
 ### 1.3 Contrast and motion settings of each system
 
-| System  | Setting                    | What the page sees             | Burrowly                                      |
+| System  | Setting                    | What the page sees             | Kwerro                                        |
 | ------- | -------------------------- | ------------------------------ | --------------------------------------------- |
 | Windows | Contrast themes            | `forced-colors: active`        | system colours; Monaco's high-contrast themes |
 | macOS   | Increase contrast          | `prefers-contrast: more`       | stronger borders and muted text               |
@@ -78,15 +78,15 @@ Focus rings are `outline`s, not shadows, so they stay visible in forced colours.
 ## 3. Crash reports
 
 Electron's crash reporter writes minidumps: the crashed process's threads, stacks and some
-memory regions. Burrowly's memory holds documents, passwords while they are hashed and
+memory regions. Kwerro's memory holds documents, passwords while they are hashed and
 connection strings, and no documented way exists to keep those out of a dump, so minidumps are
-neither written nor sent. Burrowly keeps a list of crashes on the machine instead (which
+neither written nor sent. Kwerro keeps a list of crashes on the machine instead (which
 process, why it ended, versions), and the user can send an entry themselves.
 
 ## 4. Updates and signing
 
 - `electron-updater` reads the release's `latest*.yml` and checks the downloaded file against
-  its hash. That proves the file is whole, not who made it, so Burrowly also checks an Ed25519
+  its hash. That proves the file is whole, not who made it, so Kwerro also checks an Ed25519
   signature made in CI over each update, with a public key in the app. Windows checks the
   publisher's signature and macOS the code signature as well.
 - deb and rpm installs are not updated by the app: it would need root, and the system's package
@@ -105,6 +105,6 @@ process, why it ended, versions), and the user can send an entry themselves.
   `apps/desktop/build/sign-windows.mjs` and runs whatever `signtool` command the release
   environment holds, which fits SignPath, Certum or any other service.
 - **Linux:** electron-updater replaces only an AppImage (it knows by `APPIMAGE`); for deb and rpm
-  it would run the package manager as root, so Burrowly only reports the new version.
+  it would run the package manager as root, so Kwerro only reports the new version.
 - **Workflow:** `workflow_dispatch` works only once the workflow is on the default branch, so
   the first dry run follows the merge.

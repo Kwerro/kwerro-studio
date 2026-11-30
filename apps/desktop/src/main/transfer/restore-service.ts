@@ -21,7 +21,7 @@ import {
   type RestoreRunResponse,
   type RestoreTaskSummary,
   type RestoredCollection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { BatchOutcome } from '../edit/batch-write';
 import type { RestoreStep } from '../edit/restore-writes';
 import type { WriteService } from '../edit/write-service';
@@ -101,7 +101,7 @@ interface Stop {
 }
 
 const stagingName = (jobId: string, index: number) =>
-  `burrowly-restore-${jobId.slice(0, 8)}-${index}`;
+  `kwerro-restore-${jobId.slice(0, 8)}-${index}`;
 
 /** A host's refusal of a dump, in words. It holds a code and numbers, never what the dump holds. */
 function dumpFailure(ended: Exclude<DataHostOutcome<unknown>, { kind: 'done' }>): UserFacingError {

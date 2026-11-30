@@ -11,7 +11,7 @@ import {
   type ConnectionSecrets,
   type ConnectionState,
   type SshTunnel,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService } from './connection-service';
 import {
   SSH_KEY_PASSPHRASE,

@@ -151,7 +151,7 @@ function buildFromSource(sourceDir, arch, outDir) {
     readFileSync(join(dirname(nodeGyp), '..', 'package.json'), 'utf8'),
   );
   console.log(`Building kerberos for ${process.platform}-${arch} with node-gyp ${version}.`);
-  const work = mkdtempSync(join(tmpdir(), 'burrowly-kerberos-'));
+  const work = mkdtempSync(join(tmpdir(), 'kwerro-kerberos-'));
   try {
     for (const entry of ['package.json', 'binding.gyp', 'src']) {
       cpSync(join(sourceDir, entry), join(work, entry), { recursive: true });

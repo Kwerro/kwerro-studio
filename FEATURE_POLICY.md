@@ -2,7 +2,7 @@
 
 > **Anything a single developer needs day to day is free forever.**
 
-Burrowly is open core. The community edition is licensed under GPL-3.0-or-later and contains
+Kwerro is open core. The community edition is licensed under GPL-3.0-or-later and contains
 every basic feature without limits: no row caps, no time limits, no nag screens, and no license
 key checks that disable functionality.
 

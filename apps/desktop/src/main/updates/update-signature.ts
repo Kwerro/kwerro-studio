@@ -4,13 +4,13 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 
 /**
- * Updates are signed in CI with Burrowly's Ed25519 key, on top of the hash
+ * Updates are signed in CI with Kwerro's Ed25519 key, on top of the hash
  * electron-updater checks and the platforms' code signatures. The signature
  * covers this message: a context, the file's published name and its SHA-512
  * (base64, as `latest*.yml` writes it). scripts/update-signing.mjs signs the
  * same message; keep the two in step.
  */
-export const UPDATE_SIGNATURE_CONTEXT = 'burrowly-update-v1';
+export const UPDATE_SIGNATURE_CONTEXT = 'kwerro-update-v1';
 
 export function signedMessage(fileName: string, sha512: string): Buffer {
   return Buffer.from(`${UPDATE_SIGNATURE_CONTEXT}\n${fileName}\n${sha512}\n`, 'utf8');

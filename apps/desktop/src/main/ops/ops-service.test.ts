@@ -2,7 +2,7 @@
 
 import { Binary, Int32, Long } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { MAX_COMMAND_TEXT } from '@burrowly/shared';
+import { MAX_COMMAND_TEXT } from '@kwerro/shared';
 import { holdsPassword, matchOf, toOperation } from './ops-service';
 
 describe('holdsPassword', () => {
@@ -74,7 +74,7 @@ describe('toOperation', () => {
       appName: 'reporting',
       users: ['ann@admin'],
       mine: true,
-      burrowly: false,
+      kwerro: false,
       internal: false,
       commandName: 'find',
       command: '{"find":"orders","filter":{"email":"ann@example.com","total":{"$numberInt":"5"}}}',
@@ -104,13 +104,13 @@ describe('toOperation', () => {
     expect(fromCursor.commandHidden).toBe('password');
   });
 
-  it('says whose it is, whether Burrowly started it, and whether the server did', () => {
+  it('says whose it is, whether Kwerro started it, and whether the server did', () => {
     expect(toOperation(base, new Set(['bob@admin'])).mine).toBe(false);
     expect(toOperation(base, null).mine).toBe(true);
     expect(
-      toOperation({ ...base, command: { find: 'o', comment: 'burrowly-script:1' } }, null).burrowly,
+      toOperation({ ...base, command: { find: 'o', comment: 'kwerro-script:1' } }, null).kwerro,
     ).toBe(true);
-    expect(toOperation({ ...base, appName: 'Burrowly' }, null).burrowly).toBe(true);
+    expect(toOperation({ ...base, appName: 'Kwerro Studio' }, null).kwerro).toBe(true);
     const system = toOperation({ opid: 3, op: 'none', desc: 'TTLMonitor', active: true }, null);
     expect(system).toMatchObject({ internal: true, kind: 'none', users: [] });
   });

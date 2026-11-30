@@ -108,7 +108,7 @@ describe('Script-mode aggregates that write', () => {
       maxTimeMS: 60000,
     });
     // Stop finds the run by the write path's own comment, never the statement's.
-    expect(String(written?.['comment'])).toMatch(/^burrowly-pipeline:/);
+    expect(String(written?.['comment'])).toMatch(/^kwerro-pipeline:/);
   });
 
   it('refuses read-only connections before anything is sent', async () => {
@@ -261,7 +261,7 @@ describe('pipelines that write, against mongod', () => {
       .db('admin')
       .aggregate([
         { $currentOp: {} },
-        { $match: { 'command.comment': `burrowly-pipeline:${requestId}` } },
+        { $match: { 'command.comment': `kwerro-pipeline:${requestId}` } },
       ])
       .toArray();
     expect(ops).toEqual([]);
@@ -290,7 +290,7 @@ describe('pipelines that write, against mongod', () => {
     expect(command).toMatchObject({
       allowDiskUse: true,
       maxTimeMS: 5 * 60_000,
-      comment: `burrowly-pipeline:${requestId}`,
+      comment: `kwerro-pipeline:${requestId}`,
     });
   });
 

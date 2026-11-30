@@ -81,7 +81,7 @@ export type ShellWriteMethod =
   (typeof shellCollectionWrites)[number] | (typeof shellDatabaseWrites)[number];
 
 /** How a user command's `pwd` names a password from `passwordPrompt()`: `{ <field>: id }`. */
-export const SHELL_PASSWORD_FIELD = '$burrowlyPassword';
+export const SHELL_PASSWORD_FIELD = '$kwerroPassword';
 
 /**
  * What the prelude asks main to do: the shell's only way to reach a server.
@@ -212,7 +212,7 @@ export type ShellOperation = z.infer<typeof ShellOperationSchema>;
 export type ShellOperationName = ShellOperation['op'];
 
 export const ShellCallErrorSchema = z.strictObject({
-  /** `MongoServerError` for a server's refusal, `BurrowlyError` for Burrowly's own. */
+  /** `MongoServerError` for a server's refusal, `KwerroError` for Kwerro's own. */
   name: z.string().max(200),
   message: z.string().max(SHELL_CALL_ERROR_MAX_LENGTH),
   /** The server's error code and its name, when the server refused. */

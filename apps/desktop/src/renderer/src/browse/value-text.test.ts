@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { parseCanonical, type BsonValue } from '@burrowly/core';
+import { parseCanonical, type BsonValue } from '@kwerro/core';
 import { typeLabel, valueText } from './value-text';
 
 /** One value of every BSON type. */

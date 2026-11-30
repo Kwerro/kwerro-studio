@@ -2,12 +2,8 @@
 
 import { useCompareUi } from '../compare/compare-store';
 import { useRef, useState, type CSSProperties } from 'react';
-import {
-  SYSTEM_COLLECTION_PREFIX,
-  SYSTEM_DATABASES,
-  type StoredConnection,
-} from '@burrowly/shared';
-import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
+import { SYSTEM_COLLECTION_PREFIX, SYSTEM_DATABASES, type StoredConnection } from '@kwerro/shared';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@kwerro/ui';
 import { colorSwatches } from '../connections/colors';
 import { statusMessages } from '../connections/connection-text';
 import { StatusDot } from '../connections/status-indicator';
@@ -96,7 +92,7 @@ function rowName(row: Exclude<TreeRow, { kind: 'notice' }>): string {
 
 function connect(id: string): void {
   // Failures show as the connection's state; the details view explains them.
-  void window.burrowly.connections.connect({ id }).catch(() => undefined);
+  void window.kwerro.connections.connect({ id }).catch(() => undefined);
 }
 
 /**

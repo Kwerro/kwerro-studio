@@ -1,8 +1,8 @@
 {
-  "name": "burrowly-monorepo",
+  "name": "kwerro-studio-monorepo",
   "version": "0.0.0",
   "private": true,
-  "description": "Burrowly: a free, open-source GUI for MongoDB.",
+  "description": "Kwerro: a free, open-source GUI for MongoDB.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "packageManager": "pnpm@9.15.9",
@@ -10,10 +10,10 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @burrowly/desktop dev",
-    "build": "pnpm --filter @burrowly/desktop build",
-    "package": "pnpm --filter @burrowly/desktop package",
-    "package:dir": "pnpm --filter @burrowly/desktop package:dir",
+    "dev": "pnpm --filter @kwerro/desktop dev",
+    "build": "pnpm --filter @kwerro/desktop build",
+    "package": "pnpm --filter @kwerro/desktop package",
+    "package:dir": "pnpm --filter @kwerro/desktop package:dir",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . --max-warnings 0 && node scripts/check-spdx.mjs",
     "lint:fix": "eslint . --fix",
@@ -22,7 +22,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e": "pnpm --filter @burrowly/desktop test:e2e",
+    "test:e2e": "pnpm --filter @kwerro/desktop test:e2e",
     "licenses:check": "node scripts/licenses.mjs check",
     "licenses:notices": "node scripts/licenses.mjs notices",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm licenses:check"

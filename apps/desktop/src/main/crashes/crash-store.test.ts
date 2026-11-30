@@ -3,7 +3,7 @@
 import { readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { CRASHES_KEPT } from '@burrowly/shared';
+import { CRASHES_KEPT } from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { CrashStore } from './crash-store';
 

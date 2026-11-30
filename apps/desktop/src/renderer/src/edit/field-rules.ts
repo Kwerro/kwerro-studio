@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BsonValue, PathSegment } from '@burrowly/core';
+import type { BsonValue, PathSegment } from '@kwerro/core';
 import type { MessageKey } from '../i18n';
 
 /** For each action: not offered (undefined), allowed (null), or off with a reason. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
-import { parseCanonical, type BsonValue } from '@burrowly/core';
+import { parseCanonical, type BsonValue } from '@kwerro/core';
 import { countQuery, findQuery } from '../query/query-state';
 import { hasMoreInWindow, pageWindow } from './page-state';
 import { browseKey } from './queries';
@@ -22,7 +22,7 @@ export async function cancellable<T>(
   run: (requestId: string) => Promise<T>,
 ): Promise<T> {
   const requestId = crypto.randomUUID();
-  const cancel = () => void window.burrowly.browse.cancel({ requestId }).catch(() => undefined);
+  const cancel = () => void window.kwerro.browse.cancel({ requestId }).catch(() => undefined);
   signal.addEventListener('abort', cancel, { once: true });
   try {
     return await run(requestId);
@@ -61,7 +61,7 @@ function documentPageOptions(tab: CollectionTab) {
     queryKey: [...collectionQueryKey(tab), 'page', tab.runId, query ?? null, sort, range] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
-        const page = await window.burrowly.browse.find({
+        const page = await window.kwerro.browse.find({
           requestId,
           connectionId,
           database,
@@ -119,7 +119,7 @@ export function useDocumentCount(tab: CollectionTab, enabled: boolean) {
     queryKey: [...collectionQueryKey(shown), 'count', tab.runId, query ?? null] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.browse.count({
+        window.kwerro.browse.count({
           requestId,
           connectionId,
           database,

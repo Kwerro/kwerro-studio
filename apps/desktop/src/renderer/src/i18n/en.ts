@@ -2,7 +2,7 @@
 
 /** English messages. Every user-facing string lives here, never inline in components. */
 export const en = {
-  'app.title': 'Burrowly',
+  'app.title': 'Kwerro Studio',
   'app.tagline': 'A free, open-source GUI for MongoDB.',
   'about.heading': 'About this build',
   'about.loading': 'Loading build information…',
@@ -12,7 +12,7 @@ export const en = {
   'about.chrome': 'Chromium',
   'about.node': 'Node.js',
   'about.notices': 'Third-party notices',
-  'about.noticesDetail': 'The open-source packages Burrowly includes, and their licenses.',
+  'about.noticesDetail': 'The open-source packages Kwerro includes, and their licenses.',
   'ping.heading': 'IPC round trip',
   'ping.description':
     'Sends a message to the main process, which validates it and replies. Use this to check the bridge works.',
@@ -22,7 +22,7 @@ export const en = {
   'ping.reply': 'Reply: {message}',
   'error.generic': 'Something went wrong: {message}',
 
-  'welcome.heading': 'Welcome to Burrowly',
+  'welcome.heading': 'Welcome to Kwerro',
   'welcome.body': 'Add a connection to a MongoDB server, or pick one from the list.',
   'welcome.new': 'New connection',
   'welcome.diagnostics': 'Diagnostics',
@@ -45,11 +45,11 @@ export const en = {
   'sidebar.export': 'Export connections…',
   'connectionFiles.close': 'Close',
   'connectionFiles.cancel': 'Cancel',
-  'connectionFiles.format.burrowly': 'Burrowly',
+  'connectionFiles.format.kwerro': 'Kwerro Studio',
   'connectionFiles.format.compass': 'MongoDB Compass',
   'connectionFiles.format.uris': 'Connection strings',
-  'connectionFiles.formatHint.burrowly':
-    'Everything: folders, colours, read-only, SSH tunnels and TLS files. Burrowly reads it back whole.',
+  'connectionFiles.formatHint.kwerro':
+    'Everything: folders, colours, read-only, SSH tunnels and TLS files. Kwerro reads it back whole.',
   'connectionFiles.formatHint.compass':
     'The file Compass imports (Saved connections → Import). Names and connection strings only: no folders or SSH tunnels.',
   'connectionFiles.formatHint.uris':
@@ -71,15 +71,15 @@ export const en = {
   'connectionFiles.import.title': 'Import connections',
   'connectionFiles.import.done': 'Connections imported from a {format} file: {count}.',
   'connectionFiles.import.unknown':
-    'This file is not one Burrowly can import: choose a Burrowly or MongoDB Compass JSON file, or connection strings one per line.',
+    'This file is not one Kwerro can import: choose a Kwerro or MongoDB Compass JSON file, or connection strings one per line.',
   'connectionFiles.import.renamed': 'Renamed, because a connection already had the name: {count}.',
   'connectionFiles.import.withoutSecrets':
-    'Imported without their passwords, which a Compass passphrase encrypts: {count}. Burrowly asks for them on connecting.',
+    'Imported without their passwords, which a Compass passphrase encrypts: {count}. Kwerro asks for them on connecting.',
   'connectionFiles.import.skipped': 'Not imported: {count}.',
   'connectionFiles.import.failed': 'Could not import: {message}',
   'connectionFiles.problem.invalid': 'not a valid connection',
   'connectionFiles.problem.unsupported':
-    'uses settings Burrowly cannot import (an SSH tunnel or proxy)',
+    'uses settings Kwerro cannot import (an SSH tunnel or proxy)',
   'connectionFiles.problem.tooMany': 'more than 1,000 connections; the rest were left out',
 
   'tree.loading': 'Loading…',
@@ -164,12 +164,12 @@ export const en = {
   'settings.sessions.keep': 'Keep sessions on this computer',
   'settings.sessions.keepHint':
     'A session keeps your open tabs and what you typed in them, query text included, in files only you can read. It never keeps results or passwords.',
-  'settings.sessions.startup': 'When Burrowly starts',
+  'settings.sessions.startup': 'When Kwerro starts',
   'settings.sessions.startup.picker': 'Show my sessions',
   'settings.sessions.startup.last': 'Reopen the last session',
   'settings.sessions.startup.new': 'Start a new session',
   'settings.sessions.startupHint':
-    'Burrowly never connects by itself: you choose which connections to open.',
+    'Kwerro never connects by itself: you choose which connections to open.',
   'settings.sessions.offTitle': 'Delete the sessions kept?',
   'settings.sessions.offBody':
     'Sessions are no longer saved. {count} sessions are still kept on this computer; delete them too?',
@@ -228,12 +228,12 @@ export const en = {
   'settings.updates': 'Updates',
   'updates.enabled': 'Check for new versions once a day',
   'updates.enabledHint':
-    'Burrowly asks GitHub for its latest release. GitHub sees your IP address and Burrowly’s version; nothing else is sent. Nothing is downloaded until you choose to.',
+    'Kwerro asks GitHub for its latest release. GitHub sees your IP address and Kwerro’s version; nothing else is sent. Nothing is downloaded until you choose to.',
   'updates.development': 'Development builds do not update.',
   'updates.notARelease':
-    'This build does not update itself. Install new versions from Burrowly’s releases page.',
+    'This build does not update itself. Install new versions from Kwerro’s releases page.',
   'updates.checking': 'Checking for a new version…',
-  'updates.upToDate': 'Burrowly is up to date (checked {at}).',
+  'updates.upToDate': 'Kwerro is up to date (checked {at}).',
   'updates.available': 'Version {version} is available.',
   'updates.availableElsewhere':
     'Version {version} is available. Install it from the release page, or with your package manager.',
@@ -256,11 +256,11 @@ export const en = {
   'updates.error.FAILED': 'Checking for updates failed. Try again later.',
   'settings.privacy': 'Privacy',
   'settings.privacy.text':
-    'Burrowly sends nothing about you or your data. It keeps crashes on this computer only, and contacts nothing unless you turn on a feature that says so.',
+    'Kwerro sends nothing about you or your data. It keeps crashes on this computer only, and contacts nothing unless you turn on a feature that says so.',
   'settings.privacy.link': 'Read the privacy policy',
   'crashes.keep': 'Keep a list of crashes on this computer',
   'crashes.keepHint':
-    'Which part of Burrowly stopped, why, and the versions: never your data, messages or file paths. Nothing is sent; you can report an entry yourself.',
+    'Which part of Kwerro stopped, why, and the versions: never your data, messages or file paths. Nothing is sent; you can report an entry yourself.',
   'crashes.none': 'No crashes kept.',
   'crashes.list': 'Crashes kept',
   'crashes.entry': '{process}: {reason}, {at}',
@@ -272,7 +272,7 @@ export const en = {
   'crashes.deleteAll': 'Delete all crashes',
   'crashes.reportTitle': 'Crash: {process} ({reason})',
   'crashes.reportBody':
-    'Burrowly kept this crash on my computer. It holds no data, messages or file paths.',
+    'Kwerro kept this crash on my computer. It holds no data, messages or file paths.',
   'crashes.reportDoing': 'What I was doing:',
   'crashes.process.main': 'The app',
   'crashes.process.renderer': 'The window',
@@ -414,7 +414,7 @@ export const en = {
   'server.ops.col.what': 'What',
   'server.ops.select': 'Show {kind} on {namespace}',
   'server.ops.ms': '{ms} ms',
-  'server.ops.burrowly': 'Burrowly',
+  'server.ops.kwerro': 'Kwerro Studio',
   'server.ops.internal': 'server task',
   'server.ops.waitingForLock': 'waiting for a lock',
   'server.ops.details': 'Operation details',
@@ -431,7 +431,7 @@ export const en = {
   'server.ops.hideValues': 'Hide values',
   'server.ops.commandCut': 'Cut short: it is very long.',
   'server.ops.passwordHidden':
-    'This command may hold a password, so Burrowly does not show any of it.',
+    'This command may hold a password, so Kwerro does not show any of it.',
   'server.ops.kill': 'Kill operation',
   'server.ops.killTitle': 'Kill operation {opid}?',
   'server.ops.killWhat': 'This ends the {kind} on {namespace} now.',
@@ -867,7 +867,7 @@ export const en = {
   'completion.helper.MinKey': 'Sorts before every other value.',
   'completion.helper.MaxKey': 'Sorts after every other value.',
   'completion.helper.Code':
-    'JavaScript as text, for $function and $accumulator. Burrowly never runs it; the server does.',
+    'JavaScript as text, for $function and $accumulator. Kwerro never runs it; the server does.',
   'completion.include': 'Include this field.',
   'completion.exclude': 'Leave this field out.',
   'completion.ascending': 'Ascending.',
@@ -974,7 +974,7 @@ export const en = {
   'script.doc.chain.collation': 'How text compares: locale, strength and so on.',
   'script.doc.chain.comment': 'A comment shown in server logs and profiles.',
   'script.doc.chain.maxTimeMS':
-    'The longest the server may spend, in milliseconds (Burrowly’s own limit still applies).',
+    'The longest the server may spend, in milliseconds (Kwerro’s own limit still applies).',
   'script.doc.chain.min': 'The lowest index key to read from (needs hint).',
   'script.doc.chain.max': 'The index key to read up to, not including it (needs hint).',
   'script.doc.chain.returnKey': 'Returns only the index keys, not the documents.',
@@ -1227,7 +1227,7 @@ export const en = {
   'files.reading': 'Reading…',
   'files.previewCut': 'Only the start of the file is shown.',
   'files.previewNone.binary':
-    'This file is neither text nor an image Burrowly shows. Save it to open it.',
+    'This file is neither text nor an image Kwerro shows. Save it to open it.',
   'files.previewNone.tooLarge': 'This image is larger than 4 MB. Save it to open it.',
   'files.previewNone.empty': 'This file is empty.',
   'files.uploadTitle': 'Upload a file',
@@ -1529,7 +1529,7 @@ export const en = {
   'export.csvHint':
     'One column per field; nested fields become columns like address.city. Arrays and special types are written as Extended JSON. Types are lost: every other value becomes text, and null is written as the text null.',
   'export.bsonHint':
-    'Keeps every document byte for byte, as a file mongorestore and Burrowly can read. Not readable as text.',
+    'Keeps every document byte for byte, as a file mongorestore and Kwerro can read. Not readable as text.',
   'export.bsonMappedHint':
     'Renaming, skipping or reordering fields writes each document again. Every value keeps its type.',
   'export.chooseFields': 'Choose fields…',
@@ -1580,7 +1580,7 @@ export const en = {
   'import.delimiter.tab': 'Tab',
   'import.delimiter.pipe': 'Pipe',
   'import.header': 'The first row names the columns',
-  'import.ownExport': 'This file is a Burrowly export',
+  'import.ownExport': 'This file is a Kwerro export',
   'import.ownExportHint': 'Takes off the apostrophe that formula protection put before cells.',
   'import.columns': 'Columns',
   'import.columnsHint':
@@ -1702,11 +1702,11 @@ export const en = {
   'restore.connectFirst': 'Connect first to restore a dump.',
   'restore.title': 'Restore',
   'restore.descriptionConnection':
-    'Reads a dump made by Burrowly or mongodump into a database of this connection.',
+    'Reads a dump made by Kwerro or mongodump into a database of this connection.',
   'restore.descriptionDatabase':
-    'Reads a dump made by Burrowly or mongodump into the database {database}.',
+    'Reads a dump made by Kwerro or mongodump into the database {database}.',
   'restore.descriptionCollection':
-    'Reads one collection of a dump made by Burrowly or mongodump into {namespace}.',
+    'Reads one collection of a dump made by Kwerro or mongodump into {namespace}.',
   'restore.form': 'Dump form',
   'restore.archive': 'Archive',
   'restore.directory': 'Folder',
@@ -1751,13 +1751,13 @@ export const en = {
   'restore.leftOut.oplog': 'an oplog',
   'restore.leftOut.badName': 'a name the server does not take',
   'restore.leftOut.badMetadata': 'its options and indexes cannot be read',
-  'restore.leftOut.unknownType': 'a kind of collection Burrowly does not know',
+  'restore.leftOut.unknownType': 'a kind of collection Kwerro does not know',
   'restore.leftOut.duplicate': 'the dump holds it twice',
   'restore.moreLeftOut': 'And {count} more.',
   'restore.removeLeftovers':
     'Remove {count} unfinished collections an earlier restore left in this database',
   'restore.removeLeftoversHint':
-    'They are named burrowly-restore-… and hold part of a restore that did not finish.',
+    'They are named kwerro-restore-… and hold part of a restore that did not finish.',
   'restore.confirmName': 'Type {name} to confirm changing stored data',
   'restore.run': 'Restore',
   'restore.back': 'Back',
@@ -1874,17 +1874,17 @@ export const en = {
     'AWS IAM needs MongoDB Atlas, and Kerberos needs MongoDB Enterprise with Kerberos enabled. Check the authentication mechanism and the server.',
   'connError.KERBEROS_UNAVAILABLE.title': 'Kerberos is not available on this computer',
   'connError.KERBEROS_UNAVAILABLE.hint.notInstalled':
-    'This build of Burrowly does not include Kerberos support (for example, Windows on Arm). Install the x64 build, or choose another sign-in method.',
+    'This build of Kwerro does not include Kerberos support (for example, Windows on Arm). Install the x64 build, or choose another sign-in method.',
   'connError.KERBEROS_UNAVAILABLE.hint.systemLibraryMissing':
-    'The system Kerberos library is missing. Install it (Debian or Ubuntu: “sudo apt install libgssapi-krb5-2”; Fedora or RHEL: “sudo dnf install krb5-libs”), then restart Burrowly.',
+    'The system Kerberos library is missing. Install it (Debian or Ubuntu: “sudo apt install libgssapi-krb5-2”; Fedora or RHEL: “sudo dnf install krb5-libs”), then restart Kwerro.',
   'connError.KERBEROS_UNAVAILABLE.hint.loadFailed':
-    'The Kerberos module could not be loaded. Reinstall Burrowly; if that does not help, report the details shown below.',
+    'The Kerberos module could not be loaded. Reinstall Kwerro; if that does not help, report the details shown below.',
   'connError.KERBEROS_FAILED.title': 'Kerberos sign-in failed',
   'connError.KERBEROS_FAILED.hint':
     'Check that you hold a valid ticket for the principal (run “kinit <principal>”, then “klist”; on Windows, sign in to the domain), and that the realm and service name match the server.',
   'connError.KERBEROS_PASSWORD_UNSUPPORTED.title': 'Kerberos password sign-in needs Windows',
   'connError.KERBEROS_PASSWORD_UNSUPPORTED.hint':
-    'On macOS and Linux, Burrowly uses the ticket the system already holds. Run “kinit <principal>” in a terminal, then sign in with the existing ticket.',
+    'On macOS and Linux, Kwerro uses the ticket the system already holds. Run “kinit <principal>” in a terminal, then sign in with the existing ticket.',
   'connError.INVALID_CONFIGURATION.title': 'The settings are not valid',
   'connError.INVALID_CONFIGURATION.hint':
     'The driver rejected an option. Check the advanced options and the connection string.',
@@ -1914,7 +1914,7 @@ export const en = {
   'editor.folderHint': 'Optional. Use / to nest, e.g. Production/EU.',
   'editor.color': 'Color',
   'editor.readOnly': 'Read-only',
-  'editor.readOnlyHint': 'Block every change to data from Burrowly for this connection.',
+  'editor.readOnlyHint': 'Block every change to data from Kwerro for this connection.',
   'editor.rememberHistory': 'Remember query history',
   'editor.rememberHistoryHint':
     'Keep the queries you run on this computer. Turning it off forgets them.',
@@ -2102,7 +2102,7 @@ export const en = {
 
   'duplicate.name': '{name} (copy)',
 
-  'edit.off.readOnly': 'Read-only connection: Burrowly will not change data here.',
+  'edit.off.readOnly': 'Read-only connection: Kwerro will not change data here.',
   'edit.off.unknown': 'Checking what this collection allows…',
   'edit.off.view': 'Views are read-only. Edit the collection the view reads from.',
   'edit.off.oldServer': 'Editing documents in place needs MongoDB 5.0 or later.',
@@ -2140,7 +2140,7 @@ export const en = {
   'edit.document.reload': 'Reload, dropping my edits',
   'edit.idChange.title': 'Change the _id?',
   'edit.idChange.description':
-    'MongoDB cannot change an _id in place. Burrowly inserts a copy with the new _id and deletes the original, only if nobody changed the original meanwhile. Other tools see an insert and a delete.',
+    'MongoDB cannot change an _id in place. Kwerro inserts a copy with the new _id and deletes the original, only if nobody changed the original meanwhile. Other tools see an insert and a delete.',
   'edit.idChange.confirm': 'Change _id',
   'edit.discard.title': 'Discard your edits?',
   'edit.discard.description': 'The document has changes that are not saved.',
@@ -2405,7 +2405,7 @@ export const en = {
   'shell.variablesLost': 'The shell restarted, so its variables are gone.',
   'shell.ended.crashed': 'The shell stopped working while this ran. Restart it to go on.',
   'shell.ended.protocolError':
-    'The shell sent something Burrowly does not accept, so it was ended. Restart it to go on.',
+    'The shell sent something Kwerro does not accept, so it was ended. Restart it to go on.',
   'shell.ended.killedAfterStop':
     'The shell did not stop in time, so it was ended. Restart it to go on.',
   'shell.ended.closed': 'The shell was closed while this ran.',

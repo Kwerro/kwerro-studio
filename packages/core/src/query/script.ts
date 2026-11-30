@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { QUERY_TEXT_MAX_LENGTH, type Query, type Sort } from '@burrowly/shared';
+import { QUERY_TEXT_MAX_LENGTH, type Query, type Sort } from '@kwerro/shared';
 import type { BsonValue } from '../ejson/value';
 import type { QueryParseResult, QuerySyntaxError, QueryErrorCode } from './errors';
 import { sortText } from './format';

@@ -9,9 +9,9 @@ import {
   parseDocumentText,
   sameValue,
   type BsonValue,
-} from '@burrowly/core';
-import type { UpdateDocumentResponse } from '@burrowly/shared';
-import { Button, ConfirmDialog, Dialog } from '@burrowly/ui';
+} from '@kwerro/core';
+import type { UpdateDocumentResponse } from '@kwerro/shared';
+import { Button, ConfirmDialog, Dialog } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { QueryEditor } from '../query/query-editor';
@@ -60,7 +60,7 @@ export function EditDocumentDialog({ target, id, onClose, onDone }: EditDocument
   const [askDiscard, setAskDiscard] = useState(false);
   const save = useMutation({
     mutationFn: ({ edited, confirmIdChange }: { edited: string; confirmIdChange: boolean }) =>
-      window.burrowly.edit.updateDocument({
+      window.kwerro.edit.updateDocument({
         ...target,
         original: original ?? '',
         edited,

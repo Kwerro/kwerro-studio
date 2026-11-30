@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { BsonDocumentSplitter, CreditGate, FileFormatError } from '@burrowly/core';
+import { BsonDocumentSplitter, CreditGate, FileFormatError } from '@kwerro/core';
 import {
   DATA_BATCH_LARGEST_BYTES,
   DATA_CREDIT_WINDOW,
@@ -10,7 +10,7 @@ import {
   type DataHostRequest,
   type DataPosition,
   type DataProgress,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { z } from 'zod';
 import type { Logger } from '../logger';
 

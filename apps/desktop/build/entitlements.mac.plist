@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!--
-  Burrowly's entitlements under the hardened runtime, for the app and every helper.
+  Kwerro's entitlements under the hardened runtime, for the app and every helper.
   Only what Electron needs: V8 and QuickJS's WebAssembly compile code at run time.
   Nothing else (no camera, microphone, network server or unsigned libraries).
 -->

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import { Button, Checkbox, Input, Popover } from '@burrowly/ui';
+import { Button, Checkbox, Input, Popover } from '@kwerro/ui';
 import { t } from '../i18n';
 
 /** Long lists of fields get a box to find one by name. */

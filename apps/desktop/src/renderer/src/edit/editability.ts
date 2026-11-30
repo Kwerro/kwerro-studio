@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { EditTargetResponse } from '@burrowly/shared';
+import type { EditTargetResponse } from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /** The ways a tab can change data. */

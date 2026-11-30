@@ -40,7 +40,7 @@ export const NAMED_ROLES =
   'button|link|textbox|searchbox|combobox|checkbox|radio|switch|slider|spinbutton|tab|treeitem|option|menuitem|tree|listbox|grid|tablist|table|dialog|region|navigation';
 
 /**
- * Burrowly's own accessibility checks, run on whatever the window shows:
+ * Kwerro's own accessibility checks, run on whatever the window shows:
  * - every control and named widget has a name (from the accessibility tree),
  * - ARIA references point at elements that exist, ids are unique,
  * - one main landmark, no positive tabindex, no image without alt text.

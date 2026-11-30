@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ExportField, ExportRequest, SchemaField } from '@burrowly/shared';
+import type { ExportField, ExportRequest, SchemaField } from '@kwerro/shared';
 
 /** No query: a pipeline export reads its pipeline, and main does not use these. */
 export const NO_QUERY: ExportRequest['query'] = { filter: '', projection: '', skip: 0, limit: 0 };

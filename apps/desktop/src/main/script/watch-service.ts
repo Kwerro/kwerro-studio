@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { BSON, type ChangeStream, type Document } from 'mongodb';
-import { mentionsWriteStage, type ScriptStatement } from '@burrowly/core';
+import { mentionsWriteStage, type ScriptStatement } from '@kwerro/core';
 import {
   WATCH_EVENT_MAX_CHARACTERS,
   WATCH_MAX_DURATION_MS,
@@ -13,7 +13,7 @@ import {
   type WatchEvents,
   type WatchStartResponse,
   type WatchStopResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { driverStages, pipelineStages } from '../aggregate/read-pipeline';
 import {
   loggableErrorCode,

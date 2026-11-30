@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Db, Document, MongoClient } from 'mongodb';
-import type { ScriptStatement } from '@burrowly/core';
+import type { ScriptStatement } from '@kwerro/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { maxTimeOf, optionsOf, parsedStatement, readPreferenceOf } from './script-values';
 

@@ -16,7 +16,7 @@ import {
   type QuerySyntaxError,
   type ScriptOperation,
   type ScriptStatement,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   emptyQuery,
   type CollectionType,
@@ -27,7 +27,7 @@ import {
   type QueryText,
   type ScriptWriteRunResponse,
   type Sort,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { firstPage } from '../browse/page-state';
 import { t } from '../i18n';
 import { scriptAfterFields, scriptAsDraft } from './script-draft';

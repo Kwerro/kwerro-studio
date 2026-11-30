@@ -75,8 +75,8 @@ export const OperationSchema = z.object({
   users: z.array(z.string().max(300)).max(32),
   /** Whether the signed-in user runs it (or the server has no users). */
   mine: z.boolean(),
-  /** Started by this app: a Burrowly comment or app name. */
-  burrowly: z.boolean(),
+  /** Started by this app: a Kwerro comment or app name. */
+  kwerro: z.boolean(),
   /** A server task with no client: killing it is rarely wise. */
   internal: z.boolean(),
   commandName: z.string().max(200).optional(),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useQuery } from '@tanstack/react-query';
-import { inlineLiteralText, type BsonValue } from '@burrowly/core';
+import { inlineLiteralText, type BsonValue } from '@kwerro/core';
 import { cancellable } from '../browse/document-queries';
 
 /** Where a document lives. */
@@ -22,7 +22,7 @@ export function useDocumentById(target: DocumentTarget, id: BsonValue | undefine
     queryKey: ['edit-document', target, idText] as const,
     queryFn: async ({ signal }) => {
       const page = await cancellable(signal, (requestId) =>
-        window.burrowly.browse.find({
+        window.kwerro.browse.find({
           requestId,
           ...target,
           sort: [],

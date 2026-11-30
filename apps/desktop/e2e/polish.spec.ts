@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BurrowlyApi } from '@burrowly/shared';
+import type { KwerroApi } from '@kwerro/shared';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import {
@@ -25,15 +25,15 @@ test.describe.configure({ mode: 'serial' });
 let app: ElectronApplication;
 let page: Page;
 let mongod: MongoMemoryServer;
-const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-polish-'));
-const filesDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-polish-files-'));
+const userDataDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-polish-'));
+const filesDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-polish-files-'));
 
 const clipboard = () => app.evaluate(({ clipboard: board }) => board.readText());
 
 async function saveConnection(name: string, port: number, password?: string): Promise<void> {
   await page.evaluate(
     async ({ name: connectionName, port: connectionPort, password: secret }) => {
-      await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.save({
+      await (window as unknown as { kwerro: KwerroApi }).kwerro.connections.save({
         profile: {
           name: connectionName,
           folder: '',
@@ -96,7 +96,7 @@ test.beforeAll(async () => {
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...env, BURROWLY_USER_DATA_DIR: userDataDir },
+    env: { ...env, KWERRO_USER_DATA_DIR: userDataDir },
   });
   page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');

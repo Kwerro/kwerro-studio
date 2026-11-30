@@ -23,7 +23,7 @@ export const MAX_DUMP_NAME_LENGTH = 1_024;
 /** Collections a restore leaves out are listed up to this many, and counted past it. */
 export const MAX_RESTORE_LEFT_OUT = 200;
 /** A collection a restore stages its documents in, before it takes the target's place. */
-export const RESTORE_STAGING_PATTERN = /^burrowly-restore-[0-9a-f]{8}-[0-9]+$/;
+export const RESTORE_STAGING_PATTERN = /^kwerro-restore-[0-9a-f]{8}-[0-9]+$/;
 
 const CountSchema = z.number().int().nonnegative();
 const DumpNameSchema = z.string().max(MAX_DUMP_NAME_LENGTH);
@@ -36,7 +36,7 @@ export type RestoreAction = (typeof restoreActions)[number];
  * What the preview points out about a collection. `ttl`: the server deletes
  * documents by date. `script`: the validator or a view's pipeline runs
  * JavaScript on the server.
- * `optionsLeftOut` and `indexesLeftOut`: parts of the metadata Burrowly does
+ * `optionsLeftOut` and `indexesLeftOut`: parts of the metadata Kwerro does
  * not restore. `noMetadata`: documents with no options or indexes.
  * `dropsFirst`: a time-series collection cannot be staged, so Replace drops
  * it before writing. `typeClash`: the target is of another kind, so Add

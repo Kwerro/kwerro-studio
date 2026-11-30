@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState, type ReactNode } from 'react';
-import { formToUri } from '@burrowly/core';
+import { formToUri } from '@kwerro/core';
 import {
   SshHostKeyFingerprintSchema,
   type ConnectionError,
@@ -9,8 +9,8 @@ import {
   type SecretKind,
   type SecretStorageStatus,
   type StoredConnection,
-} from '@burrowly/shared';
-import { Button, cn, Menu } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, cn, Menu } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { colorSwatches } from './colors';
@@ -45,16 +45,16 @@ export function ConnectionDetails({
     }
   };
   const connect = (secrets?: ConnectRequest['secrets']) =>
-    run(() => window.burrowly.connections.connect(secrets ? { id, secrets } : { id }));
-  const disconnect = () => run(() => window.burrowly.connections.disconnect({ id }));
+    run(() => window.kwerro.connections.connect(secrets ? { id, secrets } : { id }));
+  const disconnect = () => run(() => window.kwerro.connections.disconnect({ id }));
 
   const provideSecret = (kind: SecretKind, value: string, remember: boolean) =>
     run(async () => {
       if (remember) {
         await save.mutateAsync({ profile: draftOf(profile), secrets: { [kind]: value } });
-        await window.burrowly.connections.connect({ id });
+        await window.kwerro.connections.connect({ id });
       } else {
-        await window.burrowly.connections.connect({ id, secrets: { [kind]: value } });
+        await window.kwerro.connections.connect({ id, secrets: { [kind]: value } });
       }
     });
 
@@ -65,7 +65,7 @@ export function ConnectionDetails({
         profile: { ...draftOf(profile), ssh: { ...profile.ssh, hostKeyFingerprint: fingerprint } },
         secrets: {},
       });
-      await window.burrowly.connections.connect({ id });
+      await window.kwerro.connections.connect({ id });
     });
 
   const { status } = state;

@@ -62,7 +62,7 @@ export const ImportReadSchema = z.strictObject({
   delimiter: z.enum(csvDelimiters),
   /** CSV only: the first row names the columns. */
   header: z.boolean(),
-  /** CSV only: the file is a Burrowly export, so its formula protection is undone. */
+  /** CSV only: the file is a Kwerro export, so its formula protection is undone. */
   ownExport: z.boolean(),
   /** CSV only: what each column becomes. */
   columns: z.array(ImportColumnSchema).max(MAX_CSV_COLUMNS),

@@ -4,7 +4,7 @@
 /**
  * Writes the package manager manifests of a release from its SHA256SUMS: a
  * Homebrew cask, a Scoop manifest and winget's three files. They go into the
- * draft release; submitting them (to Burrowly's tap and bucket, and a pull
+ * draft release; submitting them (to Kwerro's tap and bucket, and a pull
  * request to microsoft/winget-pkgs) is done by hand once a release is public.
  *
  *   node scripts/store-manifests.mjs <version> <SHA256SUMS> <out-dir>
@@ -14,9 +14,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const REPOSITORY = 'https://github.com/Burrowly-DB/burrowly';
+const REPOSITORY = 'https://github.com/Kwerro/kwerro-studio';
 const DESCRIPTION = 'Free, open-source GUI for MongoDB';
-const WINGET_ID = 'Burrowly-DB.Burrowly';
+const WINGET_ID = 'Kwerro.KwerroStudio';
 
 /** The SHA-256 of each file in a SHA256SUMS text, by name. */
 export function parseSums(text) {
@@ -39,24 +39,24 @@ function need(sums, name) {
 
 /** Homebrew cask (Ruby): the universal disk image. */
 export function homebrewCask(version, sums) {
-  const dmg = `Burrowly-${version}-mac-universal.dmg`;
-  return `cask "burrowly" do
+  const dmg = `Kwerro-Studio-${version}-mac-universal.dmg`;
+  return `cask "kwerro-studio" do
   version "${version}"
   sha256 "${need(sums, dmg)}"
 
-  url "${REPOSITORY}/releases/download/v#{version}/Burrowly-#{version}-mac-universal.dmg"
-  name "Burrowly"
+  url "${REPOSITORY}/releases/download/v#{version}/Kwerro-Studio-#{version}-mac-universal.dmg"
+  name "Kwerro"
   desc "${DESCRIPTION}"
   homepage "${REPOSITORY}"
 
   depends_on macos: ">= :monterey"
 
-  app "Burrowly.app"
+  app "Kwerro Studio.app"
 
   zap trash: [
-    "~/Library/Application Support/Burrowly",
-    "~/Library/Preferences/app.burrowly.desktop.plist",
-    "~/Library/Saved Application State/app.burrowly.desktop.savedState",
+    "~/Library/Application Support/Kwerro Studio",
+    "~/Library/Preferences/com.kwerro.studio.plist",
+    "~/Library/Saved Application State/com.kwerro.studio.savedState",
   ]
 end
 `;
@@ -64,7 +64,7 @@ end
 
 /** Scoop manifest (JSON): the portable zips, which Scoop unpacks and keeps up to date itself. */
 export function scoopManifest(version, sums) {
-  const zip = (arch) => `Burrowly-${version}-win-${arch}.zip`;
+  const zip = (arch) => `Kwerro-Studio-${version}-win-${arch}.zip`;
   const manifest = {
     version,
     description: DESCRIPTION,
@@ -74,12 +74,12 @@ export function scoopManifest(version, sums) {
       '64bit': { url: download(version, zip('x64')), hash: need(sums, zip('x64')) },
       arm64: { url: download(version, zip('arm64')), hash: need(sums, zip('arm64')) },
     },
-    shortcuts: [['Burrowly.exe', 'Burrowly']],
+    shortcuts: [['Kwerro Studio.exe', 'Kwerro Studio']],
     checkver: 'github',
     autoupdate: {
       architecture: {
-        '64bit': { url: download('$version', 'Burrowly-$version-win-x64.zip') },
-        arm64: { url: download('$version', 'Burrowly-$version-win-arm64.zip') },
+        '64bit': { url: download('$version', 'Kwerro-Studio-$version-win-x64.zip') },
+        arm64: { url: download('$version', 'Kwerro-Studio-$version-win-arm64.zip') },
       },
     },
   };
@@ -88,7 +88,7 @@ export function scoopManifest(version, sums) {
 
 /** winget's version, installer and locale manifests (YAML, schema 1.6.0): the NSIS installers. */
 export function wingetManifests(version, sums) {
-  const setup = (arch) => `Burrowly-${version}-win-${arch}-setup.exe`;
+  const setup = (arch) => `Kwerro-Studio-${version}-win-${arch}-setup.exe`;
   const header = (type) =>
     `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.6.0.schema.json\n`;
   const common = `PackageIdentifier: ${WINGET_ID}\nPackageVersion: ${version}\n`;
@@ -113,9 +113,9 @@ ManifestType: installer
 ManifestVersion: 1.6.0
 `,
     [`${WINGET_ID}.locale.en-US.yaml`]: `${header('defaultLocale')}${common}PackageLocale: en-US
-Publisher: Burrowly contributors
+Publisher: Kwerro contributors
 PublisherUrl: ${REPOSITORY}
-PackageName: Burrowly
+PackageName: Kwerro Studio
 PackageUrl: ${REPOSITORY}
 License: GPL-3.0-or-later
 LicenseUrl: ${REPOSITORY}/blob/main/LICENSE
@@ -137,8 +137,8 @@ function main([version, sumsFile, outDir]) {
   }
   const sums = parseSums(readFileSync(sumsFile, 'utf8'));
   const files = {
-    'homebrew/burrowly.rb': homebrewCask(version, sums),
-    'scoop/burrowly.json': scoopManifest(version, sums),
+    'homebrew/kwerro.rb': homebrewCask(version, sums),
+    'scoop/kwerro-studio.json': scoopManifest(version, sums),
     ...Object.fromEntries(
       Object.entries(wingetManifests(version, sums)).map(([name, text]) => [
         `winget/${name}`,

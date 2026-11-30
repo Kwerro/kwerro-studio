@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { SYSTEM_COLLECTION_PREFIX } from '@burrowly/shared';
+import { SYSTEM_COLLECTION_PREFIX } from '@kwerro/shared';
 
 // Global in every runtime core runs in; core's types include neither DOM nor Node.
 declare const TextEncoder: new () => { encode: (text: string) => Uint8Array };

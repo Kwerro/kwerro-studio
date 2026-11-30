@@ -7,9 +7,9 @@ import {
   type ExplainPlan,
   type PlanFinding,
   type PlanNode,
-} from '@burrowly/core';
-import type { ExplainVerbosity } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+} from '@kwerro/core';
+import type { ExplainVerbosity } from '@kwerro/shared';
+import { cn } from '@kwerro/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { formatCount } from '../format';
 import { t } from '../i18n';

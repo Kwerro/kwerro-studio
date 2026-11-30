@@ -10,7 +10,7 @@ import {
   type SavedSecrets,
   type SecretKind,
   type SecretUpdates,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 
 /** Where `MONGODB-AWS` gets credentials; the SDK's default chain unless set. */
 export function awsCredentialSource(auth: Pick<ConnectionAuth, 'aws'>): AwsCredentialSource {

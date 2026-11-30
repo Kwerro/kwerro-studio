@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ConnectionStatus } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+import type { ConnectionStatus } from '@kwerro/shared';
+import { cn } from '@kwerro/ui';
 import { t } from '../i18n';
 import { statusMessages } from './connection-text';
 

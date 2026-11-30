@@ -7,10 +7,10 @@ import type {
   IpcEventPayload,
   IpcRequest,
   IpcResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 // Zod-free subpaths keep the sandboxed preload bundle small; validation happens in main.
-import { BURROWLY_API_KEY, type BurrowlyApi } from '@burrowly/shared/ipc/api';
-import { IpcCallError, type IpcResult } from '@burrowly/shared/ipc/result';
+import { KWERRO_API_KEY, type KwerroApi } from '@kwerro/shared/ipc/api';
+import { IpcCallError, type IpcResult } from '@kwerro/shared/ipc/result';
 
 /**
  * Calls a contract channel and unwraps the result envelope. Kept private to
@@ -41,7 +41,7 @@ function subscribe<C extends IpcEventChannel>(
   };
 }
 
-const api: BurrowlyApi = {
+const api: KwerroApi = {
   app: {
     getInfo: () => invoke('app:get-info', undefined),
     copyText: (request) => invoke('app:copy-text', request),
@@ -207,4 +207,4 @@ const api: BurrowlyApi = {
   },
 };
 
-contextBridge.exposeInMainWorld(BURROWLY_API_KEY, api);
+contextBridge.exposeInMainWorld(KWERRO_API_KEY, api);

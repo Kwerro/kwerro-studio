@@ -53,12 +53,12 @@ and `db.createCollection("log", { capped: true, size: 4096 })`, with a few docum
 
 On macOS, Windows and Linux, against any writable server.
 
-| #   | Step                                                                                  | Expected                                                                     |
-| --- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| E1  | Tree view: F2 on a value, change type to Int64, Enter; Ctrl/⌘+S.                      | Saved; mongosh shows a `Long`.                                               |
-| E2  | Shift+F10 (and the Menu key on Windows and Linux) on a tree row.                      | The context menu opens next to the row.                                      |
-| E3  | Turn on Read-only in the connection's settings while its tab is open.                 | Edit actions disappear; nothing can be saved (main refuses with READ_ONLY).  |
-| E4  | Delete a document, disconnect, connect again, open Changes.                           | "Nothing to undo on this connection yet."                                    |
-| E5  | Close a tab with an unsaved in-place change.                                          | "Close … with unsaved changes?"                                              |
-| E6  | Start Burrowly from a terminal, make every kind of change, and read its log (stderr). | Only codes and counts: no field values, filters, updates or server messages. |
-| E7  | Screen reader (VoiceOver, NVDA or Orca): edit a value in the tree, then undo it.      | The editor's fields, errors and the "Document saved." notice are announced.  |
+| #   | Step                                                                                | Expected                                                                     |
+| --- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| E1  | Tree view: F2 on a value, change type to Int64, Enter; Ctrl/⌘+S.                    | Saved; mongosh shows a `Long`.                                               |
+| E2  | Shift+F10 (and the Menu key on Windows and Linux) on a tree row.                    | The context menu opens next to the row.                                      |
+| E3  | Turn on Read-only in the connection's settings while its tab is open.               | Edit actions disappear; nothing can be saved (main refuses with READ_ONLY).  |
+| E4  | Delete a document, disconnect, connect again, open Changes.                         | "Nothing to undo on this connection yet."                                    |
+| E5  | Close a tab with an unsaved in-place change.                                        | "Close … with unsaved changes?"                                              |
+| E6  | Start Kwerro from a terminal, make every kind of change, and read its log (stderr). | Only codes and counts: no field values, filters, updates or server messages. |
+| E7  | Screen reader (VoiceOver, NVDA or Orca): edit a value in the tree, then undo it.    | The editor's fields, errors and the "Document saved." notice are announced.  |

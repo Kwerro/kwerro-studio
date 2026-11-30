@@ -6,7 +6,7 @@ import {
   type FieldType,
   type SampleSchemaRequest,
   type SampleSchemaResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { ReadOperations } from '../browse/read-operations';
 import type { Logger } from '../logger';
 

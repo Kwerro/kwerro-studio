@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { linesToText, toJsonLines } from '../ejson/json-lines';
 import { parseCanonical, type BsonValue } from '../ejson/value';
 import type { QueryErrorCode } from './errors';
-import { QUERY_TEXT_MAX_LENGTH } from '@burrowly/shared';
+import { QUERY_TEXT_MAX_LENGTH } from '@kwerro/shared';
 import { QUERY_MAX_DEPTH, parseQueryDocument, parseQuerySort } from './parse';
 import { parseIsoDate } from './scalars';
 
@@ -324,15 +324,15 @@ describe('parseQueryDocument: errors', () => {
 
   it('never evaluates anything', () => {
     const attempts = [
-      '{ a: (function () { globalThis.__burrowlyPwned = 1 })() }',
-      '{ a: globalThis.__burrowlyPwned = 1 }',
-      '{ a: eval("globalThis.__burrowlyPwned = 1") }',
-      '{ a: new Function("globalThis.__burrowlyPwned = 1")() }',
-      '{ a: ObjectId.constructor("globalThis.__burrowlyPwned = 1")() }',
+      '{ a: (function () { globalThis.__kwerroPwned = 1 })() }',
+      '{ a: globalThis.__kwerroPwned = 1 }',
+      '{ a: eval("globalThis.__kwerroPwned = 1") }',
+      '{ a: new Function("globalThis.__kwerroPwned = 1")() }',
+      '{ a: ObjectId.constructor("globalThis.__kwerroPwned = 1")() }',
       '{ "__proto__": { polluted: 1 }, constructor: { prototype: { polluted: 1 } } }',
     ];
     for (const text of attempts) parseQueryDocument(text);
-    expect((globalThis as Record<string, unknown>)['__burrowlyPwned']).toBeUndefined();
+    expect((globalThis as Record<string, unknown>)['__kwerroPwned']).toBeUndefined();
     expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
     // __proto__ is an ordinary field name.
     const document = parse('{ "__proto__": 1 }');

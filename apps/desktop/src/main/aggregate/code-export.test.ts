@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BSON } from 'mongodb';
-import { pipelineCode } from '@burrowly/core';
+import { pipelineCode } from '@kwerro/core';
 import type { Logger } from '../logger';
 import { exportPipelineCode, generatePipelineCode } from './code-export';
 import { driverStages, parsedStages, pipelineStages } from './read-pipeline';
@@ -51,7 +51,7 @@ const appRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 let folder: string;
 
 beforeAll(async () => {
-  folder = await mkdtemp(join(appRoot, 'node_modules', '.burrowly-code-test-'));
+  folder = await mkdtemp(join(appRoot, 'node_modules', '.kwerro-code-test-'));
 });
 
 afterAll(async () => {

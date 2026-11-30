@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { csvValueTypes, type CsvValueType } from '@burrowly/shared';
-import { Button, Checkbox, Input, Select } from '@burrowly/ui';
+import { csvValueTypes, type CsvValueType } from '@kwerro/shared';
+import { Button, Checkbox, Input, Select } from '@kwerro/ui';
 import { moved, type FieldRow } from '../browse/export-fields';
 import { t, type MessageKey } from '../i18n';
 import { clashingRows, type ColumnRow } from './import-model';

@@ -6,7 +6,7 @@ import {
   type IndexKey,
   type IndexKeyKind,
   type IndexSpec,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { parseQueryDocument } from '../query/parse';
 import { scriptCollectionText } from '../query/script';
 

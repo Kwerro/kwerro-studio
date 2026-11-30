@@ -1,4 +1,4 @@
-# Releasing Burrowly
+# Releasing Kwerro
 
 Releases are built by [.github/workflows/release.yml](../.github/workflows/release.yml) and
 drafted on GitHub; a maintainer publishes each draft by hand. Nothing is published
@@ -18,7 +18,7 @@ with a required reviewer, never into the repository or a workflow file.
 | `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`          | The **Developer ID Application** certificate and its key, exported as `.p12`, base64-encoded, and its password | Signing the macOS app              |
 | `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key (the `.p8` file's text, its key ID and the issuer ID) with the Developer role     | Notarization                       |
 | `WINDOWS_SIGN_COMMAND`                                     | The command that signs one file, with `{file}` where the file goes (see below)                                 | Signing the Windows installers     |
-| `UPDATE_SIGNING_KEY`                                       | Burrowly's update key (Ed25519, PEM), made with `node scripts/update-signing.mjs generate <file>`              | Signing the files updates download |
+| `UPDATE_SIGNING_KEY`                                       | Kwerro's update key (Ed25519, PEM), made with `node scripts/update-signing.mjs generate <file>`                | Signing the files updates download |
 | `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`                        | An armored GPG key for releases and its passphrase                                                             | Signing `SHA256SUMS`               |
 
 And once:
@@ -35,8 +35,8 @@ And once:
   (`generate` prints it). Without it no build updates itself.
 - **The GPG public key**, published in the repository (`docs/release-key.asc`) and the release
   notes, so people can check `SHA256SUMS.asc`.
-- **A tap and a bucket** for Homebrew and Scoop (`Burrowly-DB/homebrew-tap`,
-  `Burrowly-DB/scoop-bucket`), and a fork of `microsoft/winget-pkgs` for winget pull requests.
+- **A tap and a bucket** for Homebrew and Scoop (`Kwerro/homebrew-tap`,
+  `Kwerro/scoop-bucket`), and a fork of `microsoft/winget-pkgs` for winget pull requests.
 
 ## Making a release
 
@@ -53,6 +53,22 @@ And once:
    Scoop manifest to the bucket, and winget's three files as a pull request to
    `microsoft/winget-pkgs` (for example with `wingetcreate submit`).
 
+### Releasing before the code signing certificates
+
+Until the Apple and Windows certificates are in place, set the repository variable
+**`ALLOW_UNSIGNED_RELEASE`** to `true` (Settings > Secrets and variables > Actions > Variables).
+A tag then builds macOS and Windows unsigned, with a warning on the run, instead of failing.
+`UPDATE_SIGNING_KEY` and the GPG key are still required: they cost nothing. What users see:
+
+- **macOS:** Gatekeeper refuses to open the app. They open it once from System Settings >
+  Privacy & Security > Open Anyway. Updates do not install: the macOS updater needs a signed
+  app, so they download new versions by hand.
+- **Windows:** SmartScreen says "Windows protected your PC"; More info > Run anyway. Updates
+  work.
+- **Linux:** nothing changes; Linux packages are not code signed.
+
+Remove the variable once both certificates are set up.
+
 To try the workflow without releasing, run it by hand (Actions > Release > Run workflow) on any
 branch: everything without a secret builds unsigned, and the files are kept as an artifact.
 
@@ -61,7 +77,7 @@ branch: everything without a secret builds unsigned, and the files are kept as a
 - **Staged rollout:** the "Share of installs offered the update first" input (0 to 100) sets
   `stagingPercentage` in `latest*.yml`. Raise it later by editing those files in the published
   release.
-- **No rollback:** Burrowly never downgrades. To withdraw a bad release, publish a fixed
+- **No rollback:** Kwerro never downgrades. To withdraw a bad release, publish a fixed
   higher version. People who need the earlier version reinstall it from its release page.
 
 ## What is not reproducible

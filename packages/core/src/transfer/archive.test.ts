@@ -41,7 +41,7 @@ function join(parts: Uint8Array[]): Uint8Array {
 function archive(collections: Record<string, Uint8Array[]>): Uint8Array {
   const writer = new ArchiveWriter();
   const names = Object.keys(collections);
-  const parts = [writer.start('8.0.0', 'burrowly-test')];
+  const parts = [writer.start('8.0.0', 'kwerro-test')];
   for (const name of names) parts.push(writer.collection('db', name, metadata, 'collection'));
   parts.push(writer.endCollections());
   for (const name of names) {
@@ -134,7 +134,7 @@ describe('ArchiveReader', () => {
     expect(prelude).toEqual({
       kind: 'prelude',
       serverVersion: '8.0.0',
-      toolVersion: 'burrowly-test',
+      toolVersion: 'kwerro-test',
     });
     expect(collection).toEqual({
       kind: 'collection',
@@ -413,8 +413,8 @@ describe('dump metadata', () => {
   });
 
   it('writes the prelude of a directory', () => {
-    expect(dumpPreludeText('8.0.0', 'burrowly')).toBe(
-      '{"ServerVersion":"8.0.0","ToolVersion":"burrowly"}',
+    expect(dumpPreludeText('8.0.0', 'kwerro')).toBe(
+      '{"ServerVersion":"8.0.0","ToolVersion":"kwerro"}',
     );
   });
 });

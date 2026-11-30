@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { FieldType, SchemaField } from '@burrowly/shared';
+import type { FieldType, SchemaField } from '@kwerro/shared';
 import type { BsonValue } from '../ejson/value';
 
 const TYPE_NAMES: Record<BsonValue['type'], FieldType> = {

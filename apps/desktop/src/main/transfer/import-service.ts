@@ -11,7 +11,7 @@ import {
   decodeBsonDocument,
   toExtendedJsonText,
   type BsonDocument,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   FILE_FAULT,
   IMPORT_MAX_FIELDS,
@@ -34,7 +34,7 @@ import {
   type ImportRunResponse,
   type ImportTaskSummary,
   type JobReport,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { z } from 'zod';
 import { checkBatch, type BatchOutcome, type BatchTarget } from '../edit/batch-write';
 import type { WriteService } from '../edit/write-service';

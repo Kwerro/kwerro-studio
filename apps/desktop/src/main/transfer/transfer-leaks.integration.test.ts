@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import type { IpcChannel, JobInfo } from '@burrowly/shared';
+import type { IpcChannel, JobInfo } from '@kwerro/shared';
 import { BSON, MongoClient, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,7 +84,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), `burrowly-leaks-${PATH}-`));
+  dir = mkdtempSync(join(tmpdir(), `kwerro-leaks-${PATH}-`));
   await client.db(SOURCE).dropDatabase();
   await client.db(TARGET).dropDatabase();
 });
@@ -185,7 +185,7 @@ function recorded() {
     request: unknown,
   ): Promise<Awaited<ReturnType<IpcHandler<C>>>> {
     const handle = createIpcHandler(channel, handler, { logger, isTrustedSender: () => true });
-    const result = await handle({ senderUrl: 'app://burrowly' }, request);
+    const result = await handle({ senderUrl: 'app://kwerro' }, request);
     seen.responses.push(
       JSON.stringify(result, (key, value: unknown) => (key === 'path' ? '' : asText(key, value))),
     );

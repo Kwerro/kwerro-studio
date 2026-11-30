@@ -4,7 +4,7 @@ import { SHELL_TEXT } from './shell-text';
 
 /*
  * `help`, `db.help()`, `db.coll.help()`, `cursor.help()`, `rs.help()`,
- * `sh.help()` and `<method>.help()`. The text is Burrowly's own, one entry
+ * `sh.help()` and `<method>.help()`. The text is Kwerro's own, one entry
  * per method of each object; a unit test checks the entries against the
  * methods the objects have, both ways.
  */
@@ -21,7 +21,7 @@ interface HelpTopic {
 
 const entry = (usage: string, summary: string): HelpEntry => ({ usage, summary });
 
-const NOT_RUN = 'Changes the deployment: Burrowly’s shell does not run it.';
+const NOT_RUN = 'Changes the deployment: Kwerro’s shell does not run it.';
 
 const COLLECTION_WRITES: Record<string, HelpEntry> = {
   insertOne: entry('insertOne(document, options?)', 'Inserts one document.'),
@@ -187,7 +187,7 @@ const TOPICS = {
       ),
       runCommand: entry(
         'runCommand(command)',
-        'Runs a command Burrowly lists, checking every field.',
+        'Runs a command Kwerro lists, checking every field.',
       ),
       adminCommand: entry('adminCommand(command)', 'runCommand on the admin database.'),
       stats: entry('stats(scale?)', 'The database’s statistics (dbStats).'),

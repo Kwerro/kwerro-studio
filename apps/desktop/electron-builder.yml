@@ -1,9 +1,9 @@
 # Packaging configuration. Signing and notarisation (Milestone 10) turn on in
 # .github/workflows/release.yml only when the release environment holds the
 # credentials; without them every target builds unsigned.
-appId: app.burrowly.desktop
-productName: Burrowly
-copyright: Copyright © Burrowly contributors. Licensed under GPL-3.0-or-later.
+appId: com.kwerro.studio
+productName: Kwerro Studio
+copyright: Copyright © Kwerro contributors. Licensed under GPL-3.0-or-later.
 directories:
   output: release/${version}
   buildResources: build
@@ -31,8 +31,8 @@ icon: build/icon.png
 # Where updates come from: drafts on GitHub, published by hand. Writes app-update.yml.
 publish:
   provider: github
-  owner: Burrowly-DB
-  repo: burrowly
+  owner: Kwerro
+  repo: kwerro-studio
   releaseType: draft
 
 mac:
@@ -49,9 +49,9 @@ mac:
       arch: [universal]
     - target: zip
       arch: [universal]
-  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  artifactName: Kwerro-Studio-${version}-mac-${arch}.${ext}
 dmg:
-  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  artifactName: Kwerro-Studio-${version}-mac-${arch}.${ext}
 
 win:
   # The installer for people and updates; the zip for Scoop, which unpacks it itself.
@@ -60,7 +60,7 @@ win:
       arch: [x64, arm64]
     - target: zip
       arch: [x64, arm64]
-  artifactName: ${productName}-${version}-win-${arch}.${ext}
+  artifactName: Kwerro-Studio-${version}-win-${arch}.${ext}
   # Signs with the command in WINDOWS_SIGN_COMMAND, if any (build/sign-windows.mjs).
   # publisherName is set once the certificate is chosen, so updates check it too.
   signtoolOptions:
@@ -70,15 +70,15 @@ nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   license: ../../LICENSE
-  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+  artifactName: Kwerro-Studio-${version}-win-${arch}-setup.${ext}
 
 linux:
-  executableName: burrowly
+  executableName: kwerro-studio
   category: Development
-  maintainer: Burrowly contributors
+  maintainer: Kwerro contributors
   synopsis: A free, open-source GUI for MongoDB
   target: [AppImage, deb, rpm]
-  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+  artifactName: Kwerro-Studio-${version}-linux-${arch}.${ext}
 deb:
   # Kerberos (GSSAPI) sign-in loads MIT Kerberos at run time. Recommended, not
   # required: without it the app runs and only GSSAPI connections report it.

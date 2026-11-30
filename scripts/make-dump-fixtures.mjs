@@ -2,7 +2,7 @@
 
 /*
  * Makes the dump fixtures with the real MongoDB tools, which are never
- * shipped: tests read these files, so a format change in Burrowly's reader
+ * shipped: tests read these files, so a format change in Kwerro's reader
  * shows up without the tools installed. Run from apps/desktop, as
  * `node ../../scripts/make-dump-fixtures.mjs mongodb://127.0.0.1:27017`.
  */

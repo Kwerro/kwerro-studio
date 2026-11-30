@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { ShellConfirmRequest } from '@burrowly/shared';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import type { ShellConfirmRequest } from '@kwerro/shared';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import { WriteSummary } from '../aggregate/write-dialog';
 import { t } from '../i18n';
 import { PreviewSummary } from '../query/script-write-dialog';

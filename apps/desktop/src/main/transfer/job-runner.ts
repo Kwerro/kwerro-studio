@@ -7,7 +7,7 @@ import type {
   JobKind,
   JobReport,
   JobResultResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 

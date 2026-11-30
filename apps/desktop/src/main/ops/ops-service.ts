@@ -10,7 +10,7 @@ import {
   type ServerStatusRequest,
   type ServerStatusResponse,
   type Operation,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import { numericCode } from '../browse/browse-errors';
 import { PRESERVE_TYPES } from '../browse/browse-service';
@@ -23,7 +23,7 @@ import type { Logger } from '../logger';
  *
  * Passwords. While the server hashes a `createUser` or `updateUser`
  * password, it shows the command, password included, to anyone who may
- * list operations. Burrowly's own such commands never overlap these reads
+ * list operations. Kwerro's own such commands never overlap these reads
  * (the password gate); another client's could, so the command of any user
  * command, or of any command holding a `pwd` or `digestPassword` field at
  * any depth, is dropped here, whole, before anything leaves main.
@@ -130,7 +130,7 @@ export function toOperation(document: Document, me: ReadonlySet<string> | null):
     active: document['active'] === true,
     users,
     mine: me === null || users.some((user) => me.has(user)),
-    burrowly: commentOf(document)?.startsWith('burrowly-') === true || appName === 'Burrowly',
+    kwerro: commentOf(document)?.startsWith('kwerro-') === true || appName === 'Kwerro Studio',
     internal: client === undefined,
     waitingForLock: document['waitingForLock'] === true,
     killPending: document['killPending'] === true,
@@ -213,7 +213,7 @@ export class OpsService {
       async (client, signal) => {
         const admin = client.db('admin');
         // Its own read carries this comment, so it is left out of what it lists.
-        const marker = `burrowly-ops:${requestId}`;
+        const marker = `kwerro-ops:${requestId}`;
         const idle = filter.idle === true;
         const read = (allUsers: boolean) =>
           operations.passwordGate.readingOperations(async () => {

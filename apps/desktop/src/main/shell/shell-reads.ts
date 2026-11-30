@@ -9,13 +9,13 @@ import {
   type BsonDocument,
   type BsonValue,
   type ValueKind,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   SHELL_VALUE_MAX_LENGTH,
   type ShellCallError,
   type ShellCallReply,
   type ShellOperation,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { PRESERVE_TYPES } from '../browse/browse-service';
@@ -609,9 +609,9 @@ async function read(
 
 /** Main's answer for a failed call: what the user may read, never logged. */
 export function shellCallError(error: unknown, signal: AbortSignal): ShellCallError {
-  if (signal.aborted) return { name: 'BurrowlyError', message: 'The input was stopped.' };
-  if (error instanceof ShellCallFailure) return { name: 'BurrowlyError', message: error.message };
-  if (error instanceof UserFacingError) return { name: 'BurrowlyError', message: error.message };
+  if (signal.aborted) return { name: 'KwerroError', message: 'The input was stopped.' };
+  if (error instanceof ShellCallFailure) return { name: 'KwerroError', message: error.message };
+  if (error instanceof UserFacingError) return { name: 'KwerroError', message: error.message };
   const code = numericCode(error);
   const { codeName } = (error ?? {}) as { codeName?: unknown };
   const known = {
@@ -623,7 +623,7 @@ export function shellCallError(error: unknown, signal: AbortSignal): ShellCallEr
   const mapped = toBrowseError(error);
   const suffix = typeof codeName === 'string' ? ` (${codeName})` : '';
   return {
-    name: code === undefined ? 'BurrowlyError' : 'MongoServerError',
+    name: code === undefined ? 'KwerroError' : 'MongoServerError',
     message: `${mapped.message}${suffix}`,
     ...known,
   };

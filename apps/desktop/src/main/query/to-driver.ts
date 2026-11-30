@@ -15,7 +15,7 @@ import {
   Timestamp,
   type Document,
 } from 'mongodb';
-import type { BsonDocument, BsonValue } from '@burrowly/core';
+import type { BsonDocument, BsonValue } from '@kwerro/core';
 
 /** A parsed value the driver cannot represent, e.g. a Decimal128 exponent out of range. */
 export class QueryValueError extends Error {

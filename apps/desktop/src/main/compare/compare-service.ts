@@ -15,7 +15,7 @@ import {
   type BsonValue,
   type CompareOptions,
   type FieldChange,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   COMPARE_ID_MAX_LENGTH,
   COMPARE_KEPT_MAX,
@@ -32,7 +32,7 @@ import {
   type CompareState,
   type CompareStatus,
   type CompareSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { readPipeline, aggregateRead } from '../aggregate/read-pipeline';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { queryRejection, toBrowseError } from '../browse/browse-errors';
@@ -505,7 +505,7 @@ export class CompareService {
         collation: SIMPLE,
         batchSize: BATCH_SIZE,
         maxTimeMS: this.options.maxTimeMs ?? DEFAULT_MAX_TIME_MS,
-        comment: 'burrowly-compare',
+        comment: 'kwerro-compare',
         signal,
       },
     );

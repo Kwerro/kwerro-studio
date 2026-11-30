@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { ConnectionState } from '@burrowly/shared';
+import type { ConnectionState } from '@kwerro/shared';
 
 /** Whether a connection is usable now (its tabs show their contents). */
 export const isConnectionOpen = (status: ConnectionState['status'] | undefined): boolean =>
@@ -14,7 +14,7 @@ export const isConnectionOpen = (status: ConnectionState['status'] | undefined):
  */
 export function connectAll(connectionIds: readonly string[]): void {
   for (const id of connectionIds) {
-    void window.burrowly.connections.connect({ id }).catch(() => undefined);
+    void window.kwerro.connections.connect({ id }).catch(() => undefined);
   }
 }
 

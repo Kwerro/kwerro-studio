@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { DOCUMENT_TEXT_MAX_LENGTH } from '@burrowly/shared';
+import { DOCUMENT_TEXT_MAX_LENGTH } from '@kwerro/shared';
 import type { BsonDocument } from '../ejson/value';
 import type { QueryParseResult } from '../query/errors';
 import { parseQueryDocument } from '../query/parse';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import { Button, Dialog, Field, Input, cn } from '@burrowly/ui';
+import { Button, Dialog, Field, Input, cn } from '@kwerro/ui';
 import { t } from '../i18n';
 import { groupColorClasses } from './tab-group-colors';
 import { groupColors, type GroupColor } from './tab-groups';

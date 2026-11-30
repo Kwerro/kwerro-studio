@@ -6,8 +6,8 @@ import {
   parseScriptStatement,
   type ScriptStatement,
   type ScriptValue,
-} from '@burrowly/core';
-import type { ScriptNoticeCode } from '@burrowly/shared';
+} from '@kwerro/core';
+import type { ScriptNoticeCode } from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { position } from '../query/query-documents';
 import { QueryValueError, toDriverDocument, toDriverValue } from '../query/to-driver';

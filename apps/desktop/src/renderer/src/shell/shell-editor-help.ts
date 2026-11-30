@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { helpEntries, type HelpEntry, type HelpTopicName } from '@burrowly/shell/help';
+import { helpEntries, type HelpEntry, type HelpTopicName } from '@kwerro/shell/help';
 
 /*
  * The shell input's editor help, without Monaco: what the text before the

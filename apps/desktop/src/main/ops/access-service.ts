@@ -12,7 +12,7 @@ import {
   type UserEntry,
   type UsersRequest,
   type UsersResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { toBrowseError } from '../browse/browse-errors';
 import type { ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';

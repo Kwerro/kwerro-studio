@@ -5,7 +5,7 @@ import {
   connectionColors,
   type SecretStorageStatus,
   type TestConnectionResult,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import {
   Button,
   Checkbox,
@@ -19,7 +19,7 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
-} from '@burrowly/ui';
+} from '@kwerro/ui';
 import { errorMessage } from '../../error-message';
 import { t, type MessageKey } from '../../i18n';
 import { colorSwatches } from '../colors';
@@ -97,7 +97,7 @@ export function ConnectionEditor({
   useEffect(
     () => () => {
       if (runningTest.current) {
-        void window.burrowly.connections.cancelTest({ testId: runningTest.current });
+        void window.kwerro.connections.cancelTest({ testId: runningTest.current });
       }
     },
     [],
@@ -146,7 +146,7 @@ export function ConnectionEditor({
     runningTest.current = testId;
     setTest({ phase: 'running', testId });
     try {
-      const result = await window.burrowly.connections.test(testRequest(state, draft, testId));
+      const result = await window.kwerro.connections.test(testRequest(state, draft, testId));
       const seen = result.ok ? result.sshHostKeyFingerprint : undefined;
       if (seen && draft.ssh && !draft.ssh.hostKeyFingerprint) {
         // Trust on first use, from the test: pinned when saved, unless the host changed meanwhile.
@@ -166,7 +166,7 @@ export function ConnectionEditor({
 
   const cancelTest = () => {
     if (test.phase === 'running') {
-      void window.burrowly.connections.cancelTest({ testId: test.testId });
+      void window.kwerro.connections.cancelTest({ testId: test.testId });
     }
   };
 

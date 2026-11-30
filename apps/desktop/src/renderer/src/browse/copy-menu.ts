@@ -11,9 +11,9 @@ import {
   type BsonValue,
   type EJsonMode,
   type PathSegment,
-} from '@burrowly/core';
-import { COPY_TEXT_MAX_LENGTH } from '@burrowly/shared';
-import type { MenuItem } from '@burrowly/ui';
+} from '@kwerro/core';
+import { COPY_TEXT_MAX_LENGTH } from '@kwerro/shared';
+import type { MenuItem } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t, type MessageKey } from '../i18n';
 
@@ -79,7 +79,7 @@ export const useCopyNotice = create<{ message: string | null; at: number }>(() =
 /** Puts text on the clipboard through main, and says so. */
 export async function copyText(text: string): Promise<void> {
   try {
-    await window.burrowly.app.copyText({ text });
+    await window.kwerro.app.copyText({ text });
     useCopyNotice.setState({ message: t('copy.done'), at: Date.now() });
   } catch (error: unknown) {
     useCopyNotice.setState({

@@ -3,7 +3,7 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, type Settings } from '@burrowly/shared';
+import { DEFAULT_SETTINGS, type Settings } from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { SettingsStore } from './settings-store';
 

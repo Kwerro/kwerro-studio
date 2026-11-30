@@ -11,7 +11,7 @@ import './prompt.css';
 
 declare global {
   interface Window {
-    burrowlyPrompt: { submit: (password: string) => Promise<unknown> };
+    kwerroPrompt: { submit: (password: string) => Promise<unknown> };
   }
 }
 
@@ -36,7 +36,7 @@ element('prompt').addEventListener('submit', (event) => {
   const password = input.value;
   if (password === '') return;
   input.value = '';
-  void window.burrowlyPrompt.submit(password);
+  void window.kwerroPrompt.submit(password);
 });
 cancel.addEventListener('click', () => window.close());
 document.addEventListener('keydown', (event) => {

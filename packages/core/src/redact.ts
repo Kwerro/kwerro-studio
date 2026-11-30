@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Redaction helpers for logging. Burrowly must never log connection strings,
+ * Redaction helpers for logging. Kwerro must never log connection strings,
  * passwords or document contents; run anything user-supplied through these
  * before it reaches a log line.
  */
@@ -32,7 +32,7 @@ export function redactUris(text: string): string {
 }
 
 /**
- * Removes every credential Burrowly can recognise inside a string: URI
+ * Removes every credential Kwerro can recognise inside a string: URI
  * credentials, AWS access key IDs and AWS session tokens.
  */
 export function redactSecrets(text: string): string {

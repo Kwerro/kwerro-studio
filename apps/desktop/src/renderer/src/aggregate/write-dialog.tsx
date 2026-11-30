@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import type { PipelineWritePreviewResponse } from '@burrowly/shared';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import type { PipelineWritePreviewResponse } from '@kwerro/shared';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import type { CollectionTab } from '../browse/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
@@ -38,7 +38,7 @@ export function PipelineWriteDialog({
 
   const preview = useMutation({
     mutationFn: () =>
-      window.burrowly.edit.pipelinePreview({
+      window.kwerro.edit.pipelinePreview({
         connectionId: tab.connectionId,
         database: tab.database,
         collection,
@@ -50,7 +50,7 @@ export function PipelineWriteDialog({
     mutationFn: (shown: PipelineWritePreviewResponse) => {
       const id = crypto.randomUUID();
       requestId.current = id;
-      return window.burrowly.edit.pipelineRun({
+      return window.kwerro.edit.pipelineRun({
         previewId: shown.previewId,
         requestId: id,
         ...(shown.replaces && { confirmation }),
@@ -76,7 +76,7 @@ export function PipelineWriteDialog({
     const id = requestId.current;
     if (!id) return;
     setStopping(true);
-    void window.burrowly.edit.cancel({ requestId: id }).catch(() => undefined);
+    void window.kwerro.edit.cancel({ requestId: id }).catch(() => undefined);
   };
   const close = () => {
     if (step !== 'running') onClose(run.isSuccess || run.isError);

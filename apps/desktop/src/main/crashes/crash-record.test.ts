@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { crashError, crashProcessOf, crashReason, isCrash } from './crash-record';
 
 describe('crash records', () => {
-  it("names Burrowly's hosts from their service names", () => {
-    expect(crashProcessOf({ type: 'Utility', name: 'Burrowly Shell' })).toBe('shell-host');
-    expect(crashProcessOf({ type: 'Utility', name: 'Burrowly Data' })).toBe('data-host');
+  it("names Kwerro's hosts from their service names", () => {
+    expect(crashProcessOf({ type: 'Utility', name: 'Kwerro Shell' })).toBe('shell-host');
+    expect(crashProcessOf({ type: 'Utility', name: 'Kwerro Data' })).toBe('data-host');
     expect(crashProcessOf({ type: 'Utility', name: 'Network Service' })).toBe('utility');
     expect(crashProcessOf({ type: 'GPU' })).toBe('gpu');
     expect(crashProcessOf({ type: 'Zygote' })).toBe('other');
@@ -31,8 +31,8 @@ describe('crash records', () => {
     });
     error.stack = [
       'TypeError: cannot read "s3cr3t" of {"card":"4111"}',
-      '    at readValue (/Users/someone/Apps/Burrowly.app/Contents/Resources/app.asar/out/main/index.js:120:7)',
-      '    at C:\\Users\\someone\\AppData\\Local\\Programs\\burrowly\\resources\\app.asar\\out\\main\\index.js:9:3',
+      '    at readValue (/Users/someone/Apps/Kwerro Studio.app/Contents/Resources/app.asar/out/main/index.js:120:7)',
+      '    at C:\\Users\\someone\\AppData\\Local\\Programs\\kwerro\\resources\\app.asar\\out\\main\\index.js:9:3',
       '    at async Promise.all (index 0)',
     ].join('\n');
     const kept = crashError(error);

@@ -7,7 +7,7 @@ import {
   SHELL_HISTORY_ENTRY_MAX_LENGTH,
   SHELL_HISTORY_PER_DATABASE,
   type ShellRef,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { ShellHistory } from './shell-history';
 

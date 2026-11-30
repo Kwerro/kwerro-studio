@@ -1,38 +1,38 @@
 # Privacy policy
 
-Burrowly is a desktop app. Your connections, queries, documents and files stay on your
+Kwerro is a desktop app. Your connections, queries, documents and files stay on your
 computer and on the servers you connect to.
 
-## What Burrowly sends
+## What Kwerro sends
 
-**Nothing about you or your data.** Burrowly has no telemetry, no analytics and no usage
+**Nothing about you or your data.** Kwerro has no telemetry, no analytics and no usage
 statistics, and none will be added without a new decision that asks you first.
 
-The only connections Burrowly makes are the ones you ask for:
+The only connections Kwerro makes are the ones you ask for:
 
 - to the MongoDB servers, SSH bastions and identity services (Kerberos, AWS) of your
   connections;
 - to GitHub, to check for a new version, **only if you turn on updates** in Settings. GitHub then
-  sees your IP address and the version of Burrowly you run, as it does for any download. Nothing
+  sees your IP address and the version of Kwerro you run, as it does for any download. Nothing
   else is sent. Updates are off until you turn them on.
 
 ## Crashes
 
-- When part of Burrowly stops unexpectedly, Burrowly can keep a note of it **on your computer**:
+- When part of Kwerro stops unexpectedly, Kwerro can keep a note of it **on your computer**:
   which part stopped, why (Electron's reason, such as `crashed` or `oom`), the time, and the
-  versions of Burrowly, Electron and your operating system. For an error in the app itself it also
-  keeps the error's name and where in Burrowly's code it happened, without its message or any file
+  versions of Kwerro, Electron and your operating system. For an error in the app itself it also
+  keeps the error's name and where in Kwerro's code it happened, without its message or any file
   path.
 - It never keeps documents, queries, connection strings, passwords, messages from servers or the
-  contents of memory. Burrowly does not write crash dumps ("minidumps"): they copy part of a
+  contents of memory. Kwerro does not write crash dumps ("minidumps"): they copy part of a
   program's memory, which can hold any of those.
-- The list is never sent by Burrowly. In Settings → Crashes you can read each entry, delete it,
+- The list is never sent by Kwerro. In Settings → Crashes you can read each entry, delete it,
   delete them all, or stop keeping them. "Report on GitHub" opens a new issue in your browser,
   filled in with that entry, for you to read, change and send yourself, or not.
 
-## What Burrowly keeps on your computer
+## What Kwerro keeps on your computer
 
-In Burrowly's user data folder, readable by your account only:
+In Kwerro's user data folder, readable by your account only:
 
 | File                                                   | What                                                                                                       |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |

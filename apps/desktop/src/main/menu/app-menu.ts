@@ -10,7 +10,7 @@ import {
   type CommandId,
   type MenuName,
   type Platform,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { MENU_TEXT } from './menu-text';
 
 export interface MenuOptions {
@@ -58,7 +58,7 @@ function commandsOf(menu: MenuName, options: MenuOptions): MenuItemConstructorOp
     ]);
 }
 
-/** Burrowly's application menu, laid out as each platform's guidelines ask. */
+/** Kwerro's application menu, laid out as each platform's guidelines ask. */
 export function buildMenuTemplate(options: MenuOptions): MenuItemConstructorOptions[] {
   const mac = options.platform === 'mac';
   const text = MENU_TEXT;

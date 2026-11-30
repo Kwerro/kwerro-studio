@@ -4,12 +4,12 @@ import { z } from 'zod';
 
 /**
  * Connection files, to move saved connections between machines and tools:
- * - `burrowly`: Burrowly's own JSON, every setting (SSH tunnels, folders, colours);
+ * - `kwerro`: Kwerro's own JSON, every setting (SSH tunnels, folders, colours);
  * - `compass`: MongoDB Compass's "Compass Connections" JSON (a connection string per entry);
  * - `uris`: connection strings, one per line, which mongosh and most other clients read.
  * Secrets go in a file only when the user asks, and then in plain text.
  */
-export const connectionFileFormats = ['burrowly', 'compass', 'uris'] as const;
+export const connectionFileFormats = ['kwerro', 'compass', 'uris'] as const;
 export type ConnectionFileFormat = (typeof connectionFileFormats)[number];
 
 /** The largest connection file read, in bytes. */

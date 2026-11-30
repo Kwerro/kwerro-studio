@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { Int32, Long, MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { indexBuilds } from '@burrowly/core';
-import type { IndexChange, IndexSpec } from '@burrowly/shared';
+import { indexBuilds } from '@kwerro/core';
+import type { IndexChange, IndexSpec } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { OpsService } from '../ops/ops-service';
@@ -121,7 +121,7 @@ describe('index changes: create', () => {
       ['email', -1],
     ]);
     const [command] = writesSent();
-    expect(command?.command['comment']).toMatch(/^burrowly-index:/);
+    expect(command?.command['comment']).toMatch(/^kwerro-index:/);
     expect(command?.command['maxTimeMS']).toBe(60 * 60_000);
   });
 

@@ -1,4 +1,4 @@
-# Burrowly: Project Brief for AI-Assisted Development
+# Kwerro: Project Brief for AI-Assisted Development
 
 > **How to use this file:** Give it to your AI coding assistant at the start of the project (paste it into the first message, or save it as `AGENTS.md` / `CLAUDE.md` in the repo root). It is the source of truth for goals, stack, architecture, rules and the build order. Update it as decisions change.
 
@@ -6,9 +6,9 @@
 
 ## 1. Project summary
 
-**Burrowly** is a free, open-source, cross-platform desktop GUI client for MongoDB. It aims to offer the everyday power of commercial tools (browse, query, aggregate, edit, import/export, analyze) with **no artificial restrictions** on basic features.
+**Kwerro Studio** (Kwerro for short) is a free, open-source, cross-platform desktop GUI client for MongoDB. It aims to offer the everyday power of commercial tools (browse, query, aggregate, edit, import/export, analyze) with **no artificial restrictions** on basic features.
 
-- **Tagline:** *Burrowly: a free, open-source GUI for MongoDB.*
+- **Tagline:** *Kwerro Studio: a free, open-source GUI for MongoDB.*
 - **Platforms:** macOS, Windows, Linux, from **one codebase**.
 - **Business model:** open core. All basic features are free forever. A future **Pro** edition may add *enhanced* features only (see section 4).
 - **Audience:** developers, DBAs, analysts and QA engineers who work with MongoDB daily.
@@ -54,7 +54,7 @@ Let the assistant propose current stable versions at scaffold time. Do not hard-
 ### Hard rules for the AI assistant
 1. **Never copy code, assets, icons, text or UI layouts from Studio 3T, Robo 3T, MongoDB Compass, NoSQLBooster, Navicat, DBeaver, TablePlus or any other product.** Features may inspire us. Implementations and visual design must be original.
 2. **Do not use the names "Studio 3T", "Compass", "Robo" or "Mongo"/"MongoDB" as the start of any product name.** Use "for MongoDB" descriptively only.
-3. **Do not use MongoDB's leaf logo or a green-and-brown palette.** Burrowly needs its own visual identity.
+3. **Do not use MongoDB's leaf logo or a green-and-brown palette.** Kwerro needs its own visual identity.
 4. **Dependency licenses must be compatible with GPLv3 and the Pro plan.** Allowed: MIT, BSD, ISC, Apache-2.0, MPL-2.0 (with care), LGPL (dynamic linking only). **Not allowed:** GPLv2-only, AGPL, SSPL, BSL, proprietary or "source-available" licenses. Run `license-checker` (or similar) in CI and fail on disallowed licenses.
 5. Keep a `THIRD_PARTY_NOTICES.md` generated from the dependency tree.
 
@@ -125,7 +125,7 @@ Principle (publish as `FEATURE_POLICY.md` on day one):
 ### Repository layout (pnpm monorepo)
 
 ```
-burrowly/
+kwerro/
 ├─ apps/
 │  └─ desktop/                  # Electron app
 │     ├─ src/main/              # main process (windows, IPC handlers, services)
@@ -191,7 +191,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 
 > Milestone 1 notes:
 > - **Storage.** Profiles live in `connections.json` and secrets in `secrets.json` (encrypted with `safeStorage`) in the app's user data folder. Listing connections reads only which secrets exist, so it never prompts the keychain.
-> - **Linux without a keyring.** Electron falls back to a fixed key there (`basic_text`). Burrowly still saves secrets but shows a warning banner. If encryption is unavailable altogether, secrets are never saved and are asked for when connecting.
+> - **Linux without a keyring.** Electron falls back to a fixed key there (`basic_text`). Kwerro still saves secrets but shows a warning banner. If encryption is unavailable altogether, secrets are never saved and are asked for when connecting.
 > - **Editing.** The form is the single source of truth; the connection-string mode is a view over it. Pasted credentials go to secure storage and are never shown again.
 > - **SSH tunnels.** These use `ssh2` plus a local SOCKS5 proxy (loopback only, random credentials) that the driver dials every server through. That covers replica sets, sharded clusters and `mongodb+srv`, which a single port forward cannot. The `socks` package provides the driver's SOCKS5 support.
 >   - The bastion's host key is pinned on first use, and a changed key must be trusted explicitly.
@@ -260,13 +260,13 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - The AWS access key ID is the `username`. The AWS secret key and the Kerberos password reuse the `password` secret; the session token stays the `awsSessionToken` secret. Nothing new is stored in plain text.
 >   - A connection string cannot say where AWS credentials come from or that Kerberos uses a password. Pasting one with the same mechanism keeps these from the form.
 > - **AWS IAM.** The mongodb 7 driver refuses AWS credentials in the URI, so they go in through `AWS_CREDENTIAL_PROVIDER`.
->   - Burrowly builds the provider per source: the SDK's default chain, `fromIni` for a named profile (so environment keys do not override the chosen profile), or the saved keys.
+>   - Kwerro builds the provider per source: the SDK's default chain, `fromIni` for a named profile (so environment keys do not override the chosen profile), or the saved keys.
 >   - Credentials are looked up once before connecting, so a missing profile or an expired SSO session is reported without contacting the server, and cached for the driver until 5 minutes before they expire.
 >   - The SDK is bundled. Its SSO, STS and sign-in clients are lazy chunks (about 570 KB in `out/main/chunks`).
 > - **Kerberos.** `kerberos` is an optional native module (Node-API, so no Electron rebuild).
 >   - It is loaded only when a GSSAPI connection or the editor needs it. A build or platform where it cannot load still runs; only GSSAPI reports `KERBEROS_UNAVAILABLE`, with a fix for the cause (not in this build, missing system library on Linux, other).
 >   - **Password sign-in is Windows-only.** The module reads a user and password only in its SSPI (Windows) build; on macOS and Linux it ignores them and uses the ticket cache. The editor offers the option only on Windows, and elsewhere a saved password mode gives `KERBEROS_PASSWORD_UNSUPPORTED` instead of signing in as whoever holds the cached ticket.
->   - The driver passes Kerberos library errors through as plain errors with only a GSSAPI message. Burrowly labels them `KERBEROS_FAILED`, only for GSSAPI and only from the connect step.
+>   - The driver passes Kerberos library errors through as plain errors with only a GSSAPI message. Kwerro labels them `KERBEROS_FAILED`, only for GSSAPI and only from the connect step.
 > - **Packaging.** `kerberos` is the only module left outside the Vite bundle.
 >   - `scripts/native-modules.mjs stage` puts it in `apps/desktop/native/<platform>-<arch>/` for each packaged architecture, from the release prebuilds checked against pinned SHA-256 sums, or compiled with node-gyp where there is none (Windows on Arm). electron-builder copies it into the app and unpacks `*.node` from the asar.
 >   - The macOS prebuild is already universal, so the universal build merges cleanly.
@@ -280,7 +280,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Unit tests for the profile model, URI building, the credential providers (with the real SDK against temporary AWS config files), error classification, the module check and the editor model.
 >   - Integration tests against real `mongod` with the real SDK and the real Kerberos library (empty ticket cache): what reaches the server, single credential lookups, every error code, and no secret in details or logs.
 >   - E2E tests: the bundled SDK and the native module inside Electron, and setting up both methods in the editor.
->   - `tools/kerberos-lab`: a Docker realm (MIT KDC) and Kerberos-enabled MongoDB Enterprise for real sign-in by hand, plus an opt-in integration test (`BURROWLY_KERBEROS_LAB=1`). Real sign-in verified on macOS: in development, in the built Electron app, in the packaged arm64 app, and in the universal app's x64 half under Rosetta.
+>   - `tools/kerberos-lab`: a Docker realm (MIT KDC) and Kerberos-enabled MongoDB Enterprise for real sign-in by hand, plus an opt-in integration test (`KWERRO_KERBEROS_LAB=1`). Real sign-in verified on macOS: in development, in the built Electron app, in the packaged arm64 app, and in the universal app's x64 half under Rosetta.
 >   - Checklist for what CI cannot cover: [docs/manual-testing/enterprise-auth.md](docs/manual-testing/enterprise-auth.md).
 > - **Not verified yet:**
 >   - AWS IAM against a real Atlas cluster (checklist A1–A10).
@@ -352,7 +352,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - `browse:find` gains `query` and `recordHistory`; `browse:count` gains `query`.
 >   - New error code `INVALID_QUERY`.
 >   - Handlers now receive the parsed request, so schema defaults apply.
-> - **New UI pieces:** `ContextMenu` and `Popover` in `@burrowly/ui`, built on the Radix package already in use.
+> - **New UI pieces:** `ContextMenu` and `Popover` in `@kwerro/ui`, built on the Radix package already in use.
 > - **Tests.**
 >   - Unit tests for the parser, script grammar, completion, query state, history store, export cells and handlers.
 >   - Integration tests against real `mongod` for every BSON type in filters and exports, sampling, cancellation and time limits, refused queries, that only reads reach the server, and 100,000-document exports with bounded memory.
@@ -440,7 +440,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 >   - Runs allow disk use and stop after 5 minutes. Stop finds the run by its comment with `$currentOp` and ends it with `killOp`. A stopped `$out` leaves its target as it was; a stopped `$merge` keeps what it wrote, and both messages say so.
 >   - The write must be the last stage, at the top level, with its target named as text.
 > - **Export to code.** Our own generators in `packages/core` write the stages that are on as a program for each language's official driver (Node.js, Python, Java, C#), from parsed values so every BSON type is kept. Stages that are off are named by number in a comment, never by content. The connection string is read from `MONGODB_URI`, never written. Copy and Save send the pipeline's text to main, which writes the code again itself and puts it on the clipboard (Electron's, so no renderer permission changed) or in the file picked in main's Save dialog, written as `.partial` and renamed. Symbol, DBPointer and `undefined` values, and (for Node.js) dates outside JavaScript's range, are refused with a message.
-> - **History and saved pipelines.** Kept in `pipelines.json`, apart from `queries.json`, so they do not crowd out queries and an older Burrowly still reads `queries.json`. The same limits apply (50 runs per collection, 1,000 in all, 200 saved per collection). A run is recorded, as the raw text with stages that are off, once its first page is read. History follows "Remember query history", and deleting a connection forgets its pipelines. Opening one never runs it. The query store's logic moved into a generic `TextStore` used by both; the query store's API and file are unchanged.
+> - **History and saved pipelines.** Kept in `pipelines.json`, apart from `queries.json`, so they do not crowd out queries and an older Kwerro still reads `queries.json`. The same limits apply (50 runs per collection, 1,000 in all, 200 saved per collection). A run is recorded, as the raw text with stages that are off, once its first page is read. History follows "Remember query history", and deleting a connection forgets its pipelines. Opening one never runs it. The query store's logic moved into a generic `TextStore` used by both; the query store's API and file are unchanged.
 > - **Logging.** Operation names, error codes, stage, document and output counts, the write operator, and the export language. Never pipeline text, stage bodies, target names, values, server messages, code or file paths.
 > - **New IPC:**
 >   - `aggregate:preview`, `aggregate:run` (optionally recording history), `aggregate:count`, `aggregate:export-code`, `aggregate:history-list`, `aggregate:history-delete`, `aggregate:saved-list`, `aggregate:saved-save` and `aggregate:saved-delete`.
@@ -513,7 +513,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 > - **Aggregate.**
 >   - Script pipelines read only through `aggregateRead`, which now also takes a `Db` for `db.aggregate`.
 >   - A pipeline ending in `$out` or `$merge` must be run on its own, and goes to Milestone 6's write dialog through `edit:pipeline-preview`'s new `script` field. That write path is unchanged: read-only refusal, preview, confirmation, time limit and Stop.
->   - A write run never sends the statement's own `comment`, because the run keeps its `burrowly-pipeline:` comment so that Stop can find it.
+>   - A write run never sends the statement's own `comment`, because the run keeps its `kwerro-pipeline:` comment so that Stop can find it.
 >   - `db.aggregate` writes were refused here; the writes below run them through the same dialog.
 >   - **Different from mongosh:** a `db.aggregate` whose first stage is `$currentOp` runs on `admin`, where the server requires it.
 >   - Stages written as separate arguments (`aggregate({…}, {…})`) are not accepted; the stages go in one array.
@@ -540,7 +540,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   - `db.runCommand` and `db.adminCommand` (on `admin`) take only these commands: `ping`, `hello`, `buildInfo`, `hostInfo`, `connectionStatus`, `serverStatus`, `getParameter`, `listCollections`, `listIndexes`, `collStats`, `dbStats` and `explain`.
 >   - Main checks each command by its name and by every field it holds, with its own rule per field. A command only qualifies as `explain` if it wraps a `find`, `count`, `distinct` or `aggregate` with no stage that writes.
 >   - `"ping"` stands for `{ ping: 1 }`.
->   - Burrowly sets `maxTimeMS` on the commands that take it.
+>   - Kwerro sets `maxTimeMS` on the commands that take it.
 >   - Anything else is refused before anything is sent and pointed to the Shell. Command names outside the allowlist are never logged.
 >   - Autocomplete offers no command names, because the allowlist lives in main.
 > - **Lint guards** (extended, none loosened). In main, outside their one module:
@@ -607,7 +607,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 >   Main checks the name again; a missing or wrong name sends nothing.
 > - **Time limits and Stop.**
 >   - Limits: one-document writes 30 s; writes to many documents, `insertMany` and `bulkWrite` 5 minutes; index builds an hour. A `findOneAnd…`'s own `maxTimeMS` may lower its limit, never raise it.
->   - Each run is tagged `burrowly-script:<id>`. Stop finds it with `$currentOp` and ends it with `killOp`.
+>   - Each run is tagged `kwerro-script:<id>`. Stop finds it with `$currentOp` and ends it with `killOp`.
 >   - The statement's own `comment` is never sent.
 >   - Index builds are sent as a `createIndexes` command written out in the code, because the driver's helper sends no comment. `killOp` aborts the build and leaves no index; this was checked with a failpoint that holds a build.
 >   - A stopped or timed-out write says that what it did before then stays done.
@@ -663,7 +663,7 @@ Script mode (Milestone 4) runs more than `find`. The rules stay the same: every 
 > Left to the Shell (Milestone 7), not Script mode (user and role management then moved on to Milestone 7.5): user and role management (`createUser`, `updateUser`, `dropUser`, `grantRolesToUser`, `createRole` and the like), which handle passwords; replica set and sharding administration (`rs.*`, `sh.*`); `db.getSiblingDB` and `use` across databases; client-side field-level encryption; and anything with JavaScript functions, variables or loops.
 
 ### Milestone 7: Shell ✅ (completed 2026-11-04)
-A Shell tab that runs JavaScript against the connection, as mongosh does, with Burrowly's own evaluator. The research ([docs/research/shell-strategy.md](docs/research/shell-strategy.md)) compared embedding mongosh's packages with a custom evaluator; the decision (§12 #3) was option B: QuickJS in a sandboxed process, every database call proxied to main.
+A Shell tab that runs JavaScript against the connection, as mongosh does, with Kwerro's own evaluator. The research ([docs/research/shell-strategy.md](docs/research/shell-strategy.md)) compared embedding mongosh's packages with a custom evaluator; the decision (§12 #3) was option B: QuickJS in a sandboxed process, every database call proxied to main.
 
 - [x] **The sandbox:** QuickJS (WebAssembly, `quickjs-emscripten-core` 0.32.0 with the asyncify release build, MIT) in a worker thread of an Electron `utilityProcess`, one per shell tab (at most 8). No Node.js, no network, no credentials; 256 MB of memory, 10 minutes per input, Stop from another thread. Main treats the process as untrusted and checks every message with Zod.
 - [x] **The Shell tab:** opened from a database's or connection's context menu or the tab strip; a Monaco input (Enter runs a complete input, Shift+Enter starts a line, Ctrl/Cmd+Enter always runs, Up and Down walk history); output as entries with the tree, table and JSON views; Clear, `cls`, Restart and Stop; history per connection and database in `shell-history.json`, with a picker.
@@ -671,7 +671,7 @@ A Shell tab that runs JavaScript against the connection, as mongosh does, with B
 - [x] **Reads through main:** `db.<coll>`, `getCollection`, `getSiblingDB`, `use`, `show dbs`/`collections`/`users`/`roles`/`profile`; every read of the 6.5 method table with real JavaScript arguments; cursors kept in main (32 per shell) with `next`, `hasNext`, `toArray`, `forEach`, `map`, `itcount` and `it` for 20 more.
 - [x] **Commands:** the shell's command table in main (reads, writes, and everything else refused, on every connection), checked by name and every field; read-only connections run reads only.
 - [x] **Writes** through `WriteService`: every 6.5 write method with real arguments, the deprecated forms, write commands, and `$out`/`$merge` pipelines. Destructive ones ask first (policy A), by name where Script mode asks for it; Cancel stops the input.
-- [x] **Stop and limits:** Stop interrupts busy code and keeps variables, ends the input's server operations with `killOp` (found by the `burrowly-shell:<id>` comment) and closes its cursors. The time limit, the memory cap and a crash do the same.
+- [x] **Stop and limits:** Stop interrupts busy code and keeps variables, ends the input's server operations with `killOp` (found by the `kwerro-shell:<id>` comment) and closes its cursors. The time limit, the memory cap and a crash do the same.
 - [x] **More:** `watch()` (through `WatchService`), sessions and transactions (`startSession`, `withTransaction`), bulk builders, `explain()` in the plan view, `rs`/`sh` read helpers, and `help` on everything.
 - [x] **Editor help:** completion of collections, methods, globals and `show` words; hover help and argument hints; syntax errors marked as you type, from the shell compiling only.
 
@@ -741,25 +741,25 @@ The Shell's user and role commands, left out of Milestone 7 because they handle 
 >   - The prompt window is not verified by hand on Windows and Linux; see the manual checklist.
 
 ### Milestone 8: Data movement ✅ (completed 2026-11-07)
-Import, export, dump and restore, with Burrowly's own readers and writers on the driver. No MongoDB tool is shipped or run, and dumps stay compatible with `mongodump` and `mongorestore` in both directions.
+Import, export, dump and restore, with Kwerro's own readers and writers on the driver. No MongoDB tool is shipped or run, and dumps stay compatible with `mongodump` and `mongorestore` in both directions.
 
 - [x] **The data host:** file work runs in an Electron `utilityProcess`, one per job, with no driver, network or credentials. Main keeps the driver and treats the host as untrusted, checking every message with Zod. Documents cross as BSON bytes in batches of at most 1,000 documents or 4 MiB, under a credit window of 4, so memory does not grow with the file.
 - [x] **Jobs:** exports, imports, checks, dumps and restores run as jobs that outlive a window reload. The UI finds them again through `jobs:list`; quitting cancels them. Progress arrives at most every 250 ms. A host silent for 30 s is killed, counted in timer ticks, so waking from sleep does not look like a stall.
 - [x] **Export:** JSON in three modes (Relaxed; Extended, which keeps every type while staying plain where it can; Canonical), CSV and BSON, the last byte for byte. Fields can be renamed, skipped and reordered for every format. Field order and Int64s above 2^53 are now kept exactly, because exports decode raw BSON in `packages/core`.
 - [x] **Import:** JSON (an array or one document per line), CSV and TSV (UTF-8 or UTF-16 with a mark, delimiter detected), and BSON. A preview shows the first documents as they would be written. CSV columns get types inferred so no value changes, and can be renamed, skipped, reordered and typed. A check reads the whole file and writes nothing. Conflicts on `_id` can stop, skip (the default), replace or merge; replace and merge need the collection's name typed. A report gives counts and up to 20 problems, each with its place in the file.
 - [x] **Dump:** a database or a collection, as a folder or one archive, gzip or not, with indexes, options and views, in forms `mongorestore` reads. The folder must be new, and a stopped or failed dump leaves no files.
-- [x] **Restore:** archives (gzip or not) and folders made by Burrowly or `mongodump`, into a connection, a database or a collection. A preview lists each collection's action (created, added to, replaced, kept), notes on what changes, and what is never restored. Replacing stored data needs the name typed. Replace writes each collection beside the one it replaces and swaps it in with `renameCollection` only once its documents and indexes are in.
+- [x] **Restore:** archives (gzip or not) and folders made by Kwerro or `mongodump`, into a connection, a database or a collection. A preview lists each collection's action (created, added to, replaced, kept), notes on what changes, and what is never restored. Replacing stored data needs the name typed. Replace writes each collection beside the one it replaces and swaps it in with `renameCollection` only once its documents and indexes are in.
 - [x] **Writes:** every import and restore batch goes through `WriteService.writeBatch`, which reads the saved profile again, so turning on read-only stops a run at its next batch with nothing sent. Validation stays on, with a switch to bypass it.
 - [x] **A leak suite** proving no document value, field name, path, file name, collection name or server message reaches the logs, the console or progress events.
 
 > **Notes (2026-11-07):**
 > - **Decisions.**
->   - Dump and restore are Burrowly's own, on the driver, compatible with the tools' folder, gzip and archive forms. Shipping the tools would add Go binaries per platform, and they could not use Burrowly's SOCKS5 tunnels or saved credentials without passing them on.
+>   - Dump and restore are Kwerro's own, on the driver, compatible with the tools' folder, gzip and archive forms. Shipping the tools would add Go binaries per platform, and they could not use Kwerro's SOCKS5 tunnels or saved credentials without passing them on.
 >   - A failure leaves written batches in place. There is no saved resume: the report says to fix the cause and run the file again with Skip.
 >   - A clash on a unique index other than `_id` is a failure, never a skip. The check compares the whole start of the server's message, so a value in the file cannot pass for an `_id` clash.
->   - "Extended" JSON is Burrowly's lossless readable form (approved during planning): Int32 and fractions plain, Int64 always `$numberLong`, whole doubles wrapped, dates as ISO text while in range.
+>   - "Extended" JSON is Kwerro's lossless readable form (approved during planning): Int32 and fractions plain, Int64 always `$numberLong`, whole doubles wrapped, dates as ISO text while in range.
 >   - Undefined and DBPointer cannot be written by the driver, so imports and restores count them as failed.
-> - **New dependencies:** none. The approved `bson` 7.3.3 was not added. A small encoder in `packages/core` (`encodeBsonDocument`) writes BSON from Burrowly's exact value model, keeps deprecated types and refuses what BSON cannot hold. This also avoids a second copy of `bson` beside the one `mongodb` brings.
+> - **New dependencies:** none. The approved `bson` 7.3.3 was not added. A small encoder in `packages/core` (`encodeBsonDocument`) writes BSON from Kwerro's exact value model, keeps deprecated types and refuses what BSON cannot hold. This also avoids a second copy of `bson` beside the one `mongodb` brings.
 > - **New IPC:**
 >   - Channels: `import:choose-file`, `import:inspect`, `import:preview`, `import:run`, `dump:start`, `restore:choose`, `restore:preview`, `restore:run`, `jobs:list`, `jobs:cancel` and `jobs:result`.
 >   - Push event: `jobs:progress`.
@@ -768,14 +768,14 @@ Import, export, dump and restore, with Burrowly's own readers and writers on the
 >   - No change to the CSP or credential handling.
 > - **A logging fix in the IPC layer:** the leak suite found that `createIpcHandler` logged an unexpected error's message, which can quote a path, a document or the server. It now logs the error's name and a code (`ENOENT`-style or an integer) only.
 > - **The host:**
->   - Its environment is exactly `{ BURROWLY_DATA_HOST: '1' }`, and its stdio is ignored. Electron reads an empty `env` as not given, and the child then inherits all of main's environment; a unit test checks this.
+>   - Its environment is exactly `{ KWERRO_DATA_HOST: '1' }`, and its stdio is ignored. Electron reads an empty `env` as not given, and the child then inherits all of main's environment; a unit test checks this.
 >   - ESLint forbids `mongodb` and `net` in `apps/desktop/src/data-host`.
 >   - Faults cross as codes and places, never as text from a file. A batch without credit, out of order, with wrong lengths or too large ends the job.
 >   - Measured on macOS arm64: the host's peak was about 110 to 120 MB exporting 100,000 documents, dumping 200,000, and importing a 203 MB UTF-16 file of 300,000 documents (2.1 s).
 > - **File facts.**
 >   - JSON and BSON depth is limited to 200. A JSON document may be 48 MiB of text, and a CSV row 48 Mi characters; field paths are at most 1,024 characters.
 >   - Inference is stricter than types chosen by hand: zoneless times, codes like `007`, doubles that would lose digits and `NaN` stay text.
->   - Exports to CSV protect against spreadsheet formulas. Importing with "This file is a Burrowly export" takes the apostrophe off again.
+>   - Exports to CSV protect against spreadsheet formulas. Importing with "This file is a Kwerro export" takes the apostrophe off again.
 > - **Dump facts** (worked out from what `mongodump` 100.x writes, probed against `mongorestore`):
 >   - An archive needs an empty section for each view, or `mongorestore` fails. A folder holds only metadata for a view.
 >   - Escaped file names follow the tools, and Windows device names escape a letter. A folder cannot hold names too long for a file or names that differ only by case, so those dumps are refused and an archive is suggested; `mongodump`'s hashed short names are read back but not written.
@@ -784,7 +784,7 @@ Import, export, dump and restore, with Burrowly's own readers and writers on the
 > - **Restore facts.**
 >   - System databases and collections are never written, except a time-series collection's own buckets. What is left out, `oplog.bson` included, is listed in the preview.
 >   - Collection options and index fields pass an allowlist. TTL indexes, JavaScript in validators and views, and options left out are noted before anything runs.
->   - Staging collections are named `burrowly-restore-<job>-<n>`. A failure, a bad checksum, a refused index or a cancel leaves the target as it was and drops the staging. Staging left by a crash is listed and can be removed on the next run.
+>   - Staging collections are named `kwerro-restore-<job>-<n>`. A failure, a bad checksum, a refused index or a cancel leaves the target as it was and drops the staging. Staging left by a crash is listed and can be removed on the next run.
 >   - The server refuses a rename onto a view or a time-series collection (code 48), so those are dropped first, and the preview says so.
 >   - Folders are listed, not followed: links are skipped, and paths are checked again in the host before opening.
 > - **Built differently from the plan:**
@@ -842,7 +842,7 @@ Explain plans, index management, schema analysis, a server tab and a GridFS brow
 >   - Fixtures are recorded from real 7.0.30 and 8.2.6 servers and an 8.2.6 cluster of two shards, without host names, and load as text: as JSON modules they made the type check take minutes.
 > - **Indexes.**
 >   - Specs are typed (`IndexSpecSchema`); their documents are literal text parsed again in main; `checkIndexSpec` refuses what no server builds. Keys go as a Map, so fields keep their order. TTL changes use `collMod` (adding one needs MongoDB 5.1). Index refusals show the server's reason.
->   - On 8.2.6 a build shows in `$currentOp` as the client's waiting command and the server's own build (`IndexBuildsCoordinatorMongod-N`), which copies the command and its comment and reports `progress` and a phase. `indexBuilds` joins them; Stop on Burrowly's own uses its request id, on another client's kills the waiting command after a confirmation.
+>   - On 8.2.6 a build shows in `$currentOp` as the client's waiting command and the server's own build (`IndexBuildsCoordinatorMongod-N`), which copies the command and its comment and reports `progress` and a phase. `indexBuilds` joins them; Stop on Kwerro's own uses its request id, on another client's kills the waiting command after a confirmation.
 > - **Server tab.**
 >   - Status polls by hand or every 2 to 30 s, never while hidden; rates come from two polls of the same server, none across a restart. `process` is the binary's name, so mongos is recognised by its prefix.
 >   - Operations come from `$currentOp` with `allUsers`, falling back to the user's own when refused; killOp reads the operation again and refuses one that ended or changed.
@@ -871,14 +871,14 @@ Explain plans, index management, schema analysis, a server tab and a GridFS brow
 Themes, keyboard shortcuts, a command palette, an accessibility pass, opt-in updates, crash reporting without data, and a release workflow for signed installers, all free (§4). The research and the measurements are in [docs/research/polish-release.md](docs/research/polish-release.md); releasing is described in [docs/releasing.md](docs/releasing.md).
 
 - [x] **Themes (light, dark, system), keyboard shortcuts, command palette:** Settings with the theme through `nativeTheme` for every window; one command list for the keyboard, a menu per platform, the palette and Go to, and a shortcut sheet.
-- [x] **Accessibility pass:** measured WCAG 2.2 AA contrast in both themes, more contrast, forced colours and reduced motion; Burrowly's own checks of every view in E2E; the document table as a keyboard grid; announcements for finished jobs.
-- [x] **Auto-update (opt-in), crash reporting (opt-in only, no data contents):** updates from GitHub Releases, off by default, each download checked against Burrowly's own Ed25519 signature before it may install; crashes kept on the machine without a minidump, sent only by the user.
+- [x] **Accessibility pass:** measured WCAG 2.2 AA contrast in both themes, more contrast, forced colours and reduced motion; Kwerro's own checks of every view in E2E; the document table as a keyboard grid; announcements for finished jobs.
+- [x] **Auto-update (opt-in), crash reporting (opt-in only, no data contents):** updates from GitHub Releases, off by default, each download checked against Kwerro's own Ed25519 signature before it may install; crashes kept on the machine without a minidump, sent only by the user.
 - [x] **Signed and notarized installers for all platforms:** the release workflow signs, notarizes, checks and drafts every installer once the release environment holds the credentials ([docs/releasing.md](docs/releasing.md) lists them); without them it builds unsigned dry runs.
 - [ ] ~~Documentation site and website~~ moved to Milestone 11 by decision on 2026-11-09.
 
 > **Notes (2026-11-10):**
 > - **Decisions** (all approved in the plan, one at a time):
->   - One new dependency, `electron-updater` 6.8.12 (MIT, exact pin; its `v26` line matches electron-builder 26). Burrowly's own accessibility checks instead of axe-core; the website and documentation site wait for Milestone 11.
+>   - One new dependency, `electron-updater` 6.8.12 (MIT, exact pin; its `v26` line matches electron-builder 26). Kwerro's own accessibility checks instead of axe-core; the website and documentation site wait for Milestone 11.
 >   - Updates are off until turned on, never download or install by themselves, never downgrade, and need an Ed25519 signature made in CI over each file's name and SHA-512, on top of electron-updater's hash and the platforms' code signatures. deb and rpm installs are pointed at the release page. Only tagged builds of the release workflow with the key update themselves.
 >   - Crash reporting: Electron's crash reporter is never started, because a minidump copies memory, which can hold documents, passwords and connection strings. A list of crashes is kept on the machine instead (on by default, never sent by the app).
 >   - §12 #5 (telemetry) resolved by [PRIVACY.md](PRIVACY.md). §12 #6: a placeholder icon for test builds. §12 #2: releases are drafted, never published, until the name is cleared.
@@ -887,7 +887,7 @@ Themes, keyboard shortcuts, a command palette, an accessibility pass, opt-in upd
 > - **New dependencies:** `electron-updater` (and `builder-util-runtime`, `js-yaml`, `lazy-val`, `tiny-typed-emitter`, MIT and ISC). No CSP change.
 > - **New IPC:** `settings:get`, `settings:set`, `crashes:list`, `crashes:delete`, `updates:check`, `updates:download`, `updates:install`; push events `app:menu-command` and `updates:status`.
 > - **Themes and contrast.** Measured: light danger, warning and success failed on `hover` (4.24–4.33:1), the accent as text failed (2.70–3.38:1), control edges were 1.09–1.47:1. New tokens `accent-text` and `control-border`; a test checks every pair in light, dark and both with more contrast. Linux high-contrast themes send Chromium no dependable signal.
-> - **Keyboard and menus.** Commands are declared once in `packages/shared/src/app/commands.ts`; menu items show their key without taking it (`registerAccelerator: false`), so editors keep theirs; keys wait while a dialog or menu is open. A test refuses keys given twice or taken by the system, the menu's roles or Monaco. Packaged builds no longer offer Reload or the developer tools. The palette's matcher is Burrowly's own (`fuzzyMatch` in core); its items take the plugin API's new `CommandDescriptor` (API 0.1.1).
+> - **Keyboard and menus.** Commands are declared once in `packages/shared/src/app/commands.ts`; menu items show their key without taking it (`registerAccelerator: false`), so editors keep theirs; keys wait while a dialog or menu is open. A test refuses keys given twice or taken by the system, the menu's roles or Monaco. Packaged builds no longer offer Reload or the developer tools. The palette's matcher is Kwerro's own (`fuzzyMatch` in core); its items take the plugin API's new `CommandDescriptor` (API 0.1.1).
 > - **Accessibility.** The E2E audit (`auditAccessibility`, `focusStopsWithoutRing`) found three problems: tab panels hid their focus ring, the connection editor's tabs had no name, and a hidden Files panel pointed at a missing tab. The document table is a WAI-ARIA grid (Milestone 5's limitation closed).
 > - **Releases.** The universal macOS app is checked in both halves (x64 under Rosetta). Releases carry `SHA256SUMS` signed with GPG, update signatures, an SPDX SBOM, provenance attestations, and Homebrew, Scoop and winget manifests. Installers are not bit-for-bit reproducible.
 > - **Built differently from the plan:**
@@ -918,7 +918,7 @@ Two free features of section 4 that no milestone built yet; added on 2026-11-09 
 > - **New IPC:** `sessions:list`, `sessions:create`, `sessions:open`, `sessions:save`, `sessions:rename`, `sessions:delete`, `compare:start`, `compare:result`, `compare:documents`, `compare:export`; push event `compare:progress`. Additive: the job kind `compare`, the settings `sessions.keep` and `sessions.startup`. New commands: New session, Open session…, Rename session…, Delete session…, Compare collections….
 > - **Sessions facts.** Saved 1 s after typing stops, at most every 5 s while typing, and at once on blur and close; a crash loses about a second. An empty unnamed session is never written; new names take the lowest free number. A damaged file is moved aside and counted. Limits: 200 sessions, 100 tabs, 4 MB a file. Shells restored from a session wait for their connection; server tabs show the same Connect panel as collection tabs.
 > - **Compare facts.**
->   - Burrowly's BSON order (`compareBson` in core) matches the server's for every type tried, numbers compared exactly across Int32, Int64, Double and Decimal128 (NaN lowest), strings by code point (UTF-8 order, not JavaScript's UTF-16 order), binary by length, then subtype, then bytes. Each side is checked against it as it streams: no `_id`, the same `_id` twice or one out of order stops the compare with a message instead of a wrong report.
+>   - Kwerro's BSON order (`compareBson` in core) matches the server's for every type tried, numbers compared exactly across Int32, Int64, Double and Decimal128 (NaN lowest), strings by code point (UTF-8 order, not JavaScript's UTF-16 order), binary by length, then subtype, then bytes. Each side is checked against it as it streams: no `_id`, the same `_id` twice or one out of order stops the compare with a message instead of a wrong report.
 >   - Measured on macOS arm64: 100,000 documents a side (100 changed) in about 0.4 s, heap +10 to +22 MB.
 >   - Stopping kills both cursors on the server by id: after an abort the driver forgets a cursor's id without telling the server.
 >   - Arrays are compared position by position: a moved item shows as changes at each position.
@@ -951,10 +951,10 @@ Added on 2026-11-11 from a visual review of 10.5. Decisions approved on 2026-11-
 - [x] A History button (clock icon) at the left of the filter, opening the same history as the History button below
 - [x] Duplicate tab: right-click a collection or shell tab → Duplicate, named "<name> (duplicate)", kept and restored by sessions
 - [x] Right-click on any field or value in the tree, table and JSON views: Copy value, Copy value as JSON, Copy field, Copy key, Copy path; Copy document; the edit actions with Add field; grouped with dividers
-- [x] Connections: Export… and Import… in the sidebar menu, the command palette and the File menu, as Burrowly JSON (everything but secrets), MongoDB Compass JSON and a list of connection strings; passwords only when "Include passwords" is ticked, with a warning
+- [x] Connections: Export… and Import… in the sidebar menu, the command palette and the File menu, as Kwerro JSON (everything but secrets), MongoDB Compass JSON and a list of connection strings; passwords only when "Include passwords" is ticked, with a warning
 
 > **Notes (2026-11-11):**
-> - **Decisions** (asked before building): the Copy menu's groups as listed above (Copy value as JSON is Extended JSON in the view's mode, not shell syntax); passwords in an export only when ticked, in plain text with a warning (Compass's own choice); three formats, Burrowly, Compass and connection strings, because Studio 3T and NoSQLBooster do not document theirs (their "From URI" import reads the connection-string list); copying through main, since the renderer has no clipboard permission.
+> - **Decisions** (asked before building): the Copy menu's groups as listed above (Copy value as JSON is Extended JSON in the view's mode, not shell syntax); passwords in an export only when ticked, in plain text with a warning (Compass's own choice); three formats, Kwerro, Compass and connection strings, because Studio 3T and NoSQLBooster do not document theirs (their "From URI" import reads the connection-string list); copying through main, since the renderer has no clipboard permission.
 > - **New dependencies:** none. No CSP or credential-storage change.
 > - **New IPC:** `app:copy-text` (text only, at most 16 MiB), `connections:export`, `connections:import` (main shows the Save and Open dialogs). Additive: the session tab field `title`. New commands: Duplicate tab, Import connections…, Export connections….
 > - **Causes of the visual bugs.** The native select arrow sits on the border in Chromium; `Select` now draws its own chevron in the text colour (`.bw-select`) and keeps the system arrow in forced colours. The add-index overlap came from `cn`, which joins classes without merging: `w-full` beat the caller's `w-40`; controls now fill only when no width is given.
@@ -967,7 +967,7 @@ Added on 2026-11-11 from a visual review of 10.5. Decisions approved on 2026-11-
 > - **Known limitations:**
 >   - The JSON view's lines take no keyboard focus, so its menu opens with the mouse only (the tree and table open theirs with Shift+F10).
 >   - Duplicated tabs cannot be renamed yet.
->   - Exports to Compass or connection strings leave out SSH tunnels and AWS keys (the dialog says how many); Burrowly's own format keeps everything but secrets unless asked.
+>   - Exports to Compass or connection strings leave out SSH tunnels and AWS keys (the dialog says how many); Kwerro's own format keeps everything but secrets unless asked.
 >   - Not verified by hand on Windows and Linux, against a real Compass import, nor with screen readers: see [docs/manual-testing/polish-10-6.md](docs/manual-testing/polish-10-6.md).
 
 ### Milestone 11: Documentation site and website
@@ -1032,7 +1032,7 @@ Also plan: Homebrew cask, winget, and Scoop manifests; a GitHub Releases pipelin
 
 **Prompt 1: scaffold**
 
-> Read `BURROWLY_PROJECT_BRIEF.md`. Complete Milestone 0 only. Scaffold the pnpm monorepo with Electron, TypeScript (strict), React and Vite, following the repository layout and Electron hardening rules in the brief. Add ESLint, Prettier and Vitest, a GitHub Actions workflow that builds on macOS, Windows and Linux, and the repo hygiene files (GPL-3.0 LICENSE, CONTRIBUTING, FEATURE_POLICY, SECURITY, CODE_OF_CONDUCT, CLA.md placeholder). Implement one typed IPC round trip validated with Zod as a demonstration. Show me the plan first, then wait for my approval before writing code.
+> Read `KWERRO_PROJECT_BRIEF.md`. Complete Milestone 0 only. Scaffold the pnpm monorepo with Electron, TypeScript (strict), React and Vite, following the repository layout and Electron hardening rules in the brief. Add ESLint, Prettier and Vitest, a GitHub Actions workflow that builds on macOS, Windows and Linux, and the repo hygiene files (GPL-3.0 LICENSE, CONTRIBUTING, FEATURE_POLICY, SECURITY, CODE_OF_CONDUCT, CLA.md placeholder). Implement one typed IPC round trip validated with Zod as a demonstration. Show me the plan first, then wait for my approval before writing code.
 
 **Prompt 2: connections**
 
@@ -1049,7 +1049,7 @@ Continue milestone by milestone.
 ## 12. Open decisions to resolve early
 
 1. **Final license wording and CLA text:** review with an open-source licensing attorney (about one hour).
-2. **Trademark:** run clearance searches for "Burrowly" (IP India, WIPO, USPTO, EUIPO) and register it; secure the domain, GitHub org and package names.
+2. **Trademark:** run clearance searches for "Kwerro" (IP India, WIPO, USPTO, EUIPO) and register it. **Name settled 2026-11-30:** renamed from Burrowly (burrowly.com and github.com/burrowly belong to others) to **Kwerro Studio**, "Kwerro" for short and as the mark; never "Studio" alone, to stay clear of Studio 3T. Secured: kwerro.com, the GitHub organization `Kwerro`, the npm scope `@kwerro`. Registration waits for traction or the Pro edition.
 3. ~~**Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).~~ **Resolved 2026-11-03:** a custom evaluator, QuickJS in a sandboxed utility process with database calls proxied to main (option B of [docs/research/shell-strategy.md](docs/research/shell-strategy.md)). mongosh's packages are Apache-2.0 apart from one PSF-2.0 dependency, but embedding them would have meant running user code in `node:vm` (escapable) and about 2–10 MB of bundle; no mongosh code is used.
 4. **Plugin license policy:** what third-party plugins may do relative to the GPL core.
 5. ~~**Telemetry policy:** default off; if ever added, opt-in and documented.~~ **Resolved 2026-11-09:** no telemetry; update checks only when the user turns them on; crash notes stay on the machine and are sent only by the user. Published as [PRIVACY.md](PRIVACY.md).

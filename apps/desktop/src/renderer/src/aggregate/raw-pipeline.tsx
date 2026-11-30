@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useMemo } from 'react';
-import { parsePipeline } from '@burrowly/core';
-import type { SchemaField } from '@burrowly/shared';
+import { parsePipeline } from '@kwerro/core';
+import type { SchemaField } from '@kwerro/shared';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { t } from '../i18n';
 import type { CompletionSource } from '../query/completion-registry';

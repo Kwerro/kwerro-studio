@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { defaultConnectionForm, type ConnectionProfile } from '@burrowly/shared';
+import { defaultConnectionForm, type ConnectionProfile } from '@kwerro/shared';
 import {
   applicableSecretKinds,
   awsCredentialSource,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { CompareSide, CompareStartRequest, CompareSummary } from '@burrowly/shared';
+import type { CompareSide, CompareStartRequest, CompareSummary } from '@kwerro/shared';
 import { useBrowseUi } from '../browse/store';
 
 /** What the renderer knows of a compare: how to name its sides, and its latest counts. */
@@ -45,7 +45,7 @@ export const useCompareUi = create<CompareUi>()((set) => ({
  * lasts as long as the window): main keeps running them, and their tabs and
  * the sidebar find them again. Names and ids only, never results.
  */
-const KEPT_KEY = 'burrowly.compares';
+const KEPT_KEY = 'kwerro.compares';
 
 function readKept(): CompareMeta[] {
   try {
@@ -82,12 +82,12 @@ let listening = false;
 export function followCompares(): () => void {
   if (listening) return () => undefined;
   listening = true;
-  const stop = window.burrowly.compare.onProgress(setSummary);
+  const stop = window.kwerro.compare.onProgress(setSummary);
   for (const meta of readKept()) {
     useCompareUi.setState((ui) => ({
       compares: { ...ui.compares, [meta.compareId]: { meta, summary: null } },
     }));
-    void window.burrowly.compare
+    void window.kwerro.compare
       .result({ compareId: meta.compareId, offset: 0, limit: 1 })
       .then(({ summary }) => setSummary(summary))
       .catch(() => {
@@ -119,7 +119,7 @@ export async function startCompare(
   labels: { left: string; right: string },
 ): Promise<void> {
   const compareId = crypto.randomUUID();
-  const { jobId } = await window.burrowly.compare.start({ ...request, compareId });
+  const { jobId } = await window.kwerro.compare.start({ ...request, compareId });
   const meta: CompareMeta = { compareId, jobId, ...labels, leftSide: request.left };
   useCompareUi.setState((ui) => ({
     compares: {
@@ -130,7 +130,7 @@ export async function startCompare(
   writeKept();
   showCompare(meta);
   // Progress sent before the compare was known here (a small one may have ended already).
-  void window.burrowly.compare
+  void window.kwerro.compare
     .result({ compareId, offset: 0, limit: 1 })
     .then(({ summary }) => setSummary(summary))
     .catch(() => undefined);

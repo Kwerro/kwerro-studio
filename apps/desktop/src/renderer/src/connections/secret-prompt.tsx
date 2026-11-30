@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { ConnectionAuth, SecretKind, SecretStorageStatus } from '@burrowly/shared';
-import { Button, Checkbox, Field, Input } from '@burrowly/ui';
+import type { ConnectionAuth, SecretKind, SecretStorageStatus } from '@kwerro/shared';
+import { Button, Checkbox, Field, Input } from '@kwerro/ui';
 import { t } from '../i18n';
 import { secretLabel } from './connection-text';
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { fieldOf, type BsonValue, type PathSegment } from '@burrowly/core';
+import { fieldOf, type BsonValue, type PathSegment } from '@kwerro/core';
 
 /** What a row of the tree view stands for: a whole document, a field, or an array item. */
 export type RowLabel =

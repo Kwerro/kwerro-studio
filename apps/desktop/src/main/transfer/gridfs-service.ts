@@ -12,7 +12,7 @@ import {
   decodeGridfsPiece,
   encodeGridfsPiece,
   imageType,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   GRIDFS_PREVIEW_IMAGE_BYTES,
   GRIDFS_PREVIEW_TEXT_BYTES,
@@ -25,7 +25,7 @@ import {
   type GridfsPreviewResponse,
   type GridfsUploadRequest,
   type JobReport,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { ReadOperations } from '../browse/read-operations';
 import type { GridfsTarget, WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
@@ -243,7 +243,7 @@ export class GridfsService {
     const stop = () => {
       host.cancel();
       void writes
-        .killOperations(target.connectionId, `burrowly-gridfs:${job.jobId}`)
+        .killOperations(target.connectionId, `kwerro-gridfs:${job.jobId}`)
         .catch(() => undefined);
     };
     if (job.signal.aborted) stop();

@@ -46,7 +46,7 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
 
 /** The categories' names, as the palette and the shortcut sheet group commands. */
 export const COMMAND_CATEGORY_TITLES = {
-  app: 'Burrowly',
+  app: 'Kwerro',
   session: 'Sessions',
   tabs: 'Tabs',
   view: 'View',

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DARK_EDITOR_THEME, LIGHT_EDITOR_THEME, editorTheme } from './editor-theme';
 
 describe('editorTheme', () => {
-  it("uses Burrowly's themes for light and dark", () => {
+  it("uses Kwerro's themes for light and dark", () => {
     expect(editorTheme({ dark: false, forcedColors: false })).toEqual({
       name: LIGHT_EDITOR_THEME,
       own: true,

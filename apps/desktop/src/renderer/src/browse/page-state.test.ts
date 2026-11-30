@@ -2,7 +2,7 @@
 
 import { emptyPipeline } from '../aggregate/pipeline-state';
 import { describe, expect, it } from 'vitest';
-import { emptyQuery } from '@burrowly/shared';
+import { emptyQuery } from '@kwerro/shared';
 import {
   firstPage,
   hasMoreInWindow,

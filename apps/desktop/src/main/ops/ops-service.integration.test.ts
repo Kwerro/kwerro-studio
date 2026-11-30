@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { CurrentOpsFilter, CurrentOpsResponse } from '@burrowly/shared';
+import type { CurrentOpsFilter, CurrentOpsResponse } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
@@ -131,7 +131,7 @@ describe('current operations', () => {
       expect((await list(ops, { namespace: 'ops.slow', minSeconds: 3600 })).operations).toEqual([]);
       const all = await list(ops);
       expect(all.scope).toBe('all');
-      expect(all.operations.some(({ command }) => command?.includes('burrowly-ops:'))).toBe(false);
+      expect(all.operations.some(({ command }) => command?.includes('kwerro-ops:'))).toBe(false);
     } finally {
       await other.close(true);
       await ended;

@@ -11,17 +11,17 @@ Use a packaged build (`pnpm package:dir`) where possible, since that is what use
 ## Kerberos, with the lab (macOS and Linux)
 
 Set up [tools/kerberos-lab](../../tools/kerberos-lab/README.md), get a ticket with `kinit`, and
-start Burrowly from the same terminal.
+start Kwerro from the same terminal.
 
-| #   | Step                                                                                  | Expected                                                                   |
-| --- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| K1  | New connection: `localhost:27097`, Kerberos (GSSAPI), principal `alice@BURROWLY.LAB`. | No Password choice (macOS and Linux). Test connection reports MongoDB 8.0. |
-| K2  | Save, connect and expand the connection in the sidebar.                               | The `lab` database and `things` collection are listed and open.            |
-| K3  | Run `kdestroy`, disconnect and connect again.                                         | "Kerberos sign-in failed", with a hint to run `kinit`.                     |
-| K4  | `kinit` again, then change the host to `127.0.0.1` and test.                          | "Kerberos sign-in failed"; details say the server is not found.            |
-| K5  | Change the service name to `other` with host `localhost`, and test.                   | "Kerberos sign-in failed".                                                 |
-| K6  | Switch to Connection string mode and back.                                            | Principal and service settings unchanged.                                  |
-| K7  | Read the log in the terminal Burrowly was started from (it logs to stderr).           | No ticket data or passwords; only error codes.                             |
+| #   | Step                                                                                | Expected                                                                   |
+| --- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| K1  | New connection: `localhost:27097`, Kerberos (GSSAPI), principal `alice@KWERRO.LAB`. | No Password choice (macOS and Linux). Test connection reports MongoDB 8.0. |
+| K2  | Save, connect and expand the connection in the sidebar.                             | The `lab` database and `things` collection are listed and open.            |
+| K3  | Run `kdestroy`, disconnect and connect again.                                       | "Kerberos sign-in failed", with a hint to run `kinit`.                     |
+| K4  | `kinit` again, then change the host to `127.0.0.1` and test.                        | "Kerberos sign-in failed"; details say the server is not found.            |
+| K5  | Change the service name to `other` with host `localhost`, and test.                 | "Kerberos sign-in failed".                                                 |
+| K6  | Switch to Connection string mode and back.                                          | Principal and service settings unchanged.                                  |
+| K7  | Read the log in the terminal Kwerro was started from (it logs to stderr).           | No ticket data or passwords; only error codes.                             |
 
 ## Kerberos, other platforms
 
@@ -48,7 +48,7 @@ you can get credentials for.
 | A7  | Default chain on an EC2 instance or ECS task with the mapped role and no other credentials. | Connects using the instance or task role.                          |
 | A8  | A profile name that does not exist.                                                         | "No AWS credentials found", without contacting the server.         |
 | A9  | Leave the secret key unsaved and connect.                                                   | A prompt for the "AWS secret access key"; connects after it.       |
-| A10 | Start Burrowly from a terminal and read its log (stderr) after A1 to A9.                    | No access key IDs, secret keys or session tokens.                  |
+| A10 | Start Kwerro from a terminal and read its log (stderr) after A1 to A9.                      | No access key IDs, secret keys or session tokens.                  |
 
 ## Packaging
 

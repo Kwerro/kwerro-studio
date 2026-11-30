@@ -2,14 +2,9 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { linesToText, parseCanonical, toExtendedJsonText, toJsonLines } from '@burrowly/core';
-import type {
-  CompareEntry,
-  CompareStatus,
-  CompareSummary,
-  FieldChangeEntry,
-} from '@burrowly/shared';
-import { Button, RadioGroup, cn } from '@burrowly/ui';
+import { linesToText, parseCanonical, toExtendedJsonText, toJsonLines } from '@kwerro/core';
+import type { CompareEntry, CompareStatus, CompareSummary, FieldChangeEntry } from '@kwerro/shared';
+import { Button, RadioGroup, cn } from '@kwerro/ui';
 import type { CompareTab } from '../browse/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
@@ -88,7 +83,7 @@ export function CompareTabView({ tab }: { tab: CompareTab }) {
       // Pages hold at most 500; more shown means more pages.
       const pages = [];
       for (let offset = 0; offset < shown; offset += 500) {
-        const next = await window.burrowly.compare.result({
+        const next = await window.kwerro.compare.result({
           compareId: tab.compareId,
           ...(filter !== 'all' && { status: filter }),
           offset,
@@ -134,7 +129,7 @@ export function CompareTabView({ tab }: { tab: CompareTab }) {
             size="sm"
             variant="secondary"
             onClick={() =>
-              void window.burrowly.jobs.cancel({ jobId: entry.meta.jobId }).catch(() => undefined)
+              void window.kwerro.jobs.cancel({ jobId: entry.meta.jobId }).catch(() => undefined)
             }
           >
             {t('compare.stop')}
@@ -297,7 +292,7 @@ function DifferenceList({
 function DifferenceDetail({ compareId, entry }: { compareId: string; entry: CompareEntry }) {
   const documents = useQuery({
     queryKey: ['compare', compareId, 'documents', entry.id],
-    queryFn: () => window.burrowly.compare.documents({ compareId, id: entry.id }),
+    queryFn: () => window.kwerro.compare.documents({ compareId, id: entry.id }),
     staleTime: 0,
   });
   const changes = documents.data?.changes ?? entry.changes;
@@ -375,13 +370,13 @@ function ExportButton({ compareId }: { compareId: string }) {
 
   useEffect(() => {
     if (!jobId) return;
-    return window.burrowly.jobs.onProgress((job) => {
+    return window.kwerro.jobs.onProgress((job) => {
       if (job.jobId !== jobId) return;
       if (job.state === 'running' || job.state === 'cancelling') {
         setState({ kind: 'running', jobId, read: job.documents });
         return;
       }
-      void window.burrowly.jobs
+      void window.kwerro.jobs
         .result({ jobId })
         .then(({ job: ended, report }) =>
           setState(
@@ -410,7 +405,7 @@ function ExportButton({ compareId }: { compareId: string }) {
           size="sm"
           variant="secondary"
           onClick={() =>
-            void window.burrowly.jobs.cancel({ jobId: state.jobId }).catch(() => undefined)
+            void window.kwerro.jobs.cancel({ jobId: state.jobId }).catch(() => undefined)
           }
         >
           {t('compare.exportStop')}
@@ -420,7 +415,7 @@ function ExportButton({ compareId }: { compareId: string }) {
           size="sm"
           variant="secondary"
           onClick={() =>
-            void window.burrowly.compare
+            void window.kwerro.compare
               .export({ compareId })
               .then(({ jobId: started }) => {
                 if (started) setState({ kind: 'running', jobId: started, read: 0 });

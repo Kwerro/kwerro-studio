@@ -7,7 +7,7 @@ import {
   type ConnectionStatus,
   type DatabaseInfo,
   type StoredConnection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { buildFolderTree } from '../connections/folders';
 import {
   filterTree,

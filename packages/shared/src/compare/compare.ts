@@ -82,7 +82,7 @@ export const emptyCompareCounts: CompareCounts = {
 /**
  * Why a compare stopped: an IPC error code (`NOT_CONNECTED`, `INVALID_QUERY`,
  * `TIMEOUT`, …) or one of compare's own: a document without `_id`, the same
- * `_id` twice on one side, or a side not in the order Burrowly expects.
+ * `_id` twice on one side, or a side not in the order Kwerro expects.
  */
 export const compareOwnErrors = ['NO_ID', 'DUPLICATE_ID', 'OUT_OF_ORDER'] as const;
 

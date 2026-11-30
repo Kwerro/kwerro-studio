@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Document } from 'mongodb';
-import { mentionsWriteStage, stageOperator, writeTarget } from '@burrowly/core';
-import {
-  CollectionNameSchema,
-  DatabaseNameSchema,
-  type PipelineWriteStage,
-} from '@burrowly/shared';
+import { mentionsWriteStage, stageOperator, writeTarget } from '@kwerro/core';
+import { CollectionNameSchema, DatabaseNameSchema, type PipelineWriteStage } from '@kwerro/shared';
 import { driverStages, pipelineStages } from '../aggregate/read-pipeline';
 import { UserFacingError } from '../ipc/user-facing-error';
 

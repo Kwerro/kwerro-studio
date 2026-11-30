@@ -7,7 +7,7 @@ import type {
   ConnectionStatus,
   KerberosUnavailableReason,
   SecretKind,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /** What went wrong and what to do about it, for each error code. */

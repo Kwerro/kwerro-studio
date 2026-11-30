@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Button, Field, Input } from '@burrowly/ui';
+import { Button, Field, Input } from '@kwerro/ui';
 import { t } from '../../i18n';
 import { errorText } from './error-text';
 import type { SectionProps } from './fields';

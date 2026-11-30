@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# A Kerberos realm (BURROWLY.LAB) and a Kerberos-enabled MongoDB Enterprise
+# A Kerberos realm (KWERRO.LAB) and a Kerberos-enabled MongoDB Enterprise
 # server, for testing GSSAPI sign-in by hand. Not used by CI. See README.md.
 #
 # MongoDB Enterprise is MongoDB's software, pulled from Docker Hub at run time
-# for development use under MongoDB's terms. Burrowly does not ship it.
+# for development use under MongoDB's terms. Kwerro does not ship it.
 
-name: burrowly-kerberos-lab
+name: kwerro-kerberos-lab
 
 services:
   kdc:

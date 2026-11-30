@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { ConnectionProfile } from '@burrowly/shared';
+import type { ConnectionProfile } from '@kwerro/shared';
 import {
   freeConnectionName,
   readConnectionFile,
@@ -31,7 +31,7 @@ const profile = (change: Partial<ConnectionProfile> = {}): ConnectionProfile => 
     replicaSet: 'rs0',
     auth: { mechanism: 'SCRAM-SHA-256', username: 'ann', authSource: 'admin' },
     tls: { mode: 'on', allowInvalidCertificates: false, allowInvalidHostnames: false },
-    options: [{ key: 'appName', value: 'burrowly' }],
+    options: [{ key: 'appName', value: 'kwerro' }],
   },
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-02T00:00:00.000Z',
@@ -53,7 +53,7 @@ const tunnelled: ExportedConnection = {
 
 describe('writeConnectionFile', () => {
   it('writes no secret unless asked, in any format', () => {
-    for (const format of ['burrowly', 'compass', 'uris'] as const) {
+    for (const format of ['kwerro', 'compass', 'uris'] as const) {
       const { text } = writeConnectionFile([withSecret], format, { includeSecrets: false, now });
       expect(text).not.toContain('p@ss');
       expect(text).not.toContain('p%40ss');
@@ -62,8 +62,8 @@ describe('writeConnectionFile', () => {
   });
 
   it('writes the secrets a profile uses when asked, never stale ones', () => {
-    const burrowly = writeConnectionFile([withSecret], 'burrowly', { includeSecrets: true, now });
-    expect(parse(burrowly.text).connections[0]?.['secrets']).toEqual({ password: 'p@ss:w/rd' });
+    const kwerro = writeConnectionFile([withSecret], 'kwerro', { includeSecrets: true, now });
+    expect(parse(kwerro.text).connections[0]?.['secrets']).toEqual({ password: 'p@ss:w/rd' });
     const uris = writeConnectionFile([withSecret], 'uris', { includeSecrets: true, now });
     expect(uris.text).toContain('ann:p%40ss%3Aw%2Frd@');
   });
@@ -87,20 +87,20 @@ describe('writeConnectionFile', () => {
       lastUsed: { $date: { $numberLong: String(Date.parse('2026-11-02T00:00:00.000Z')) } },
     });
     expect(lossy).toBe(1);
-    expect(writeConnectionFile([tunnelled], 'burrowly', { includeSecrets: false, now }).lossy).toBe(
+    expect(writeConnectionFile([tunnelled], 'kwerro', { includeSecrets: false, now }).lossy).toBe(
       0,
     );
   });
 });
 
 describe('readConnectionFile', () => {
-  it('reads back a Burrowly file whole: folders, colours, tunnels and secrets', () => {
-    const { text } = writeConnectionFile([withSecret, tunnelled], 'burrowly', {
+  it('reads back a Kwerro file whole: folders, colours, tunnels and secrets', () => {
+    const { text } = writeConnectionFile([withSecret, tunnelled], 'kwerro', {
       includeSecrets: true,
       now,
     });
     const read = readConnectionFile(text);
-    expect(read.format).toBe('burrowly');
+    expect(read.format).toBe('kwerro');
     expect(read.skipped).toEqual([]);
     expect(read.entries[0]).toEqual({
       draft: {
@@ -115,6 +115,16 @@ describe('readConnectionFile', () => {
       secrets: { password: 'p@ss:w/rd' },
     });
     expect(read.entries[1]?.draft.ssh).toEqual(tunnelled.profile.ssh);
+  });
+
+  it('reads a file exported before the rename from Burrowly', () => {
+    const { text } = writeConnectionFile([withSecret], 'kwerro', { includeSecrets: true, now });
+    const file = JSON.parse(text) as { type: string };
+    file.type = 'Burrowly Connections';
+    const read = readConnectionFile(JSON.stringify(file));
+    expect(read.format).toBe('kwerro');
+    expect(read.skipped).toEqual([]);
+    expect(read.entries[0]?.draft.name).toBe('Prod');
   });
 
   it('reads a Compass file, with the password in its connection string', () => {
@@ -183,7 +193,7 @@ describe('readConnectionFile', () => {
     expect(readConnectionFile('{"type":').skipped).toEqual([{ entry: 'file', problem: 'invalid' }]);
     const read = readConnectionFile(
       JSON.stringify({
-        type: 'Burrowly Connections',
+        type: 'Kwerro Connections',
         version: 1,
         connections: [{ name: 'Bad', connection: { scheme: 'http' } }, 'x'],
       }),

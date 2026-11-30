@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { WATCH_MAX_EVENTS } from '@burrowly/shared';
+import { WATCH_MAX_EVENTS } from '@kwerro/shared';
 import { applyBatch, type WatchStream } from './watch-streams';
 
 const stream = (overrides: Partial<WatchStream> = {}): WatchStream => ({

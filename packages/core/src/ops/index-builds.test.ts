@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { Operation } from '@burrowly/shared';
+import type { Operation } from '@kwerro/shared';
 import { indexBuildPhase, indexBuilds } from './index-builds';
 
 const COMMAND =
-  '{"createIndexes":"big","indexes":[{"key":{"a":{"$numberInt":"1"}},"name":"a_s"}],"comment":"burrowly-index:7d2e"}';
+  '{"createIndexes":"big","indexes":[{"key":{"a":{"$numberInt":"1"}},"name":"a_s"}],"comment":"kwerro-index:7d2e"}';
 
 /** The two operations of one build, as 8.2.6 shows them. */
 const waiting: Operation = {
@@ -18,7 +18,7 @@ const waiting: Operation = {
   client: '127.0.0.1:5000',
   users: [],
   mine: true,
-  burrowly: true,
+  kwerro: true,
   internal: false,
   commandName: 'createIndexes',
   command: COMMAND,
@@ -61,7 +61,7 @@ describe('indexBuilds', () => {
   });
 
   it('keeps a build started elsewhere, and one whose client has gone', () => {
-    const elsewhere = { ...waiting, command: COMMAND.replace('burrowly-index:7d2e', 'theirs') };
+    const elsewhere = { ...waiting, command: COMMAND.replace('kwerro-index:7d2e', 'theirs') };
     const [build] = indexBuilds([elsewhere]);
     expect(build).toMatchObject({ names: ['a_s'] });
     expect(build?.requestId).toBeUndefined();

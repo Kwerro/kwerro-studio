@@ -11,7 +11,7 @@ import {
   type ConnectionAuth,
   type ConnectionSecrets,
   type TestConnectionResult,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService, type ConnectionServiceOptions } from './connection-service';
 import { makeLogger } from './test-helpers';
 import { startMongod } from '../test-mongod';
@@ -148,14 +148,14 @@ describe('AWS IAM (integration)', () => {
 });
 
 describe('Kerberos (integration)', () => {
-  const PRINCIPAL = 'alice@BURROWLY.TEST';
+  const PRINCIPAL = 'alice@KWERRO.TEST';
   const PASSWORD = 'kerberos-principal-password';
   const savedCache = process.env['KRB5CCNAME'];
   let dir: string;
 
   beforeAll(() => {
     // An empty credentials cache, so the result never depends on who runs the tests.
-    dir = mkdtempSync(join(tmpdir(), 'burrowly-krb5-'));
+    dir = mkdtempSync(join(tmpdir(), 'kwerro-krb5-'));
     process.env['KRB5CCNAME'] = `FILE:${join(dir, 'ccache')}`;
   });
   afterAll(() => {
@@ -244,10 +244,10 @@ describe('Kerberos (integration)', () => {
 
 /*
  * A real Kerberos sign-in against tools/kerberos-lab. Runs only when asked:
- * start the lab, get a ticket with `kinit alice@BURROWLY.LAB` (KRB5_CONFIG
- * pointing at the lab's krb5.conf), then run with BURROWLY_KERBEROS_LAB=1.
+ * start the lab, get a ticket with `kinit alice@KWERRO.LAB` (KRB5_CONFIG
+ * pointing at the lab's krb5.conf), then run with KWERRO_KERBEROS_LAB=1.
  */
-describe.skipIf(!process.env['BURROWLY_KERBEROS_LAB'])('Kerberos lab (manual)', () => {
+describe.skipIf(!process.env['KWERRO_KERBEROS_LAB'])('Kerberos lab (manual)', () => {
   it('signs in with the ticket from kinit', async () => {
     const { service, logger } = makeService({ timeoutMs: 10_000 });
     const result = await service.test({
@@ -263,7 +263,7 @@ describe.skipIf(!process.env['BURROWLY_KERBEROS_LAB'])('Kerberos lab (manual)', 
           ...defaultConnectionForm(),
           // The lab's service principal is mongodb/localhost: connect by that name.
           hosts: [{ host: 'localhost', port: 27097 }],
-          auth: { mechanism: 'GSSAPI', username: 'alice@BURROWLY.LAB' },
+          auth: { mechanism: 'GSSAPI', username: 'alice@KWERRO.LAB' },
         },
       },
       secrets: {},

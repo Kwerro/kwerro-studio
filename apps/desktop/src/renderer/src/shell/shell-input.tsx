@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@burrowly/ui';
+import { cn } from '@kwerro/ui';
 import { loadMonaco } from '../query/monaco-loader';
 import { isInputComplete } from './input-complete';
 import { registerShellModel } from './shell-editor-providers';
@@ -106,13 +106,13 @@ export function ShellInput({
         editor.revealPosition(end);
       };
       const setText = (text: string) => {
-        editor.executeEdits('burrowly', [{ range: model.getFullModelRange(), text }]);
+        editor.executeEdits('kwerro', [{ range: model.getFullModelRange(), text }]);
         editor.pushUndoStop();
         toEnd();
       };
       // addAction, not addCommand: commands are global and would run in the last editor made.
       editor.addAction({
-        id: 'burrowly.shell.run',
+        id: 'kwerro.shell.run',
         label: 'Run input',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         run: () => latest.current.onRun(model.getValue()),
@@ -129,7 +129,7 @@ export function ShellInput({
       // at once; its widget is marked visible only later), and the input's otherwise.
       const quiet = 'editorTextFocus && !suggestWidgetVisible';
       editor.addAction({
-        id: 'burrowly.shell.enter',
+        id: 'kwerro.shell.enter',
         label: 'Run a complete input, or start a line',
         keybindings: [monaco.KeyCode.Enter],
         keybindingContext: quiet,
@@ -162,14 +162,14 @@ export function ShellInput({
         setText(text);
       };
       editor.addAction({
-        id: 'burrowly.shell.older',
+        id: 'kwerro.shell.older',
         label: 'Older input',
         keybindings: [monaco.KeyCode.UpArrow],
         keybindingContext: `${quiet} && !parameterHintsVisible`,
         run: () => walk('older'),
       });
       editor.addAction({
-        id: 'burrowly.shell.newer',
+        id: 'kwerro.shell.newer',
         label: 'Newer input',
         keybindings: [monaco.KeyCode.DownArrow],
         keybindingContext: `${quiet} && !parameterHintsVisible`,
@@ -179,12 +179,12 @@ export function ShellInput({
       let check: ReturnType<typeof setTimeout> | undefined;
       const mark = (error?: { name: string; message: string; line?: number; column?: number }) => {
         if (!error?.line) {
-          monaco.editor.setModelMarkers(model, 'burrowly-shell', []);
+          monaco.editor.setModelMarkers(model, 'kwerro-shell', []);
           return;
         }
         const line = Math.min(error.line, model.getLineCount());
         const column = Math.min(error.column ?? 1, model.getLineMaxColumn(line));
-        monaco.editor.setModelMarkers(model, 'burrowly-shell', [
+        monaco.editor.setModelMarkers(model, 'kwerro-shell', [
           {
             severity: monaco.MarkerSeverity.Error,
             message: `${error.name}: ${error.message}`,
@@ -203,7 +203,7 @@ export function ShellInput({
           const id = latest.current.shellId;
           // An input still open (an unclosed bracket or string) is being typed, not wrong.
           if (!id || code.trim() === '' || !isInputComplete(code)) return;
-          void window.burrowly.shell
+          void window.kwerro.shell
             .globals({ shellId: id, code })
             .then(({ syntaxError }) => {
               if (!model.isDisposed() && model.getValue() === code) mark(syntaxError);
@@ -249,7 +249,7 @@ export function ShellInput({
     if (!current || !model) return;
     if (value === emitted.current || model.getValue() === value) return;
     emitted.current = null;
-    current.editor.executeEdits('burrowly', [{ range: model.getFullModelRange(), text: value }]);
+    current.editor.executeEdits('kwerro', [{ range: model.getFullModelRange(), text: value }]);
     current.editor.pushUndoStop();
     current.editor.setPosition(model.getFullModelRange().getEndPosition());
   }, [value, ready]);

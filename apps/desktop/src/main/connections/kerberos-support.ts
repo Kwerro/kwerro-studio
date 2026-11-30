@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { createRequire } from 'node:module';
-import type { AuthSupport, KerberosUnavailableReason } from '@burrowly/shared';
+import type { AuthSupport, KerberosUnavailableReason } from '@kwerro/shared';
 
 /** Loads the native `kerberos` module; tests pass one that fails. */
 export type KerberosLoader = () => unknown;

@@ -4,7 +4,7 @@ import { MAX_RELAXED_DATE_MS, MAX_SAFE, type EJsonMode } from './json-lines';
 import type { BsonValue } from './value';
 
 /**
- * The modes a file can be written in. `extended` is Burrowly's own lossless
+ * The modes a file can be written in. `extended` is Kwerro's own lossless
  * form of the standard: as readable as it can be while every value still
  * reads back as the same type. Int32s and fractions are plain numbers,
  * recent dates are ISO text, and everything else keeps its wrapper.

@@ -8,8 +8,8 @@ import {
   type EJsonMode,
   type JsonLine,
   type PathSegment,
-} from '@burrowly/core';
-import { ContextMenu, cn, type MenuItem } from '@burrowly/ui';
+} from '@kwerro/core';
+import { ContextMenu, cn, type MenuItem } from '@kwerro/ui';
 import { t } from '../i18n';
 import { CopyDocumentButton } from './copy-document-button';
 import { copyMenu, menuGroups } from './copy-menu';

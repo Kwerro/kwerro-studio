@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Document, MongoClient } from 'mongodb';
-import type { BsonDocument } from '@burrowly/core';
+import type { BsonDocument } from '@kwerro/core';
 import {
   RESTORE_STAGING_PATTERN,
   SYSTEM_COLLECTION_PREFIX,
   SYSTEM_DATABASES,
   type CollectionType,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode } from '../browse/browse-errors';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { toDriverValue } from '../query/to-driver';

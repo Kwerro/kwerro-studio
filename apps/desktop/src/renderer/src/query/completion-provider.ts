@@ -10,7 +10,7 @@ import {
   type CompletionSpot,
   type PipelineCompletionSpot,
   type StageCompletionSpot,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import type * as MonacoApi from 'monaco-editor/editor/editor.api';
 import { t } from '../i18n';
 import {

@@ -29,7 +29,7 @@ import {
   type ExportProgress,
   type JobInfo,
   type ExportRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger, useTempDir } from '../connections/test-helpers';

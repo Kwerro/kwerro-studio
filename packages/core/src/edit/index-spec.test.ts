@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { IndexSpec } from '@burrowly/shared';
+import type { IndexSpec } from '@kwerro/shared';
 import { checkIndexSpec, defaultIndexName, indexKeyValue, indexScriptText } from './index-spec';
 
 const problems = (spec: IndexSpec) => checkIndexSpec(spec).map(({ problem }) => problem);

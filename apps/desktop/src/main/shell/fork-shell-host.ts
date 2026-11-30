@@ -13,8 +13,8 @@ import type { ShellChild } from './shell-process';
  */
 export function forkShellHost(): ShellChild {
   const child = utilityProcess.fork(join(__dirname, 'shell-host.js'), [], {
-    serviceName: 'Burrowly Shell',
-    env: { BURROWLY_SHELL_HOST: '1' },
+    serviceName: 'Kwerro Shell',
+    env: { KWERRO_SHELL_HOST: '1' },
     stdio: 'ignore',
   });
   return {

@@ -1,8 +1,8 @@
 {
-  "name": "@burrowly/plugin-api",
+  "name": "@kwerro/plugin-api",
   "version": "0.0.0",
   "private": true,
-  "description": "Public, versioned plugin interfaces for Burrowly.",
+  "description": "Public, versioned plugin interfaces for Kwerro.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {

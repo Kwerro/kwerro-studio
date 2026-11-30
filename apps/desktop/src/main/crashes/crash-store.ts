@@ -7,7 +7,7 @@ import {
   CrashEntrySchema,
   type CrashDeleteRequest,
   type CrashEntry,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { quarantineFile, readJsonFile, writeJsonFileAtomic } from '../connections/json-file';
 import type { Logger } from '../logger';
 

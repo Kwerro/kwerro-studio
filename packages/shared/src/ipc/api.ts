@@ -223,12 +223,12 @@ import type {
 
 /**
  * The narrow API the preload script exposes to the renderer as
- * `window.burrowly`. It deliberately offers named, typed functions rather
+ * `window.kwerro`. It deliberately offers named, typed functions rather
  * than a generic `invoke`, so the renderer can only reach channels we chose
  * to expose. Rejects with an `Error` carrying a user-safe message when the main
  * process refuses a call (`contextBridge` keeps only the message, not the class).
  */
-export interface BurrowlyApi {
+export interface KwerroApi {
   app: {
     getInfo(): Promise<AppInfo>;
     /** Puts text on the clipboard (main writes it). */
@@ -535,5 +535,5 @@ export interface BurrowlyApi {
   };
 }
 
-/** The key under which the preload script exposes `BurrowlyApi`. */
-export const BURROWLY_API_KEY = 'burrowly';
+/** The key under which the preload script exposes `KwerroApi`. */
+export const KWERRO_API_KEY = 'kwerro';

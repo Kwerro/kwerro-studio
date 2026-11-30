@@ -20,14 +20,14 @@ import {
   readDumpFileName,
   type ArchiveEvent,
   type BsonDocument,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { Binary, Decimal128, Double, Long, MongoClient, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startMongod } from '../test-mongod';
 
 /*
- * Burrowly's dump formats against MongoDB's own tools, in both directions.
+ * Kwerro's dump formats against MongoDB's own tools, in both directions.
  * The tools are only ever a test's counterpart: CI installs them, and they
  * are not shipped. On a machine without them these tests are skipped.
  */
@@ -91,10 +91,10 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
       .filter((name) => !name.startsWith('system.'))
       .sort();
 
-  /** Writes a dump of `names`, as Burrowly will, and returns its parts. */
+  /** Writes a dump of `names`, as Kwerro will, and returns its parts. */
   async function writeArchive(names: string[]): Promise<Buffer> {
     const writer = new ArchiveWriter();
-    const parts = [writer.start('8.2.6', 'burrowly-test')];
+    const parts = [writer.start('8.2.6', 'kwerro-test')];
     for (const name of names) {
       const indexes = await source.collection(name).indexes();
       parts.push(
@@ -114,7 +114,7 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
     const folder = join(root, encodeDumpName(SOURCE));
     await mkdir(folder, { recursive: true });
     const pack = (data: Uint8Array | string) => (gzip ? gzipSync(data) : data);
-    await writeFile(join(root, 'prelude.json'), dumpPreludeText('8.2.6', 'burrowly-test'));
+    await writeFile(join(root, 'prelude.json'), dumpPreludeText('8.2.6', 'kwerro-test'));
     for (const name of names) {
       const files = dumpFileNames(name, gzip);
       const indexes = await source.collection(name).indexes();
@@ -150,7 +150,7 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
   }
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'burrowly-dump-'));
+    directory = await mkdtemp(join(tmpdir(), 'kwerro-dump-'));
     mongod = await startMongod();
     uri = mongod.getUri();
     client = await MongoClient.connect(uri);
@@ -189,7 +189,7 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
   const ALL = ['types', 'many', 'other', 'empty', ...WEIRD_NAMES];
   const restoreInto = (target: string) => [`--nsFrom=${SOURCE}.*`, `--nsTo=${target}.*`];
 
-  describe('mongorestore reads what Burrowly writes', () => {
+  describe('mongorestore reads what Kwerro writes', () => {
     it('as an archive', async () => {
       const file = join(directory, 'own.archive');
       await writeFile(file, await writeArchive(ALL));
@@ -218,7 +218,7 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
       await expectRestored(client.db('fromDirGz'), ALL);
     });
 
-    it('and refuses it once a byte changes, as Burrowly does', async () => {
+    it('and refuses it once a byte changes, as Kwerro does', async () => {
       const bytes = await writeArchive(['types']);
       // Still a valid document, so only the checksum can tell: é becomes è.
       const bad = Buffer.from(bytes);
@@ -232,7 +232,7 @@ describe.skipIf(!hasTools)('dumps and MongoDB’s tools', () => {
     });
   });
 
-  describe('Burrowly reads what mongodump writes', () => {
+  describe('Kwerro reads what mongodump writes', () => {
     const archiveDocuments = (events: ArchiveEvent[]) => {
       const collections = new Map<string, Uint8Array[]>();
       for (const event of events) {

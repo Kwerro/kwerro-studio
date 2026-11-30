@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { leafText, parseCanonical } from '@burrowly/core';
+import { leafText, parseCanonical } from '@kwerro/core';
 import {
   schemaSampleSizes,
   type FieldStats,
   type SchemaAnalysisResponse,
   type SchemaSampleSize,
-} from '@burrowly/shared';
-import { Button, Checkbox, Select, cn } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Checkbox, Select, cn } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -68,7 +68,7 @@ export function SchemaPanel({ tab }: { tab: CollectionTab }) {
     queryKey: key,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.query.analyzeSchema({
+        window.kwerro.query.analyzeSchema({
           requestId,
           connectionId: tab.connectionId,
           database: tab.database,

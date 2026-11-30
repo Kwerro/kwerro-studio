@@ -15,7 +15,7 @@ import {
   Timestamp,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { MAX_SCHEMA_FIELDS } from '@burrowly/shared';
+import { MAX_SCHEMA_FIELDS } from '@kwerro/shared';
 import { SchemaCollector, fieldType } from './schema-sampler';
 
 describe('fieldType', () => {

@@ -2,14 +2,8 @@
 
 import { useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  leafText,
-  toJsonLines,
-  type BsonValue,
-  type EJsonMode,
-  type JsonLine,
-} from '@burrowly/core';
-import { Button, cn } from '@burrowly/ui';
+import { leafText, toJsonLines, type BsonValue, type EJsonMode, type JsonLine } from '@kwerro/core';
+import { Button, cn } from '@kwerro/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { JsonView } from '../browse/json-view';
 import { tokenClasses } from '../browse/json-tokens';

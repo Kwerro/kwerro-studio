@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { contextBridge, ipcRenderer } from 'electron';
-import type { IpcChannel } from '@burrowly/shared';
+import type { IpcChannel } from '@kwerro/shared';
 
 /*
  * The preload of the password prompt, a window of its own so that a password
@@ -11,6 +11,6 @@ import type { IpcChannel } from '@burrowly/shared';
 
 const ANSWER: IpcChannel = 'shell-password:answer';
 
-contextBridge.exposeInMainWorld('burrowlyPrompt', {
+contextBridge.exposeInMainWorld('kwerroPrompt', {
   submit: (password: string): Promise<unknown> => ipcRenderer.invoke(ANSWER, { password }),
 });

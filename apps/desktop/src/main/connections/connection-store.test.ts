@@ -3,7 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { defaultConnectionForm, type ConnectionDraft } from '@burrowly/shared';
+import { defaultConnectionForm, type ConnectionDraft } from '@kwerro/shared';
 import { ConnectionStore } from './connection-store';
 import { SecretStore } from './secret-store';
 import { fakeSafeStorage, makeLogger, useTempDir } from './test-helpers';

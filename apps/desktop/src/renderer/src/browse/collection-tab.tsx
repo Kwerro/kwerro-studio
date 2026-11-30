@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fieldOf, inlineLiteralText, type BsonValue } from '@burrowly/core';
-import { pageSizes, type ExplainVerbosity, type Sort } from '@burrowly/shared';
+import { fieldOf, inlineLiteralText, type BsonValue } from '@kwerro/core';
+import { pageSizes, type ExplainVerbosity, type Sort } from '@kwerro/shared';
 import {
   Button,
   ConfirmDialog,
@@ -14,14 +14,14 @@ import {
   TabsTrigger,
   Menu,
   cn,
-} from '@burrowly/ui';
+} from '@kwerro/ui';
 import { NotConnected } from '../connections/not-connected';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionState } from '../connections/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
-import { schemaOfDocuments } from '@burrowly/core';
+import { schemaOfDocuments } from '@kwerro/core';
 import { PipelinePanel } from '../aggregate/pipeline-panel';
 import { QueryBar } from '../query/query-bar';
 import { schemaQueryOptions, useSchema } from '../query/schema-queries';
@@ -318,7 +318,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const undo = async (undoId: string) => {
     setWriteError(null);
     try {
-      const { outcome } = await window.burrowly.edit.undo({ undoId });
+      const { outcome } = await window.kwerro.edit.undo({ undoId });
       notify(UNDO_OUTCOMES[outcome]);
       // Undo may touch another collection of the connection; refresh them all.
       void queryClient.invalidateQueries({ queryKey: browseKey(tab.connectionId) });
@@ -330,7 +330,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
   const deleteDocument = async (id: BsonValue) => {
     setWriteError(null);
     try {
-      const { outcome, undoId } = await window.burrowly.edit.deleteDocument({
+      const { outcome, undoId } = await window.kwerro.edit.deleteDocument({
         ...writeTarget,
         id: inlineLiteralText(id),
       });

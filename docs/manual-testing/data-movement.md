@@ -51,11 +51,11 @@ Use a packaged build (`pnpm package:dir`), so the data host runs from the packag
 
 CI runs these on Linux only. Install MongoDB Database Tools 100.x.
 
-| #   | Step                                                                                    | Expected                                                                                           |
-| --- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| T1  | Dump a database from Burrowly as a gzip archive; run `mongorestore --gzip --archive=…`. | Every collection, index and view restored; no warnings about the archive.                          |
-| T2  | Dump a database from Burrowly as a folder; run `mongorestore --dir=…`.                  | The same.                                                                                          |
-| T3  | `mongodump --gzip --archive=…` and `mongodump --out=…`; restore each in Burrowly.       | The same collections and indexes; the preview lists `system.*` and `oplog.bson` as never restored. |
+| #   | Step                                                                                  | Expected                                                                                           |
+| --- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| T1  | Dump a database from Kwerro as a gzip archive; run `mongorestore --gzip --archive=…`. | Every collection, index and view restored; no warnings about the archive.                          |
+| T2  | Dump a database from Kwerro as a folder; run `mongorestore --dir=…`.                  | The same.                                                                                          |
+| T3  | `mongodump --gzip --archive=…` and `mongodump --out=…`; restore each in Kwerro.       | The same collections and indexes; the preview lists `system.*` and `oplog.bson` as never restored. |
 
 ## Large files
 

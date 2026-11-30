@@ -8,7 +8,7 @@ import {
   type ShellRef,
   type ShellStatus,
   type ShellStatusEvent,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { useBrowseUi, type OpenTab } from '../browse/store';
 import { useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';
@@ -101,7 +101,7 @@ export function answerConfirm(tabId: string, confirmed: boolean, confirmation?: 
   if (!session?.shellId || !waiting) return;
   update(tabId, () => ({ confirm: undefined }));
   if (!confirmed) updateEntry(tabId, waiting.evaluationId, () => ({ cancelled: true }));
-  void window.burrowly.shell
+  void window.kwerro.shell
     .confirm({
       shellId: session.shellId,
       confirmId: waiting.confirmId,
@@ -131,7 +131,7 @@ function sync(tabs: OpenTab[]): void {
   const next = { ...sessions };
   for (const tabId of gone) {
     const shellId = next[tabId]?.shellId;
-    if (shellId) void window.burrowly.shell.close({ shellId }).catch(() => undefined);
+    if (shellId) void window.kwerro.shell.close({ shellId }).catch(() => undefined);
     delete next[tabId];
   }
   useShells.setState({ sessions: next });
@@ -142,9 +142,9 @@ let started = false;
 function start(): void {
   if (started) return;
   started = true;
-  window.burrowly.shell.onOutput(receiveOutput);
-  window.burrowly.shell.onStatus(receiveStatus);
-  window.burrowly.shell.onConfirmRequest(receiveConfirm);
+  window.kwerro.shell.onOutput(receiveOutput);
+  window.kwerro.shell.onStatus(receiveStatus);
+  window.kwerro.shell.onConfirmRequest(receiveConfirm);
   useBrowseUi.subscribe((ui, previous) => {
     if (ui.tabs !== previous.tabs) sync(ui.tabs);
   });
@@ -199,10 +199,10 @@ async function startShell(tabId: string): Promise<void> {
   const session = useShells.getState().sessions[tabId];
   if (!session) return;
   try {
-    const { shellId } = await window.burrowly.shell.open(session.ref);
+    const { shellId } = await window.kwerro.shell.open(session.ref);
     // The tab closed while the shell started.
     if (!useShells.getState().sessions[tabId]) {
-      void window.burrowly.shell.close({ shellId }).catch(() => undefined);
+      void window.kwerro.shell.close({ shellId }).catch(() => undefined);
       return;
     }
     update(tabId, () => ({ shellId, status: 'idle' }));
@@ -215,7 +215,7 @@ async function loadHistory(tabId: string): Promise<void> {
   const session = useShells.getState().sessions[tabId];
   if (!session) return;
   try {
-    const { entries } = await window.burrowly.shell.historyList(session.ref);
+    const { entries } = await window.kwerro.shell.historyList(session.ref);
     update(tabId, (current) => ({
       // Inputs run while the list loaded stay newest.
       history: current.history.reduceRight(
@@ -277,7 +277,7 @@ export async function runInput(tabId: string, code: string): Promise<void> {
   addEntry(tabId, { kind: 'input', id: evaluationId, code, lines: [], bytes: 0, dropped: 0 });
   update(tabId, () => ({ status: 'running' }));
   try {
-    const response = await window.burrowly.shell.evaluate({ shellId, evaluationId, code });
+    const response = await window.kwerro.shell.evaluate({ shellId, evaluationId, code });
     updateEntry(tabId, evaluationId, () => ({ result: { kind: 'response', response } }));
     // A write still waiting when its input ended no longer waits.
     update(tabId, (current) =>
@@ -309,7 +309,7 @@ export async function runInput(tabId: string, code: string): Promise<void> {
 
 export function stopInput(tabId: string): void {
   const shellId = useShells.getState().sessions[tabId]?.shellId;
-  if (shellId) void window.burrowly.shell.stop({ shellId }).catch(() => undefined);
+  if (shellId) void window.kwerro.shell.stop({ shellId }).catch(() => undefined);
 }
 
 /** Starts the shell again, in a new process: its variables are lost, its output kept. */
@@ -327,7 +327,7 @@ export async function restartShell(tabId: string): Promise<void> {
     return;
   }
   try {
-    await window.burrowly.shell.restart({ shellId });
+    await window.kwerro.shell.restart({ shellId });
     addEntry(tabId, { kind: 'restarted', id: crypto.randomUUID() });
     update(tabId, () => ({ status: 'idle' }));
   } catch (error: unknown) {

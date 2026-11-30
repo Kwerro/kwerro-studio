@@ -8,7 +8,7 @@ import {
   readDumpMetadata,
   type BsonDocument,
   type BsonValue,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   MAX_RESTORE_LEFT_OUT,
   RESTORE_STAGING_PATTERN,
@@ -22,7 +22,7 @@ import {
   type RestoreNote,
   type RestorePreviewRequest,
   type RestoreSection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { RestoreTargetListing } from '../edit/restore-writes';
 import { UserFacingError } from '../ipc/user-facing-error';
 

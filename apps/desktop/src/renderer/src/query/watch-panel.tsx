@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo } from 'react';
-import { Button } from '@burrowly/ui';
+import { Button } from '@kwerro/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { JsonView } from '../browse/json-view';
 import { useBrowseUi, type CollectionTab } from '../browse/store';

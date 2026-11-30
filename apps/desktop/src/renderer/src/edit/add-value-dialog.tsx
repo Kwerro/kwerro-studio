@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState, type FormEvent } from 'react';
-import { valueFromInput, type BsonValue } from '@burrowly/core';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import { valueFromInput, type BsonValue } from '@kwerro/core';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import { t, type MessageKey } from '../i18n';
 import { ValueFields } from './value-editor';
 import { initialInput, inputErrorKey } from './value-input-state';

@@ -4,7 +4,7 @@ import {
   SHELL_PRINT_MAX_BYTES,
   SHELL_PRINT_MAX_LINES,
   type ShellEvaluateResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 
 /*
  * What a shell tab shows: one entry per input (the input, what it printed,

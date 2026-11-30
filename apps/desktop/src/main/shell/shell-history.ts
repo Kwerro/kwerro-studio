@@ -12,7 +12,7 @@ import {
   type ShellHistoryEntry,
   type ShellHistoryListResponse,
   type ShellRef,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { quarantineFile, readJsonFile, writeJsonFileAtomic } from '../connections/json-file';
 import type { Logger } from '../logger';
 

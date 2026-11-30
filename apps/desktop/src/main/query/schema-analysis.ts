@@ -11,7 +11,7 @@ import {
   type FieldStats,
   type FieldType,
   type SchemaAnalysisResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import type { ReadOperations } from '../browse/read-operations';
 import type { Logger } from '../logger';

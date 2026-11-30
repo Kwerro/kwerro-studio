@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { mayHoldPassword } from '@burrowly/shared';
+import { mayHoldPassword } from '@kwerro/shared';
 
 /*
  * Up and Down in the shell input walk its history, newest first, the way a

@@ -2,13 +2,13 @@
 
 import { rm } from 'node:fs/promises';
 import type { AppUpdater, UpdateInfo } from 'electron-updater';
-import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '@burrowly/shared';
+import type { UpdateInstallRequest, UpdateInstallResponse, UpdateStatus } from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { fileSha512, verifyUpdateSignature } from './update-signature';
 
 /** Releases are drafted by the release workflow on GitHub and published by hand. */
-export const RELEASES = 'https://github.com/Burrowly-DB/burrowly/releases';
+export const RELEASES = 'https://github.com/Kwerro/kwerro-studio/releases';
 
 /** How often a build that checks for updates checks: once a day, the first time soon after start. */
 export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -85,7 +85,7 @@ export function updateErrorCode(error: unknown): 'OFFLINE' | 'NOT_FOUND' | 'FAIL
 /**
  * Opt-in updates from GitHub Releases, through electron-updater. Nothing is
  * downloaded or installed without the user's say: a check finds a version, the
- * user downloads it, and Burrowly checks its Ed25519 signature before it may
+ * user downloads it, and Kwerro checks its Ed25519 signature before it may
  * be installed (on restart, or when the app quits). Never downgrades. Logs
  * only states and error codes.
  */
@@ -104,7 +104,7 @@ export class UpdateService {
     // Only once the signature is checked: see download().
     updater.autoInstallOnAppQuit = false;
     updater.allowDowngrade = false;
-    // Its logger writes addresses and paths of the cache; Burrowly logs states only.
+    // Its logger writes addresses and paths of the cache; Kwerro logs states only.
     updater.logger = null;
     updater.on('update-available', (info: UpdateInfo) => this.onAvailable(info));
     updater.on('update-not-available', () =>

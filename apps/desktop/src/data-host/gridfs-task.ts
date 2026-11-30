@@ -2,12 +2,7 @@
 
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
-import {
-  BatchPacker,
-  decodeGridfsPiece,
-  encodeGridfsPiece,
-  GridfsPieceError,
-} from '@burrowly/core';
+import { BatchPacker, decodeGridfsPiece, encodeGridfsPiece, GridfsPieceError } from '@kwerro/core';
 import {
   DOCUMENT_FAULT,
   FILE_FAULT,
@@ -16,7 +11,7 @@ import {
   type DataBatch,
   type GridfsDownloadTaskSummary,
   type GridfsUploadTaskSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { FileOutput, writing } from './file-output';
 import { dataTask, TaskFailure } from './host';
 

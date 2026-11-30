@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { csvValueTypes, type CsvValueType } from '@burrowly/shared';
+import { csvValueTypes, type CsvValueType } from '@kwerro/shared';
 import type { BsonValue } from '../ejson/value';
 import {
   dateFromMs,
@@ -87,7 +87,7 @@ export function unprotectFormula(cell: string): string {
 
 export interface CsvCellOptions {
   /**
-   * The file is a Burrowly CSV export: apostrophes that protected formulas
+   * The file is a Kwerro CSV export: apostrophes that protected formulas
    * are removed, and `null` is null even in a text column. Text that really
    * was `null`, or began with an apostrophe, cannot be told apart.
    */

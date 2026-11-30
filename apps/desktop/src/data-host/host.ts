@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { CreditGate, FileFormatError } from '@burrowly/core';
+import { CreditGate, FileFormatError } from '@kwerro/core';
 import {
   DATA_CREDIT_WINDOW,
   DataHostRequestSchema,
@@ -9,7 +9,7 @@ import {
   type DataHostRequest,
   type DataPosition,
   type DataProgress,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { z } from 'zod';
 
 /*

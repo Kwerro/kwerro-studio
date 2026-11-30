@@ -23,7 +23,7 @@ describe('forkDataHost', () => {
     ];
     expect(options.stdio).toBe('ignore');
     // Electron reads an empty env as none given, and passes everything on.
-    expect(options.env).toEqual({ BURROWLY_DATA_HOST: '1' });
+    expect(options.env).toEqual({ KWERRO_DATA_HOST: '1' });
     expect(JSON.stringify(options)).not.toMatch(/env-marker/);
   });
 });

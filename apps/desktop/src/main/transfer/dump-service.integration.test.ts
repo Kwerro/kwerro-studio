@@ -13,7 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { DumpForm, DumpRequest, JobInfo, JobReport } from '@burrowly/shared';
+import type { DumpForm, DumpRequest, JobInfo, JobReport } from '@kwerro/shared';
 import { Binary, Decimal128, Double, Long, MongoClient, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,7 +112,7 @@ const indexNames = async (db: Db, name: string) =>
   (await db.collection(name).indexes()).map((index) => index.name).sort();
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'burrowly-dump-service-'));
+  dir = mkdtempSync(join(tmpdir(), 'kwerro-dump-service-'));
   server = await startMongod();
   uri = server.getUri();
   client = await MongoClient.connect(uri, { monitorCommands: true });
@@ -179,7 +179,7 @@ beforeEach(() => {
     jobs,
     chooseTarget: () => Promise.resolve(target),
     fork: () => fork(),
-    toolVersion: 'burrowly-test',
+    toolVersion: 'kwerro-test',
     logger,
   });
 });
@@ -433,7 +433,7 @@ describe('a dump', () => {
       jobs,
       chooseTarget,
       fork,
-      toolVersion: 'burrowly-test',
+      toolVersion: 'kwerro-test',
       logger,
     });
     for (const database of ['admin', 'config', 'local']) {

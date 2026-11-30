@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { SecretKind } from '@burrowly/shared';
-import { Button } from '@burrowly/ui';
+import type { SecretKind } from '@kwerro/shared';
+import { Button } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { missingSecretKind } from './connection-text';
@@ -37,9 +37,9 @@ export function NotConnected({ connectionId }: { connectionId: string }) {
       if (!profile) return;
       if (remember) {
         await save.mutateAsync({ profile: draftOf(profile), secrets: { [kind]: value } });
-        await window.burrowly.connections.connect({ id: connectionId });
+        await window.kwerro.connections.connect({ id: connectionId });
       } else {
-        await window.burrowly.connections.connect({
+        await window.kwerro.connections.connect({
           id: connectionId,
           secrets: { [kind]: value },
         });
@@ -71,7 +71,7 @@ export function NotConnected({ connectionId }: { connectionId: string }) {
           <div className="flex gap-2">
             <Button
               size="sm"
-              onClick={() => run(() => window.burrowly.connections.connect({ id: connectionId }))}
+              onClick={() => run(() => window.kwerro.connections.connect({ id: connectionId }))}
             >
               {t('details.connect')}
             </Button>

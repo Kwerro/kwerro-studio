@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { inlineLiteralText, parseCanonical } from '@burrowly/core';
+import { inlineLiteralText, parseCanonical } from '@kwerro/core';
 import type {
   ScriptWritePreviewResponse,
   ScriptWriteRunResponse,
   ScriptWriteFact,
-} from '@burrowly/shared';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import type { CollectionTab } from '../browse/store';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
@@ -41,7 +41,7 @@ export function ScriptWriteDialog({
 
   const preview = useMutation({
     mutationFn: () =>
-      window.burrowly.edit.scriptPreview({
+      window.kwerro.edit.scriptPreview({
         connectionId: tab.connectionId,
         database: tab.database,
         collection: tab.collection,
@@ -52,7 +52,7 @@ export function ScriptWriteDialog({
     mutationFn: (shown: ScriptWritePreviewResponse) => {
       const id = crypto.randomUUID();
       requestId.current = id;
-      return window.burrowly.edit.scriptRun({
+      return window.kwerro.edit.scriptRun({
         previewId: shown.previewId,
         requestId: id,
         ...(shown.confirm.by === 'name' && { confirmation }),
@@ -74,7 +74,7 @@ export function ScriptWriteDialog({
     const id = requestId.current;
     if (!id) return;
     setStopping(true);
-    void window.burrowly.edit.cancel({ requestId: id }).catch(() => undefined);
+    void window.kwerro.edit.cancel({ requestId: id }).catch(() => undefined);
   };
   const close = () => {
     if (step !== 'running') onClose(run.isError);

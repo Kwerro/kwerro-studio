@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { IpcErrorCode } from '@burrowly/shared';
+import type { IpcErrorCode } from '@kwerro/shared';
 
 /**
  * An error whose message is written for the user. Services throw it for

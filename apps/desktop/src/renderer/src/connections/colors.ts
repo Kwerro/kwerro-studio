@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ConnectionColor } from '@burrowly/shared';
+import type { ConnectionColor } from '@kwerro/shared';
 
 /** Swatch classes per connection color. Literal strings, so Tailwind can see them. */
 export const colorSwatches: Record<ConnectionColor, string> = {

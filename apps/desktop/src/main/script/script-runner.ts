@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { BSON, type Db, type MongoClient } from 'mongodb';
-import { isWriteOperation, type ReadOperation, type ScriptStatement } from '@burrowly/core';
-import type { CollectionRef, IpcParsedRequest, ScriptRunResponse } from '@burrowly/shared';
+import { isWriteOperation, type ReadOperation, type ScriptStatement } from '@kwerro/core';
+import type { CollectionRef, IpcParsedRequest, ScriptRunResponse } from '@kwerro/shared';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { queryRejection, toBrowseError } from '../browse/browse-errors';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';

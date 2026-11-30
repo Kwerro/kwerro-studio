@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Burrowly's placeholder icon (brief section 12, decision 6 still open): for unsigned test builds only. -->
+<!-- Kwerro's placeholder icon (brief section 12, decision 6 still open): for unsigned test builds only. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <rect width="1024" height="1024" fill="#4b3fc4"/>
   <path d="M232 720 A280 280 0 0 1 792 720 Z" fill="#2c2480"/>

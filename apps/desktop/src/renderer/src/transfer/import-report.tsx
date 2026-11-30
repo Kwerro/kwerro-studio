@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { DataPosition, JobInfo, JobReport } from '@burrowly/shared';
+import type { DataPosition, JobInfo, JobReport } from '@kwerro/shared';
 import { formatBytes, formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';
 import { faultWords, jobPercent, outcomeKey, place } from './import-model';

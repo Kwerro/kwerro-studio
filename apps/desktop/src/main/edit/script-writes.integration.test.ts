@@ -182,7 +182,7 @@ describe('script writes: preview and run', () => {
     );
     await run(service, shown.previewId);
     const insert = sent.find((command) => command.name === 'insert')?.command;
-    expect(insert?.['comment']).toMatch(/^burrowly-script:/);
+    expect(insert?.['comment']).toMatch(/^kwerro-script:/);
     expect(insert?.['maxTimeMS']).toBe(5 * 60_000);
     expect(insert?.['bypassDocumentValidation']).toBe(true);
     expect(insert?.['writeConcern']).toMatchObject({ w: 1, j: true, wtimeout: 5000 });
@@ -327,7 +327,7 @@ describe('script writes: updates, replaces and deletes', () => {
     sent.length = 0;
     await run(service, (await preview(service, statement)).previewId);
     const update = sent.find((command) => command.name === 'update')?.command;
-    expect(update?.['comment']).toMatch(/^burrowly-script:/);
+    expect(update?.['comment']).toMatch(/^kwerro-script:/);
     expect(update?.['maxTimeMS']).toBe(5 * 60_000);
     // Sent with its type kept: an Int32, as written.
     expect(String((update?.['let'] as Document)['x'])).toBe('1');
@@ -400,7 +400,7 @@ describe('script writes: updates, replaces and deletes', () => {
       .db('admin')
       .aggregate([
         { $currentOp: { allUsers: true } },
-        { $match: { 'command.comment': `burrowly-script:${requestId}` } },
+        { $match: { 'command.comment': `kwerro-script:${requestId}` } },
       ])
       .toArray();
     expect(left).toEqual([]);
@@ -499,7 +499,7 @@ describe('script writes: findOneAnd… and bulkWrite', () => {
     });
   });
 
-  it('sends a findOneAnd…’s own time limit when lower than Burrowly’s, and never higher', async () => {
+  it('sends a findOneAnd…’s own time limit when lower than Kwerro’s, and never higher', async () => {
     const { service } = writes();
     await go(service, 'db.people.findOneAndDelete({ _id: 3 }, { maxTimeMS: 2000 })');
     expect(sent.find((command) => command.name === 'findAndModify')?.command['maxTimeMS']).toBe(
@@ -618,7 +618,7 @@ describe('script writes: indexes', () => {
     ]);
     expect(await indexes()).toContainEqual({ name: 'email_1', hidden: false, unique: true });
     const created = sent.find((command) => command.name === 'createIndexes')?.command;
-    expect(created?.['comment']).toMatch(/^burrowly-script:/);
+    expect(created?.['comment']).toMatch(/^kwerro-script:/);
     expect(created?.['maxTimeMS']).toBe(60 * 60_000);
   });
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { parseScriptStatement } from '@burrowly/core';
-import type { ScriptWriteRunResponse } from '@burrowly/shared';
+import { parseScriptStatement } from '@kwerro/core';
+import type { ScriptWriteRunResponse } from '@kwerro/shared';
 import {
   commandAsStatement,
   runUserCommand,
@@ -211,7 +211,7 @@ describe('runUserCommand', () => {
   const createUser = {
     name: 'createUser',
     category: 'write',
-    command: { createUser: 'ann', pwd: { $burrowlyPassword: 'the-id' }, roles: [] },
+    command: { createUser: 'ann', pwd: { $kwerroPassword: 'the-id' }, roles: [] },
     user: { asks: undefined },
   } as const;
 
@@ -238,7 +238,7 @@ describe('runUserCommand', () => {
     const update = {
       name: 'updateUser',
       category: 'write',
-      command: { updateUser: 'ann', pwd: { $burrowlyPassword: 'the-id' }, roles: [] },
+      command: { updateUser: 'ann', pwd: { $kwerroPassword: 'the-id' }, roles: [] },
       user: { asks: 'yes' },
     } as const;
     await expect(runUserCommand(context, 'app', update)).rejects.toThrow('was cancelled');

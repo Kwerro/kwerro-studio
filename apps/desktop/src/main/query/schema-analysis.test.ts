@@ -2,7 +2,7 @@
 
 import { Double, Int32, Long, ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { MAX_SCHEMA_FIELDS, SCHEMA_VALUE_TEXT } from '@burrowly/shared';
+import { MAX_SCHEMA_FIELDS, SCHEMA_VALUE_TEXT } from '@kwerro/shared';
 import { SchemaAnalyzer, VALUE_BUDGET_BYTES } from './schema-analysis';
 
 function analyse(documents: Record<string, unknown>[]) {

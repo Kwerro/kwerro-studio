@@ -9,7 +9,7 @@ import {
   type ConnectionProfile,
   type ConnectionSecrets,
   type ConnectionState,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService } from './connection-service';
 import { makeLogger } from './test-helpers';
 import { startMongod } from '../test-mongod';
@@ -19,7 +19,7 @@ import { startMongod } from '../test-mongod';
  * on first use). `pnpm test:integration`; not part of `pnpm test`.
  */
 
-const ROOT_USER = 'burrowly-root';
+const ROOT_USER = 'kwerro-root';
 const ROOT_PASSWORD = 'correct horse';
 
 let open: MongoMemoryServer;
@@ -194,7 +194,7 @@ describe('ConnectionService (integration)', () => {
     // A slow resolver can take longer than 3 s to say a name does not exist, which the
     // driver would report as a time-out: allow it the time a real connection test has.
     const { service } = makeService([], 15_000);
-    const connection = { ...defaultConnectionForm(), hosts: [{ host: 'burrowly-test.invalid' }] };
+    const connection = { ...defaultConnectionForm(), hosts: [{ host: 'kwerro-test.invalid' }] };
     const result = await service.test({
       testId: newId(),
       profile: profile(connection),

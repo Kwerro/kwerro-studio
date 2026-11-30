@@ -6,7 +6,7 @@ const VersionSchema = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
 /**
  * Why this build does not update itself: a development build, or one not made
- * by Burrowly's release workflow (forks, local packages), which has no key to
+ * by Kwerro's release workflow (forks, local packages), which has no key to
  * check updates with.
  */
 export const UPDATE_UNSUPPORTED_REASONS = ['development', 'not-a-release'] as const;

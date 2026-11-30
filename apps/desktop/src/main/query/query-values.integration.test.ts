@@ -3,7 +3,7 @@
 import { BSON, MongoClient, type Collection, type Document } from 'mongodb';
 import { type MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseQueryDocument } from '@burrowly/core';
+import { parseQueryDocument } from '@kwerro/core';
 import { toDriverDocument } from './to-driver';
 import { startMongod } from '../test-mongod';
 

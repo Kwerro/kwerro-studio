@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { ShellCallReply, ShellOperation } from '@burrowly/shared';
+import type { ShellCallReply, ShellOperation } from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { WatchService } from '../script/watch-service';
 import { shellComment } from './shell-commands';

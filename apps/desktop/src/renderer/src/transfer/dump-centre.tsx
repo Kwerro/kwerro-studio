@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { JobInfo } from '@burrowly/shared';
-import { Button } from '@burrowly/ui';
+import type { JobInfo } from '@kwerro/shared';
+import { Button } from '@kwerro/ui';
 import { t } from '../i18n';
 import { DumpDialog } from './dump-dialog';
 import { useDumpUi } from './dump-store';

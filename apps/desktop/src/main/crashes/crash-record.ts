@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { CrashEntry, CrashProcess } from '@burrowly/shared';
+import type { CrashEntry, CrashProcess } from '@kwerro/shared';
 
-/** Which of Burrowly's processes a child that ended was, from Electron's details. */
+/** Which of Kwerro's processes a child that ended was, from Electron's details. */
 export function crashProcessOf(details: { type: string; name?: string | undefined }): CrashProcess {
   if (details.type === 'GPU') return 'gpu';
   if (details.type !== 'Utility') return 'other';
   // The service names fork-shell-host.ts and fork-data-host.ts give their hosts.
-  if (details.name === 'Burrowly Shell') return 'shell-host';
-  if (details.name === 'Burrowly Data') return 'data-host';
+  if (details.name === 'Kwerro Shell') return 'shell-host';
+  if (details.name === 'Kwerro Data') return 'data-host';
   return 'utility';
 }
 
 /**
  * The reasons that are crashes. `clean-exit` is not one, nor is `killed`:
- * Burrowly ends its own hosts on Stop, Restart or a stall, and the user or the
+ * Kwerro ends its own hosts on Stop, Restart or a stall, and the user or the
  * system may end a process on purpose.
  */
 const CRASH_REASONS = new Set([

@@ -11,7 +11,7 @@ export function schemaQueryOptions(target: CollectionTab) {
     queryKey: [...collectionQueryKey(target), 'schema'] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.query.sampleSchema({ requestId, connectionId, database, collection }),
+        window.kwerro.query.sampleSchema({ requestId, connectionId, database, collection }),
       ),
     staleTime: 5 * 60_000,
     gcTime: 10 * 60_000,

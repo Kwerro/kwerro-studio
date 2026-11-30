@@ -29,7 +29,7 @@ import {
   type CsvRow,
   type FilePosition,
   type JsonPiece,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   DOCUMENT_FAULT,
   FILE_FAULT,
@@ -47,7 +47,7 @@ import {
   type ImportRead,
   type ImportTaskSummary,
   type TextEncoding,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { dataTask, TaskFailure, type TaskContext } from './host';
 
 /*

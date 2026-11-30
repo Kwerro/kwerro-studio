@@ -18,7 +18,7 @@ export function useCollectionStats(tab: CollectionTab, enabled: boolean) {
     queryKey: [...collectionQueryKey(tab), 'stats'] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.browse.collectionStats({ requestId, connectionId, database, collection }),
+        window.kwerro.browse.collectionStats({ requestId, connectionId, database, collection }),
       ),
     enabled,
     staleTime: STALE_MS,
@@ -29,7 +29,7 @@ export function useIndexes(tab: CollectionTab, enabled: boolean) {
   const { connectionId, database, collection } = tab;
   return useQuery({
     queryKey: [...collectionQueryKey(tab), 'indexes'] as const,
-    queryFn: () => window.burrowly.browse.listIndexes({ connectionId, database, collection }),
+    queryFn: () => window.kwerro.browse.listIndexes({ connectionId, database, collection }),
     enabled,
     staleTime: STALE_MS,
   });
@@ -39,7 +39,7 @@ export function useCollectionOptions(tab: CollectionTab, enabled: boolean) {
   const { connectionId, database, collection } = tab;
   return useQuery({
     queryKey: [...collectionQueryKey(tab), 'options'] as const,
-    queryFn: () => window.burrowly.browse.collectionOptions({ connectionId, database, collection }),
+    queryFn: () => window.kwerro.browse.collectionOptions({ connectionId, database, collection }),
     enabled,
     staleTime: STALE_MS,
   });

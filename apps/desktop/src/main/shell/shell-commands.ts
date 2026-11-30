@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Document } from 'mongodb';
-import { fitsKind, mentionsWriteStage, type BsonDocument, type BsonValue } from '@burrowly/core';
-import { SHELL_PASSWORD_FIELD } from '@burrowly/shared';
+import { fitsKind, mentionsWriteStage, type BsonDocument, type BsonValue } from '@kwerro/core';
+import { SHELL_PASSWORD_FIELD } from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import {
   READ_COMMANDS,
@@ -331,7 +331,7 @@ const TABLE: Readonly<Record<string, ShellCommandRule>> = {
 export const SHELL_COMMAND_NAMES = Object.keys(TABLE);
 
 /** The comment on every operation of an input, by which Stop finds them on the server. */
-export const shellComment = (evaluationId: string): string => `burrowly-shell:${evaluationId}`;
+export const shellComment = (evaluationId: string): string => `kwerro-shell:${evaluationId}`;
 
 export interface CheckedShellCommand {
   /** One of the table's names. */

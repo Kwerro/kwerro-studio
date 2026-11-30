@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { JsonTokenKind } from '@burrowly/core';
+import type { JsonTokenKind } from '@kwerro/core';
 
 /** Syntax colours for Extended JSON, from the theme tokens so dark mode follows. */
 export const tokenClasses: Record<JsonTokenKind, string> = {

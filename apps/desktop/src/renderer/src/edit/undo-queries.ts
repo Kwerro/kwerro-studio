@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { UndoKind, UndoOutcome } from '@burrowly/shared';
+import type { UndoKind, UndoOutcome } from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /** The session's undoable changes of a connection; refreshed after every write. */

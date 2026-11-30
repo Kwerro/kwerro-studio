@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ShellRef } from '@burrowly/shared';
-import { Button, Popover } from '@burrowly/ui';
+import type { ShellRef } from '@kwerro/shared';
+import { Button, Popover } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 
@@ -31,14 +31,14 @@ export function ShellHistoryPicker({
   const client = useQueryClient();
   const history = useQuery({
     queryKey: historyKey(shellRef),
-    queryFn: () => window.burrowly.shell.historyList(shellRef),
+    queryFn: () => window.kwerro.shell.historyList(shellRef),
     enabled: open,
     staleTime: 0,
     gcTime: 0,
   });
   const remove = useMutation({
     mutationFn: (entry?: { id: string; code: string }) =>
-      window.burrowly.shell.historyDelete({ ...shellRef, ...(entry && { id: entry.id }) }),
+      window.kwerro.shell.historyDelete({ ...shellRef, ...(entry && { id: entry.id }) }),
     onSuccess: (_result, entry) => onDeleted(entry?.code),
     onSettled: () => client.invalidateQueries({ queryKey: historyKey(shellRef) }),
   });

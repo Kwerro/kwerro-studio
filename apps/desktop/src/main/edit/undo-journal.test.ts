@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { BsonDocument } from '@burrowly/core';
+import type { BsonDocument } from '@kwerro/core';
 import { UndoJournal, type ChangePlace } from './undo-journal';
 
 const doc: BsonDocument = { type: 'document', fields: [] };

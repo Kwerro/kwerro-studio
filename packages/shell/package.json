@@ -1,8 +1,8 @@
 {
-  "name": "@burrowly/shell",
+  "name": "@kwerro/shell",
   "version": "0.0.0",
   "private": true,
-  "description": "The shell prelude for Burrowly: the shell API that runs inside QuickJS, before any user input.",
+  "description": "The shell prelude for Kwerro: the shell API that runs inside QuickJS, before any user input.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tooling/tsconfig.json"
   },
   "devDependencies": {
-    "@burrowly/shared": "workspace:^",
+    "@kwerro/shared": "workspace:^",
     "vite": "^8.3.7"
   }
 }

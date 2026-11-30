@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { rename, rm, writeFile } from 'node:fs/promises';
-import { pipelineCode, type BsonType } from '@burrowly/core';
+import { pipelineCode, type BsonType } from '@kwerro/core';
 import {
   CODE_FILES,
   type CodeLanguage,
   type IpcParsedRequest,
   type PipelineExportCodeResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import { parsedStages } from './read-pipeline';

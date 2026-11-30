@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ipcEvents, type IpcEventChannel, type IpcEventPayload } from '@burrowly/shared';
+import { ipcEvents, type IpcEventChannel, type IpcEventPayload } from '@kwerro/shared';
 import type { Logger } from '../logger';
 
 export interface EventTarget {

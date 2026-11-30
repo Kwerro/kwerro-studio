@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DataBatch, ExportFormat, ExportTaskInput } from '@burrowly/shared';
+import type { DataBatch, ExportFormat, ExportTaskInput } from '@kwerro/shared';
 import { BSON } from 'mongodb';
 import { afterEach, describe, expect, it } from 'vitest';
 import { exportTask } from './export-task';
@@ -29,7 +29,7 @@ function context(batches: DataBatch[]): TaskContext {
 }
 
 function input(format: ExportFormat): ExportTaskInput {
-  const folder = mkdtempSync(join(tmpdir(), 'burrowly-export-task-'));
+  const folder = mkdtempSync(join(tmpdir(), 'kwerro-export-task-'));
   folders.push(folder);
   return {
     path: join(folder, 'out'),

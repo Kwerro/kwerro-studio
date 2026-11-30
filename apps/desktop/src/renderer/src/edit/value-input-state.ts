@@ -6,7 +6,7 @@ import {
   type BsonType,
   type BsonValue,
   type ValueInputError,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import type { MessageKey } from '../i18n';
 
 /** The types to offer: the editable ones, plus the value's own if it is a rarer one. */

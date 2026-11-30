@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { SHELL_PRINT_MAX_LENGTH, SHELL_VALUE_MAX_LENGTH } from '@burrowly/shared';
+import { SHELL_PRINT_MAX_LENGTH, SHELL_VALUE_MAX_LENGTH } from '@kwerro/shared';
 import { CUT_SHORT, inspect } from './inspect';
 import { PRINT_MAX_LENGTH, VALUE_MAX_LENGTH } from './limits';
 

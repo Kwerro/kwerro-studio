@@ -13,7 +13,7 @@ CI runs the app on macOS, Windows and Linux runners. For sessions and compare it
   the tab and used once, a deleted connection's tabs removed, and the accessibility checks on the
   picker and the rename dialog in both themes
 
-- compare: Burrowly's BSON order against a table and a property test, field diffs; against real
+- compare: Kwerro's BSON order against a table and a property test, field diffs; against real
   servers a brute-force diff over 25 kinds of `_id`, queries and pipelines, refusals, two
   connections, a non-simple collation, 100,000 documents a side within a heap budget sending only
   reads, Stop with no cursor left, and the export; in E2E a compare set up, read, filtered and
@@ -36,7 +36,7 @@ password that is not saved.
 | N2  | Open two collections and a shell; type a filter, a script and a shell input; wait two seconds; quit with Cmd/Ctrl+Q. | On the next start the picker lists Unnamed-1 with 3 tabs and both connections ticked.                                          |
 | N3  | Untick one connection and press Open.                                                                                | The tabs are back with what was typed; nothing ran; the unticked connection's tabs show Connect; its shell says it is waiting. |
 | N4  | Press Connect in a waiting tab of the connection whose password is not saved.                                        | The tab asks for the password; after it, the tab shows its editor; the password is not saved unless ticked.                    |
-| N5  | Type in a filter and end Burrowly from the system's task manager within a second.                                    | On the next start the session holds what was typed up to about a second before.                                                |
+| N5  | Type in a filter and end Kwerro from the system's task manager within a second.                                      | On the next start the session holds what was typed up to about a second before.                                                |
 | N6  | Settings › Sessions: "Reopen the last session"; restart.                                                             | No picker; the tabs are back; a bar names the connections and offers Connect; nothing connects until it is pressed.            |
 | N7  | File › Rename session…, give a name another session has (another case).                                              | Refused with "Another session already has this name."                                                                          |
 | N8  | Open session…, select a session, press Delete, then Enter.                                                           | Cancel is focused; Enter keeps the session. Tab to Delete and press it: the session and its file go.                           |

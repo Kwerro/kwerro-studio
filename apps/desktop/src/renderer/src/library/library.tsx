@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState, type FormEvent, type ReactNode } from 'react';
-import type { CollectionRef, HistoryDeleteRequest } from '@burrowly/shared';
-import { SAVED_NAME_MAX_LENGTH } from '@burrowly/shared';
-import { Button, Dialog, Field, Input, Popover } from '@burrowly/ui';
+import type { CollectionRef, HistoryDeleteRequest } from '@kwerro/shared';
+import { SAVED_NAME_MAX_LENGTH } from '@kwerro/shared';
+import { Button, Dialog, Field, Input, Popover } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t, type MessageKey } from '../i18n';
 import { useDeleteHistory, useDeleteSaved, useHistory, useSave, useSaved } from './library-queries';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { CodeLanguage } from '@burrowly/shared';
+import type { CodeLanguage } from '@kwerro/shared';
 import { base64ToBytes } from '../ejson/base64';
 import { uuidText } from '../ejson/format';
 import type { BsonDocument, BsonType, BsonValue } from '../ejson/value';
@@ -503,8 +503,8 @@ function leftOut(stages: readonly CodeStage[], comment: string): string | undefi
   const off = stages.flatMap((stage, index) => (stage.enabled ? [] : [index + 1]));
   if (off.length === 0) return undefined;
   return off.length === 1
-    ? `${comment} Stage ${off[0]} is off in Burrowly, so it is left out.`
-    : `${comment} Stages ${off.join(', ')} are off in Burrowly, so they are left out.`;
+    ? `${comment} Stage ${off[0]} is off in Kwerro, so it is left out.`
+    : `${comment} Stages ${off.join(', ')} are off in Kwerro, so they are left out.`;
 }
 
 function header(language: CodeLanguage, input: PipelineCodeInput, comment: string): string {
@@ -515,7 +515,7 @@ function header(language: CodeLanguage, input: PipelineCodeInput, comment: strin
     csharp: 'dotnet add package MongoDB.Driver',
   }[language];
   return [
-    `${comment} Runs an aggregation pipeline exported from Burrowly on ${input.database}.${input.collection}.`,
+    `${comment} Runs an aggregation pipeline exported from Kwerro on ${input.database}.${input.collection}.`,
     `${comment} Needs the MongoDB driver (${install}). Set MONGODB_URI to your connection string.`,
   ].join('\n');
 }

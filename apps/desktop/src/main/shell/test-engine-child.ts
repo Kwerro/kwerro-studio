@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { readFileSync } from 'node:fs';
-import type { ShellCallReply, ShellEndReason, ShellHostRequest } from '@burrowly/shared';
+import type { ShellCallReply, ShellEndReason, ShellHostRequest } from '@kwerro/shared';
 import { quickjsWasmPath } from '../../../../../packages/shell/tooling/vite-plugin';
 import { ShellEngine } from '../../shell-host/engine';
 import type { Logger } from '../logger';

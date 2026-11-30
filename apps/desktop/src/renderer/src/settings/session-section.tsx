@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { SessionStartup } from '@burrowly/shared';
-import { Checkbox, ConfirmDialog, RadioGroup } from '@burrowly/ui';
+import type { SessionStartup } from '@kwerro/shared';
+import { Checkbox, ConfirmDialog, RadioGroup } from '@kwerro/ui';
 import { t } from '../i18n';
 import { sessionsKey } from '../sessions/session-queries';
 import { useSessionsUi } from '../sessions/session-state';
@@ -21,7 +21,7 @@ export function SessionSection() {
 
   const turnOff = async () => {
     change.mutate({ sessions: { keep: false } });
-    const { sessions } = await window.burrowly.sessions.list();
+    const { sessions } = await window.kwerro.sessions.list();
     if (sessions.length > 0) setKept(sessions.map((session) => session.id));
   };
 
@@ -58,7 +58,7 @@ export function SessionSection() {
         onConfirm={() => {
           const ids = kept ?? [];
           setKept(null);
-          void Promise.all(ids.map((id) => window.burrowly.sessions.delete({ id })))
+          void Promise.all(ids.map((id) => window.kwerro.sessions.delete({ id })))
             .catch(() => undefined)
             .finally(() => {
               // The session open stays open; it is simply not saved any more.

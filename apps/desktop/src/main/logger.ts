@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { redact } from '@burrowly/core';
+import { redact } from '@kwerro/core';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -24,10 +24,10 @@ function parseLevel(value: string | undefined): LogLevel {
 /**
  * Structured JSON-lines logger for the main process. All metadata is passed
  * through `redact` so credentials never reach the output. Level is set with
- * the `BURROWLY_LOG_LEVEL` environment variable (default `info`).
+ * the `KWERRO_LOG_LEVEL` environment variable (default `info`).
  */
 export function createLogger(
-  level: LogLevel = parseLevel(process.env['BURROWLY_LOG_LEVEL']),
+  level: LogLevel = parseLevel(process.env['KWERRO_LOG_LEVEL']),
   sink: LogSink = (line) => process.stderr.write(`${line}\n`),
 ): Logger {
   const log = (lvl: LogLevel, event: string, meta?: Record<string, unknown>) => {

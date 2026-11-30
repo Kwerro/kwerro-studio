@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { dateText, toExtendedJsonText, type BsonDocument, type BsonValue } from '@burrowly/core';
+import { dateText, toExtendedJsonText, type BsonDocument, type BsonValue } from '@kwerro/core';
 
 /** Text a spreadsheet would read as a formula (or a cell control character). */
 const FORMULA_START = /^[=+\-@\t\r]/;

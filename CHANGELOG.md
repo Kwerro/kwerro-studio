@@ -1,10 +1,23 @@
 # Changelog
 
-All notable changes to Burrowly are documented here. The format follows
+All notable changes to Kwerro are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Changed
+
+- **Renamed from Burrowly to Kwerro Studio** (Kwerro for short). The app, its packages
+  (`@kwerro/*`), its app ID (`com.kwerro.studio`), installers (`Kwerro-Studio-<version>-...`),
+  environment variables (`KWERRO_*`) and the repository (`Kwerro/kwerro-studio`) all take the
+  new name. The user data folder is now `Kwerro Studio`, so a build from before the rename
+  starts with no saved connections: export them first (Export connections… in the connections sidebar, with passwords if
+  wanted) and import the file afterwards. Connection files exported under the old name still
+  import.
+- **Releases can ship unsigned** while the code signing certificates are not set up: the
+  repository variable `ALLOW_UNSIGNED_RELEASE` lets a tag build macOS and Windows unsigned
+  (see [docs/releasing.md](docs/releasing.md)).
 
 ### Added
 
@@ -108,7 +121,7 @@ All notable changes to Burrowly are documented here. The format follows
     offered: on a value that holds no fields it adds next to it. Results, shells and pipelines get
     the Copy items too. "Copied to the clipboard" says it worked.
   - **Connection files:** Export connections… and Import connections… (the ⋯ menu beside Refresh
-    in the sidebar, the palette and the File menu) as Burrowly JSON (everything: folders, colours,
+    in the sidebar, the palette and the File menu) as Kwerro JSON (everything: folders, colours,
     read-only, SSH tunnels), MongoDB Compass JSON ("Compass Connections", which Compass imports),
     or connection strings one per line (mongosh and clients that import from a URI). Passwords go
     in a file only when "Include passwords" is ticked, with a warning that they are then plain
@@ -163,7 +176,7 @@ All notable changes to Burrowly are documented here. The format follows
 - **Milestone 10, part 2: updates and releases.**
   - **Opt-in updates** (Settings > Updates, off by default): a daily check of GitHub Releases
     when turned on, or Check now. Nothing downloads or installs without a click; each download
-    must carry Burrowly's Ed25519 signature (made in CI), on top of electron-updater's hash and
+    must carry Kwerro's Ed25519 signature (made in CI), on top of electron-updater's hash and
     the platform's code signature, before it may install on restart or quit. Never downgrades.
     Restart now waits for running jobs, shell inputs and change streams, or stops them if you
     choose. deb and rpm installs are pointed at the release page. Development builds and forks
@@ -223,7 +236,7 @@ All notable changes to Burrowly are documented here. The format follows
     descending, text, 2dsphere, 2d, hashed, wildcard; compound, multikey) with unique, sparse,
     hidden, TTL, partial filter, collation, wildcard projection and text options, checked as
     typed and shown as Script mode writes them; hide, show, add or change a TTL, and drop with
-    the name typed. Builds show their phase and progress, Burrowly's and other clients', with
+    the name typed. Builds show their phase and progress, Kwerro's and other clients', with
     Stop.
   - **Schema analysis** in a new Schema section: a sample of 100, 1,000 or 10,000 documents
     (or of what the query's filter matches) described path by path: presence, types, the most
@@ -236,7 +249,7 @@ All notable changes to Burrowly are documented here. The format follows
   - **A GridFS browser** in a new Files section of `<bucket>.files`: list, filter and page
     files; preview text and images; save and upload as jobs with progress and Stop, leaving
     no partial file on disk or in the bucket; delete, several with the bucket's name typed.
-- **Milestone 8: Data movement.** Import, export, dump and restore, with Burrowly's own
+- **Milestone 8: Data movement.** Import, export, dump and restore, with Kwerro's own
   readers and writers. No MongoDB tool is needed, and dumps work with `mongodump` and
   `mongorestore` both ways.
   - **Export:** JSON in Relaxed, Extended (every type kept, plain where it can be) or
@@ -253,7 +266,7 @@ All notable changes to Burrowly are documented here. The format follows
       problem is.
   - **Dump:** a database or a collection, from the tree, as a folder or one archive, with gzip
     or without, including indexes, options and views.
-  - **Restore:** an archive or folder from Burrowly or `mongodump`, into a connection, a
+  - **Restore:** an archive or folder from Kwerro or `mongodump`, into a connection, a
     database or a collection.
     - A preview says what happens to each collection and what is never restored, such as
       system collections and the oplog.
@@ -280,12 +293,12 @@ All notable changes to Burrowly are documented here. The format follows
     yes or no. Read-only connections refuse them all, with nothing sent.
   - **Typed passwords:** a `pwd` written in the input is refused on every connection, and the
     input is left out of history. Any already in `shell-history.json` are removed.
-  - **Security:** while the server hashes a password it shows it in `$currentOp`, so Burrowly
+  - **Security:** while the server hashes a password it shows it in `$currentOp`, so Kwerro
     holds back anything that can list current operations, in the Shell and in Script mode, until
     a password command has finished. Server refusals that quote a password are not shown.
 
 - **Milestone 7: Shell.** A Shell tab that runs JavaScript against the connection, as mongosh
-  does, with Burrowly's own evaluator: QuickJS in a sandboxed process of its own, one per tab.
+  does, with Kwerro's own evaluator: QuickJS in a sandboxed process of its own, one per tab.
   - **JavaScript:** variables that last from one input to the next, functions, loops, top-level
     `await`, `print` and `printjson`, and the BSON helpers (`ObjectId`, `ISODate`, `NumberLong`,
     `NumberDecimal`, `UUID` and the rest), every type kept exactly.
@@ -522,9 +535,9 @@ All notable changes to Burrowly are documented here. The format follows
 - **The table of documents is a grid used by the keyboard** (Milestone 5's known limitation):
   arrow keys, Home, End and Page Up and Down move between cells, Enter or F2 edits a value,
   Shift+F10 or the Menu key opens the row's menu, Enter on a header sorts.
-- **Accessibility fixes** found by Burrowly's new checks: tab panels show their focus ring, the
+- **Accessibility fixes** found by Kwerro's new checks: tab panels show their focus ring, the
   connection editor's tabs are named, a finished dump or restore is announced.
-- **Packaged builds no longer offer Reload or the developer tools** in a menu: Burrowly has its
+- **Packaged builds no longer offer Reload or the developer tools** in a menu: Kwerro has its
   own menu, and they appear only in development.
 
 ### Fixed

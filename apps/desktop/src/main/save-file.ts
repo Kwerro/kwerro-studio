@@ -2,12 +2,7 @@
 
 import { join } from 'node:path';
 import type { SaveDialogOptions } from 'electron';
-import {
-  CODE_FILES,
-  type CodeLanguage,
-  type DumpRequest,
-  type ExportFormat,
-} from '@burrowly/shared';
+import { CODE_FILES, type CodeLanguage, type DumpRequest, type ExportFormat } from '@kwerro/shared';
 
 const formats: Record<ExportFormat, { name: string; extension: string }> = {
   json: { name: 'JSON', extension: 'json' },

@@ -6,7 +6,7 @@ import {
   type ShellHostRequest,
   type ShellOutput,
   type ShellStatusEvent,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { MongoClient } from 'mongodb';
 import type { Logger } from '../logger';
 import { ShellProcess, type ShellChild } from './shell-process';
@@ -208,7 +208,7 @@ describe('ShellService', () => {
     expect(service.stop(shellId)).toEqual({ stopped: true });
     expect(child().sent.at(-1)).toEqual({ type: 'stop', evaluationId });
     // At once, and again as the input ends, for an operation that reached the server late.
-    expect(killOperations).toHaveBeenCalledWith(connectionId, `burrowly-shell:${evaluationId}`);
+    expect(killOperations).toHaveBeenCalledWith(connectionId, `kwerro-shell:${evaluationId}`);
     answer({ kind: 'stopped', reason: 'stop', restarted: false });
     expect(await running).toEqual({
       outcome: { kind: 'stopped', reason: 'stop', restarted: false },
@@ -262,7 +262,7 @@ describe('ShellService', () => {
     await vi.waitFor(() =>
       expect(child().sent.at(-1)).toMatchObject({ type: 'reply', reply: { ok: false } }),
     );
-    expect(killOperations).toHaveBeenCalledWith(connectionId, `burrowly-shell:${evaluationId}`);
+    expect(killOperations).toHaveBeenCalledWith(connectionId, `kwerro-shell:${evaluationId}`);
     answer({ kind: 'stopped', reason: 'timeLimit', restarted: false });
     await running;
   });
@@ -543,7 +543,7 @@ describe('ShellService', () => {
       type: 'reply',
       evaluationId,
       callId: 0,
-      reply: { ok: false, error: { name: 'BurrowlyError', message: 'The input was stopped.' } },
+      reply: { ok: false, error: { name: 'KwerroError', message: 'The input was stopped.' } },
     });
     answer({ kind: 'stopped', reason: 'stop', restarted: false });
     await running;

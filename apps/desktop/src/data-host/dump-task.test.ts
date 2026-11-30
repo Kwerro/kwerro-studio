@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { ArchiveReader, type ArchiveEvent } from '@burrowly/core';
-import type { DataBatch, DumpTaskInput } from '@burrowly/shared';
+import { ArchiveReader, type ArchiveEvent } from '@kwerro/core';
+import type { DataBatch, DumpTaskInput } from '@kwerro/shared';
 import { BSON } from 'mongodb';
 import { afterEach, describe, expect, it } from 'vitest';
 import { dumpTask } from './dump-task';
@@ -31,7 +31,7 @@ function context(batches: DataBatch[]): TaskContext {
 }
 
 function input(form: DumpTaskInput['form'], gzip = false): DumpTaskInput {
-  const folder = mkdtempSync(join(tmpdir(), 'burrowly-dump-task-'));
+  const folder = mkdtempSync(join(tmpdir(), 'kwerro-dump-task-'));
   folders.push(folder);
   const path = join(folder, 'out');
   if (form === 'directory') mkdirSync(path);
@@ -41,7 +41,7 @@ function input(form: DumpTaskInput['form'], gzip = false): DumpTaskInput {
     gzip,
     database: 'shop',
     serverVersion: '8.2.6',
-    toolVersion: 'burrowly-test',
+    toolVersion: 'kwerro-test',
     metadata: [
       { collection: 'a', type: 'collection', text: '{"indexes":[]}' },
       { collection: 'b', type: 'collection', text: '{"indexes":[]}' },

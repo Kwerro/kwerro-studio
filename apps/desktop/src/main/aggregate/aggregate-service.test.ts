@@ -2,7 +2,7 @@
 
 import type { Collection } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import { PIPELINE_PREVIEW_SIZE, PIPELINE_SAMPLE_INPUT } from '@burrowly/shared';
+import { PIPELINE_PREVIEW_SIZE, PIPELINE_SAMPLE_INPUT } from '@kwerro/shared';
 import { previewStages, toPipelineError } from './aggregate-service';
 import { aggregateRead, readPipeline } from './read-pipeline';
 

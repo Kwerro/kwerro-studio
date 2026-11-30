@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Document } from 'mongodb';
-import type { BsonDocument, BsonValue, DocumentChange, PathSegment } from '@burrowly/core';
+import type { BsonDocument, BsonValue, DocumentChange, PathSegment } from '@kwerro/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { define, isIndexLike, QueryValueError, toDriverValue } from '../query/to-driver';
 
@@ -54,7 +54,7 @@ function holdsUnusualNames(value: BsonValue): boolean {
 }
 
 /**
- * Whether a value holds a document whose field order Burrowly cannot know.
+ * Whether a value holds a document whose field order Kwerro cannot know.
  * Documents reach main as JavaScript objects, which list integer-like names
  * (`"2"`) first whatever their stored order, so such a document cannot be
  * compared with the stored one exactly.
@@ -71,7 +71,7 @@ export function holdsIntegerLikeNames(value: BsonValue): boolean {
 export function unverifiable(): UserFacingError {
   return new UserFacingError(
     'WRITE_REFUSED',
-    'This value holds field names that look like numbers, so Burrowly cannot check that ' +
+    'This value holds field names that look like numbers, so Kwerro cannot check that ' +
       'nobody else changed it. Edit the fields inside it instead.',
   );
 }

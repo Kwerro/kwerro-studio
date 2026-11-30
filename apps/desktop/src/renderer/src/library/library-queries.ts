@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CollectionRef } from '@burrowly/shared';
+import type { CollectionRef } from '@kwerro/shared';
 import type { LibraryKind } from './library';
 
 const libraryKey = <T>(kind: LibraryKind<T>, ref: CollectionRef) =>

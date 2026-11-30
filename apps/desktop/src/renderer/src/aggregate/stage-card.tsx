@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { stageOperators, type EJsonMode } from '@burrowly/core';
-import { Button, Checkbox, Select, cn } from '@burrowly/ui';
+import { stageOperators, type EJsonMode } from '@kwerro/core';
+import { Button, Checkbox, Select, cn } from '@kwerro/ui';
 import { JsonView } from '../browse/json-view';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';

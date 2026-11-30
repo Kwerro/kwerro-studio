@@ -7,7 +7,7 @@ import {
   stageOperator,
   type BsonDocument,
   type ParsedStage,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { position } from '../query/query-documents';
 import { QueryValueError, toDriverDocument } from '../query/to-driver';
@@ -97,7 +97,7 @@ function driverOperator(stage: Document): string | undefined {
 }
 
 /**
- * Runs a read pipeline, with stages Burrowly adds (a `$limit`, say) around
+ * Runs a read pipeline, with stages Kwerro adds (a `$limit`, say) around
  * it, on a collection or (`db.aggregate`) on the database itself. Every
  * stage is checked again here, so nothing that writes is sent even if a
  * caller built its list wrongly.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import type { ExportRequest } from '@burrowly/shared';
+import type { ExportRequest } from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { createIpcHandler, type IpcHandler } from './create-handler';
 import { createHandlers } from './handlers';
@@ -18,7 +18,7 @@ type HandlerDeps = Parameters<typeof createHandlers>[0];
 function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
   return {
     appInfo: {
-      name: 'Burrowly',
+      name: 'Kwerro',
       version: '0.0.0',
       platform: 'linux',
       arch: 'x64',
@@ -223,7 +223,7 @@ describe('app:get-info handler', () => {
     const handlers = createHandlers(
       makeDeps({
         appInfo: {
-          name: 'Burrowly',
+          name: 'Kwerro',
           version: '1.2.3',
           platform: 'freebsd',
           arch: 'arm64',

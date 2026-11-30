@@ -1,20 +1,20 @@
 # Security policy
 
-Burrowly handles database credentials and data, so we take security reports seriously.
+Kwerro handles database credentials and data, so we take security reports seriously.
 
 ## Reporting a vulnerability
 
 **Please do not open a public issue for security problems.**
 
 Report vulnerabilities privately through GitHub's
-[private vulnerability reporting](https://github.com/Burrowly-DB/burrowly/security/advisories/new)
+[private vulnerability reporting](https://github.com/Kwerro/kwerro-studio/security/advisories/new)
 ("Report a vulnerability" on the repository's **Security** tab).
 
 Please include:
 
 - a description of the issue and its impact,
 - steps to reproduce or a proof of concept,
-- the Burrowly version and operating system,
+- the Kwerro version and operating system,
 - any suggested fix.
 
 We aim to acknowledge reports within **3 working days** and to agree on a fix and disclosure
@@ -23,7 +23,7 @@ stay anonymous.
 
 ## Supported versions
 
-Burrowly is pre-release. Until 1.0, only the latest release (and `main`) receive security
+Kwerro is pre-release. Until 1.0, only the latest release (and `main`) receive security
 fixes.
 
 ## Scope
@@ -41,7 +41,7 @@ Examples of issues we especially want to hear about:
   system, the network or credentials, to send a database operation main does not list, to
   write on a read-only connection, or to skip a confirmation.
 
-Vulnerabilities in MongoDB itself, or in third-party dependencies with no Burrowly-specific
+Vulnerabilities in MongoDB itself, or in third-party dependencies with no Kwerro-specific
 impact, should be reported to those projects.
 
 ## Our security baseline
@@ -59,14 +59,14 @@ impact, should be reported to those projects.
 - Connection errors shown to users and written to logs are redacted and never include
   connection strings, AWS access key IDs or session tokens.
 - AWS credentials never go into connection strings. Saved AWS secret keys and Kerberos
-  passwords are stored like any other password. Burrowly reads AWS profiles and Kerberos
+  passwords are stored like any other password. Kwerro reads AWS profiles and Kerberos
   tickets from the system where they already are; it never copies or stores them.
 - The native `kerberos` module is downloaded at build time from its GitHub release, checked
   against pinned SHA-256 sums, and loaded only when a Kerberos connection needs it.
 - Database reads run only in the main process. Their errors are reported by code: server
   messages, which can quote document values, are never shown or logged, and document contents
   are never written to logs.
-- Queries are parsed by Burrowly's own parser; nothing typed in a query, a pipeline or a script
+- Queries are parsed by Kwerro's own parser; nothing typed in a query, a pipeline or a script
   is evaluated as JavaScript, in the renderer or in main. The renderer sends query text, and
   main parses it again. Queries and exports only read. The Shell (below) is the one place that
   runs JavaScript, and it runs it in a sandbox outside main and the renderer.
@@ -87,9 +87,9 @@ impact, should be reported to those projects.
 - As with refused queries, the server's message for a refused write (duplicate key,
   validation rules) is shown to the user, shortened, and never logged. Logs of writes keep
   only operation names, error codes and counts.
-- Aggregation pipelines are text, parsed by Burrowly's parser in the renderer and again in
+- Aggregation pipelines are text, parsed by Kwerro's parser in the renderer and again in
   main; `$function`, `$accumulator` and `$where` bodies are passed to the server unchanged and
-  never run by Burrowly. Pipelines from the user reach the driver as reads only through one
+  never run by Kwerro. Pipelines from the user reach the driver as reads only through one
   guarded function that refuses `$out`, `$merge` (even nested) and `$changeStream` before
   anything is sent; a lint rule forbids other `.aggregate()` calls with such pipelines in
   main outside the write service. Previews never write.
@@ -139,7 +139,7 @@ impact, should be reported to those projects.
     functions. Its memory is capped at 256 MB by a bounded WebAssembly memory, and each input
     stops after 10 minutes; Stop interrupts busy code from another thread.
   - The process holds no connection and no credential. Its environment holds one variable of
-    Burrowly's, none of main's, and its output is discarded. Every database call goes to main
+    Kwerro's, none of main's, and its output is discarded. Every database call goes to main
     as one of a fixed list of operations; main treats the process as untrusted, checks every
     message with Zod, and ends the process for one that does not fit. Nothing is looked up by
     a name the shell sends.
@@ -150,7 +150,7 @@ impact, should be reported to those projects.
     service; destructive ones (drops, changes to every document, dropping every index) wait for
     the user to confirm, by name where Script mode asks for it.
   - Every operation has a server-side limit of at most 30 s and carries the comment
-    `burrowly-shell:<input id>`. Stop, the time limit, running out of memory and a crash end
+    `kwerro-shell:<input id>`. Stop, the time limit, running out of memory and a crash end
     the input's server operations with `killOp` and close its cursors and change streams.
   - Editor help asks the process for its global names and whether the input compiles; the
     process only compiles, runs nothing, and answers only between inputs.
@@ -171,19 +171,19 @@ impact, should be reported to those projects.
     never logged.
   - While the server hashes a password it shows the whole command, password included, in
     `$currentOp`, and users can always list their own operations. So main never lets a password
-    command overlap anything of Burrowly's that can list current operations: shell reads, Script
+    command overlap anything of Kwerro's that can list current operations: shell reads, Script
     mode's reads, and pipelines that write, which could copy them into a collection. The
     Aggregation tab runs on a collection, where the server refuses `$currentOp`.
   - What this does not cover:
     - Other users on the server with the `inprog` privilege can read the password in
       `$currentOp` for those few milliseconds. That is how MongoDB behaves with any client.
     - Reading `admin.system.users` returns the stored SCRAM hashes to a user allowed to read
-      it. Burrowly does not filter them, as the server does not.
+      it. Kwerro does not filter them, as the server does not.
     - Changing your own password does not update the password saved on the connection.
 - **Imports, exports, dumps and restores.** Files are read and written by a data host:
   - It is a separate Electron utility process, one per job, with no driver, network or
     credentials; a lint rule keeps `mongodb` and `net` out of its code. Its environment holds
-    one variable of Burrowly's, none of main's, and its output is discarded.
+    one variable of Kwerro's, none of main's, and its output is discarded.
   - Main keeps the driver and treats the host as untrusted. Every message is checked with
     Zod, and a batch that is too large, out of order, of the wrong length or sent without
     credit ends the job. A host that crashes or goes silent ends only its own job.
@@ -210,7 +210,7 @@ impact, should be reported to those projects.
 - **Analysis and ops.** The server tab, explain plans, index management, schema analysis and
   GridFS read and write only in main:
   - **Current operations** are read through the password gate, so none overlaps one of
-    Burrowly's own commands holding a password. Another client's `createUser` or `updateUser`
+    Kwerro's own commands holding a password. Another client's `createUser` or `updateUser`
     shows its password in `$currentOp` while the server hashes it, so the whole command of
     any user command, or of anything holding a `pwd` or `digestPassword` field at any depth,
     is dropped in main before anything leaves it. Other commands keep their values, which
@@ -234,14 +234,14 @@ impact, should be reported to those projects.
   - Schema analysis returns sampled values to the renderer and never logs them. Explain
     output, server status and operations are shown and never logged.
 - **Menus, settings and crashes** (Milestone 10):
-  - Burrowly installs its own application menu. Packaged builds offer no Reload and no
+  - Kwerro installs its own application menu. Packaged builds offer no Reload and no
     developer tools; menu items only send a command's name to the renderer (the
     `app:menu-command` event, one of a fixed list checked with Zod), and keys stay with the page.
   - Settings live in `settings.json`, owned by main, readable by the user only, and changed
     through a strict schema: an unknown setting is refused, an invalid value read from the
     file falls back to its default.
   - Electron's crash reporter is never started, so no minidump (a copy of a process's memory,
-    which can hold documents, passwords and connection strings) is written or sent. Burrowly
+    which can hold documents, passwords and connection strings) is written or sent. Kwerro
     keeps a list of crashes in `crashes.json`, readable by the user only: which process ended,
     Electron's reason, the exit code, the versions and, for main's own errors, the error's name,
     code and stack frames without paths, never its message. The app never sends it; "Report
@@ -287,4 +287,4 @@ impact, should be reported to those projects.
   only under `umask 077` and removed, never echoed. Pull requests never run the workflow. A tag
   fails without every signing secret. Each release carries `SHA256SUMS` signed with GPG, an
   SBOM and provenance attestations; drafts are published by hand.
-- Logs are structured and redacted. Burrowly has no telemetry; see [PRIVACY.md](PRIVACY.md).
+- Logs are structured and redacted. Kwerro has no telemetry; see [PRIVACY.md](PRIVACY.md).

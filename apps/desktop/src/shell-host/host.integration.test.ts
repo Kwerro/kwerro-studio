@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, inject, it } from 'vitest';
-import type { ShellHostMessage, ShellHostRequest } from '@burrowly/shared/shell';
+import type { ShellHostMessage, ShellHostRequest } from '@kwerro/shared/shell';
 import { runShellHost, WORKER_STACK_MB } from './host';
 
 /*
@@ -332,7 +332,7 @@ describe('shell host', () => {
       type: 'reply',
       evaluationId,
       callId: call.callId,
-      reply: { ok: false, error: { name: 'BurrowlyError', message: 'Stopped.' } },
+      reply: { ok: false, error: { name: 'KwerroError', message: 'Stopped.' } },
     });
     expect((await result(host)).outcome).toEqual({
       kind: 'stopped',

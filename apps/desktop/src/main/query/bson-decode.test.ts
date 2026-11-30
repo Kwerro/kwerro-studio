@@ -21,11 +21,11 @@ import {
   encodeBsonDocument,
   parseJsonFileDocument,
   toExtendedJsonText,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { toDriverValue } from './to-driver';
 
 /*
- * Burrowly's decoder and text writer against the driver's: what the driver
+ * Kwerro's decoder and text writer against the driver's: what the driver
  * writes must read back the same, for values no hand-written list would hold.
  */
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@burrowly/ui';
+import { cn } from '@kwerro/ui';
 import { registerCompletionSource, type CompletionSource } from './completion-registry';
 import { loadMonaco } from './monaco-loader';
 import type { EditorProblem } from './query-state';
@@ -199,7 +199,7 @@ export function QueryEditor({
             editor.onDidFocusEditorText(() => {
               if (!latest.current.autoBraces || model.getValue() !== '') return;
               braced = true;
-              editor.executeEdits('burrowly.braces', [
+              editor.executeEdits('kwerro.braces', [
                 { range: model.getFullModelRange(), text: '{}' },
               ]);
               editor.setPosition({ lineNumber: 1, column: 2 });
@@ -225,13 +225,13 @@ export function QueryEditor({
       };
       // addAction, not addCommand: commands are global and would run in the last editor made.
       editor.addAction({
-        id: 'burrowly.runQuery',
+        id: 'kwerro.runQuery',
         label: 'Run query',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         run: () => latest.current.onRun(selection()),
       });
       editor.addAction({
-        id: 'burrowly.runAll',
+        id: 'kwerro.runAll',
         label: 'Run all queries',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
         run: () => {
@@ -241,7 +241,7 @@ export function QueryEditor({
         },
       });
       editor.addAction({
-        id: 'burrowly.explain',
+        id: 'kwerro.explain',
         label: 'Explain query',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyE],
         run: () => latest.current.onExplain?.(selection()),
@@ -257,7 +257,7 @@ export function QueryEditor({
       if (!search) {
         // The find feature is loaded for every editor; here its keys do nothing.
         editor.addAction({
-          id: 'burrowly.noSearch',
+          id: 'kwerro.noSearch',
           label: 'Search is off in this field',
           keybindings: [
             monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF,
@@ -269,7 +269,7 @@ export function QueryEditor({
       }
       if (latest.current.onSave) {
         editor.addAction({
-          id: 'burrowly.save',
+          id: 'kwerro.save',
           label: 'Save',
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
           run: () => latest.current.onSave?.(model.getValue()),
@@ -329,7 +329,7 @@ export function QueryEditor({
     }
     emitted.current = [];
     if (model.getValue() === value) return;
-    current.editor.executeEdits('burrowly', [{ range: model.getFullModelRange(), text: value }]);
+    current.editor.executeEdits('kwerro', [{ range: model.getFullModelRange(), text: value }]);
     current.editor.pushUndoStop();
   }, [value, ready]);
 
@@ -351,7 +351,7 @@ export function QueryEditor({
     const { monaco } = current;
     monaco.editor.setModelMarkers(
       model,
-      'burrowly',
+      'kwerro',
       (problems ?? []).map(({ error, message, severity, tag }) => {
         const start = model.getPositionAt(error.offset);
         const end = model.getPositionAt(error.offset + Math.max(error.length, 1));
@@ -389,8 +389,8 @@ export function QueryEditor({
         range: new current.monaco.Range(start.lineNumber, 1, end.lineNumber, 1),
         options: {
           isWholeLine: true,
-          className: 'burrowly-run-span',
-          linesDecorationsClassName: 'burrowly-run-gutter',
+          className: 'kwerro-run-span',
+          linesDecorationsClassName: 'kwerro-run-gutter',
         },
       },
     ]);

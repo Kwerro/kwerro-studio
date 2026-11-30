@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { BSON, Binary, GridFSBucket, MongoClient, ObjectId, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decodeGridfsPiece, encodeGridfsPiece, GRIDFS_CHUNK_SIZE } from '@burrowly/core';
-import type { JobInfo, JobReport } from '@burrowly/shared';
+import { decodeGridfsPiece, encodeGridfsPiece, GRIDFS_CHUNK_SIZE } from '@kwerro/core';
+import type { JobInfo, JobReport } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
@@ -43,7 +43,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'burrowly-gridfs-'));
+  dir = mkdtempSync(join(tmpdir(), 'kwerro-gridfs-'));
   await client.db('gf').dropDatabase();
 });
 
@@ -149,7 +149,7 @@ describe('upload', () => {
       );
     expect(await names('fs.chunks')).toContain('files_id_1_n_1');
     expect(await names('fs.files')).toContain('filename_1_uploadDate_1');
-    // The driver's own GridFS reads what Burrowly wrote.
+    // The driver's own GridFS reads what Kwerro wrote.
     const read = await new GridFSBucket(client.db('gf'))
       .openDownloadStream(file?._id as ObjectId)
       .toArray();

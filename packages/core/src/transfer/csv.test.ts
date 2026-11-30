@@ -476,7 +476,7 @@ describe('readCsvCell', () => {
     expect(parseJsonFileValue('1 2')).toMatchObject({ ok: false });
   });
 
-  describe('for a Burrowly export', () => {
+  describe('for a Kwerro export', () => {
     const own = { ownExport: true };
 
     it('takes off the apostrophe that protected a formula', () => {
@@ -593,7 +593,7 @@ describe('csvFieldNames', () => {
     expect(csvFieldNames(['a'], 2, false)).toEqual(['a', 'field2']);
   });
 
-  it('undoes formula protection in the header of a Burrowly export', () => {
+  it('undoes formula protection in the header of a Kwerro export', () => {
     expect(csvFieldNames(["'-x"], 1, true)).toEqual(['-x']);
     expect(csvFieldNames(["'-x"], 1, false)).toEqual(["'-x"]);
   });

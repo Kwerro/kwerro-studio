@@ -29,13 +29,13 @@ const MODULES = ['kerberos'];
 
 /** The executable of each unpacked app in (or at) a release folder. */
 function* findApps(dir) {
-  if (existsSync(join(dir, 'Burrowly.app', 'Contents', 'Resources', 'app.asar'))) {
-    yield join(dir, 'Burrowly.app', 'Contents', 'MacOS', 'Burrowly');
+  if (existsSync(join(dir, 'Kwerro Studio.app', 'Contents', 'Resources', 'app.asar'))) {
+    yield join(dir, 'Kwerro Studio.app', 'Contents', 'MacOS', 'Kwerro Studio');
     return;
   }
   // Windows and Linux: the folder holds the executable next to resources/.
   if (process.platform !== 'darwin' && existsSync(join(dir, 'resources', 'app.asar'))) {
-    yield join(dir, process.platform === 'win32' ? 'Burrowly.exe' : 'burrowly');
+    yield join(dir, process.platform === 'win32' ? 'Kwerro Studio.exe' : 'kwerro-studio');
     return;
   }
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

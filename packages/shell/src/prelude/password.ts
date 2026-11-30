@@ -11,7 +11,7 @@ import { SHELL_TEXT } from './shell-text';
 
 const SHOWN = '[password]';
 /** How a command names its password, which main knows as SHELL_PASSWORD_FIELD. */
-const PASSWORD_FIELD = '$burrowlyPassword';
+const PASSWORD_FIELD = '$kwerroPassword';
 const ids = new WeakMap<PasswordHandle, string>();
 
 export class PasswordHandle {

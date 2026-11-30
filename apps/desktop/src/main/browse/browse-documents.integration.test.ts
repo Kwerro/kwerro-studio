@@ -25,7 +25,7 @@ import {
   defaultConnectionForm,
   type ConnectionProfile,
   type FindDocumentsRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger } from '../connections/test-helpers';
 import { BrowseService } from './browse-service';

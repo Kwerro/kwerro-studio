@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { enabledPipelineText } from '@burrowly/core';
-import type { CompareSide } from '@burrowly/shared';
-import { Button, Checkbox, Dialog, Field, RadioGroup, Select } from '@burrowly/ui';
+import { enabledPipelineText } from '@kwerro/core';
+import type { CompareSide } from '@kwerro/shared';
+import { Button, Checkbox, Dialog, Field, RadioGroup, Select } from '@kwerro/ui';
 import { collectionsQuery, databasesQuery } from '../browse/queries';
 import { collectionKey, isCollectionTab, useBrowseUi, type CollectionTab } from '../browse/store';
 import { useConnectionList } from '../connections/queries';

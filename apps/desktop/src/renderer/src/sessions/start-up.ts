@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { SessionListResponse, Settings } from '@burrowly/shared';
+import type { SessionListResponse, Settings } from '@kwerro/shared';
 import { useSessionDialogs } from './session-dialogs';
 import { openSession, startAutosave, startNewSession } from './session-state';
 import { offerReconnect } from './reconnect';
@@ -10,7 +10,7 @@ import { offerReconnect } from './reconnect';
  * development builds only) starts a new session without asking again; the
  * tabs it had stay in their session, a pick away.
  */
-const BEGUN_KEY = 'burrowly.sessions.begun';
+const BEGUN_KEY = 'kwerro.sessions.begun';
 
 function reloaded(): boolean {
   try {
@@ -59,8 +59,8 @@ export function beginSessions(): void {
   const isReload = reloaded();
   void (async () => {
     const [settings, list] = await Promise.all([
-      window.burrowly.settings.get(),
-      window.burrowly.sessions.list(),
+      window.kwerro.settings.get(),
+      window.kwerro.sessions.list(),
     ]);
     const choice = startUpChoice(settings, list, isReload);
     if (choice.kind === 'picker') {

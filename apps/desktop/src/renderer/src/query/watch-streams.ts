@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import { parseCanonical, type BsonValue } from '@burrowly/core';
+import { parseCanonical, type BsonValue } from '@kwerro/core';
 import {
   WATCH_MAX_CHARACTERS,
   WATCH_MAX_EVENTS,
   type WatchEnding,
   type WatchEvents,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import {
   isCollectionTab,
   useBrowseUi,
@@ -113,13 +113,13 @@ async function open(key: string): Promise<void> {
   const stream = useWatchStreams.getState().streams[key];
   if (!stream) return;
   try {
-    const { streamId } = await window.burrowly.script.watchStart({
+    const { streamId } = await window.kwerro.script.watchStart({
       ...stream.source,
       recordHistory: true,
     });
     if (!useWatchStreams.getState().streams[key]) {
       // Its result went away while it opened.
-      void window.burrowly.script.watchStop({ streamId }).catch(() => undefined);
+      void window.kwerro.script.watchStop({ streamId }).catch(() => undefined);
       return;
     }
     keysById.set(streamId, key);
@@ -133,7 +133,7 @@ async function open(key: string): Promise<void> {
 
 function stopStream(stream: WatchStream): void {
   if (stream.streamId && stream.status === 'live') {
-    void window.burrowly.script.watchStop({ streamId: stream.streamId }).catch(() => undefined);
+    void window.kwerro.script.watchStop({ streamId: stream.streamId }).catch(() => undefined);
   }
 }
 
@@ -175,7 +175,7 @@ let started = false;
 export function startWatchStreams(): void {
   if (started) return;
   started = true;
-  window.burrowly.script.onWatchEvents(receive);
+  window.kwerro.script.onWatchEvents(receive);
   sync(useBrowseUi.getState().tabs);
   useBrowseUi.subscribe((ui, previous) => {
     if (ui.tabs !== previous.tabs) sync(ui.tabs);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import { cancellable, collectionQueryKey, type DocumentPage } from '../browse/document-queries';
 import type { CollectionTab } from '../browse/store';
 
@@ -29,7 +29,7 @@ export function usePipelinePage(tab: CollectionTab) {
     ] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
-        const page = await window.burrowly.aggregate.run({
+        const page = await window.kwerro.aggregate.run({
           requestId,
           connectionId,
           database,
@@ -58,7 +58,7 @@ export function usePipelineCount(tab: CollectionTab) {
     queryKey: [...pipelineRunKeys(tab)[1], run?.id ?? 0, run?.pipeline ?? null] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.aggregate.count({
+        window.kwerro.aggregate.count({
           requestId,
           connectionId,
           database,

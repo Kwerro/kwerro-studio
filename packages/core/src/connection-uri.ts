@@ -8,7 +8,7 @@ import {
   type ConnectionForm,
   type ConnectionSecrets,
   type Host,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { applicableSecretKinds } from './connection-secrets';
 
 /**

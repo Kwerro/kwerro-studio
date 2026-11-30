@@ -8,13 +8,13 @@ export const browseKey = (connectionId: string) => [...browseRootKey, connection
 
 export const databasesQuery = (connectionId: string) => ({
   queryKey: [...browseKey(connectionId), 'databases'] as const,
-  queryFn: () => window.burrowly.browse.listDatabases({ connectionId }),
+  queryFn: () => window.kwerro.browse.listDatabases({ connectionId }),
   // Refreshed on request; the tree should not jump while the user reads it.
   staleTime: Infinity,
 });
 
 export const collectionsQuery = (connectionId: string, database: string) => ({
   queryKey: [...browseKey(connectionId), 'collections', database] as const,
-  queryFn: () => window.burrowly.browse.listCollections({ connectionId, database }),
+  queryFn: () => window.kwerro.browse.listCollections({ connectionId, database }),
   staleTime: Infinity,
 });

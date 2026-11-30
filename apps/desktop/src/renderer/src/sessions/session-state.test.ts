@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Session, SessionSnapshot } from '@burrowly/shared';
+import type { Session, SessionSnapshot } from '@kwerro/shared';
 
 const api = {
   create: vi.fn(),
@@ -13,7 +13,7 @@ const api = {
 };
 const listeners: Record<string, (() => void)[]> = {};
 vi.stubGlobal('window', {
-  burrowly: {
+  kwerro: {
     sessions: api,
     shell: {
       onOutput: vi.fn(),
@@ -174,10 +174,10 @@ describe('opening a session', () => {
       status: 'waiting',
       draft: 'show dbs',
     });
-    expect(window.burrowly.shell.open).not.toHaveBeenCalled();
+    expect(window.kwerro.shell.open).not.toHaveBeenCalled();
     useConnectionsUi.getState().applyState({ id: B, status: 'connected' } as never);
     await vi.advanceTimersByTimeAsync(0);
-    expect(window.burrowly.shell.open).toHaveBeenCalledWith({ connectionId: B, database: 'test' });
+    expect(window.kwerro.shell.open).toHaveBeenCalledWith({ connectionId: B, database: 'test' });
     expect(useShells.getState().sessions[tabId]).toMatchObject({
       status: 'idle',
       draft: 'show dbs',

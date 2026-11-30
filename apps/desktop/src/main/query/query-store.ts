@@ -12,7 +12,7 @@ import {
   type SavedListResponse,
   type SavedQuery,
   type SaveQueryRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { TextStore, type TextKind, type TextStoreOptions } from './text-store';
 
 export type QueryStoreOptions = TextStoreOptions;

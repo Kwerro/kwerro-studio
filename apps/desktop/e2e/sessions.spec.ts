@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BurrowlyApi } from '@burrowly/shared';
+import type { KwerroApi } from '@kwerro/shared';
 import { MongoClient } from 'mongodb';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import {
@@ -40,7 +40,7 @@ test.describe.configure({ mode: 'serial' });
 
 let app: ElectronApplication | undefined;
 let mongod: MongoMemoryServer;
-const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-sessions-'));
+const userDataDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-sessions-'));
 const sessionsDir = join(userDataDir, 'sessions');
 const FILTER = '{ n: 2 }';
 
@@ -49,7 +49,7 @@ async function launch(): Promise<Page> {
   const { ELECTRON_RUN_AS_NODE: _ignored, ...env } = process.env;
   app = await electron.launch({
     args: [join(__dirname, '..', 'out', 'main', 'index.js')],
-    env: { ...env, BURROWLY_USER_DATA_DIR: userDataDir },
+    env: { ...env, KWERRO_USER_DATA_DIR: userDataDir },
   });
   const page = await app.firstWindow();
   // Not the heading: behind the picker (a modal dialog) the page leaves the accessibility tree.
@@ -60,7 +60,7 @@ async function launch(): Promise<Page> {
 const setStartUp = (page: Page, startup: 'picker' | 'last') =>
   page.evaluate(
     (value) =>
-      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+      (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({
         sessions: { startup: value },
       }),
     startup,
@@ -68,9 +68,7 @@ const setStartUp = (page: Page, startup: 'picker' | 'last') =>
 
 const connectedIds = (page: Page): Promise<string[]> =>
   page.evaluate(async () => {
-    const states = await (
-      window as unknown as { burrowly: BurrowlyApi }
-    ).burrowly.connections.states();
+    const states = await (window as unknown as { kwerro: KwerroApi }).kwerro.connections.states();
     return states.filter((state) => state.status === 'connected').map((state) => state.id);
   });
 
@@ -119,14 +117,14 @@ test('starts a new session on the first run, and keeps the tabs as they change',
   const page = await launch();
   // Nothing kept yet: no picker, the welcome page, and a session waiting for its first tab.
   await expect(page.getByRole('dialog', { name: 'Sessions' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Welcome to Burrowly' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Kwerro' })).toBeVisible();
   await expect(page.getByTestId('session-name')).toHaveText('Unnamed-1');
   expect(sessionFiles()).toEqual([]);
 
   const port = Number(new URL(mongod.getUri()).port);
   await page.evaluate(
     (port) =>
-      (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.save({
+      (window as unknown as { kwerro: KwerroApi }).kwerro.connections.save({
         profile: {
           name: 'Sessions E2E',
           folder: '',
@@ -257,7 +255,7 @@ test('asks in the tab for a password not saved, and removes a deleted connection
   let page = await app!.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
   const connectionId = await page.evaluate(async (port) => {
-    const saved = await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.save({
+    const saved = await (window as unknown as { kwerro: KwerroApi }).kwerro.connections.save({
       profile: {
         name: 'Needs password',
         folder: '',
@@ -337,7 +335,7 @@ test('asks in the tab for a password not saved, and removes a deleted connection
   await expect.poll(async () => (await connectedIds(page)).includes(connectionId)).toBe(true);
   await expect.poll(async () => editorText(await queryEditor(panel, 'Filter'))).toBe('{ n: 1 }');
   const listed = await page.evaluate(() =>
-    (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.list(),
+    (window as unknown as { kwerro: KwerroApi }).kwerro.connections.list(),
   );
   expect(
     listed.connections.find((stored) => stored.profile.id === connectionId)?.savedSecrets.password,
@@ -363,8 +361,7 @@ test('the picker and the rename dialog pass the accessibility checks in both the
   const page = await app!.firstWindow();
   const setTheme = (theme: 'light' | 'dark' | 'system') =>
     page.evaluate(
-      (value) =>
-        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+      (value) => (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({ theme: value }),
       theme,
     );
   await page.emulateMedia({ colorScheme: null });

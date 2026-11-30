@@ -5,7 +5,7 @@ import type {
   ConnectionStatus,
   DatabaseInfo,
   StoredConnection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { FolderNode } from '../connections/folders';
 import { connectionKey, databaseKey } from './store';
 

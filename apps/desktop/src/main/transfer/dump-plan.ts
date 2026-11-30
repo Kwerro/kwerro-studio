@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { dumpMetadataText, fieldOf, type BsonDocument } from '@burrowly/core';
+import { dumpMetadataText, fieldOf, type BsonDocument } from '@kwerro/core';
 import {
   SYSTEM_COLLECTION_PREFIX,
   type DumpCollectionType,
   type DumpTaskInput,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 
 /** A collection as the server lists it. */

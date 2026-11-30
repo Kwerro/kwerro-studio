@@ -10,18 +10,20 @@ import {
   type ConnectionImportProblem,
   type ConnectionProfile,
   type ConnectionSecrets,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { applicableSecretKinds } from './connection-secrets';
 import { formToUri, uriToForm } from './connection-uri';
 
 /**
- * Connection files: Burrowly's own JSON, MongoDB Compass's "Compass
+ * Connection files: Kwerro's own JSON, MongoDB Compass's "Compass
  * Connections" JSON, and plain connection strings one per line. Reading
  * never trusts the file: every entry is checked as the editor would check
  * it, and what cannot be read is reported, not guessed.
  */
 
-export const BURROWLY_FILE_TYPE = 'Burrowly Connections';
+export const KWERRO_FILE_TYPE = 'Kwerro Connections';
+/** What files exported before the project was renamed from Burrowly say they are. */
+const LEGACY_FILE_TYPE = 'Burrowly Connections';
 export const COMPASS_FILE_TYPE = 'Compass Connections';
 
 /** A connection read from a file, ready to save under a new id. */
@@ -83,7 +85,7 @@ export function writeConnectionFile(
   format: ConnectionFileFormat,
   { includeSecrets, now }: { includeSecrets: boolean; now: Date },
 ): ConnectionFileWritten {
-  if (format === 'burrowly') {
+  if (format === 'kwerro') {
     const entries = connections.map(({ profile, secrets }) => {
       const used = includeSecrets ? usedSecrets(profile, secrets) : {};
       return {
@@ -99,7 +101,7 @@ export function writeConnectionFile(
       };
     });
     const file = {
-      type: BURROWLY_FILE_TYPE,
+      type: KWERRO_FILE_TYPE,
       version: 1,
       exportedAt: now.toISOString(),
       connections: entries,
@@ -155,7 +157,7 @@ function fromUri(uri: string, name: string | undefined): ConnectionFileEntry {
   return { draft, secrets };
 }
 
-function readBurrowly(connections: unknown[], read: ConnectionFileRead): void {
+function readKwerro(connections: unknown[], read: ConnectionFileRead): void {
   connections.forEach((value, index) => {
     const label = entryLabel(value, index);
     if (!isObject(value)) {
@@ -229,14 +231,14 @@ export function readConnectionFile(text: string): ConnectionFileRead {
     const connections = isObject(file) ? file['connections'] : undefined;
     if (
       !Array.isArray(connections) ||
-      (type !== BURROWLY_FILE_TYPE && type !== COMPASS_FILE_TYPE)
+      (type !== KWERRO_FILE_TYPE && type !== LEGACY_FILE_TYPE && type !== COMPASS_FILE_TYPE)
     ) {
       read.skipped.push({ entry: 'file', problem: 'unsupported' });
       return read;
     }
-    read.format = type === BURROWLY_FILE_TYPE ? 'burrowly' : 'compass';
+    read.format = type === COMPASS_FILE_TYPE ? 'compass' : 'kwerro';
     const kept = connections.slice(0, CONNECTION_FILE_MAX_ENTRIES);
-    if (read.format === 'burrowly') readBurrowly(kept, read);
+    if (read.format === 'kwerro') readKwerro(kept, read);
     else readCompass(kept, read);
     if (connections.length > kept.length) {
       read.skipped.push({ entry: `${connections.length - kept.length}`, problem: 'tooMany' });

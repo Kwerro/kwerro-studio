@@ -16,8 +16,8 @@ import {
   type BsonDocument,
   type BsonValue,
   type PathSegment,
-} from '@burrowly/core';
-import type { MenuItem } from '@burrowly/ui';
+} from '@kwerro/core';
+import type { MenuItem } from '@kwerro/ui';
 import { resultsQueryKeys, shownTarget } from '../browse/document-queries';
 import { menuGroups } from '../browse/copy-menu';
 import { rowKeyOf } from '../browse/document-rows';
@@ -164,7 +164,7 @@ export function useInlineEditing({
     try {
       for (const draft of selected) {
         try {
-          const { outcome, undoId } = await window.burrowly.edit.updateDocument({
+          const { outcome, undoId } = await window.kwerro.edit.updateDocument({
             connectionId: tab.connectionId,
             database: tab.database,
             collection: draft.collection,

@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fieldOf, leafText, parseCanonical, type BsonValue } from '@burrowly/core';
-import type { GridfsPreviewResponse, JobInfo, JobReport } from '@burrowly/shared';
-import { Button, Checkbox, ConfirmDialog, Dialog, Field, Input, cn } from '@burrowly/ui';
+import { fieldOf, leafText, parseCanonical, type BsonValue } from '@kwerro/core';
+import type { GridfsPreviewResponse, JobInfo, JobReport } from '@kwerro/shared';
+import { Button, Checkbox, ConfirmDialog, Dialog, Field, Input, cn } from '@kwerro/ui';
 import { useReadOnly } from '../edit/edit-queries';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount } from '../format';
@@ -88,7 +88,7 @@ export function FilesPanel({ tab }: { tab: CollectionTab }) {
     queryKey: listKey,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.browse.find({
+        window.kwerro.browse.find({
           requestId,
           connectionId: tab.connectionId,
           database: tab.database,
@@ -119,7 +119,7 @@ export function FilesPanel({ tab }: { tab: CollectionTab }) {
   const download = async (row: FileRow) => {
     setNotice(null);
     try {
-      const { job } = await window.burrowly.gridfs.download({ ...target, fileId: row.id });
+      const { job } = await window.kwerro.gridfs.download({ ...target, fileId: row.id });
       if (job) jobs.adopt(job);
     } catch (error: unknown) {
       setNotice({ text: errorMessage(error), error: true });
@@ -129,7 +129,7 @@ export function FilesPanel({ tab }: { tab: CollectionTab }) {
   const chooseUpload = async () => {
     setNotice(null);
     try {
-      const { source } = await window.burrowly.gridfs.chooseFile({});
+      const { source } = await window.kwerro.gridfs.chooseFile({});
       if (source) setUploading(source);
     } catch (error: unknown) {
       setNotice({ text: errorMessage(error), error: true });
@@ -139,7 +139,7 @@ export function FilesPanel({ tab }: { tab: CollectionTab }) {
   const remove = async (files: FileRow[], confirmation?: string) => {
     setDeleting(null);
     try {
-      const done = await window.burrowly.edit.gridfsDelete({
+      const done = await window.kwerro.edit.gridfsDelete({
         ...target,
         fileIds: files.map((file) => file.id),
         ...(confirmation !== undefined && { confirmation }),
@@ -309,7 +309,7 @@ export function FilesPanel({ tab }: { tab: CollectionTab }) {
           source={uploading}
           onClose={() => setUploading(null)}
           onUpload={async (filename, metadata) => {
-            const { job } = await window.burrowly.gridfs.upload({
+            const { job } = await window.kwerro.gridfs.upload({
               ...target,
               sourceId: uploading.sourceId,
               filename,
@@ -362,7 +362,7 @@ function useBucketJobs(tab: CollectionTab, bucket: string) {
       setList((was) => [job, ...was.filter((other) => other.jobId !== job.jobId)].slice(0, 5));
       if (!isRunning(job)) {
         setFinished({ job });
-        void window.burrowly.jobs
+        void window.kwerro.jobs
           .result({ jobId: job.jobId })
           .then(({ report }) => {
             if (live && report) setReports((was) => ({ ...was, [job.jobId]: report }));
@@ -370,10 +370,10 @@ function useBucketJobs(tab: CollectionTab, bucket: string) {
           .catch(() => undefined);
       }
     };
-    const stop = window.burrowly.jobs.onProgress((job) => {
+    const stop = window.kwerro.jobs.onProgress((job) => {
       if (belongs(job)) take(job);
     });
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .list({})
       .then(({ jobs }) => {
         if (live) jobs.filter(belongs).forEach(take);
@@ -424,7 +424,7 @@ function JobsList({ jobs, reports }: { jobs: JobInfo[]; reports: Record<string, 
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => void window.burrowly.jobs.cancel({ jobId: job.jobId })}
+                onClick={() => void window.kwerro.jobs.cancel({ jobId: job.jobId })}
               >
                 {t('files.stop')}
               </Button>
@@ -447,7 +447,7 @@ function PreviewDialog({
 }) {
   const preview = useQuery({
     queryKey: ['gridfs-preview', target, file.id] as const,
-    queryFn: () => window.burrowly.gridfs.preview({ ...target, fileId: file.id }),
+    queryFn: () => window.kwerro.gridfs.preview({ ...target, fileId: file.id }),
     retry: false,
     staleTime: Infinity,
   });

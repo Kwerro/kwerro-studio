@@ -11,7 +11,7 @@ import {
   encodeBsonDocument,
   parseJsonFileDocument,
   toExtendedJsonText,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   DATA_CREDIT_WINDOW,
   ImportInspectTaskSummarySchema,
@@ -19,13 +19,13 @@ import {
   type DataBatch,
   type ImportInspectTaskInput,
   type ImportRead,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { makeLogger } from '../main/connections/test-helpers';
 import { DataHostProcess } from '../main/transfer/data-host-process';
 import { forkTestDataHost } from '../main/transfer/test-data-host';
 
-const dir = mkdtempSync(join(tmpdir(), 'burrowly-import-'));
+const dir = mkdtempSync(join(tmpdir(), 'kwerro-import-'));
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });

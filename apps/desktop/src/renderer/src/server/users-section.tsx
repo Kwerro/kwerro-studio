@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { Privilege, RoleEntry, RoleRef, UserEntry } from '@burrowly/shared';
-import { Checkbox, Select, cn } from '@burrowly/ui';
+import type { Privilege, RoleEntry, RoleRef, UserEntry } from '@kwerro/shared';
+import { Checkbox, Select, cn } from '@kwerro/ui';
 import { cancellable } from '../browse/document-queries';
 import { browseKey, databasesQuery } from '../browse/queries';
 import { useBrowseUi, type ServerTab } from '../browse/store';
@@ -104,7 +104,7 @@ function Users({ connectionId, database }: { connectionId: string; database: str
     queryKey: [...browseKey(connectionId), 'server', 'users', database] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.access.users({ requestId, connectionId, database }),
+        window.kwerro.access.users({ requestId, connectionId, database }),
       ),
     retry: false,
   });
@@ -175,7 +175,7 @@ function UserDetails({ connectionId, user }: { connectionId: string; user: UserE
     queryKey: [...browseKey(connectionId), 'server', 'user', user.db, user.user] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.access.users({
+        window.kwerro.access.users({
           requestId,
           connectionId,
           database: user.db,
@@ -233,7 +233,7 @@ function Roles({ connectionId, database }: { connectionId: string; database: str
     queryKey: [...browseKey(connectionId), 'server', 'roles', database, builtin] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.access.roles({ requestId, connectionId, database, builtin }),
+        window.kwerro.access.roles({ requestId, connectionId, database, builtin }),
       ),
     retry: false,
   });

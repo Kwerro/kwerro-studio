@@ -2,7 +2,7 @@
 
 import { BSON, Int32, type Document } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import {
   SHELL_COMMAND_NAMES,
   TypedPasswordError,
@@ -11,7 +11,7 @@ import {
 } from './shell-commands';
 
 const evaluationId = '0f8f6a4e-7b1c-4c4e-9a43-4c2e6f1d2b3a';
-const comment = `burrowly-shell:${evaluationId}`;
+const comment = `kwerro-shell:${evaluationId}`;
 
 /** A command as the prelude sends it: canonical Extended JSON, read in main. */
 const value = (command: Document) =>
@@ -188,8 +188,8 @@ describe('the shell command table', () => {
         { createUser: 'ann', pwd: 'hunter2', roles: [] },
         { updateUser: 'ann', pwd: 'hunter2' },
         { updateUser: 'ann', pwd: { nested: 'hunter2' } },
-        { updateUser: 'ann', pwd: { $burrowlyPassword: 'id', more: 'hunter2' } },
-        { updateUser: 'ann', pwd: { $burrowlyPassword: 1 } },
+        { updateUser: 'ann', pwd: { $kwerroPassword: 'id', more: 'hunter2' } },
+        { updateUser: 'ann', pwd: { $kwerroPassword: 1 } },
         { dropUser: 'ann', pwd: 'hunter2' },
       ]) {
         for (const readOnly of [false, true]) {
@@ -200,7 +200,7 @@ describe('the shell command table', () => {
     });
 
     it('takes the id of a password from passwordPrompt(), only where a password goes', () => {
-      const pwd = { $burrowlyPassword: 'the-id' };
+      const pwd = { $kwerroPassword: 'the-id' };
       for (const command of [
         { createUser: 'ann', pwd, roles: [] },
         { updateUser: 'ann', pwd },

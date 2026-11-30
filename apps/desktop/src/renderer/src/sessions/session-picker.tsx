@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { SessionSummary } from '@burrowly/shared';
-import { Button, Checkbox, Dialog, cn } from '@burrowly/ui';
+import type { SessionSummary } from '@kwerro/shared';
+import { Button, Checkbox, Dialog, cn } from '@kwerro/ui';
 import { useConnectionList } from '../connections/queries';
 import { useConnectionsUi } from '../connections/store';
 import { errorMessage } from '../error-message';

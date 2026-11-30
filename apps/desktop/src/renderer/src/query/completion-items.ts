@@ -16,8 +16,8 @@ import {
   type ScriptOperation,
   type StageCompletionSpot,
   type ValueKind,
-} from '@burrowly/core';
-import { fieldTypes, type FieldType, type SchemaField } from '@burrowly/shared';
+} from '@kwerro/core';
+import { fieldTypes, type FieldType, type SchemaField } from '@kwerro/shared';
 import { t, type MessageKey } from '../i18n';
 import type { CompletionSource } from './completion-registry';
 

@@ -22,7 +22,7 @@ import {
   parseDumpMetadata,
   readDumpFileName,
   type DumpMetadata,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   FILE_FAULT,
   MAX_DUMP_NAME_LENGTH,
@@ -36,7 +36,7 @@ import {
   type RestoreLeftOutReason,
   type RestoreTaskInput,
   type RestoreTaskSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { dataTask, TaskFailure, type TaskContext } from './host';
 
 /*

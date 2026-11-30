@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { BsonValue } from '@burrowly/core';
+import type { BsonValue } from '@kwerro/core';
 import { fieldRules, type FieldContext } from './field-rules';
 
 const document: BsonValue = { type: 'document', fields: [] };

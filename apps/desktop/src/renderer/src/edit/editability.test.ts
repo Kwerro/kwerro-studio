@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { EditTargetResponse } from '@burrowly/shared';
+import type { EditTargetResponse } from '@kwerro/shared';
 import { editability, tabEditNotice, type EditContext } from './editability';
 
 const COLLECTION: EditTargetResponse = {

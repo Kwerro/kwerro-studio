@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Sort } from '@burrowly/shared';
+import type { Sort } from '@kwerro/shared';
 
 /** Keys the parser reads without quotes: identifiers and dotted paths of them. */
 const BARE_KEY = /^[A-Za-z_$][\w$]*(?:\.[\w$]+)*$/;

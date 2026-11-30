@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AWSCredentialProvider } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ConnectionAuth } from '@burrowly/shared';
+import type { ConnectionAuth } from '@kwerro/shared';
 import { createAwsCredentialProvider, type AwsSdk } from './aws-credentials';
 import { classifyConnectionError } from './connection-errors';
 
@@ -79,23 +79,23 @@ describe('createAwsCredentialProvider with the real SDK', () => {
   let dir: string;
 
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'burrowly-aws-'));
+    dir = mkdtempSync(join(tmpdir(), 'kwerro-aws-'));
     writeFileSync(
       join(dir, 'config'),
       [
-        '[profile burrowly-test-sso]',
-        'sso_session = burrowly-test-session',
+        '[profile kwerro-test-sso]',
+        'sso_session = kwerro-test-session',
         'sso_account_id = 123456789012',
         'sso_role_name = Dev',
         '',
-        '[sso-session burrowly-test-session]',
-        'sso_start_url = https://burrowly-test.awsapps.com/start',
+        '[sso-session kwerro-test-session]',
+        'sso_start_url = https://kwerro-test.awsapps.com/start',
         'sso_region = us-east-1',
       ].join('\n'),
     );
     writeFileSync(
       join(dir, 'credentials'),
-      `[burrowly-test-keys]\naws_access_key_id = ${KEYS.accessKeyId}\naws_secret_access_key = ${KEYS.secretAccessKey}\n`,
+      `[kwerro-test-keys]\naws_access_key_id = ${KEYS.accessKeyId}\naws_secret_access_key = ${KEYS.secretAccessKey}\n`,
     );
     // Only these files count: no environment keys, no instance metadata.
     process.env['AWS_CONFIG_FILE'] = join(dir, 'config');
@@ -121,7 +121,7 @@ describe('createAwsCredentialProvider with the real SDK', () => {
     process.env['AWS_ACCESS_KEY_ID'] = 'AKIAOTHEROTHEROTHER0';
     process.env['AWS_SECRET_ACCESS_KEY'] = 'other';
     try {
-      const credentials = await createAwsCredentialProvider(profile('burrowly-test-keys'), {})();
+      const credentials = await createAwsCredentialProvider(profile('kwerro-test-keys'), {})();
       expect(credentials).toMatchObject(KEYS);
     } finally {
       delete process.env['AWS_ACCESS_KEY_ID'];
@@ -130,16 +130,15 @@ describe('createAwsCredentialProvider with the real SDK', () => {
   });
 
   it('reports a missing profile as AWS_CREDENTIALS_NOT_FOUND', async () => {
-    const error: unknown = await createAwsCredentialProvider(
-      profile('burrowly-missing'),
-      {},
-    )().catch((e: unknown) => e);
+    const error: unknown = await createAwsCredentialProvider(profile('kwerro-missing'), {})().catch(
+      (e: unknown) => e,
+    );
     expect(classifyConnectionError(error).code).toBe('AWS_CREDENTIALS_NOT_FOUND');
   });
 
   it('reports an SSO profile without a session as AWS_SSO_LOGIN_REQUIRED', async () => {
     const error: unknown = await createAwsCredentialProvider(
-      profile('burrowly-test-sso'),
+      profile('kwerro-test-sso'),
       {},
     )().catch((e: unknown) => e);
     expect(classifyConnectionError(error).code).toBe('AWS_SSO_LOGIN_REQUIRED');

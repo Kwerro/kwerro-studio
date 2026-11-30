@@ -7,9 +7,9 @@
  * refused rather than guessed at.
  */
 
-/** The chunk size Burrowly writes: the GridFS default, 255 KiB. */
+/** The chunk size Kwerro writes: the GridFS default, 255 KiB. */
 export const GRIDFS_CHUNK_SIZE = 255 * 1024;
-/** The largest chunk Burrowly reads; the GridFS spec allows up to 16 MB documents. */
+/** The largest chunk Kwerro reads; the GridFS spec allows up to 16 MB documents. */
 export const GRIDFS_MAX_CHUNK = 15 * 1024 * 1024;
 
 // int32 length | 0x10 "n\0" int32 | 0x05 "data\0" int32 length, subtype 0 | bytes | 0x00

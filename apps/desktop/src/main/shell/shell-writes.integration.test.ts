@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Double, Long, MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShellConfirmRequest, ShellEvaluateResponse } from '@burrowly/shared';
+import type { ShellConfirmRequest, ShellEvaluateResponse } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';

@@ -16,7 +16,7 @@ import { quickjsWasm, shellPrelude } from '../../packages/shell/tooling/vite-plu
 function contentSecurityPolicy(): Plugin {
   let isDev = false;
   return {
-    name: 'burrowly:csp',
+    name: 'kwerro:csp',
     configResolved(config) {
       isDev = config.command === 'serve';
     },
@@ -44,16 +44,16 @@ function contentSecurityPolicy(): Plugin {
 const SKIPPED_NATIVE_ADDONS = [/^cpu-features$/, /\/sshcrypto\.node$/];
 
 function skipOptionalNativeAddons(): Plugin {
-  const stub = '\0burrowly:skipped-native-addon';
+  const stub = '\0kwerro:skipped-native-addon';
   return {
-    name: 'burrowly:skip-optional-native-addons',
+    name: 'kwerro:skip-optional-native-addons',
     enforce: 'pre',
     resolveId(source) {
       return SKIPPED_NATIVE_ADDONS.some((pattern) => pattern.test(source)) ? stub : null;
     },
     load(id) {
       return id === stub
-        ? "throw new Error('Optional native addon is not bundled with Burrowly.');"
+        ? "throw new Error('Optional native addon is not bundled with Kwerro.');"
         : null;
     },
   };
@@ -94,7 +94,7 @@ export default defineConfig({
     },
     plugins: [skipOptionalNativeAddons(), shellPrelude(), quickjsWasm()],
     // Only the release workflow's builds update themselves (see updateSupport in main).
-    define: { __BURROWLY_RELEASE__: JSON.stringify(process.env['BURROWLY_RELEASE'] === '1') },
+    define: { __KWERRO_RELEASE__: JSON.stringify(process.env['KWERRO_RELEASE'] === '1') },
   },
   preload: {
     build: {

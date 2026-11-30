@@ -10,7 +10,7 @@ import {
   type ShellCallReply,
   type ShellDisplay,
   type ShellOutcome,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { quickjsWasmPath } from '../../../../../packages/shell/tooling/vite-plugin';
 import { ShellEngine } from '../../shell-host/engine';
 import { startMongod, startReplSet } from '../test-mongod';
@@ -299,12 +299,12 @@ describe('shell reads', () => {
     await run('db.people.find().maxTimeMS(5).limit(1).toArray()');
     const finds = sent.filter(({ name }) => name === 'find').map(({ command }) => command);
     expect(finds.map((command) => Number(command['maxTimeMS']))).toEqual([SHELL_MAX_TIME_MS, 5]);
-    expect(String(finds[0]?.['comment'])).toMatch(/^burrowly-shell:[0-9a-f-]{36}$/);
+    expect(String(finds[0]?.['comment'])).toMatch(/^kwerro-shell:[0-9a-f-]{36}$/);
     expect(
       (await run('db.people.find({}, {}, { tailable: true }).toArray()')).outcome,
     ).toMatchObject({
       kind: 'error',
-      error: { name: 'BurrowlyError', message: 'find() does not take the option "tailable".' },
+      error: { name: 'KwerroError', message: 'find() does not take the option "tailable".' },
     });
   });
 
@@ -314,7 +314,7 @@ describe('shell reads', () => {
     expect((await run('db.people.aggregate([{ $out: "copy" }]).toArray()')).outcome).toMatchObject({
       kind: 'error',
       error: {
-        name: 'BurrowlyError',
+        name: 'KwerroError',
         message: expect.stringContaining(
           'writes ($out or $merge), which this shell cannot do',
         ) as string,

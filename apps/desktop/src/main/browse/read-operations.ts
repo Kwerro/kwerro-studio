@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { MongoClient } from 'mongodb';
-import type { CancelResponse } from '@burrowly/shared';
+import type { CancelResponse } from '@kwerro/shared';
 import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';

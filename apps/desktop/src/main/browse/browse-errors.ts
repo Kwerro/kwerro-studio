@@ -68,7 +68,7 @@ export function toBrowseError(error: unknown): UserFacingError {
   if (typeof name === 'string' && NETWORK_ERRORS.has(name)) {
     return new UserFacingError(
       'UNAVAILABLE',
-      'The server cannot be reached right now. Burrowly keeps retrying in the background.',
+      'The server cannot be reached right now. Kwerro keeps retrying in the background.',
     );
   }
   return new UserFacingError('DATABASE_ERROR', 'The server could not complete the request.');

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Burrowly's update signatures (Ed25519), on top of electron-updater's hash
+ * Kwerro's update signatures (Ed25519), on top of electron-updater's hash
  * and the platforms' code signatures. See apps/desktop/src/main/updates/
  * update-signature.ts, which checks what this signs; keep the two in step.
  *
@@ -22,7 +22,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const UPDATE_SIGNATURE_CONTEXT = 'burrowly-update-v1';
+export const UPDATE_SIGNATURE_CONTEXT = 'kwerro-update-v1';
 
 export function signedMessage(fileName, sha512) {
   return Buffer.from(`${UPDATE_SIGNATURE_CONTEXT}\n${fileName}\n${sha512}\n`, 'utf8');

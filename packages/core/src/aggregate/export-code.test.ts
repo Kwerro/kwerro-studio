@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { CodeLanguage } from '@burrowly/shared';
+import type { CodeLanguage } from '@kwerro/shared';
 import type { BsonValue } from '../ejson/value';
 import { parseQueryValue } from '../query/parse';
 import { pipelineCode, valueCode, type PipelineCodeInput } from './export-code';
@@ -231,7 +231,7 @@ describe('pipelineCode', () => {
       'node',
       '[\n  // { $match: { secret: 1 } },\n  { $limit: 1 },\n  // { $skip: 2 },\n]',
     );
-    expect(text).toContain('// Stages 1, 3 are off in Burrowly, so they are left out.');
+    expect(text).toContain('// Stages 1, 3 are off in Kwerro, so they are left out.');
     expect(text).not.toContain('secret');
   });
 
@@ -243,11 +243,11 @@ describe('pipelineCode', () => {
 
   it('writes Node.js', () => {
     expect(code('node', PIPELINE)).toMatchInlineSnapshot(`
-      "// Runs an aggregation pipeline exported from Burrowly on shop.orders.
+      "// Runs an aggregation pipeline exported from Kwerro on shop.orders.
       // Needs the MongoDB driver (npm install mongodb). Set MONGODB_URI to your connection string.
       import { MongoClient, Long, Double } from "mongodb";
 
-      // Stage 2 is off in Burrowly, so it is left out.
+      // Stage 2 is off in Kwerro, so it is left out.
       const pipeline = [
         {
           $match: {
@@ -281,7 +281,7 @@ describe('pipelineCode', () => {
 
   it('writes Python', () => {
     expect(code('python', PIPELINE)).toMatchInlineSnapshot(`
-      "# Runs an aggregation pipeline exported from Burrowly on shop.orders.
+      "# Runs an aggregation pipeline exported from Kwerro on shop.orders.
       # Needs the MongoDB driver (pip install pymongo). Set MONGODB_URI to your connection string.
       import os
       from datetime import datetime, timezone
@@ -289,7 +289,7 @@ describe('pipelineCode', () => {
       from bson import Int64
       from pymongo import MongoClient
 
-      # Stage 2 is off in Burrowly, so it is left out.
+      # Stage 2 is off in Kwerro, so it is left out.
       pipeline = [
           {
               "$match": {
@@ -321,7 +321,7 @@ describe('pipelineCode', () => {
 
   it('writes Java', () => {
     expect(code('java', PIPELINE)).toMatchInlineSnapshot(`
-      "// Runs an aggregation pipeline exported from Burrowly on shop.orders.
+      "// Runs an aggregation pipeline exported from Kwerro on shop.orders.
       // Needs the MongoDB driver (the org.mongodb:mongodb-driver-sync package). Set MONGODB_URI to your connection string.
       import com.mongodb.client.MongoClient;
       import com.mongodb.client.MongoClients;
@@ -333,7 +333,7 @@ describe('pipelineCode', () => {
 
       public class Pipeline {
           public static void main(String[] args) {
-              // Stage 2 is off in Burrowly, so it is left out.
+              // Stage 2 is off in Kwerro, so it is left out.
               List<Document> pipeline = Arrays.asList(
                   new Document("$match", new Document("status", "A")
                           .append("qty", new Document("$gt", 5L))
@@ -360,13 +360,13 @@ describe('pipelineCode', () => {
 
   it('writes C#', () => {
     expect(code('csharp', PIPELINE)).toMatchInlineSnapshot(`
-      "// Runs an aggregation pipeline exported from Burrowly on shop.orders.
+      "// Runs an aggregation pipeline exported from Kwerro on shop.orders.
       // Needs the MongoDB driver (dotnet add package MongoDB.Driver). Set MONGODB_URI to your connection string.
       using System;
       using MongoDB.Bson;
       using MongoDB.Driver;
 
-      // Stage 2 is off in Burrowly, so it is left out.
+      // Stage 2 is off in Kwerro, so it is left out.
       var pipeline = new BsonDocument[]
       {
           new BsonDocument("$match", new BsonDocument

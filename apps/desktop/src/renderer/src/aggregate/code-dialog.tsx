@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { pipelineCode, type BsonType } from '@burrowly/core';
-import { CODE_LANGUAGES, type CodeLanguage } from '@burrowly/shared';
-import { Button, Dialog, cn } from '@burrowly/ui';
+import { pipelineCode, type BsonType } from '@kwerro/core';
+import { CODE_LANGUAGES, type CodeLanguage } from '@kwerro/shared';
+import { Button, Dialog, cn } from '@kwerro/ui';
 import type { CollectionTab } from '../browse/store';
 import { errorMessage } from '../error-message';
 import { t, type MessageKey } from '../i18n';
@@ -40,7 +40,7 @@ export function PipelineCodeDialog({ tab, onClose }: { tab: CollectionTab; onClo
   const send = useMutation({
     mutationFn: (destination: 'clipboard' | 'file') => {
       if (!exportable.ok) throw new Error('not exportable');
-      return window.burrowly.aggregate.exportCode({
+      return window.kwerro.aggregate.exportCode({
         database: tab.database,
         collection: tab.collection,
         pipeline: exportable.text,

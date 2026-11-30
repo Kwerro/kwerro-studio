@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SaveConnectionRequest } from '@burrowly/shared';
+import type { SaveConnectionRequest } from '@kwerro/shared';
 import { browseKey } from '../browse/queries';
 import { useConnectionsUi } from './store';
 
@@ -11,14 +11,14 @@ export const connectionsQueryKey = ['connections'] as const;
 export function useConnectionList() {
   return useQuery({
     queryKey: connectionsQueryKey,
-    queryFn: () => window.burrowly.connections.list(),
+    queryFn: () => window.kwerro.connections.list(),
   });
 }
 
 export function useSaveConnection() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (request: SaveConnectionRequest) => window.burrowly.connections.save(request),
+    mutationFn: (request: SaveConnectionRequest) => window.kwerro.connections.save(request),
     onSuccess: () => client.invalidateQueries({ queryKey: connectionsQueryKey }),
   });
 }
@@ -26,7 +26,7 @@ export function useSaveConnection() {
 export function useDeleteConnection() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => window.burrowly.connections.delete({ id }),
+    mutationFn: (id: string) => window.kwerro.connections.delete({ id }),
     onSuccess: () => client.invalidateQueries({ queryKey: connectionsQueryKey }),
   });
 }
@@ -42,7 +42,7 @@ export function useConnectionStateSync(): void {
   useEffect(() => {
     const { applyState } = useConnectionsUi.getState();
     let active = true;
-    const unsubscribe = window.burrowly.connections.onStateChanged((state) => {
+    const unsubscribe = window.kwerro.connections.onStateChanged((state) => {
       applyState(state);
       if (state.status === 'connected') {
         void client.invalidateQueries({ queryKey: connectionsQueryKey });
@@ -51,7 +51,7 @@ export function useConnectionStateSync(): void {
         client.removeQueries({ queryKey: browseKey(state.id) });
       }
     });
-    void window.burrowly.connections.states().then((states) => {
+    void window.kwerro.connections.states().then((states) => {
       if (!active) return;
       const known = useConnectionsUi.getState().states;
       // A pushed event that arrived first is newer than this snapshot.
@@ -68,7 +68,7 @@ export function useConnectionStateSync(): void {
 export function useAuthSupport() {
   return useQuery({
     queryKey: ['auth-support'],
-    queryFn: () => window.burrowly.connections.authSupport(),
+    queryFn: () => window.kwerro.connections.authSupport(),
     staleTime: Infinity,
   });
 }

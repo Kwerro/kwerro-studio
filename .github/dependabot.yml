@@ -11,7 +11,7 @@ updates:
       dev-tooling:
         patterns:
           ['eslint*', '@eslint/*', 'typescript*', 'prettier', 'vitest', '@types/*', 'globals']
-    # Held back on purpose (BURROWLY_PROJECT_BRIEF.md, Milestone 0 notes):
+    # Held back on purpose (KWERRO_PROJECT_BRIEF.md, Milestone 0 notes):
     # typescript-eslint does not support TypeScript 7, Vitest 5 does not support
     # odd-numbered Node releases, and @types/node follows the Node major in .nvmrc.
     # Minor and patch updates still arrive. Lift these when the reason goes away.

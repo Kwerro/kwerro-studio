@@ -74,7 +74,7 @@ export function show(what: string, database: Database, print: Print): unknown {
       return database.getRoles();
     default:
       throw new Error(
-        `Burrowly cannot show "${what}". Try show dbs, collections, users, roles or profile.`,
+        `Kwerro cannot show "${what}". Try show dbs, collections, users, roles or profile.`,
       );
   }
 }

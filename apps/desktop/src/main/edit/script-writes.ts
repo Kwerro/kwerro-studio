@@ -11,13 +11,13 @@ import {
   type MongoClient,
   type UpdateResult,
 } from 'mongodb';
-import type { ScriptStatement, ScriptValue, WriteOperation } from '@burrowly/core';
+import type { ScriptStatement, ScriptValue, WriteOperation } from '@kwerro/core';
 import {
   BULK_SAMPLE_SIZE,
   SCRIPT_WRITE_MAX_IDS,
   type ScriptWritePreviewResponse,
   type ScriptWriteRunResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
@@ -339,7 +339,7 @@ function writeConcernOf(value: ScriptValue | undefined): Document | undefined {
 /**
  * The statement's options for the driver: those named, read each in its
  * fixed way, and its write concern. Its `comment` is never sent: the run
- * carries Burrowly's own, which Stop finds it by.
+ * carries Kwerro's own, which Stop finds it by.
  */
 function writeOptions(statement: ScriptStatement, names: readonly string[]): Document {
   const concern = writeConcernOf(statement.options['writeConcern']);

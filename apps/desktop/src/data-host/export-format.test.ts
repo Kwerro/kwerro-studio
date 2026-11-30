@@ -13,7 +13,7 @@ import {
   Timestamp,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { decodeBsonDocument, type BsonValue } from '@burrowly/core';
+import { decodeBsonDocument, type BsonValue } from '@kwerro/core';
 import { csvCell, csvField, flattenDocument, protectFormula } from './export-format';
 
 const decoded = (document: BSON.Document) => decodeBsonDocument(BSON.serialize(document));

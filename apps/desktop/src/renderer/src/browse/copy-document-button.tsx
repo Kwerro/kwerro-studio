@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BsonValue, EJsonMode } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import type { BsonValue, EJsonMode } from '@kwerro/core';
+import { cn } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { copyDocument } from './copy-menu';

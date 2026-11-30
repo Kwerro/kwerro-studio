@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CrashEntry, CrashProcess } from '@burrowly/shared';
-import { Button, Checkbox } from '@burrowly/ui';
+import type { CrashEntry, CrashProcess } from '@kwerro/shared';
+import { Button, Checkbox } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t, type MessageKey } from '../i18n';
 import { useChangeSettings, useSettings } from './queries';
@@ -10,7 +10,7 @@ import { useChangeSettings, useSettings } from './queries';
 const crashesKey = ['crashes'] as const;
 
 /** Where a crash can be reported: a new issue, which the user reads and edits before sending. */
-const NEW_ISSUE_URL = 'https://github.com/Burrowly-DB/burrowly/issues/new';
+const NEW_ISSUE_URL = 'https://github.com/Kwerro/kwerro-studio/issues/new';
 
 const PROCESS_NAMES: Record<CrashProcess, MessageKey> = {
   main: 'crashes.process.main',
@@ -47,11 +47,10 @@ export function CrashSection() {
   const queryClient = useQueryClient();
   const list = useQuery({
     queryKey: crashesKey,
-    queryFn: () => window.burrowly.crashes.list(),
+    queryFn: () => window.kwerro.crashes.list(),
   });
   const remove = useMutation({
-    mutationFn: (request: { id: string } | { all: true }) =>
-      window.burrowly.crashes.delete(request),
+    mutationFn: (request: { id: string } | { all: true }) => window.kwerro.crashes.delete(request),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: crashesKey }),
   });
   const crashes = list.data?.crashes ?? [];

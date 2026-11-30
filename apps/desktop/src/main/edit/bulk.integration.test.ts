@@ -185,7 +185,7 @@ describe('bulk changes against mongod', () => {
       .db('admin')
       .aggregate([
         { $currentOp: {} },
-        { $match: { 'command.comment': `burrowly-bulk:${requestId}` } },
+        { $match: { 'command.comment': `kwerro-bulk:${requestId}` } },
       ])
       .toArray();
     expect(ops).toEqual([]);

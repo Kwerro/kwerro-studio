@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { Sort } from '@burrowly/shared';
+import type { Sort } from '@kwerro/shared';
 import { keyText, sortText } from './format';
 import { parseQuerySort } from './parse';
 

@@ -3,7 +3,7 @@
 import { BSON, Int32, Long, MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { literalText, parseCanonical } from '@burrowly/core';
+import { literalText, parseCanonical } from '@kwerro/core';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';

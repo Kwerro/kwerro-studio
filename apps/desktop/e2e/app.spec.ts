@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BurrowlyApi } from '@burrowly/shared';
+import type { KwerroApi } from '@kwerro/shared';
 import { BSON, Double, GridFSBucket, Long, MongoClient, type Document } from 'mongodb';
 import { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import {
@@ -59,8 +59,8 @@ test.describe.configure({ mode: 'serial' });
 
 let app: ElectronApplication;
 let mongod: MongoMemoryServer;
-const userDataDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-'));
-const awsDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-aws-'));
+const userDataDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-'));
+const awsDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-aws-'));
 
 /**
  * The app sees only these AWS settings: a profile with keys, an SSO profile
@@ -70,19 +70,19 @@ function awsEnvironment(): Record<string, string> {
   writeFileSync(
     join(awsDir, 'config'),
     [
-      '[profile burrowly-e2e-sso]',
-      'sso_session = burrowly-e2e-session',
+      '[profile kwerro-e2e-sso]',
+      'sso_session = kwerro-e2e-session',
       'sso_account_id = 123456789012',
       'sso_role_name = Dev',
       '',
-      '[sso-session burrowly-e2e-session]',
-      'sso_start_url = https://burrowly-e2e.awsapps.com/start',
+      '[sso-session kwerro-e2e-session]',
+      'sso_start_url = https://kwerro-e2e.awsapps.com/start',
       'sso_region = us-east-1',
     ].join('\n'),
   );
   writeFileSync(
     join(awsDir, 'credentials'),
-    '[burrowly-e2e-keys]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = e2e-secret\n',
+    '[kwerro-e2e-keys]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = e2e-secret\n',
   );
   return {
     AWS_CONFIG_FILE: join(awsDir, 'config'),
@@ -107,7 +107,7 @@ test.beforeAll(async () => {
       ...awsEnvironment(),
       // An empty Kerberos credentials cache, whoever runs the tests.
       KRB5CCNAME: `FILE:${join(userDataDir, 'krb5cc-empty')}`,
-      BURROWLY_USER_DATA_DIR: userDataDir,
+      KWERRO_USER_DATA_DIR: userDataDir,
     },
   });
 });
@@ -121,7 +121,7 @@ test.afterAll(async () => {
 
 test('boots and shows build info over IPC', async () => {
   const page = await app.firstWindow();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
   await expect(page.getByTestId('app-info')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
     'href',
@@ -147,8 +147,7 @@ test('follows the chosen theme, and keeps it across a reload', async () => {
   const page = await app.firstWindow();
   const setTheme = (theme: 'system' | 'light' | 'dark') =>
     page.evaluate(
-      (value) =>
-        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+      (value) => (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({ theme: value }),
       theme,
     );
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -163,9 +162,7 @@ test('follows the chosen theme, and keeps it across a reload', async () => {
     await page.reload();
     await expect.poll(background).toBe('rgb(247, 247, 251)');
     expect(
-      await page.evaluate(() =>
-        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get(),
-      ),
+      await page.evaluate(() => (window as unknown as { kwerro: KwerroApi }).kwerro.settings.get()),
     ).toMatchObject({ theme: 'light' });
   } finally {
     await setTheme('system');
@@ -205,7 +202,7 @@ test('stops motion when asked, and marks the selection with system colours when 
 
 test('runs a command chosen in the application menu', async () => {
   const page = await app.firstWindow();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
   const ids = await app.evaluate(({ Menu }) => {
     const ids: string[] = [];
     const walk = (items: Electron.MenuItem[]) => {
@@ -230,13 +227,13 @@ test('runs a command chosen in the application menu', async () => {
 
 test('keeps a crash on this machine only, without a minidump, and reports it only by hand', async () => {
   const page = await app.firstWindow();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
   const crashes = () =>
-    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.list());
+    page.evaluate(() => (window as unknown as { kwerro: KwerroApi }).kwerro.crashes.list());
   const setKeep = (keep: boolean) =>
     page.evaluate(
       (value) =>
-        (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+        (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({
           crashes: { keep: value },
         }),
       keep,
@@ -262,7 +259,7 @@ test('keeps a crash on this machine only, without a minidump, and reports it onl
     };
   });
   await page.evaluate(() =>
-    (window as unknown as { burrowly: BurrowlyApi }).burrowly.crashes.delete({ all: true }),
+    (window as unknown as { kwerro: KwerroApi }).kwerro.crashes.delete({ all: true }),
   );
   try {
     await crashAWindow();
@@ -289,7 +286,7 @@ test('keeps a crash on this machine only, without a minidump, and reports it onl
     expect(opened).toHaveLength(1);
     const report = new URL(opened[0]!);
     expect(report.origin + report.pathname).toBe(
-      'https://github.com/Burrowly-DB/burrowly/issues/new',
+      'https://github.com/Kwerro/kwerro-studio/issues/new',
     );
     expect(report.searchParams.get('body')).toContain('"reason": "crashed"');
     expect(report.searchParams.get('body')).not.toContain(entry!.id);
@@ -309,14 +306,14 @@ test('keeps a crash on this machine only, without a minidump, and reports it onl
 
 test('says a development build does not update, and asks GitHub nothing', async () => {
   const page = await app.firstWindow();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
   const status = await page.evaluate(() =>
-    (window as unknown as { burrowly: BurrowlyApi }).burrowly.updates.check(),
+    (window as unknown as { kwerro: KwerroApi }).kwerro.updates.check(),
   );
   expect(status).toEqual({ state: 'unsupported', reason: 'development' });
   await expect(
     page.evaluate(() =>
-      (window as unknown as { burrowly: BurrowlyApi }).burrowly.updates.install({
+      (window as unknown as { kwerro: KwerroApi }).kwerro.updates.install({
         stopRunning: true,
       }),
     ),
@@ -342,7 +339,7 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       require: typeof w['require'],
       process: typeof w['process'],
       ipcRenderer: typeof w['ipcRenderer'],
-      apiKeys: Object.keys(w['burrowly'] as object).sort(),
+      apiKeys: Object.keys(w['kwerro'] as object).sort(),
     };
   });
   expect(exposure).toEqual({
@@ -411,7 +408,7 @@ test('blocks window.open and refuses non-allowlisted schemes', async () => {
 test('saves a connection with its password encrypted, never in plain text', async () => {
   const page = await app.firstWindow();
   const listed = await page.evaluate(async () => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     await api.connections.save({
       profile: {
         name: 'E2E',
@@ -447,7 +444,7 @@ test('connects to a real server and pushes live state to the renderer', async ()
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
   const result = await page.evaluate(async (port) => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     const seen: string[] = [];
     const unsubscribe = api.connections.onStateChanged((state) => seen.push(state.status));
     const { profile } = await api.connections.save({
@@ -491,7 +488,7 @@ test('connects through an SSH tunnel and pins the host key', async () => {
     const port = Number(new URL(mongod.getUri()).port);
     const result = await page.evaluate(
       async ({ port, sshPort, sshUser, sshPassword }) => {
-        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
         const { profile } = await api.connections.save({
           profile: {
             name: 'Tunnelled',
@@ -581,7 +578,7 @@ test('manages a connection end to end through the UI', async () => {
   await expect(confirm).toContainText('Delete “UI flow renamed”?');
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(list.getByRole('treeitem', { name: /UI flow renamed/ })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Welcome to Burrowly' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Welcome to Kwerro' })).toBeVisible();
 });
 
 test('takes a pasted connection string and keeps its password out of the profile', async () => {
@@ -601,7 +598,7 @@ test('takes a pasted connection string and keeps its password out of the profile
   await expect(editor).toBeHidden();
 
   const saved = await page.evaluate(async () => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     const { connections } = await api.connections.list();
     return connections.find((c) => c.profile.name === 'From URI');
   });
@@ -631,7 +628,7 @@ test('browses databases and collections in the sidebar and opens them in tabs', 
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
   await page.evaluate(async (port) => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     await api.connections.save({
       profile: {
         name: 'Browse E2E',
@@ -1732,7 +1729,7 @@ test('exports the documents a query selects to JSON and CSV files', async () => 
   await bar.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(range).toHaveText('1–3 of 3');
 
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-export-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-export-'));
   try {
     // JSON, relaxed.
     const jsonFile = join(dir, 'small.json');
@@ -2134,7 +2131,7 @@ test('exports a pipeline to code, copied or saved by main', async () => {
   const languages = dialog.getByRole('group', { name: 'Language' });
   // Types are kept, and the stage that is off is named as left out.
   await expect(code).toContainText('$match: { n: { $lt: Long.fromString("3") } }');
-  await expect(code).toContainText('// Stage 2 is off in Burrowly, so it is left out.');
+  await expect(code).toContainText('// Stage 2 is off in Kwerro, so it is left out.');
   await expect(code).not.toContainText('$limit');
 
   await languages.getByRole('button', { name: 'Python' }).click();
@@ -2154,7 +2151,7 @@ test('exports a pipeline to code, copied or saved by main', async () => {
   await languages.getByRole('button', { name: 'Java' }).click();
   await expect(code).toContainText('new Document("$lt", 3L)');
   const java = await code.textContent();
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-code-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-code-'));
   try {
     const file = join(dir, 'Pipeline.java');
     await answerSaveDialog(file);
@@ -2306,7 +2303,7 @@ async function peakDataHostMemory(work: () => Promise<void>): Promise<number> {
       const used = await app.evaluate(({ app: main }) =>
         main
           .getAppMetrics()
-          .filter(({ name }) => name === 'Burrowly Data')
+          .filter(({ name }) => name === 'Kwerro Data')
           .reduce((most, { memory }) => Math.max(most, memory.workingSetSize), 0),
       );
       peak = Math.max(peak, used);
@@ -2394,7 +2391,7 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
   }
 
   // A whole export runs in a real data host, whose memory stays small.
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-big-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-big-'));
   try {
     const file = join(dir, 'big.json');
     await answerSaveDialog(file);
@@ -2417,7 +2414,7 @@ test('stays fast with 100,000 documents, rendering only what is on screen', asyn
 
 test('imports a large UTF-16 file in a data host, without holding it in memory', async () => {
   const TOTAL = 300_000;
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-import-'));
   const file = join(dir, 'large.json');
   const pad = 'x'.repeat(320);
   const out = openSync(file, 'w');
@@ -2438,11 +2435,11 @@ test('imports a large UTF-16 file in a data host, without holding it in memory',
   }, file);
 
   const start = Date.now();
-  let result: Awaited<ReturnType<BurrowlyApi['jobs']['result']>> | undefined;
+  let result: Awaited<ReturnType<KwerroApi['jobs']['result']>> | undefined;
   try {
     const peak = await peakDataHostMemory(async () => {
       result = await page.evaluate(async (connectionId) => {
-        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
         await api.connections.connect({ id: connectionId });
         const { source } = await api.import.chooseFile({});
         if (!source) throw new Error('no file');
@@ -2499,7 +2496,7 @@ test('imports a large UTF-16 file in a data host, without holding it in memory',
     }
   } finally {
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2518,7 +2515,7 @@ async function saveTestConnection(
   const port = Number(new URL(uri).port);
   return page.evaluate(
     async ({ name, readOnly, id, port }) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       const saved = await api.connections.save({
         profile: {
           ...(id && { id }),
@@ -2551,7 +2548,7 @@ async function answerOpenDialog(path: string): Promise<void> {
 }
 
 test('imports a CSV file by the keyboard: mapping, preview, check, and a report by position', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-import-'));
   const file = join(dir, 'people.csv');
   writeFileSync(file, 'id,name,age,notes\n1,New,30,x\n2,Ann,41,y\n3,Bob,old,z\n');
   const seed = new MongoClient(mongod.getUri());
@@ -2634,7 +2631,7 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
     await people.drop();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2643,7 +2640,7 @@ test('imports a CSV file by the keyboard: mapping, preview, check, and a report 
 });
 
 test('imports into a new collection named from a database’s menu, by the keyboard', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-new-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-import-new-'));
   const file = join(dir, 'fresh.json');
   writeFileSync(file, '{"_id":1,"n":"one"}\n{"_id":2,"n":"two"}\n');
   const seed = new MongoClient(mongod.getUri());
@@ -2706,7 +2703,7 @@ test('imports into a new collection named from a database’s menu, by the keybo
     await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2774,7 +2771,7 @@ test('runs app commands from the keyboard: tabs, areas and a new connection', as
     await seed.db('keys').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2790,7 +2787,7 @@ test('finds commands and collections in the palette, by the keyboard', async () 
   await page.reload();
   try {
     // A command by a few of its letters; the best match is active, Enter runs it.
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
     await page.keyboard.press('ControlOrMeta+Shift+P');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     const input = palette.getByRole('combobox', { name: 'Type a command' });
@@ -2840,7 +2837,7 @@ test('finds commands and collections in the palette, by the keyboard', async () 
     await seed.db('palette').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2854,9 +2851,9 @@ test('changes settings and shows the shortcut sheet, by the keyboard', async () 
   const id = await saveTestConnection('Settings UI', false);
   await page.reload();
   const settingsNow = () =>
-    page.evaluate(() => (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.get());
+    page.evaluate(() => (window as unknown as { kwerro: KwerroApi }).kwerro.settings.get());
   try {
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
     await page.keyboard.press('ControlOrMeta+Comma');
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings).toBeVisible();
@@ -2897,7 +2894,7 @@ test('changes settings and shows the shortcut sheet, by the keyboard', async () 
     await page.keyboard.press('Escape');
   } finally {
     await page.evaluate(() =>
-      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({
+      (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({
         theme: 'system',
         collectionOpenMode: 'fields',
       }),
@@ -2905,7 +2902,7 @@ test('changes settings and shows the shortcut sheet, by the keyboard', async () 
     await seed.db('settingsdb').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -2940,10 +2937,10 @@ test('passes the accessibility checks in every view and both themes', async () =
     for (const theme of ['light', 'dark'] as const) {
       await page.evaluate(
         (value) =>
-          (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: value }),
+          (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({ theme: value }),
         theme,
       );
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Burrowly');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
       await audit(`${theme}, start`);
       await inDialog('ControlOrMeta+N', 'New connection', `${theme}, new connection`);
       await inDialog('ControlOrMeta+Comma', 'Settings', `${theme}, settings`);
@@ -2996,16 +2993,16 @@ test('passes the accessibility checks in every view and both themes', async () =
     }
   } finally {
     await page.evaluate(() =>
-      (window as unknown as { burrowly: BurrowlyApi }).burrowly.settings.set({ theme: 'system' }),
+      (window as unknown as { kwerro: KwerroApi }).kwerro.settings.set({ theme: 'system' }),
     );
     await page.emulateMedia({ colorScheme: 'light' });
     await seed.db('a11y').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.disconnect({
+      await (window as unknown as { kwerro: KwerroApi }).kwerro.connections.disconnect({
         id: connectionId,
       });
-      await (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({
+      await (window as unknown as { kwerro: KwerroApi }).kwerro.connections.delete({
         id: connectionId,
       });
     }, id);
@@ -3091,7 +3088,7 @@ test('manages indexes by the keyboard: builds, hides, expires and drops one by n
     await seed.db('indexing').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3164,7 +3161,7 @@ test('shows server status and current operations, and kills one by the keyboard'
     await seed.db('serverops').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3218,7 +3215,7 @@ test('shows a database’s users and roles from its menu, built-in roles marked'
     await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3273,7 +3270,7 @@ test('analyses a collection’s schema by the keyboard: types, presence and valu
     await seed.db('schemadb').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3281,7 +3278,7 @@ test('analyses a collection’s schema by the keyboard: types, presence and valu
 });
 
 test('browses a GridFS bucket by the keyboard: preview, save, upload and delete', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-gridfs-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-gridfs-'));
   const seed = new MongoClient(mongod.getUri());
   const db = seed.db('gridfsdb');
   const stored = new GridFSBucket(db);
@@ -3348,7 +3345,7 @@ test('browses a GridFS bucket by the keyboard: preview, save, upload and delete'
     await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3358,7 +3355,7 @@ test('browses a GridFS bucket by the keyboard: preview, save, upload and delete'
 
 test('stops an import, says what stayed, and finds a running one again after a reload', async () => {
   const TOTAL = 600_000;
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-import-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-import-'));
   const file = join(dir, 'many.json');
   const out = openSync(file, 'w');
   for (let start = 0; start < TOTAL; start += 10_000) {
@@ -3406,7 +3403,7 @@ test('stops an import, says what stayed, and finds a running one again after a r
       .poll(
         () =>
           page.evaluate(async () => {
-            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
             const { jobs } = await api.jobs.list({});
             return jobs.filter(({ state }) => state === 'running').length;
           }),
@@ -3430,7 +3427,7 @@ test('stops an import, says what stayed, and finds a running one again after a r
     await many.drop();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3440,7 +3437,7 @@ test('stops an import, says what stayed, and finds a running one again after a r
 
 test('dumps from the tree on a read-only connection, and finds a running dump after a reload', async () => {
   const TOTAL = 200_000;
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-dump-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-dump-'));
   const seed = new MongoClient(mongod.getUri());
   const big = seed.db('dumps').collection<{ _id: number }>('big');
   for (let start = 0; start < TOTAL; start += 10_000) {
@@ -3528,7 +3525,7 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
       .poll(
         () =>
           page.evaluate(async () => {
-            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
             const { jobs } = await api.jobs.list({});
             return jobs.filter(({ state }) => state === 'running').length;
           }),
@@ -3549,7 +3546,7 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
     await expect
       .poll(() =>
         page.evaluate(async () => {
-          const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+          const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
           return (await api.jobs.list({})).jobs.length;
         }),
       )
@@ -3559,7 +3556,7 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
     await seed.db('dumps').dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -3568,7 +3565,7 @@ test('dumps from the tree on a read-only connection, and finds a running dump af
 });
 
 test('restores a dump by the keyboard: a new database, Replace with its name typed, and leftovers', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-restore-'));
+  const dir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-restore-'));
   const archive = join(dir, 'shop.archive.gz');
   const notADump = join(dir, 'notes.txt');
   writeFileSync(notADump, 'not a dump\n');
@@ -3586,7 +3583,7 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     // The dump to restore, made through the API: the dump UI has its own test.
     await answerSaveDialog(archive);
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.connect({ id: connectionId });
       const { job } = await api.dump.start({
         connectionId,
@@ -3633,7 +3630,7 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     await expect(readOnlyRow).toBeFocused();
     await press(readOnlyRow, 'ArrowLeft');
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
     }, readOnlyId);
 
@@ -3691,7 +3688,7 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     // unfinished restore's leftover can go too.
     await people.updateOne({ _id: 0 }, { $set: { name: 'changed' } });
     await people.insertOne({ _id: 1_000, name: 'added later' });
-    await source.createCollection('burrowly-restore-0123abcd-0');
+    await source.createCollection('kwerro-restore-0123abcd-0');
     await openRestore(tree.getByRole('treeitem', { name: /^restores_src/ }));
     await press(dialog.getByRole('button', { name: 'Choose dump…' }));
     await expect(dialog.getByRole('textbox', { name: 'Restore into the database' })).toHaveCount(0);
@@ -3718,7 +3715,7 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
       .poll(
         () =>
           page.evaluate(async () => {
-            const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+            const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
             const { jobs } = await api.jobs.list({});
             return jobs.filter(({ state }) => state === 'running').length;
           }),
@@ -3754,7 +3751,7 @@ test('restores a dump by the keyboard: a new database, Replace with its name typ
     await seed.close();
     await page.evaluate(
       async (ids) => {
-        const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+        const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
         for (const connectionId of ids) {
           await api.connections.disconnect({ id: connectionId });
           await api.connections.delete({ id: connectionId });
@@ -4651,12 +4648,12 @@ test('AWS IAM: the bundled SDK finds credentials for each source', async () => {
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
   const codes = await page.evaluate(async (port) => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     const sources = [
       { source: 'default' },
-      { source: 'profile', profile: 'burrowly-e2e-keys' },
-      { source: 'profile', profile: 'burrowly-e2e-missing' },
-      { source: 'profile', profile: 'burrowly-e2e-sso' },
+      { source: 'profile', profile: 'kwerro-e2e-keys' },
+      { source: 'profile', profile: 'kwerro-e2e-missing' },
+      { source: 'profile', profile: 'kwerro-e2e-sso' },
     ] as const;
     const results = [];
     for (const aws of sources) {
@@ -4695,7 +4692,7 @@ test('Kerberos: the native module loads in Electron and reaches the GSSAPI libra
   const page = await app.firstWindow();
   const port = Number(new URL(mongod.getUri()).port);
   const { support, code } = await page.evaluate(async (port) => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     const result = await api.connections.test({
       testId: crypto.randomUUID(),
       profile: {
@@ -4707,7 +4704,7 @@ test('Kerberos: the native module loads in Electron and reaches the GSSAPI libra
         connection: {
           scheme: 'mongodb',
           hosts: [{ host: '127.0.0.1', port }],
-          auth: { mechanism: 'GSSAPI', username: 'alice@BURROWLY.TEST' },
+          auth: { mechanism: 'GSSAPI', username: 'alice@KWERRO.TEST' },
           tls: { mode: 'default', allowInvalidCertificates: false, allowInvalidHostnames: false },
           options: [],
         },
@@ -4744,12 +4741,12 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   let editor = await newConnection('AWS UI');
   await editor.getByLabel('Method').selectOption('MONGODB-AWS');
   await choose(editor, 'Named profile');
-  await editor.getByLabel('Profile name').fill('burrowly-e2e-keys');
+  await editor.getByLabel('Profile name').fill('kwerro-e2e-keys');
   await choose(editor, 'Connection string');
   await expect(editor.getByText(/kept from Form mode/)).toBeVisible();
   await choose(editor, 'Form');
   await editor.getByRole('tab', { name: 'Authentication' }).click();
-  await expect(editor.getByLabel('Profile name')).toHaveValue('burrowly-e2e-keys');
+  await expect(editor.getByLabel('Profile name')).toHaveValue('kwerro-e2e-keys');
   await editor.getByRole('button', { name: 'Test connection' }).click();
   // The profile's keys were found; the community server refuses the mechanism.
   await expect(page.getByTestId('editor-status')).toContainText(
@@ -4758,7 +4755,7 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor).toBeHidden();
   const saved = await page.evaluate(async () => {
-    const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+    const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
     const { connections } = await api.connections.list();
     const found = connections.find((c) => c.profile.name === 'AWS UI');
     if (found?.profile.id) await api.connections.delete({ id: found.profile.id });
@@ -4766,13 +4763,13 @@ test('sets up AWS IAM and Kerberos in the editor', async () => {
   });
   expect(saved).toEqual({
     mechanism: 'MONGODB-AWS',
-    aws: { source: 'profile', profile: 'burrowly-e2e-keys' },
+    aws: { source: 'profile', profile: 'kwerro-e2e-keys' },
   });
 
   // Kerberos: password sign-in is offered on Windows only.
   editor = await newConnection('Kerberos UI');
   await editor.getByLabel('Method').selectOption('GSSAPI');
-  await editor.getByLabel('Principal').fill('alice@BURROWLY.TEST');
+  await editor.getByLabel('Principal').fill('alice@KWERRO.TEST');
   await editor.getByLabel('Service name').fill('mongodb');
   await expect(editor.getByRole('radio', { name: 'Password' })).toHaveCount(
     process.platform === 'win32' ? 1 : 0,
@@ -4843,7 +4840,7 @@ test('compares two collections by the keyboard: counts, the differences and both
     expect(await auditAccessibility(page)).toEqual([]);
 
     // Every difference, with both documents, to a file main asks for.
-    const exportDir = mkdtempSync(join(tmpdir(), 'burrowly-e2e-compare-'));
+    const exportDir = mkdtempSync(join(tmpdir(), 'kwerro-e2e-compare-'));
     const exported = join(exportDir, 'differences.json');
     try {
       await answerSaveDialog(exported);
@@ -4865,7 +4862,7 @@ test('compares two collections by the keyboard: counts, the differences and both
     await db.dropDatabase();
     await seed.close();
     await page.evaluate(async (connectionId) => {
-      const api = (window as unknown as { burrowly: BurrowlyApi }).burrowly;
+      const api = (window as unknown as { kwerro: KwerroApi }).kwerro;
       await api.connections.disconnect({ id: connectionId });
       await api.connections.delete({ id: connectionId });
     }, id);
@@ -4926,8 +4923,7 @@ test('watches changes live on a replica set, and stops on Stop', async () => {
   } finally {
     if (connectionId) {
       await page.evaluate(
-        (id) =>
-          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        (id) => (window as unknown as { kwerro: KwerroApi }).kwerro.connections.delete({ id }),
         connectionId,
       );
     }
@@ -4999,8 +4995,7 @@ test('runs a transaction, explains a find and shows help in a shell on a replica
   } finally {
     if (connectionId) {
       await page.evaluate(
-        (id) =>
-          (window as unknown as { burrowly: BurrowlyApi }).burrowly.connections.delete({ id }),
+        (id) => (window as unknown as { kwerro: KwerroApi }).kwerro.connections.delete({ id }),
         connectionId,
       );
     }

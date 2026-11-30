@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { inlineLiteralText, parseCanonical, parseQueryDocument } from '@burrowly/core';
-import type { BulkKind, BulkPreviewResponse, BulkRunResponse } from '@burrowly/shared';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import { inlineLiteralText, parseCanonical, parseQueryDocument } from '@kwerro/core';
+import type { BulkKind, BulkPreviewResponse, BulkRunResponse } from '@kwerro/shared';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -39,7 +39,7 @@ export function BulkDialog({
 
   const preview = useMutation({
     mutationFn: (text: string) =>
-      window.burrowly.edit.bulkPreview({
+      window.kwerro.edit.bulkPreview({
         ...target,
         kind,
         filter,
@@ -50,7 +50,7 @@ export function BulkDialog({
     mutationFn: (shown: BulkPreviewResponse) => {
       const id = crypto.randomUUID();
       requestId.current = id;
-      return window.burrowly.edit.bulkRun({
+      return window.kwerro.edit.bulkRun({
         previewId: shown.previewId,
         requestId: id,
         ...(shown.wholeCollection && { confirmation }),
@@ -62,7 +62,7 @@ export function BulkDialog({
     const id = requestId.current;
     if (!id) return;
     setStopping(true);
-    void window.burrowly.edit.cancel({ requestId: id }).catch(() => undefined);
+    void window.kwerro.edit.cancel({ requestId: id }).catch(() => undefined);
   };
 
   // A delete has nothing to compose: it is previewed straight away.

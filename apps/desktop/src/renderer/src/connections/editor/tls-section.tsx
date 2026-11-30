@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Checkbox, RadioGroup } from '@burrowly/ui';
+import { Checkbox, RadioGroup } from '@kwerro/ui';
 import { t } from '../../i18n';
 import { visibleSecrets } from '../editor-model';
 import { errorText } from './error-text';

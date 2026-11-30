@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Creates the BURROWLY.LAB realm on first start: the user alice and the
+# Creates the KWERRO.LAB realm on first start: the user alice and the
 # service principal mongod signs in as, whose key goes to the shared keytab.
 # Lab-only passwords: never reuse them anywhere.
 set -eu
-REALM=BURROWLY.LAB
+REALM=KWERRO.LAB
 
 if [ ! -f /var/lib/krb5kdc/principal ]; then
   kdb5_util create -s -r "$REALM" -P lab-master-password

@@ -17,7 +17,7 @@ PNPM ?= pnpm
         e2e check licenses notices package package-dir dmg-arm64 clean distclean
 
 help: ## Show this help
-	@awk 'BEGIN {FS = ":.*##"; printf "Burrowly make targets:\n\n"} \
+	@awk 'BEGIN {FS = ":.*##"; printf "Kwerro make targets:\n\n"} \
 	  /^[a-zA-Z0-9_-]+:.*##/ { printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 install: ## Install dependencies (requires Node 22.12+ and pnpm via corepack)

@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { decodeBsonDocument, readDumpMetadata } from '@burrowly/core';
-import type { DataBatch, RestoreInspectTaskSummary, RestoreTaskInput } from '@burrowly/shared';
+import { decodeBsonDocument, readDumpMetadata } from '@kwerro/core';
+import type { DataBatch, RestoreInspectTaskSummary, RestoreTaskInput } from '@kwerro/shared';
 import { BSON } from 'mongodb';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TaskContext } from './host';
@@ -35,7 +35,7 @@ function context(sent: DataBatch[] = []): TaskContext {
 }
 
 function scratch(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'burrowly-restore-task-'));
+  const folder = mkdtempSync(join(tmpdir(), 'kwerro-restore-task-'));
   folders.push(folder);
   return folder;
 }

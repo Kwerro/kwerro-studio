@@ -2,9 +2,9 @@
 
 import { useState, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { linesToText, parseCanonical, toJsonLines } from '@burrowly/core';
-import type { IndexInfo, StorageStats } from '@burrowly/shared';
-import { Button, Menu, type MenuItem } from '@burrowly/ui';
+import { linesToText, parseCanonical, toJsonLines } from '@kwerro/core';
+import type { IndexInfo, StorageStats } from '@kwerro/shared';
+import { Button, Menu, type MenuItem } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount, formatDuration } from '../format';
 import { useReadOnly } from '../edit/edit-queries';

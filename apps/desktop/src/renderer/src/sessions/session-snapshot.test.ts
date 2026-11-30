@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { SessionSnapshotSchema, type SessionSnapshot } from '@burrowly/shared';
+import { SessionSnapshotSchema, type SessionSnapshot } from '@kwerro/shared';
 import { newStage } from '../aggregate/pipeline-state';
 import {
   collectionKey,

@@ -125,11 +125,11 @@ None.
 
 Three ways were weighed:
 
-| Way                                        | Memory                    | Cost                                                                  |
-| ------------------------------------------ | ------------------------- | --------------------------------------------------------------------- |
-| **Sorted `_id` merge in main** (chosen)    | one batch a side          | needs Burrowly's BSON order to match the server's, checked as it goes |
-| The same merge in the data host            | one batch a side          | twice the bytes between processes; the host would follow two cursors  |
-| One side in a hash map, the other streamed | grows with the collection | a cap (say 200,000 documents); breaks "stream, don't load"            |
+| Way                                        | Memory                    | Cost                                                                 |
+| ------------------------------------------ | ------------------------- | -------------------------------------------------------------------- |
+| **Sorted `_id` merge in main** (chosen)    | one batch a side          | needs Kwerro's BSON order to match the server's, checked as it goes  |
+| The same merge in the data host            | one batch a side          | twice the bytes between processes; the host would follow two cursors |
+| One side in a hash map, the other streamed | grows with the collection | a cap (say 200,000 documents); breaks "stream, don't load"           |
 
 - Each side runs as an aggregation ending in `$sort: { _id: 1 }` with `collation: { locale:
 'simple' }` and `allowDiskUse`. A collection whose default collation is not simple would
@@ -137,9 +137,9 @@ Three ways were weighed:
   `_id` index serves the sort when the collation matches.
 - Main reads raw BSON in batches of 1,000 and decodes each document exactly (core's decoder).
   Documents with the same bytes are the same; only the others are diffed.
-- **The order guard:** each side's `_id` must be greater than the one before, by Burrowly's
+- **The order guard:** each side's `_id` must be greater than the one before, by Kwerro's
   order. Equal means the same `_id` twice (`DUPLICATE_ID`, possible in a pipeline); smaller means
-  the server and Burrowly disagree (`OUT_OF_ORDER`), and the compare stops instead of reporting
+  the server and Kwerro disagree (`OUT_OF_ORDER`), and the compare stops instead of reporting
   wrong differences.
 - **Measured** (macOS arm64, local mongod): 100,000 documents a side, 100 changed, about 0.4 s,
   heap +10 to +22 MB.
@@ -197,7 +197,7 @@ changes }` through the data host's existing export task (canonical Extended JSON
   at once, and quitting stops them. Counts reach the window on `compare:progress`, at most every
   250 ms and when it ends.
 - **Stop** goes through `jobs:cancel`. After an abort the driver resets a cursor's id to 0
-  without telling the server (seen in testing: one cursor stayed open), so Burrowly keeps each
+  without telling the server (seen in testing: one cursor stayed open), so Kwerro keeps each
   cursor's id from its first batch and sends `killCursors` for it.
 - A side can be on any connected connection: two clients, each side's own.
 - A side is a collection, its open tab's Fields query (filter, projection, sort, skip and limit,

@@ -35,7 +35,7 @@ export function useTempDir(): () => Promise<string> {
     await Promise.all(created.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
   return async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'burrowly-test-'));
+    const dir = await mkdtemp(join(tmpdir(), 'kwerro-test-'));
     created.push(dir);
     return dir;
   };

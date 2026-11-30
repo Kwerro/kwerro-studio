@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { redactSecrets } from '@burrowly/core';
-import type { ConnectionError, ConnectionErrorCode } from '@burrowly/shared';
+import { redactSecrets } from '@kwerro/core';
+import type { ConnectionError, ConnectionErrorCode } from '@kwerro/shared';
 
 /** A failure the service has already classified (pre-checks, SSH, cancellation). */
 export class ConnectionFailure extends Error {

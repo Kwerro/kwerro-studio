@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { explainVerbosities, type ExplainVerbosity } from '@burrowly/shared';
-import { Button } from '@burrowly/ui';
+import { explainVerbosities, type ExplainVerbosity } from '@kwerro/shared';
+import { Button } from '@kwerro/ui';
 import { t } from '../i18n';
 
 const modifierKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl';

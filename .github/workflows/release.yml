@@ -3,7 +3,8 @@
 # draft by hand; nothing here publishes.
 #
 # - On a `v*` tag: a real release. Every signing secret must be present, or
-#   the run fails before anything is drafted.
+#   the run fails before anything is drafted. Setting the repository variable
+#   ALLOW_UNSIGNED_RELEASE to `true` lets macOS and Windows ship unsigned.
 # - By hand (workflow_dispatch) on any branch: a dry run. Whatever has no
 #   secret builds unsigned, Linux checksums are signed with a throwaway GPG key
 #   to prove the steps, and the files are kept as a workflow artifact only.
@@ -74,25 +75,39 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # A tag needs every code signing secret, unless the repository variable
+      # ALLOW_UNSIGNED_RELEASE is `true`: then macOS and Windows ship unsigned,
+      # with a warning. Update and checksum signatures are always required.
       - name: Every signing secret is present (tags only)
-        if: env.TAGGED == 'true'
+        id: signing
         shell: bash
         env:
           MAC: ${{ secrets.MAC_CERTIFICATE_P12 != '' && secrets.APPLE_API_KEY_P8 != '' }}
           WIN: ${{ secrets.WINDOWS_SIGN_COMMAND != '' }}
+          ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED_RELEASE == 'true' }}
         run: |
+          signed=true
           case "$RUNNER_OS" in
-            macOS) [ "$MAC" = "true" ] || { echo "Apple signing secrets are missing." >&2; exit 1; } ;;
-            Windows) [ "$WIN" = "true" ] || { echo "WINDOWS_SIGN_COMMAND is missing." >&2; exit 1; } ;;
+            macOS) [ "$MAC" = "true" ] || { signed=false; missing="Apple signing secrets are missing."; } ;;
+            Windows) [ "$WIN" = "true" ] || { signed=false; missing="WINDOWS_SIGN_COMMAND is missing."; } ;;
           esac
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          if [ "$signed" = "false" ] && [ "$TAGGED" = "true" ]; then
+            if [ "$ALLOW_UNSIGNED" = "true" ]; then
+              echo "::warning::$missing This release ships unsigned (ALLOW_UNSIGNED_RELEASE)."
+            else
+              echo "$missing" >&2
+              exit 1
+            fi
+          fi
 
       # Only the release workflow's tagged builds update themselves (updateSupport in main).
       - name: Build
-        run: pnpm --filter @burrowly/desktop build
+        run: pnpm --filter @kwerro/desktop build
         env:
-          BURROWLY_RELEASE: ${{ env.TAGGED == 'true' && '1' || '0' }}
+          KWERRO_RELEASE: ${{ env.TAGGED == 'true' && '1' || '0' }}
       - name: Stage native modules
-        run: pnpm --filter @burrowly/desktop native:stage --strict
+        run: pnpm --filter @kwerro/desktop native:stage --strict
 
       - name: Package
         shell: bash
@@ -116,7 +131,7 @@ jobs:
             export CSC_IDENTITY_AUTO_DISCOVERY=false
           fi
           unset APPLE_API_KEY_P8
-          pnpm --filter @burrowly/desktop exec electron-builder "${args[@]}"
+          pnpm --filter @kwerro/desktop exec electron-builder "${args[@]}"
           rm -f "$RUNNER_TEMP/apple-api-key.p8"
 
       # Both halves of the universal macOS app (x64 under Rosetta) and each other build.
@@ -124,9 +139,9 @@ jobs:
         run: node scripts/check-packaged-native.mjs apps/desktop/release
 
       - name: Code signature (macOS)
-        if: runner.os == 'macOS' && env.TAGGED == 'true'
+        if: runner.os == 'macOS' && env.TAGGED == 'true' && steps.signing.outputs.signed == 'true'
         run: |
-          app="$(find apps/desktop/release -maxdepth 3 -name Burrowly.app -path '*mac-universal*' | head -1)"
+          app="$(find apps/desktop/release -maxdepth 3 -name 'Kwerro Studio.app' -path '*mac-universal*' | head -1)"
           codesign --verify --deep --strict --verbose=2 "$app"
           spctl --assess --type execute --verbose "$app"
 
@@ -174,7 +189,7 @@ jobs:
       - name: Staged rollout
         run: node scripts/release-files.mjs staging dist "${{ inputs.staging || '100' }}"
 
-      # Burrowly's own Ed25519 signatures of the files updates download.
+      # Kwerro's own Ed25519 signatures of the files updates download.
       - name: Update signatures
         shell: bash
         env:
@@ -200,7 +215,7 @@ jobs:
         with:
           path: .
           format: spdx-json
-          output-file: dist/burrowly-sbom.spdx.json
+          output-file: dist/kwerro-sbom.spdx.json
           upload-artifact: false
           upload-release-assets: false
 
@@ -225,7 +240,7 @@ jobs:
             exit 1
           else
             # A dry run proves the steps with a key that exists for this run only.
-            gpg --batch --quiet --passphrase '' --quick-gen-key 'Burrowly dry run' ed25519 sign 1d
+            gpg --batch --quiet --passphrase '' --quick-gen-key 'Kwerro dry run' ed25519 sign 1d
             gpg --batch --yes --armor --detach-sign --output dist/SHA256SUMS.asc dist/SHA256SUMS
           fi
           gpg --batch --verify dist/SHA256SUMS.asc dist/SHA256SUMS
@@ -251,7 +266,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "Burrowly ${GITHUB_REF_NAME#v}" \
+            --title "Kwerro Studio ${GITHUB_REF_NAME#v}" \
             --notes "Draft made by the release workflow. Add the notes from CHANGELOG.md, then publish by hand." \
             dist/*
 

@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { SecretStorageStatus } from '@burrowly/shared';
-import { Button, Input, Menu } from '@burrowly/ui';
+import type { SecretStorageStatus } from '@kwerro/shared';
+import { Button, Input, Menu } from '@kwerro/ui';
 import { NavigatorTree } from '../browse/navigator-tree';
 import { CompareJobs } from '../compare/compare-jobs';
 import { SessionBar } from '../sessions/session-bar';

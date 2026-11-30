@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { BsonDocument } from '@burrowly/core';
+import type { BsonDocument } from '@kwerro/core';
 import { draftKey, withDraft, type DocumentDraft } from './drafts';
 
 const doc = (n: string): BsonDocument => ({

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useState } from 'react';
-import type { DumpForm, JobInfo, JobReport } from '@burrowly/shared';
-import { Button, Checkbox, Dialog, RadioGroup } from '@burrowly/ui';
+import type { DumpForm, JobInfo, JobReport } from '@kwerro/shared';
+import { Button, Checkbox, Dialog, RadioGroup } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -72,7 +72,7 @@ export function DumpDialog({ target, job, onStarted, onDismiss, onClose }: DumpD
   useEffect(() => {
     if (!finishedId) return;
     let live = true;
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .result({ jobId: finishedId })
       .then((result) => {
         if (live) setReport(result.report);
@@ -90,7 +90,7 @@ export function DumpDialog({ target, job, onStarted, onDismiss, onClose }: DumpD
     setStarting(true);
     setProblem(null);
     try {
-      const started = await window.burrowly.dump.start({ ...target, form, gzip });
+      const started = await window.kwerro.dump.start({ ...target, form, gzip });
       setPath(started.path);
       if (started.job) onStarted(started.job);
     } catch (error: unknown) {
@@ -100,7 +100,7 @@ export function DumpDialog({ target, job, onStarted, onDismiss, onClose }: DumpD
   };
 
   const stop = () => {
-    if (job) void window.burrowly.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
+    if (job) void window.kwerro.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
   };
 
   const close = () => {

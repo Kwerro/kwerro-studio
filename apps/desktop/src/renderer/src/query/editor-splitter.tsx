@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { cn } from '@burrowly/ui';
+import { cn } from '@kwerro/ui';
 import { t } from '../i18n';
 
 /** The editor never gets smaller than about three lines. */

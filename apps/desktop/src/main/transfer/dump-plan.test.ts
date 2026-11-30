@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { parseDumpMetadata, type BsonDocument } from '@burrowly/core';
+import { parseDumpMetadata, type BsonDocument } from '@kwerro/core';
 import { describe, expect, it } from 'vitest';
 import { dumpMetadataEntry, planDump, readListing, type DumpListing } from './dump-plan';
 

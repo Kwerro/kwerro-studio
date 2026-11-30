@@ -9,7 +9,7 @@ const long = (n: number) => ({ $numberLong: String(n) });
 const date = (ms: number) => ({ $date: { $numberLong: String(ms) } });
 const read = (value: unknown) => parseCanonical(JSON.stringify(value));
 
-/** The fields Burrowly reads, as an 8.2 replica set member writes them (checked against one). */
+/** The fields Kwerro reads, as an 8.2 replica set member writes them (checked against one). */
 function status(options: { uptime: number; at: number; inserts: number; host?: string }) {
   return read({
     host: options.host ?? 'db1:27017',

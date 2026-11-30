@@ -2,14 +2,14 @@
 
 import { chmod, readFile, stat, writeFile } from 'node:fs/promises';
 import type { OpenDialogOptions, SaveDialogOptions } from 'electron';
-import { freeConnectionName, readConnectionFile, writeConnectionFile } from '@burrowly/core';
+import { freeConnectionName, readConnectionFile, writeConnectionFile } from '@kwerro/core';
 import {
   CONNECTION_FILE_MAX_BYTES,
   type ConnectionExportRequest,
   type ConnectionExportResponse,
   type ConnectionFileFormat,
   type ConnectionImportResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';
 import type { ConnectionStore } from './connection-store';
@@ -25,7 +25,7 @@ export interface ConnectionFilesOptions {
 }
 
 const fileNames: Record<ConnectionFileFormat, string> = {
-  burrowly: 'burrowly-connections.json',
+  kwerro: 'kwerro-connections.json',
   compass: 'compass-connections.json',
   uris: 'connections.txt',
 };
@@ -55,7 +55,7 @@ export function connectionImportDialogOptions(): OpenDialogOptions {
     buttonLabel: 'Import',
     properties: ['openFile'],
     filters: [
-      { name: 'Burrowly or Compass JSON, connection strings', extensions: ['json', 'txt'] },
+      { name: 'Kwerro or Compass JSON, connection strings', extensions: ['json', 'txt'] },
       { name: 'All files', extensions: ['*'] },
     ],
   };

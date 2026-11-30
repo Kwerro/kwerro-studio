@@ -11,7 +11,7 @@ import {
   type BsonDocument,
   type CsvRow,
   type CsvValueType,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { describe, expect, it } from 'vitest';
 import { csvField, flattenDocument, protectFormula } from './export-format';
 

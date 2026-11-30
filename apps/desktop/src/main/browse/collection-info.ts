@@ -8,7 +8,7 @@ import {
   type CollectionStatsResponse,
   type IndexInfo,
   type StorageStats,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 
 /*
  * Turns server answers ($collStats, listIndexes, $indexStats,

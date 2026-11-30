@@ -7,7 +7,7 @@ import type {
   IpcChannel,
   IpcParsedRequest,
   PipelineExportCodeResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { AggregateService } from '../aggregate/aggregate-service';
 import type { PipelineStore } from '../aggregate/pipeline-store';
 import type { BrowseService } from '../browse/browse-service';

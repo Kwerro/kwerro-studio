@@ -14,7 +14,7 @@ result (date, platform, build) in the release notes. Use a packaged build (`pnpm
 | --- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | P1  | Look at Per page, the explain verbosity and the add-index kind in light, dark and Windows contrast themes. | A clear chevron with room to the border; in contrast themes the system arrow. |
 | P2  | Export to Compass JSON, then in MongoDB Compass: Saved connections → ⋯ → Import.                           | Compass lists and imports every connection by name.                           |
-| P3  | In Compass export with and without a passphrase; import both in Burrowly.                                  | Both import; the encrypted one says its passwords were left out.              |
-| P4  | Import a connection-string list exported by Burrowly into mongosh (`mongosh "<line>"`).                    | mongosh connects (with the password when it was included).                    |
+| P3  | In Compass export with and without a passphrase; import both in Kwerro.                                    | Both import; the encrypted one says its passwords were left out.              |
+| P4  | Import a connection-string list exported by Kwerro into mongosh (`mongosh "<line>"`).                      | mongosh connects (with the password when it was included).                    |
 | P5  | Copy value, field and document; paste into another app and a text editor.                                  | The text arrives as shown in the menu's description.                          |
 | P6  | With a screen reader: open a tab's menu with Shift+F10, duplicate; copy from the tree.                     | The menu, its groups and "Copied to the clipboard" are announced.             |

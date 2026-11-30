@@ -8,7 +8,7 @@ import {
   serverStatusSummary,
   statusRates,
   type StatusCounter,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   operationKinds,
   statusPollSeconds,
@@ -17,7 +17,7 @@ import {
   type OperationKind,
   type ServerStatusResponse,
   type StatusPollSeconds,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import {
   Button,
   Checkbox,
@@ -29,7 +29,7 @@ import {
   TabsList,
   TabsTrigger,
   cn,
-} from '@burrowly/ui';
+} from '@kwerro/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { cancellable } from '../browse/document-queries';
 import { browseKey } from '../browse/queries';
@@ -186,7 +186,7 @@ function StatusSection({ connectionId }: { connectionId: string }) {
     // Each poll keeps the one before, so the counters can be read as rates.
     queryFn: async ({ signal }): Promise<PolledStatus> => {
       const latest = await cancellable(signal, (requestId) =>
-        window.burrowly.ops.serverStatus({ requestId, connectionId }),
+        window.kwerro.ops.serverStatus({ requestId, connectionId }),
       );
       const previous = queryClient.getQueryData<PolledStatus>(statusKey)?.latest;
       return previous ? { latest, previous } : { latest };
@@ -369,7 +369,7 @@ function OperationsSection({ connectionId }: { connectionId: string }) {
     queryKey: [...browseKey(connectionId), 'server', 'operations', filter] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.ops.current({ requestId, connectionId, filter }),
+        window.kwerro.ops.current({ requestId, connectionId, filter }),
       ),
     refetchInterval: poll === 0 || !active ? false : poll * 1000,
     refetchIntervalInBackground: false,
@@ -382,7 +382,7 @@ function OperationsSection({ connectionId }: { connectionId: string }) {
   const kill = async (operation: Operation) => {
     setKilling(null);
     try {
-      await window.burrowly.edit.killOp({
+      await window.kwerro.edit.killOp({
         connectionId,
         opid: operation.opid,
         expected: { kind: operation.kind, namespace: operation.namespace ?? null },
@@ -513,8 +513,8 @@ function OperationsSection({ connectionId }: { connectionId: string }) {
                     {operation.commandName && (
                       <span className="font-mono">{operation.commandName}</span>
                     )}
-                    {operation.burrowly && (
-                      <span className="ml-2 text-muted">{t('server.ops.burrowly')}</span>
+                    {operation.kwerro && (
+                      <span className="ml-2 text-muted">{t('server.ops.kwerro')}</span>
                     )}
                     {operation.internal && (
                       <span className="ml-2 text-muted">{t('server.ops.internal')}</span>

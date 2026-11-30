@@ -12,7 +12,7 @@ import { build, type Plugin } from 'vite';
  * host's bundle, where the worker reads it.
  */
 
-const PRELUDE_ID = 'virtual:burrowly-shell-prelude';
+const PRELUDE_ID = 'virtual:kwerro-shell-prelude';
 const PRELUDE_ENTRY = fileURLToPath(new URL('../src/prelude/index.ts', import.meta.url));
 /** The desktop app depends on the QuickJS packages, so they resolve from there. */
 const DESKTOP_PACKAGE = fileURLToPath(
@@ -25,11 +25,11 @@ export function quickjsWasmPath(): string {
   return require.resolve('@jitl/quickjs-wasmfile-release-asyncify/wasm');
 }
 
-/** `import prelude from 'virtual:burrowly-shell-prelude'` gives the bundled prelude's code. */
+/** `import prelude from 'virtual:kwerro-shell-prelude'` gives the bundled prelude's code. */
 export function shellPrelude(): Plugin {
   const resolved = `\0${PRELUDE_ID}`;
   return {
-    name: 'burrowly:shell-prelude',
+    name: 'kwerro:shell-prelude',
     resolveId(source) {
       return source === PRELUDE_ID ? resolved : null;
     },
@@ -42,7 +42,7 @@ export function shellPrelude(): Plugin {
           write: false,
           minify: false,
           target: 'es2023',
-          lib: { entry: PRELUDE_ENTRY, formats: ['iife'], name: 'burrowlyPrelude' },
+          lib: { entry: PRELUDE_ENTRY, formats: ['iife'], name: 'kwerroPrelude' },
         },
       });
       const outputs = Array.isArray(output) ? output : [output];
@@ -61,7 +61,7 @@ export function shellPrelude(): Plugin {
 /** Copies the engine's WebAssembly file into the main bundle's folder as `quickjs.wasm`. */
 export function quickjsWasm(): Plugin {
   return {
-    name: 'burrowly:quickjs-wasm',
+    name: 'kwerro:quickjs-wasm',
     apply: 'build',
     generateBundle() {
       this.emitFile({

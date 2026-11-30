@@ -12,7 +12,7 @@ import {
   type ShellConfirmedUserCommand,
   type ShellOperation,
   type ShellWriteMethod,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { PasswordGate } from './password-gate';

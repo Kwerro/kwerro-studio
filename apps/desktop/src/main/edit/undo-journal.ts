@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Document } from 'mongodb';
-import type { BsonDocument, BsonValue } from '@burrowly/core';
+import type { BsonDocument, BsonValue } from '@kwerro/core';
 
 /** Where a change was made. */
 export interface ChangePlace {

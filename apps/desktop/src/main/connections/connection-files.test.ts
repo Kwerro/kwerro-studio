@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConnectionProfile, SaveConnectionRequest, StoredConnection } from '@burrowly/shared';
+import type { ConnectionProfile, SaveConnectionRequest, StoredConnection } from '@kwerro/shared';
 import { ConnectionFiles } from './connection-files';
 import { makeLogger } from './test-helpers';
 
@@ -30,7 +30,7 @@ const profile: ConnectionProfile = {
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'burrowly-connection-files-'));
+  dir = mkdtempSync(join(tmpdir(), 'kwerro-connection-files-'));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -69,7 +69,7 @@ describe('ConnectionFiles.export', () => {
     writeFileSync(path, 'old', { mode: 0o644 });
     const { files, logger } = makeFiles(path);
     await expect(
-      files.export({ ids: [id], format: 'burrowly', includeSecrets: false }),
+      files.export({ ids: [id], format: 'kwerro', includeSecrets: false }),
     ).resolves.toEqual({
       path,
       count: 1,

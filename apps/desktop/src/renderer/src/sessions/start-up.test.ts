@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, type SessionListResponse, type SessionStartup } from '@burrowly/shared';
+import { DEFAULT_SETTINGS, type SessionListResponse, type SessionStartup } from '@kwerro/shared';
 import { nameProblem } from './session-names';
 import { startUpChoice } from './start-up';
 

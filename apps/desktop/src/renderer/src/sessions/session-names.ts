@@ -5,7 +5,7 @@ import {
   SessionNameSchema,
   sameSessionName,
   type SessionListResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /** Why a name cannot be used, checked before main is asked; null when it can. */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useEffect, useState } from 'react';
-import type { JobInfo } from '@burrowly/shared';
+import type { JobInfo } from '@kwerro/shared';
 import { markSeen, seenJobs } from './seen-jobs';
 
 /** Dumps and restores belong to no tab: the sidebar keeps them. */
@@ -25,7 +25,7 @@ export function useDumpJobs() {
 
   useEffect(() => {
     let live = true;
-    const stopListening = window.burrowly.jobs.onProgress((job) => {
+    const stopListening = window.kwerro.jobs.onProgress((job) => {
       if (!isOwn(job)) return;
       setJobs((current) =>
         current.some(({ jobId }) => jobId === job.jobId)
@@ -33,7 +33,7 @@ export function useDumpJobs() {
           : [...current, job],
       );
     });
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .list({})
       .then(({ jobs: listed }) => {
         if (live) listed.filter(isOwn).forEach(adopt);

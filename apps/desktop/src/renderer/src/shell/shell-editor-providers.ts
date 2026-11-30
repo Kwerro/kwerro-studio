@@ -43,7 +43,7 @@ function collectionsOf(shellId: string, database: string): Promise<string[]> {
   const key = `${shellId}/${database}`;
   const kept = collectionCache.get(key);
   if (kept && Date.now() - kept.at < COLLECTIONS_KEPT_MS) return kept.names;
-  const names = window.burrowly.shell
+  const names = window.kwerro.shell
     .complete({ shellId, database })
     .then(({ collections }) => collections)
     .catch(() => []);
@@ -52,7 +52,7 @@ function collectionsOf(shellId: string, database: string): Promise<string[]> {
 }
 
 function globalsOf(shellId: string): Promise<string[]> {
-  return window.burrowly.shell
+  return window.kwerro.shell
     .globals({ shellId })
     .then(({ names }) => names)
     .catch(() => []);

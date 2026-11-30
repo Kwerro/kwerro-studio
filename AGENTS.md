@@ -1,6 +1,6 @@
 # Instructions for AI coding assistants
 
-The source of truth for this project is [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md).
+The source of truth for this project is [KWERRO_PROJECT_BRIEF.md](KWERRO_PROJECT_BRIEF.md).
 Read it before making changes: it covers goals, tech stack, license rules, the open/Pro
 boundary, architecture, the milestone roadmap, coding standards and the definition of done.
 

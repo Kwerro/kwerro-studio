@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { UpdateInstallResponse, UpdateStatus } from '@burrowly/shared';
-import { Button, Checkbox } from '@burrowly/ui';
+import type { UpdateInstallResponse, UpdateStatus } from '@kwerro/shared';
+import { Button, Checkbox } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { useChangeSettings, useSettings } from './queries';
@@ -37,7 +37,7 @@ function statusText(status: UpdateStatus | null): string {
 
 /**
  * Updates, off until the user turns them on. Nothing is downloaded or
- * installed without a click; Burrowly checks each download's signature first.
+ * installed without a click; Kwerro checks each download's signature first.
  */
 export function UpdateSection() {
   const settings = useSettings();
@@ -60,7 +60,7 @@ export function UpdateSection() {
   };
   const install = (stopRunning: boolean) =>
     act(async () => {
-      const result = await window.burrowly.updates.install({ stopRunning });
+      const result = await window.kwerro.updates.install({ stopRunning });
       setBlocked('blocked' in result ? result.blocked : null);
     });
 
@@ -89,13 +89,13 @@ export function UpdateSection() {
           size="sm"
           variant="secondary"
           disabled={unsupported || busy}
-          onClick={() => void act(() => window.burrowly.updates.check())}
+          onClick={() => void act(() => window.kwerro.updates.check())}
         >
           {t('updates.checkNow')}
         </Button>
         {status?.state === 'available' &&
           (status.canInstall ? (
-            <Button size="sm" onClick={() => void act(() => window.burrowly.updates.download())}>
+            <Button size="sm" onClick={() => void act(() => window.kwerro.updates.download())}>
               {t('updates.download', { version: status.version })}
             </Button>
           ) : (

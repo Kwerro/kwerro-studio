@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { applicableSecretKinds, ConnectionUriError, formToUri, uriToForm } from '@burrowly/core';
+import { applicableSecretKinds, ConnectionUriError, formToUri, uriToForm } from '@kwerro/core';
 import {
   ConnectionDraftSchema,
   defaultConnectionForm,
@@ -21,7 +21,7 @@ import {
   type StoredConnection,
   type TestConnectionRequest,
   type TlsMode,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /*

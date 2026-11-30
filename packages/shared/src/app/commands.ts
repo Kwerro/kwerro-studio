@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 /**
- * Burrowly's commands: one list for the keyboard, the application menu, the
+ * Kwerro's commands: one list for the keyboard, the application menu, the
  * command palette and the shortcut sheet. Main builds the menu from it and the
  * renderer runs the commands; titles are in the renderer's i18n layer
  * (`command.<id>`) and, for the menu, in `MENU_TITLES` until main has one.
@@ -69,7 +69,7 @@ export type CommandScope = 'global' | 'editor';
 
 export type CommandCategory = 'app' | 'session' | 'tabs' | 'view' | 'query' | 'connection' | 'help';
 
-/** The menus Burrowly builds; macOS adds the app menu, named after the app. */
+/** The menus Kwerro builds; macOS adds the app menu, named after the app. */
 export type MenuName = 'app' | 'file' | 'edit' | 'view' | 'help';
 
 export interface CommandSpec {

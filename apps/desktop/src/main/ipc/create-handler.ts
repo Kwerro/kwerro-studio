@@ -8,7 +8,7 @@ import {
   type IpcParsedRequest,
   type IpcResponse,
   type IpcResult,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { UserFacingError } from './user-facing-error';
 

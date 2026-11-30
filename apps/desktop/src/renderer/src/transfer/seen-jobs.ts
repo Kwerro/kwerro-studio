@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-const SEEN_KEY = 'burrowly.seenJobs';
+const SEEN_KEY = 'kwerro.seenJobs';
 const SEEN_KEPT = 100;
 
 /** Jobs end with the app, so what was seen need only outlast a reload of the window. */

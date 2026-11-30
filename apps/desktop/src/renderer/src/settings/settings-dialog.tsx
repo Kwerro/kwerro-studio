@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useId, useState, type ReactNode } from 'react';
-import type { CollectionOpenMode, Theme } from '@burrowly/shared';
-import { Button, Dialog, RadioGroup } from '@burrowly/ui';
+import type { CollectionOpenMode, Theme } from '@kwerro/shared';
+import { Button, Dialog, RadioGroup } from '@kwerro/ui';
 import { runCommand, useCommand } from '../commands/registry';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
@@ -12,7 +12,7 @@ import { useChangeSettings, useSettings } from './queries';
 import { UpdateSection } from './update-section';
 
 /** The privacy policy, in the repository. */
-const PRIVACY_URL = 'https://github.com/Burrowly-DB/burrowly/blob/main/PRIVACY.md';
+const PRIVACY_URL = 'https://github.com/Kwerro/kwerro-studio/blob/main/PRIVACY.md';
 
 /** Settings (Mod+,): one dialog, a section per subject. */
 export function SettingsDialog() {

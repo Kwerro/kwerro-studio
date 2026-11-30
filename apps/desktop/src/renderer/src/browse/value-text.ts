@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { leafText, type BsonValue } from '@burrowly/core';
+import { leafText, type BsonValue } from '@kwerro/core';
 import { t, type MessageKey } from '../i18n';
 
 /** The name of a BSON type as users know it, e.g. "Int64" or "ObjectId". */

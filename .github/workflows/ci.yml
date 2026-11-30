@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            pnpm --filter @burrowly/desktop exec install-electron && exit 0
+            pnpm --filter @kwerro/desktop exec install-electron && exit 0
             echo "Electron download failed (attempt $attempt), retrying in 30 s."
             sleep 30
           done
@@ -103,13 +103,13 @@ jobs:
       # Every architecture this platform ships, so a missing prebuild or a
       # failing source build (Windows arm64) shows up here, not at release.
       - name: Stage native modules
-        run: pnpm --filter @burrowly/desktop native:stage --strict
+        run: pnpm --filter @kwerro/desktop native:stage --strict
 
       - name: Package (unpacked, unsigned)
         shell: bash
         run: |
           for attempt in 1 2 3; do
-            pnpm --filter @burrowly/desktop exec electron-builder --dir --publish never && exit 0
+            pnpm --filter @kwerro/desktop exec electron-builder --dir --publish never && exit 0
             echo "Packaging failed (attempt $attempt), retrying in 30 s."
             sleep 30
           done

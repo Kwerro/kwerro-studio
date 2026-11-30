@@ -144,7 +144,7 @@ export const ConnectionAuthSchema = z.strictObject({
   authSource: z.string().max(255).optional(),
   /**
    * AWS IAM settings. Absent means a URI did not say, and the defaults apply
-   * (see `awsCredentialSource` in `@burrowly/core`).
+   * (see `awsCredentialSource` in `@kwerro/core`).
    */
   aws: AwsAuthSchema.optional(),
   /** Kerberos settings. Absent means the defaults apply (an existing ticket). */

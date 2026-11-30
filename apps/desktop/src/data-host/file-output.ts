@@ -3,7 +3,7 @@
 import { once } from 'node:events';
 import { createWriteStream, type WriteStream } from 'node:fs';
 import { createGzip, type Gzip } from 'node:zlib';
-import { FILE_FAULT } from '@burrowly/shared';
+import { FILE_FAULT } from '@kwerro/shared';
 import { TaskFailure } from './host';
 
 /** A file written in order, waiting whenever the disk falls behind, so memory stays small. */

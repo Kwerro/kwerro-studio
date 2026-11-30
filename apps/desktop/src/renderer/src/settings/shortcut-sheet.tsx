@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useId, useState } from 'react';
-import { fuzzyMatch } from '@burrowly/core';
+import { fuzzyMatch } from '@kwerro/core';
 import {
   COMMAND_CATEGORY_TITLES,
   COMMAND_IDS,
@@ -10,8 +10,8 @@ import {
   chordLabel,
   commandKeys,
   type CommandCategory,
-} from '@burrowly/shared';
-import { Dialog, Input } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Dialog, Input } from '@kwerro/ui';
 import { platform, useCommand } from '../commands/registry';
 import { t, type MessageKey } from '../i18n';
 
@@ -33,7 +33,7 @@ const CONTROL_KEYS: Array<[title: MessageKey, keys: MessageKey]> = [
 
 const ORDER: CommandCategory[] = ['app', 'tabs', 'view', 'query', 'connection', 'help'];
 
-/** Every key Burrowly answers to on this platform, grouped, from the command list. */
+/** Every key Kwerro answers to on this platform, grouped, from the command list. */
 function sheetGroups(): Array<{ title: string; rows: SheetRow[] }> {
   const groups = ORDER.map((category) => ({
     title: COMMAND_CATEGORY_TITLES[category],

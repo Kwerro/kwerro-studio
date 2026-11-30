@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { keepPreviousData, queryOptions, useQueries, useQuery } from '@tanstack/react-query';
-import { parseCanonical, type BsonValue } from '@burrowly/core';
-import type { ExplainVerbosity, ScriptNoticeCode } from '@burrowly/shared';
+import { parseCanonical, type BsonValue } from '@kwerro/core';
+import type { ExplainVerbosity, ScriptNoticeCode } from '@kwerro/shared';
 import { cancellable, collectionQueryKey, type DocumentPage } from '../browse/document-queries';
 import type { CollectionTab, ResultView } from '../browse/store';
 
@@ -30,7 +30,7 @@ function scriptResultOptions(tab: CollectionTab, view: ResultView, index: number
     queryKey: [...collectionQueryKey(tab), 'page', 'script', tab.runId, index, view.text] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<ScriptResult> => {
-        const result = await window.burrowly.script.run({
+        const result = await window.kwerro.script.run({
           requestId,
           connectionId,
           database,
@@ -109,7 +109,7 @@ function aggregatePageOptions(tab: CollectionTab, view: ResultView, index: numbe
     ] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, async (requestId): Promise<DocumentPage> => {
-        const page = await window.burrowly.aggregate.run({
+        const page = await window.kwerro.aggregate.run({
           requestId,
           connectionId,
           database,
@@ -167,7 +167,7 @@ export function useAggregateCount(tab: CollectionTab, enabled: boolean) {
     ] as const,
     queryFn: ({ signal }) =>
       cancellable(signal, (requestId) =>
-        window.burrowly.aggregate.count({
+        window.kwerro.aggregate.count({
           requestId,
           connectionId,
           database,

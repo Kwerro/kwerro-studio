@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { randomUUID } from 'node:crypto';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import {
   SHELL_CALLS_MAX_PENDING,
   ShellHostMessageSchema,
@@ -14,7 +14,7 @@ import {
   type ShellNotice,
   type ShellOperation,
   type ShellOutcome,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { Logger } from '../logger';
 
 /*
@@ -296,7 +296,7 @@ export class ShellProcess {
     };
     running.calls.add(callId);
     if (!operation.success) {
-      answer(refusal('The shell asked for something Burrowly does not do.'));
+      answer(refusal('The shell asked for something Kwerro does not do.'));
       return;
     }
     if (running.calls.size > SHELL_CALLS_MAX_PENDING) {
@@ -338,7 +338,7 @@ export class ShellProcess {
 }
 
 function refusal(message: string): ShellCallReply {
-  return { ok: false, error: { name: 'BurrowlyError', message } };
+  return { ok: false, error: { name: 'KwerroError', message } };
 }
 
 /** Data reads as Extended JSON of the shape it claims: one document, or an array of them. */

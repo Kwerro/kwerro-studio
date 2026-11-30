@@ -7,7 +7,7 @@ import {
   type ConnectionSecrets,
   type SecretKind,
   type SecretStorageStatus,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { quarantineFile, readJsonFile, writeJsonFileAtomic } from './json-file';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from '@burrowly/shared';
+import { DEFAULT_SETTINGS, type Settings, type SettingsPatch } from '@kwerro/shared';
 
 const settingsKey = ['settings'] as const;
 
@@ -9,7 +9,7 @@ const settingsKey = ['settings'] as const;
 export function useSettings(): Settings {
   const { data } = useQuery({
     queryKey: settingsKey,
-    queryFn: () => window.burrowly.settings.get(),
+    queryFn: () => window.kwerro.settings.get(),
     staleTime: Infinity,
   });
   return data ?? DEFAULT_SETTINGS;
@@ -19,7 +19,7 @@ export function useSettings(): Settings {
 export function useChangeSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (patch: SettingsPatch) => window.burrowly.settings.set(patch),
+    mutationFn: (patch: SettingsPatch) => window.kwerro.settings.set(patch),
     onSuccess: (settings) => queryClient.setQueryData(settingsKey, settings),
   });
 }

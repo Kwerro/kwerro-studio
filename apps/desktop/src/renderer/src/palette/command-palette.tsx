@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { rankByFuzzyMatch, type FuzzyMatch } from '@burrowly/core';
-import { Dialog, cn } from '@burrowly/ui';
+import { rankByFuzzyMatch, type FuzzyMatch } from '@kwerro/core';
+import { Dialog, cn } from '@kwerro/ui';
 import { useCommand } from '../commands/registry';
 import { useConnectionList } from '../connections/queries';
 import { t } from '../i18n';

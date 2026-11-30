@@ -9,7 +9,7 @@ import {
   type CommandId,
   type KeyEventLike,
   type Platform,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 
 /**
  * What runs each command. Components register while they are mounted; the

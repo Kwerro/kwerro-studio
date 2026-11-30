@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ArchiveWriter, BsonDocumentSplitter, type BsonDocument } from '@burrowly/core';
+import { ArchiveWriter, BsonDocumentSplitter, type BsonDocument } from '@kwerro/core';
 import type {
   ConflictMode,
   DumpForm,
@@ -19,7 +19,7 @@ import type {
   JobReport,
   RestoreForm,
   RestorePreviewRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { BSON, MongoClient, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ import { forkTestDataHost } from './test-data-host';
 
 /*
  * Whole restores against a real mongod: dumps made by mongodump (the
- * fixtures) and by Burrowly, and dumps made by hand to be hostile. The data
+ * fixtures) and by Kwerro, and dumps made by hand to be hostile. The data
  * host's real tasks, the job runner and the write service all run.
  * `pnpm test:integration`.
  */
@@ -223,7 +223,7 @@ beforeAll(async () => {
     if (WRITE_COMMANDS.has(commandName)) sent.push(commandName);
   });
   await client.connect();
-  dir = mkdtempSync(join(tmpdir(), 'burrowly-restore-service-'));
+  dir = mkdtempSync(join(tmpdir(), 'kwerro-restore-service-'));
 }, 180_000);
 
 afterAll(async () => {
@@ -330,14 +330,12 @@ describe("restoring mongodump's own dumps", () => {
       expect(await db(TARGET).collection<AnyId>('series').countDocuments()).toBeGreaterThan(0);
       const seriesIndexes = await db(TARGET).collection<AnyId>('series').indexes();
       expect(seriesIndexes.map(({ name }) => name)).toContain('m_1_t_1');
-      expect((await names(TARGET)).some((name) => name.startsWith('burrowly-restore-'))).toBe(
-        false,
-      );
+      expect((await names(TARGET)).some((name) => name.startsWith('kwerro-restore-'))).toBe(false);
     },
   );
 });
 
-describe('restoring what Burrowly dumped', () => {
+describe('restoring what Kwerro dumped', () => {
   const forms: [DumpForm, boolean][] = [
     ['archive', true],
     ['archive', false],
@@ -639,11 +637,11 @@ describe('replacing collections', () => {
   });
 
   it('offers to remove staging an earlier restore left behind, and removes only those', async () => {
-    await db(TARGET).collection<AnyId>('burrowly-restore-deadbeef-0').insertOne({ _id: 1 });
+    await db(TARGET).collection<AnyId>('kwerro-restore-deadbeef-0').insertOne({ _id: 1 });
     await db(TARGET).collection<AnyId>('mine').insertOne({ _id: 1 });
     const path = file(archive([{ collection: 'people', documents: many(1) }]));
     const preview = await previewOf(path, 'archive');
-    expect(preview.leftovers).toEqual(['burrowly-restore-deadbeef-0']);
+    expect(preview.leftovers).toEqual(['kwerro-restore-deadbeef-0']);
     const { job } = await restores.run({
       previewId: preview.previewId,
       confirmation: null,

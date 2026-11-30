@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useState } from 'react';
-import type { AppInfo } from '@burrowly/shared';
+import type { AppInfo } from '@kwerro/shared';
 import { t } from '../i18n';
 import { errorMessage } from '../error-message';
 
 /** The notices, with every license text; the same file ships inside the app's resources. */
-const NOTICES_URL = 'https://github.com/Burrowly-DB/burrowly/blob/main/THIRD_PARTY_NOTICES.md';
+const NOTICES_URL = 'https://github.com/Kwerro/kwerro-studio/blob/main/THIRD_PARTY_NOTICES.md';
 
 export function AboutPanel() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -14,7 +14,7 @@ export function AboutPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    window.burrowly.app
+    window.kwerro.app
       .getInfo()
       .then((result) => {
         if (!cancelled) setInfo(result);

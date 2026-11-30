@@ -19,7 +19,7 @@ import {
   PIPELINE_PREVIEW_SIZE,
   type IpcParsedRequest,
   type PipelinePreviewRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import type { Logger } from '../logger';

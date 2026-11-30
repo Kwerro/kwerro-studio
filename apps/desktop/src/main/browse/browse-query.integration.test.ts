@@ -10,7 +10,7 @@ import {
   type CountDocumentsRequest,
   type FindDocumentsRequest,
   type Sort,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger } from '../connections/test-helpers';
 import type { Logger } from '../logger';
@@ -292,7 +292,7 @@ describe('time limits and cancellation', () => {
 
   it('cancels a running query, and the server stops it', async () => {
     const service = browse();
-    const request = page('{ $where: "sleep(1) || true", name: { $ne: "burrowly-cancel-probe" } }', {
+    const request = page('{ $where: "sleep(1) || true", name: { $ne: "kwerro-cancel-probe" } }', {
       limit: 1_000,
     });
     const pending = service.find(request);
@@ -307,7 +307,7 @@ describe('time limits and cancellation', () => {
           .db('admin')
           .aggregate([
             { $currentOp: {} },
-            { $match: { 'command.filter.name.$ne': 'burrowly-cancel-probe' } },
+            { $match: { 'command.filter.name.$ne': 'kwerro-cancel-probe' } },
           ])
           .toArray()
       ).length;

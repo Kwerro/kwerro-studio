@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 
-/** Which process ended: Burrowly's own hosts are named, Chromium's by their type. */
+/** Which process ended: Kwerro's own hosts are named, Chromium's by their type. */
 export const CRASH_PROCESSES = [
   'main',
   'renderer',
@@ -18,9 +18,9 @@ export type CrashProcess = (typeof CRASH_PROCESSES)[number];
 export const CRASHES_KEPT = 100;
 
 /**
- * One crash, as Burrowly keeps it on this machine. It holds no message, no
+ * One crash, as Kwerro keeps it on this machine. It holds no message, no
  * memory and no document: which process ended and why, the versions, and for
- * main's own errors the error's name, code and where in Burrowly's code it
+ * main's own errors the error's name, code and where in Kwerro's code it
  * happened. Nothing here is ever sent by the app.
  */
 export const CrashEntrySchema = z.object({
@@ -43,7 +43,7 @@ export const CrashEntrySchema = z.object({
         .string()
         .regex(/^[A-Z0-9_]{1,60}$/)
         .optional(),
-      /** `function (file:line:column)` in Burrowly's bundle, at most 20. */
+      /** `function (file:line:column)` in Kwerro's bundle, at most 20. */
       frames: z.array(z.string().max(200)).max(20),
     })
     .optional(),

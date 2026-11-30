@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { IndexInfo } from '@burrowly/shared';
+import type { IndexInfo } from '@kwerro/shared';
 import { editRefusal, specOfIndex } from './index-edit';
 
 const index = (overrides: Partial<IndexInfo> = {}): IndexInfo => ({

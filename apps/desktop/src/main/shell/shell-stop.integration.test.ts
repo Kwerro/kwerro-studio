@@ -15,7 +15,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import type { ShellEvaluateResponse, ShellHostRequest, ShellStatusEvent } from '@burrowly/shared';
+import type { ShellEvaluateResponse, ShellHostRequest, ShellStatusEvent } from '@kwerro/shared';
 import { runShellHost } from '../../shell-host/host';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
@@ -163,7 +163,7 @@ async function open(options?: { timeLimitMs?: number }) {
 
 /** The input's operations the server is running now. */
 async function serverOperations(evaluationId: string): Promise<Document[]> {
-  const comment = `burrowly-shell:${evaluationId}`;
+  const comment = `kwerro-shell:${evaluationId}`;
   return setup
     .db('admin')
     .aggregate([

@@ -13,8 +13,8 @@ import {
   decodeBsonDocument,
   fieldOf,
   type BsonDocument,
-} from '@burrowly/core';
-import type { ConflictMode, DataBatch } from '@burrowly/shared';
+} from '@kwerro/core';
+import type { ConflictMode, DataBatch } from '@kwerro/shared';
 import { numericCode } from '../browse/browse-errors';
 import { QueryValueError, toDriverValue } from '../query/to-driver';
 import { toWriteError } from './write-errors';

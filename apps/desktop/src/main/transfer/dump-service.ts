@@ -2,7 +2,7 @@
 
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import type { Db } from 'mongodb';
-import { BatchPacker, checkDumpDirectoryNames, decodeBsonDocument } from '@burrowly/core';
+import { BatchPacker, checkDumpDirectoryNames, decodeBsonDocument } from '@kwerro/core';
 import {
   DumpTaskSummarySchema,
   FILE_FAULT,
@@ -12,7 +12,7 @@ import {
   type DumpResponse,
   type DumpTaskInput,
   type JobReport,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import type { ReadOperations } from '../browse/read-operations';
 import { UserFacingError } from '../ipc/user-facing-error';

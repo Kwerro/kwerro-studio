@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Popover } from '@burrowly/ui';
+import { Button, Popover } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { UNDO_KINDS, undoListKey } from './undo-queries';
@@ -21,7 +21,7 @@ export function ChangesPopover({
   const [open, setOpen] = useState(false);
   const list = useQuery({
     queryKey: undoListKey(connectionId),
-    queryFn: () => window.burrowly.edit.undoList({ connectionId }),
+    queryFn: () => window.kwerro.edit.undoList({ connectionId }),
     enabled: open,
     staleTime: 0,
   });

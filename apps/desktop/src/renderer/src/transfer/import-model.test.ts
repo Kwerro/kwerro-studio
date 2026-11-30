@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { JobInfo, JobReport } from '@burrowly/shared';
+import type { JobInfo, JobReport } from '@kwerro/shared';
 import { describe, expect, it } from 'vitest';
 import {
   clashingRows,

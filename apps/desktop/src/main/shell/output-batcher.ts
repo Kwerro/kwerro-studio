@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { SHELL_OUTPUT_EVENT_MAX_BYTES, SHELL_PRINT_MAX_LINES } from '@burrowly/shared';
+import { SHELL_OUTPUT_EVENT_MAX_BYTES, SHELL_PRINT_MAX_LINES } from '@kwerro/shared';
 
 /*
  * Collects an evaluation's printed lines in main and sends them to the

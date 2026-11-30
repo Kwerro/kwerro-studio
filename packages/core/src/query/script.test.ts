@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { Query } from '@burrowly/shared';
+import type { Query } from '@kwerro/shared';
 import type { QueryErrorCode } from './errors';
 import {
   parseQueryScript,
@@ -127,13 +127,13 @@ describe('parseQueryScript', () => {
 
   it('never evaluates anything', () => {
     const attempts = [
-      'db.users.find({ $where: "1" }).forEach(function () { globalThis.__burrowlyScript = 1 })',
-      'db.eval("globalThis.__burrowlyScript = 1")',
-      '(function () { globalThis.__burrowlyScript = 1 })()',
-      'db.users.find(globalThis.__burrowlyScript = 1)',
+      'db.users.find({ $where: "1" }).forEach(function () { globalThis.__kwerroScript = 1 })',
+      'db.eval("globalThis.__kwerroScript = 1")',
+      '(function () { globalThis.__kwerroScript = 1 })()',
+      'db.users.find(globalThis.__kwerroScript = 1)',
     ];
     for (const text of attempts) expect(parseQueryScript(text).ok).toBe(false);
-    expect((globalThis as Record<string, unknown>)['__burrowlyScript']).toBeUndefined();
+    expect((globalThis as Record<string, unknown>)['__kwerroScript']).toBeUndefined();
   });
 });
 

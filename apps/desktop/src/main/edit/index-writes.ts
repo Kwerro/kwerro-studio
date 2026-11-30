@@ -8,14 +8,14 @@ import {
   indexScriptText,
   parseQueryDocument,
   scriptCollectionText,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import type {
   IndexChange,
   IndexNote,
   IndexPreviewResponse,
   IndexRunResponse,
   IndexSpec,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode, serverMessage, toBrowseError } from '../browse/browse-errors';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { position } from '../query/query-documents';

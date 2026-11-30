@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import {
   documentIndexOf,
   flattenDocuments,

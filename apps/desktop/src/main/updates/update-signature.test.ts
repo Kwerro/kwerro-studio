@@ -26,7 +26,7 @@ const SCRIPT = join(__dirname, '../../../../../scripts/update-signing.mjs');
 describe('update signatures', () => {
   it('accepts a file signed by the script with the matching key', async () => {
     const dir = await tempDir();
-    const file = join(dir, 'Burrowly-1.2.3-mac-universal.zip');
+    const file = join(dir, 'Kwerro-Studio-1.2.3-mac-universal.zip');
     writeFileSync(file, Buffer.alloc(300_000, 7));
     const { publicKeyPem, privateKeyPem } = pair();
     execFileSync(process.execPath, [SCRIPT, 'sign', file], {
@@ -36,7 +36,7 @@ describe('update signatures', () => {
     const sha512 = await fileSha512(file);
     expect(
       verifyUpdateSignature({
-        fileName: 'Burrowly-1.2.3-mac-universal.zip',
+        fileName: 'Kwerro-Studio-1.2.3-mac-universal.zip',
         sha512,
         signature,
         publicKeyPem,

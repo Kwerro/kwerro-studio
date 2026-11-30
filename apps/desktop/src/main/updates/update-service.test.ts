@@ -5,7 +5,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UpdateStatus } from '@burrowly/shared';
+import type { UpdateStatus } from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { fileSha512, signedMessage } from './update-signature';
 import {
@@ -56,15 +56,18 @@ function make(overrides: Partial<UpdateServiceOptions> = {}) {
 /** A downloaded update and the files latest.yml lists for it, signed or not. */
 async function release(signWith: typeof keys.privateKey | null = keys.privateKey) {
   const dir = await tempDir();
-  const path = join(dir, 'Burrowly-1.2.0-mac-universal.zip');
+  const path = join(dir, 'Kwerro-Studio-1.2.0-mac-universal.zip');
   writeFileSync(path, Buffer.alloc(10_000, 3));
   const sha512 = await fileSha512(path);
   const signature = signWith
-    ? sign(null, signedMessage('Burrowly-1.2.0-mac-universal.zip', sha512), signWith).toString(
+    ? sign(null, signedMessage('Kwerro-Studio-1.2.0-mac-universal.zip', sha512), signWith).toString(
         'base64',
       )
     : '';
-  const info = { version: '1.2.0', files: [{ url: 'Burrowly-1.2.0-mac-universal.zip', sha512 }] };
+  const info = {
+    version: '1.2.0',
+    files: [{ url: 'Kwerro-Studio-1.2.0-mac-universal.zip', sha512 }],
+  };
   return { path, info, signature };
 }
 
@@ -145,7 +148,7 @@ describe('UpdateService', () => {
     updater.downloadUpdate.mockResolvedValue([path]);
     await expect(service.download()).resolves.toEqual({ state: 'ready', version: '1.2.0' });
     expect(fetchText).toHaveBeenCalledWith(
-      `${RELEASES}/download/v1.2.0/Burrowly-1.2.0-mac-universal.zip.sig`,
+      `${RELEASES}/download/v1.2.0/Kwerro-Studio-1.2.0-mac-universal.zip.sig`,
     );
     expect(updater.autoInstallOnAppQuit).toBe(true);
   });

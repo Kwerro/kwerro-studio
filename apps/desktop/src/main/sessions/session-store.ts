@@ -17,7 +17,7 @@ import {
   type SessionListResponse,
   type SessionSnapshot,
   type SessionSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { quarantineFile, readJsonFile, writeJsonFileAtomic } from '../connections/json-file';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';

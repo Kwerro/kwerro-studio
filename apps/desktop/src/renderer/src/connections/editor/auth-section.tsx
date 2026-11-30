@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { authMechanisms, canonicalizeHostNameModes, type AuthMechanism } from '@burrowly/shared';
-import { Field, Input, RadioGroup, Select } from '@burrowly/ui';
+import { authMechanisms, canonicalizeHostNameModes, type AuthMechanism } from '@kwerro/shared';
+import { Field, Input, RadioGroup, Select } from '@kwerro/ui';
 import { t, type MessageKey } from '../../i18n';
 import { kerberosUnavailableHint } from '../connection-text';
 import {

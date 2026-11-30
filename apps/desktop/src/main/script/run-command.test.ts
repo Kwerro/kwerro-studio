@@ -2,7 +2,7 @@
 
 import { Int32 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { parseQueryValue } from '@burrowly/core';
+import { parseQueryValue } from '@kwerro/core';
 import { checkedCommand } from './run-command';
 
 /** The command as the parser reads it from the statement. */

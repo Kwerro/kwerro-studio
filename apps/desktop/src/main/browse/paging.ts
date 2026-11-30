@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Sort } from '@burrowly/shared';
+import type { Sort } from '@kwerro/shared';
 
 /**
  * The sort a page is fetched with. `_id` is added as a final tiebreaker:

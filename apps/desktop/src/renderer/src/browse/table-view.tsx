@@ -11,9 +11,9 @@ import {
   type ReactNode,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { fieldOf, type BsonValue, type EJsonMode } from '@burrowly/core';
-import type { Sort } from '@burrowly/shared';
-import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
+import { fieldOf, type BsonValue, type EJsonMode } from '@kwerro/core';
+import type { Sort } from '@kwerro/shared';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { copyMenu, menuGroups } from './copy-menu';
 import { t } from '../i18n';

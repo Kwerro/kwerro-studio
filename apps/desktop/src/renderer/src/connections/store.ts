@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { ConnectionState } from '@burrowly/shared';
+import type { ConnectionState } from '@kwerro/shared';
 
 /** What the editor dialog is working on. */
 export type EditorTarget =

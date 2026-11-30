@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShellHostRequest } from '@burrowly/shared';
+import type { ShellHostRequest } from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { ShellProcess, ShellProcessError, type ShellChild } from './shell-process';
 

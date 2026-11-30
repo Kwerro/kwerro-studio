@@ -20,7 +20,7 @@ import type {
   ListCollectionsResponse,
   ListDatabasesRequest,
   ListDatabasesResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { ConnectionService } from '../connections/connection-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import type { Logger } from '../logger';

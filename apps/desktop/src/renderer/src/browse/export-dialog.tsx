@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef, useState } from 'react';
-import { checkFieldPaths, type EJsonMode } from '@burrowly/core';
-import type { ExportFormat, ExportJsonMode, ExportRequest, SchemaField } from '@burrowly/shared';
-import { Button, Checkbox, Dialog, Input, RadioGroup } from '@burrowly/ui';
+import { checkFieldPaths, type EJsonMode } from '@kwerro/core';
+import type { ExportFormat, ExportJsonMode, ExportRequest, SchemaField } from '@kwerro/shared';
+import { Button, Checkbox, Dialog, Input, RadioGroup } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -72,7 +72,7 @@ export function ExportDialog({
 
   useEffect(() => {
     if (!runningId) return;
-    return window.burrowly.export.onProgress(({ exportId, documents }) => {
+    return window.kwerro.export.onProgress(({ exportId, documents }) => {
       if (exportId !== runningId) return;
       setStatus((current) =>
         current.step === 'running' && current.exportId === exportId
@@ -97,7 +97,7 @@ export function ExportDialog({
     setChoice({ step: 'loading' });
     try {
       const { connectionId, database, collection } = source;
-      const schema = await window.burrowly.query.sampleSchema({
+      const schema = await window.kwerro.query.sampleSchema({
         requestId: crypto.randomUUID(),
         connectionId,
         database,
@@ -124,7 +124,7 @@ export function ExportDialog({
     const exportId = crypto.randomUUID();
     setStatus({ step: 'running', exportId, documents: 0 });
     try {
-      const result = await window.burrowly.export.start({
+      const result = await window.kwerro.export.start({
         exportId,
         ...source,
         format,
@@ -149,7 +149,7 @@ export function ExportDialog({
   const cancel = () => {
     if (!runningId) return;
     cancelling.current = runningId;
-    void window.burrowly.export.cancel({ exportId: runningId });
+    void window.kwerro.export.cancel({ exportId: runningId });
   };
 
   const close = () => {

@@ -8,7 +8,7 @@ import {
   type MongoClientOptions,
   type TopologyDescriptionChangedEvent,
 } from 'mongodb';
-import { awsCredentialSource, formToUri, kerberosCredential, mergeSecrets } from '@burrowly/core';
+import { awsCredentialSource, formToUri, kerberosCredential, mergeSecrets } from '@kwerro/core';
 import type {
   AuthSupport,
   ConnectRequest,
@@ -18,7 +18,7 @@ import type {
   ServerInfo,
   TestConnectionRequest,
   TestConnectionResult,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { createAwsCredentialProvider, type AwsSdk } from './aws-credentials';
@@ -229,7 +229,7 @@ export class ConnectionService {
       clientOptions.serverSelectionTimeoutMS = timeoutMs;
     }
     if (!userOptions.has('connecttimeoutms')) clientOptions.connectTimeoutMS = timeoutMs;
-    if (!userOptions.has('appname')) clientOptions.appName = 'Burrowly';
+    if (!userOptions.has('appname')) clientOptions.appName = 'Kwerro Studio';
     if (awsProvider) {
       // Given as an object, these replace the URI's properties, so all of them go here.
       clientOptions.authMechanismProperties = {

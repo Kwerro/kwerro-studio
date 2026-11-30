@@ -1,12 +1,12 @@
-# Contributing to Burrowly
+# Contributing to Kwerro
 
-Thanks for your interest in Burrowly. This guide covers how to set up, what we expect in a
+Thanks for your interest in Kwerro. This guide covers how to set up, what we expect in a
 pull request, and the legal terms for contributions.
 
 ## Before you start
 
 - For anything larger than a small fix, **open an issue first** so we can agree on the approach.
-- Read the [project brief](BURROWLY_PROJECT_BRIEF.md): it is the source of truth for goals,
+- Read the [project brief](KWERRO_PROJECT_BRIEF.md): it is the source of truth for goals,
   architecture, coding standards and the roadmap.
 - Read the [feature policy](FEATURE_POLICY.md). Features a single developer needs day to day
   belong in the free core.
@@ -20,7 +20,7 @@ pnpm install
 pnpm dev
 ```
 
-Burrowly bundles every dependency except the native `kerberos` module. `pnpm install` fetches
+Kwerro bundles every dependency except the native `kerberos` module. `pnpm install` fetches
 its prebuilt binary for your platform. Where there is none, it is compiled, which needs a C++
 toolchain and Python for node-gyp, plus the Kerberos headers on Linux (`libkrb5-dev` on Debian
 and Ubuntu, `krb5-devel` on Fedora). A failed build only disables Kerberos.
@@ -123,7 +123,7 @@ pnpm build && pnpm test:e2e     # end-to-end tests against the built Electron ap
     that read-only connections send no write.
 
   Never log what the shell sends or prints. The prelude runs without Node.js: keep it free of
-  dependencies, and of `@burrowly/shared` beyond its `shell` subpath, so the host stays small.
+  dependencies, and of `@kwerro/shared` beyond its `shell` subpath, so the host stays small.
 
 - Exported code is written from parsed values by the generators in
   `packages/core/src/aggregate/export-code.ts`, with no code-generation dependency. A change to
@@ -182,14 +182,14 @@ Before we can merge your first pull request you need to sign the [CLA](CLA.md). 
 Assistant bot comments on your PR with instructions; signing takes one comment and covers all
 future contributions.
 
-**Why a CLA?** Burrowly's core is GPL-3.0-or-later and always will be. The CLA lets the
+**Why a CLA?** Kwerro's core is GPL-3.0-or-later and always will be. The CLA lets the
 maintainers also offer an optional commercial edition with enhanced features (see
 [FEATURE_POLICY.md](FEATURE_POLICY.md)), which funds development. It does not let anyone take
 away the GPL license on code you contributed.
 
 ## Plugins and licensing
 
-Burrowly has a plugin API (`packages/plugin-api`). The policy on which licenses third-party
+Kwerro has a plugin API (`packages/plugin-api`). The policy on which licenses third-party
 plugins may use relative to the GPL core is **still being drafted** and will be reviewed by a
 lawyer before 1.0. Until it is published here, please ask in an issue before building a plugin
 under a non-GPL license.

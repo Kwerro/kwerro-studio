@@ -8,8 +8,8 @@ import {
   parseDocumentText,
   type BsonDocument,
   type BsonValue,
-} from '@burrowly/core';
-import { Button, ConfirmDialog, Dialog } from '@burrowly/ui';
+} from '@kwerro/core';
+import { Button, ConfirmDialog, Dialog } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { QueryEditor } from '../query/query-editor';
@@ -61,7 +61,7 @@ export function InsertDocumentDialog({
     : [{ error: parsed.error, message: syntaxErrorText(parsed.error, text) }];
   const [askDiscard, setAskDiscard] = useState(false);
   const insert = useMutation({
-    mutationFn: (document: string) => window.burrowly.edit.insertDocument({ ...target, document }),
+    mutationFn: (document: string) => window.kwerro.edit.insertDocument({ ...target, document }),
     onSuccess: ({ undoId }) => onDone(undoId),
   });
 

@@ -6,11 +6,11 @@ import {
   type DataBatch,
   type DataHostMessage,
   type DataHostRequest,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { runDataHost, TaskFailure, type DataTask, type TaskContext } from '../../data-host/host';
-import { FileFormatError } from '@burrowly/core';
+import { FileFormatError } from '@kwerro/core';
 import { makeLogger } from '../connections/test-helpers';
 import { DataHostError, DataHostProcess, type DataChild } from './data-host-process';
 

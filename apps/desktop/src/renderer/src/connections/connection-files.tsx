@@ -6,8 +6,8 @@ import type {
   ConnectionExportResponse,
   ConnectionFileFormat,
   ConnectionImportResponse,
-} from '@burrowly/shared';
-import { Button, Checkbox, Dialog, RadioGroup } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Checkbox, Dialog, RadioGroup } from '@kwerro/ui';
 import { useCommand } from '../commands/registry';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
@@ -44,17 +44,17 @@ export function ConnectionFilesHost() {
   );
 }
 
-const formats: ConnectionFileFormat[] = ['burrowly', 'compass', 'uris'];
+const formats: ConnectionFileFormat[] = ['kwerro', 'compass', 'uris'];
 
 function ExportDialog({ onClose }: { onClose: () => void }) {
   const { data } = useConnectionList();
   const connections = data?.connections ?? [];
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
-  const [format, setFormat] = useState<ConnectionFileFormat>('burrowly');
+  const [format, setFormat] = useState<ConnectionFileFormat>('kwerro');
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const ids = connections.map(({ profile }) => profile.id).filter((id) => !unticked.has(id));
   const run = useMutation({
-    mutationFn: () => window.burrowly.connections.exportFile({ ids, format, includeSecrets }),
+    mutationFn: () => window.kwerro.connections.exportFile({ ids, format, includeSecrets }),
   });
   const done: ConnectionExportResponse | undefined =
     run.data && run.data.path !== null ? run.data : undefined;

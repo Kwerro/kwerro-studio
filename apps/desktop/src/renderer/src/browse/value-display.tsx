@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BsonType, BsonValue } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import type { BsonType, BsonValue } from '@kwerro/core';
+import { cn } from '@kwerro/ui';
 import { valueText } from './value-text';
 
 const typeColors: Partial<Record<BsonType, string>> = {

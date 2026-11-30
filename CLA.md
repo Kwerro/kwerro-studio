@@ -1,10 +1,10 @@
-# Burrowly Individual Contributor License Agreement
+# Kwerro Individual Contributor License Agreement
 
 > **DRAFT: pending legal review.** This text is a placeholder so the CLA workflow can be set up.
 > It must be reviewed by an open-source licensing attorney before external contributions are
 > accepted, and may change. Contributors will be asked to re-confirm if it does.
 
-Thank you for contributing to Burrowly (the "Project"). This agreement clarifies the rights you
+Thank you for contributing to Kwerro (the "Project"). This agreement clarifies the rights you
 grant in your contributions. It does not change your ownership of them.
 
 ## 1. Definitions

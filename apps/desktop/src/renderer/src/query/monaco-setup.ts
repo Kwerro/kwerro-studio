@@ -26,7 +26,7 @@ import 'monaco-editor/features/suggest/register';
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
 import 'monaco-editor/features/wordOperations/register';
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
-import { queryHelperNames } from '@burrowly/core';
+import { queryHelperNames } from '@kwerro/core';
 import {
   registerQueryCompletions,
   registerQueryHover,
@@ -37,8 +37,8 @@ import { editorTheme } from './editor-theme';
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
-/** The language of filter, projection and sort text: see the parser in `@burrowly/core`. */
-export const QUERY_LANGUAGE = 'burrowly-query';
+/** The language of filter, projection and sort text: see the parser in `@kwerro/core`. */
+export const QUERY_LANGUAGE = 'kwerro-query';
 
 monaco.languages.register({ id: QUERY_LANGUAGE });
 
@@ -116,7 +116,7 @@ monaco.languages.setMonarchTokensProvider(QUERY_LANGUAGE, {
 });
 
 /** The shell's input: JavaScript, coloured by a small tokenizer of ours (no language service). */
-export const SHELL_LANGUAGE = 'burrowly-shell';
+export const SHELL_LANGUAGE = 'kwerro-shell';
 
 monaco.languages.register({ id: SHELL_LANGUAGE });
 

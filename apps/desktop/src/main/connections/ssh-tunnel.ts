@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Duplex } from 'node:stream';
 import { Client, utils, type ConnectConfig } from 'ssh2';
-import type { ConnectionSecrets, SshTunnel } from '@burrowly/shared';
+import type { ConnectionSecrets, SshTunnel } from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { ConnectionFailure } from './connection-errors';
 import { startSocks5Server } from './socks5-server';

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { checkIndexSpec, defaultIndexName, indexScriptText } from '@burrowly/core';
+import { checkIndexSpec, defaultIndexName, indexScriptText } from '@kwerro/core';
 import {
   indexKeyKinds,
   type IndexChange,
@@ -11,8 +11,8 @@ import {
   type IndexPreviewResponse,
   type IndexRunResponse,
   type IndexSpec,
-} from '@burrowly/shared';
-import { Button, Checkbox, Dialog, Field, Input, Select } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Checkbox, Dialog, Field, Input, Select } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount } from '../format';
 import { t } from '../i18n';
@@ -53,7 +53,7 @@ function useIndexChange(tab: CollectionTab, onDone: (result: IndexRunResponse) =
   const preview = async (change: IndexChange) => {
     setStep({ state: 'previewing' });
     try {
-      const shown = await window.burrowly.edit.indexPreview({
+      const shown = await window.kwerro.edit.indexPreview({
         connectionId: tab.connectionId,
         database: tab.database,
         collection: tab.collection,
@@ -71,7 +71,7 @@ function useIndexChange(tab: CollectionTab, onDone: (result: IndexRunResponse) =
     running.current = requestId;
     setStep({ state: 'running', preview: step.preview, requestId });
     try {
-      const result = await window.burrowly.edit.indexRun({
+      const result = await window.kwerro.edit.indexRun({
         previewId: step.preview.previewId,
         requestId,
         ...(confirmation !== undefined && { confirmation }),
@@ -88,7 +88,7 @@ function useIndexChange(tab: CollectionTab, onDone: (result: IndexRunResponse) =
   };
 
   const stop = () => {
-    if (step.state === 'running') void window.burrowly.edit.cancel({ requestId: step.requestId });
+    if (step.state === 'running') void window.kwerro.edit.cancel({ requestId: step.requestId });
   };
 
   return { step, preview, run, stop, reset: () => setStep({ state: 'idle' }) };
@@ -120,7 +120,7 @@ function useIndexEdit(tab: CollectionTab, original: IndexSpec, onDone: (name: st
   const review = async (name: string) => {
     setStep({ state: 'previewing' });
     try {
-      const drop = await window.burrowly.edit.indexPreview({
+      const drop = await window.kwerro.edit.indexPreview({
         ...target,
         change: { kind: 'drop', name },
       });
@@ -131,13 +131,13 @@ function useIndexEdit(tab: CollectionTab, original: IndexSpec, onDone: (name: st
   };
 
   const build = async (spec: IndexSpec, phase: 'build' | 'restore') => {
-    const shown = await window.burrowly.edit.indexPreview({
+    const shown = await window.kwerro.edit.indexPreview({
       ...target,
       change: { kind: 'create', spec },
     });
     const requestId = crypto.randomUUID();
     setStep({ state: 'running', phase, requestId });
-    return window.burrowly.edit.indexRun({ previewId: shown.previewId, requestId });
+    return window.kwerro.edit.indexRun({ previewId: shown.previewId, requestId });
   };
 
   const save = async (spec: IndexSpec, typed: string) => {
@@ -145,7 +145,7 @@ function useIndexEdit(tab: CollectionTab, original: IndexSpec, onDone: (name: st
     const dropId = crypto.randomUUID();
     setStep({ state: 'running', phase: 'drop', requestId: dropId });
     try {
-      await window.burrowly.edit.indexRun({
+      await window.kwerro.edit.indexRun({
         previewId: step.drop.previewId,
         requestId: dropId,
         confirmation: typed,
@@ -181,7 +181,7 @@ function useIndexEdit(tab: CollectionTab, original: IndexSpec, onDone: (name: st
   // Stopping the new build brings the old index back.
   const stop = () => {
     if (step.state === 'running' && step.phase === 'build') {
-      void window.burrowly.edit.cancel({ requestId: step.requestId });
+      void window.kwerro.edit.cancel({ requestId: step.requestId });
     }
   };
 

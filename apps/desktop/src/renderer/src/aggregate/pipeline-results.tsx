@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { schemaOfDocuments } from '@burrowly/core';
-import { pageSizes } from '@burrowly/shared';
-import { Button, Select } from '@burrowly/ui';
+import { schemaOfDocuments } from '@kwerro/core';
+import { pageSizes } from '@kwerro/shared';
+import { Button, Select } from '@kwerro/ui';
 import { copyDocuments } from '../browse/copy-menu';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { ExportDialog } from '../browse/export-dialog';

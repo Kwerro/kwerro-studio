@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { checkFieldPaths } from '@burrowly/core';
+import { checkFieldPaths } from '@kwerro/core';
 import type {
   CsvValueType,
   DataPosition,
@@ -8,7 +8,7 @@ import type {
   ImportInspectResponse,
   JobInfo,
   JobReport,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { FieldRow } from '../browse/export-fields';
 import { formatCount } from '../format';
 import { t, type MessageKey } from '../i18n';

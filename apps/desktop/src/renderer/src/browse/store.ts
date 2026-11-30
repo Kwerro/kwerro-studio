@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import { type EJsonMode } from '@burrowly/core';
+import { type EJsonMode } from '@kwerro/core';
 import {
   emptyQuery,
   type CollectionSection,
@@ -13,7 +13,7 @@ import {
   type ScriptWriteRunResponse,
   type ServerSection,
   type Sort,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { emptyPipeline, type TabPipeline } from '../aggregate/pipeline-state';
 import { useConnectionsUi } from '../connections/store';
 import { scriptAfterFields } from '../query/script-draft';
@@ -33,7 +33,7 @@ export {
   type CollectionSection,
   type DocumentView,
   type QueryEditorMode,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 
 /**
  * The parts of the last query run, apart from its sort (which is `sort`).
@@ -137,7 +137,7 @@ export interface ShellTab {
   title?: string;
 }
 
-export { serverSections, type ServerSection } from '@burrowly/shared';
+export { serverSections, type ServerSection } from '@kwerro/shared';
 
 /** A connection's server: its status, operations, users and roles. One per connection. */
 export interface ServerTab {

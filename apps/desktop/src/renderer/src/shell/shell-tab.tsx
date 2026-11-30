@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useLayoutEffect, useRef } from 'react';
-import { Button } from '@burrowly/ui';
+import { Button } from '@kwerro/ui';
 import type { ShellTab } from '../browse/store';
 import { useConnectionList } from '../connections/queries';
 import { t } from '../i18n';
@@ -83,7 +83,7 @@ export function ShellTabView({ tab }: { tab: ShellTab }) {
             size="sm"
             variant="secondary"
             onClick={() =>
-              void window.burrowly.connections
+              void window.kwerro.connections
                 .connect({ id: tab.connectionId })
                 .catch(() => undefined)
             }

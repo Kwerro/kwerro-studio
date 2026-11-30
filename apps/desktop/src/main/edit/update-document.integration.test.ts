@@ -17,8 +17,8 @@ import {
 } from 'mongodb';
 import type { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { literalText, parseCanonical, type BsonDocument, type BsonValue } from '@burrowly/core';
-import type { UpdateDocumentRequest } from '@burrowly/shared';
+import { literalText, parseCanonical, type BsonDocument, type BsonValue } from '@kwerro/core';
+import type { UpdateDocumentRequest } from '@kwerro/shared';
 import { BrowseService, PRESERVE_TYPES } from '../browse/browse-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';

@@ -8,8 +8,8 @@ import type {
   RestoreChooseResponse,
   RestoreForm,
   RestorePreviewResponse,
-} from '@burrowly/shared';
-import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Select } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Select } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount } from '../format';
 import { t } from '../i18n';
@@ -77,7 +77,7 @@ export function RestoreDialog({ target, job, onStarted, onDismiss, onClose }: Re
   useEffect(() => {
     if (!finishedId) return;
     let live = true;
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .result({ jobId: finishedId })
       .then((result) => {
         if (live) setReport(result.report);
@@ -94,7 +94,7 @@ export function RestoreDialog({ target, job, onStarted, onDismiss, onClose }: Re
     setBusy('choosing');
     setProblem(null);
     try {
-      const { source: chosen } = await window.burrowly.restore.choose({ form });
+      const { source: chosen } = await window.kwerro.restore.choose({ form });
       if (chosen) {
         const first = chosen.databases[0] ?? null;
         setSource(chosen);
@@ -116,7 +116,7 @@ export function RestoreDialog({ target, job, onStarted, onDismiss, onClose }: Re
     setProblem(null);
     try {
       setPreview(
-        await window.burrowly.restore.preview({
+        await window.kwerro.restore.preview({
           sourceId: source.sourceId,
           connectionId: target.connectionId,
           sourceDatabase,
@@ -140,7 +140,7 @@ export function RestoreDialog({ target, job, onStarted, onDismiss, onClose }: Re
     setBusy('starting');
     setProblem(null);
     try {
-      const started = await window.burrowly.restore.run({
+      const started = await window.kwerro.restore.run({
         previewId: preview.previewId,
         confirmation: preview.needsConfirmation ? confirmation : null,
         removeLeftovers,
@@ -155,7 +155,7 @@ export function RestoreDialog({ target, job, onStarted, onDismiss, onClose }: Re
   };
 
   const stop = () => {
-    if (job) void window.burrowly.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
+    if (job) void window.kwerro.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
   };
 
   const close = () => {

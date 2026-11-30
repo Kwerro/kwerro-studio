@@ -44,19 +44,19 @@ importers:
       '@aws-sdk/credential-providers':
         specifier: 3.1166.0
         version: 3.1166.0
-      '@burrowly/core':
+      '@kwerro/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@burrowly/plugin-api':
+      '@kwerro/plugin-api':
         specifier: workspace:*
         version: link:../../packages/plugin-api
-      '@burrowly/shared':
+      '@kwerro/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@burrowly/shell':
+      '@kwerro/shell':
         specifier: workspace:*
         version: link:../../packages/shell
-      '@burrowly/ui':
+      '@kwerro/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       '@jitl/quickjs-wasmfile-release-asyncify':
@@ -142,7 +142,7 @@ importers:
 
   packages/core:
     dependencies:
-      '@burrowly/shared':
+      '@kwerro/shared':
         specifier: workspace:^
         version: link:../shared
       mongodb-connection-string-url:
@@ -163,7 +163,7 @@ importers:
 
   packages/shell:
     devDependencies:
-      '@burrowly/shared':
+      '@kwerro/shared':
         specifier: workspace:^
         version: link:../shared
       vite:

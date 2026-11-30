@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { parseCanonical, toExtendedJsonText, type BsonValue } from '@burrowly/core';
-import { indexKeyKinds, type IndexInfo, type IndexKeyKind, type IndexSpec } from '@burrowly/shared';
+import { parseCanonical, toExtendedJsonText, type BsonValue } from '@kwerro/core';
+import { indexKeyKinds, type IndexInfo, type IndexKeyKind, type IndexSpec } from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 /** Options the server adds by itself: a rebuilt index gets them again. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { cn } from '@burrowly/ui';
+import { cn } from '@kwerro/ui';
 import { CollectionTabView } from './browse/collection-tab';
 import { CopyStatus } from './browse/copy-status';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
@@ -32,7 +32,7 @@ import { SessionUi } from './sessions/session-ui';
 import { beginSessions } from './sessions/start-up';
 
 /** Where problems are reported: a new issue on the project's GitHub. */
-const REPORT_ISSUE_URL = 'https://github.com/Burrowly-DB/burrowly/issues/new';
+const REPORT_ISSUE_URL = 'https://github.com/Kwerro/kwerro-studio/issues/new';
 
 export function App() {
   useConnectionStateSync();
@@ -61,7 +61,7 @@ export function App() {
   const connected = status === 'connected' || status === 'reconnecting';
 
   useGlobalShortcuts();
-  useEffect(() => window.burrowly.app.onMenuCommand(({ command }) => runCommand(command)), []);
+  useEffect(() => window.kwerro.app.onMenuCommand(({ command }) => runCommand(command)), []);
   useEffect(followUpdateStatus, []);
   useEffect(beginSessions, []);
   useCommand('help.reportIssue', () => {

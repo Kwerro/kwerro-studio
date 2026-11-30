@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShellConfirmRequest, ShellEvaluateResponse } from '@burrowly/shared';
+import type { ShellConfirmRequest, ShellEvaluateResponse } from '@kwerro/shared';
 import { AggregateService } from '../aggregate/aggregate-service';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
@@ -403,7 +403,7 @@ describe('commands with a password', () => {
   it('refuses an id it never gave', async () => {
     const { run } = await openShell({ ask: () => Promise.resolve(SECRET) });
     const made = await run(
-      'db.runCommand({ createUser: "bob", pwd: { $burrowlyPassword: "00000000-0000-4000-8000-000000000000" }, roles: [] })',
+      'db.runCommand({ createUser: "bob", pwd: { $kwerroPassword: "00000000-0000-4000-8000-000000000000" }, roles: [] })',
     );
     expect(failed(made.outcome)).toContain('works once');
     expect(await userInfo('bob')).toBeUndefined();

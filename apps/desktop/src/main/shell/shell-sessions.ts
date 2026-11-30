@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ClientSession, Document, MongoClient, TransactionOptions } from 'mongodb';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { toDriverDocument } from '../query/to-driver';
 

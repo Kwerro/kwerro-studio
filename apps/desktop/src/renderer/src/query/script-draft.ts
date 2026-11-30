@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { isPlainFind, parseQueryScripts, queryScriptText } from '@burrowly/core';
-import { emptyQuery, type Query } from '@burrowly/shared';
+import { isPlainFind, parseQueryScripts, queryScriptText } from '@kwerro/core';
+import { emptyQuery, type Query } from '@kwerro/shared';
 
 /**
  * Fields mode and Script mode each keep their own text in a tab. Switching

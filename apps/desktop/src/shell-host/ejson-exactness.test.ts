@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { BSON } from 'mongodb';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { parseCanonical } from '@burrowly/core';
+import { parseCanonical } from '@kwerro/core';
 import {
   DoubleValue,
   LongDateValue,

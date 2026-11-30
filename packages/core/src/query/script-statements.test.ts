@@ -264,13 +264,13 @@ describe('parseScriptStatement: errors', () => {
 
   it('never evaluates anything', () => {
     const attempts = [
-      'db.users.aggregate([{ $match: {} }]).forEach(function () { globalThis.__burrowlyMethods = 1 })',
-      'db.runCommand(globalThis.__burrowlyMethods = 1)',
-      'db.getSiblingDB("x").eval("globalThis.__burrowlyMethods = 1")',
-      'db.users.find().map(x => globalThis.__burrowlyMethods = 1)',
+      'db.users.aggregate([{ $match: {} }]).forEach(function () { globalThis.__kwerroMethods = 1 })',
+      'db.runCommand(globalThis.__kwerroMethods = 1)',
+      'db.getSiblingDB("x").eval("globalThis.__kwerroMethods = 1")',
+      'db.users.find().map(x => globalThis.__kwerroMethods = 1)',
     ];
     for (const text of attempts) expect(parseScriptStatement(text).ok).toBe(false);
-    expect((globalThis as Record<string, unknown>)['__burrowlyMethods']).toBeUndefined();
+    expect((globalThis as Record<string, unknown>)['__kwerroMethods']).toBeUndefined();
   });
 });
 

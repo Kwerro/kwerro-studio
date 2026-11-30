@@ -80,7 +80,7 @@ one-node shards; `mongodb` driver 7.8, Electron 45.
 | Spilled to disk                 | `usedDisk`, or `spills` above 0.                                                                                                                                                                                                                                                                        |
 | Hot stage                       | Its own time (its estimate less its inputs') is at least 5 ms and at least 25% of the whole. Shards run side by side, so neither shards nor merges get their own time.                                                                                                                                  |
 
-These thresholds are Burrowly's, chosen so that a well-indexed query on the probe's data has
+These thresholds are Kwerro's, chosen so that a well-indexed query on the probe's data has
 no marks, and a scan or a sort on an unindexed field has them.
 
 ### 1.3 Drawing without a library
@@ -143,7 +143,7 @@ Build: scanning collection: 300/1000 30%`.
   0, each the file's `chunkSize` but the last. The spec's indexes are `{ filename: 1,
 uploadDate: 1 }` and a unique `{ files_id: 1, n: 1 }`. A file's document is written last and
   deleted first, so a listed file always has its bytes.
-- Files the driver's own `GridFSBucket` writes are read byte for byte, and Burrowly's are read
+- Files the driver's own `GridFSBucket` writes are read byte for byte, and Kwerro's are read
   by it (integration tests both ways).
 - Previews: the CSP has allowed `img-src 'self' data:` since Milestone 0, so images are shown
   as data URLs with no change to it. SVG is never treated as an image.

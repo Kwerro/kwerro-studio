@@ -8,7 +8,7 @@ import {
   QUERY_TEXT_MAX_LENGTH,
   SAVED_PER_COLLECTION,
   type CollectionRef,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { makeLogger, useTempDir } from '../connections/test-helpers';
 import { QueryStore } from '../query/query-store';
 import { PipelineStore } from './pipeline-store';
@@ -147,7 +147,7 @@ describe('PipelineStore saved pipelines', () => {
 });
 
 describe('pipelines.json', () => {
-  it('is kept apart from queries.json, which stays as an older Burrowly reads it', async () => {
+  it('is kept apart from queries.json, which stays as an older Kwerro reads it', async () => {
     const { dir, store } = await makeStore();
     const queriesFile = join(dir, 'queries.json');
     const queries = new QueryStore({

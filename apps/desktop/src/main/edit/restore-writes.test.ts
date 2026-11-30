@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { BsonDocument } from '@burrowly/core';
+import type { BsonDocument } from '@kwerro/core';
 import { describe, expect, it } from 'vitest';
 import { assertRestoreStep, type RestoreStep } from './restore-writes';
 
 const NO_OPTIONS: BsonDocument = { type: 'document', fields: [] };
-const STAGING = 'burrowly-restore-0123abcd-0';
+const STAGING = 'kwerro-restore-0123abcd-0';
 
 describe('assertRestoreStep', () => {
   it('refuses every step in a system database', () => {

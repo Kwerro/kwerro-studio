@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { parseCanonical, scriptCollectionText, type BsonValue } from '@burrowly/core';
-import type { ExplainVerbosity } from '@burrowly/shared';
-import { Button, Checkbox, cn } from '@burrowly/ui';
+import { parseCanonical, scriptCollectionText, type BsonValue } from '@kwerro/core';
+import type { ExplainVerbosity } from '@kwerro/shared';
+import { Button, Checkbox, cn } from '@kwerro/ui';
 import { browseKey } from '../browse/queries';
 import { useBrowseUi, type CollectionTab } from '../browse/store';
 import { errorMessage } from '../error-message';
@@ -56,7 +56,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
   const running = useRef<string | null>(null);
   useEffect(
     () => () => {
-      if (running.current) void window.burrowly.browse.cancel({ requestId: running.current });
+      if (running.current) void window.kwerro.browse.cancel({ requestId: running.current });
     },
     [],
   );
@@ -134,7 +134,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
     const statement = `${scriptCollectionText(tab.collection)}.aggregate(${runnable.pipeline})\n  .explain(${JSON.stringify(verbosity)})`;
     let next: Explained;
     try {
-      const result = await window.burrowly.script.run({
+      const result = await window.kwerro.script.run({
         requestId,
         connectionId: tab.connectionId,
         database: tab.database,
@@ -155,7 +155,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
 
   /** Stops an explain still running, and puts the results back. */
   const stopExplain = () => {
-    if (running.current) void window.burrowly.browse.cancel({ requestId: running.current });
+    if (running.current) void window.kwerro.browse.cancel({ requestId: running.current });
     running.current = null;
     setExplained(null);
   };

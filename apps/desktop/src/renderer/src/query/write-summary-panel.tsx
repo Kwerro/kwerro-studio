@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { inlineLiteralText, parseCanonical } from '@burrowly/core';
-import { scriptWriteCounts, type ScriptWriteRunResponse } from '@burrowly/shared';
+import { inlineLiteralText, parseCanonical } from '@kwerro/core';
+import { scriptWriteCounts, type ScriptWriteRunResponse } from '@kwerro/shared';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 

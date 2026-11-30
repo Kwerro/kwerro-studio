@@ -10,7 +10,7 @@ import {
   encodeBsonDocument,
   toExtendedJsonText,
   type BsonDocument,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   DOCUMENT_FAULT,
   ExportTaskInputSchema,
@@ -18,7 +18,7 @@ import {
   type DataBatch,
   type ExportTaskInput,
   type ExportTaskSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { csvField, flattenDocument, protectFormula } from './export-format';
 import { FileOutput, writing } from './file-output';
 import { dataTask, TaskFailure, type TaskContext } from './host';

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { QueryClient } from '@tanstack/react-query';
-import type { CommandDescriptor } from '@burrowly/plugin-api';
+import type { CommandDescriptor } from '@kwerro/plugin-api';
 import {
   COMMAND_CATEGORY_TITLES,
   COMMAND_IDS,
@@ -11,7 +11,7 @@ import {
   commandKeys,
   type ListCollectionsResponse,
   type StoredConnection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { browseRootKey } from '../browse/queries';
 import { useBrowseUi, type OpenTab } from '../browse/store';
 import { isCommandEnabled, platform, runCommand } from '../commands/registry';

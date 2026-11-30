@@ -2,7 +2,7 @@
 
 /**
  * electron-builder's Windows signing hook (win.signtoolOptions.sign), called
- * for each file it signs. Burrowly's certificate is not chosen yet (SignPath
+ * for each file it signs. Kwerro's certificate is not chosen yet (SignPath
  * Foundation or Certum, see the brief's Milestone 10 notes), so the command
  * comes from the release environment:
  *

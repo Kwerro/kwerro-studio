@@ -7,8 +7,8 @@ import {
   type PlacedNode,
   type PlanMove,
   type PlanNode,
-} from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+} from '@kwerro/core';
+import { cn } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 

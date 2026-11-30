@@ -21,7 +21,7 @@ export interface CommandContribution {
 }
 
 /**
- * A command with what the command palette shows for it. Burrowly's own
+ * A command with what the command palette shows for it. Kwerro's own
  * commands take this shape in the palette too, so the two cannot drift apart.
  */
 export interface CommandDescriptor extends CommandContribution {
@@ -41,7 +41,7 @@ export interface PluginContext {
 }
 
 /** The shape of a plugin's `main` module. */
-export interface BurrowlyPlugin {
+export interface KwerroPlugin {
   activate(context: PluginContext): void | Promise<void>;
   deactivate?(): void | Promise<void>;
 }

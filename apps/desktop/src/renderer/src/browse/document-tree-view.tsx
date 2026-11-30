@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import type { BsonValue, EJsonMode } from '@burrowly/core';
-import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@burrowly/ui';
+import type { BsonValue, EJsonMode } from '@kwerro/core';
+import { ContextMenu, cn, isContextMenuKey, openContextMenu, type MenuItem } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { CopyDocumentButton } from './copy-document-button';
 import { copyMenu, menuGroups } from './copy-menu';

@@ -2,7 +2,7 @@
 
 import { BSON, Decimal128, Double, Int32, Long, type ObjectId } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { parseQueryDocument, type BsonDocument } from '@burrowly/core';
+import { parseQueryDocument, type BsonDocument } from '@kwerro/core';
 import { QueryValueError, toDriverDocument } from './to-driver';
 
 function parsed(text: string): BsonDocument {

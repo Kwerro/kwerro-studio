@@ -9,7 +9,7 @@ import {
   type QuickJSHandle,
 } from 'quickjs-emscripten-core';
 import { randomBytes } from 'node:crypto';
-import prelude from 'virtual:burrowly-shell-prelude';
+import prelude from 'virtual:kwerro-shell-prelude';
 import {
   SHELL_CALLS_MAX_PENDING,
   SHELL_GLOBALS_MAX,
@@ -19,7 +19,7 @@ import {
   type ShellNotice,
   type ShellOutcome,
   type ShellStopReason,
-} from '@burrowly/shared/shell';
+} from '@kwerro/shared/shell';
 import { topLevelDeclarations } from './declarations';
 
 /*
@@ -120,7 +120,7 @@ const noCalls = (): Promise<ShellCallReply> =>
   Promise.resolve(failedCall('There is no input running.'));
 
 function failedCall(message: string): ShellCallReply {
-  return { ok: false, error: { name: 'BurrowlyError', message } };
+  return { ok: false, error: { name: 'KwerroError', message } };
 }
 
 export class ShellEngine {
@@ -205,7 +205,7 @@ export class ShellEngine {
       own.error.dispose();
     }
     const listed = [...names]
-      .filter((name) => GLOBAL_NAME.test(name) && !name.startsWith('__burrowly'))
+      .filter((name) => GLOBAL_NAME.test(name) && !name.startsWith('__kwerro'))
       .sort()
       .slice(0, SHELL_GLOBALS_MAX);
     if (code === undefined || code.trim() === '') return { names: listed };
@@ -261,7 +261,7 @@ export class ShellEngine {
       context.setProp(bridge, name, fn);
       fn.dispose();
     }
-    context.setProp(context.global, '__burrowlyHost', bridge);
+    context.setProp(context.global, '__kwerroHost', bridge);
     const result = context.evalCode(prelude, 'prelude.js', { type: 'global' });
     if (result.error) {
       const failure: unknown = context.dump(result.error);
@@ -375,7 +375,7 @@ export class ShellEngine {
   private async display(value: QuickJSHandle): Promise<ShellOutcome> {
     const { context, bridge } = this.session;
     context.setProp(bridge, 'value', value);
-    const result = await this.evalSuspendable('__burrowlyShow()', 'display.js');
+    const result = await this.evalSuspendable('__kwerroShow()', 'display.js');
     context.setProp(bridge, 'value', context.undefined);
     if (result.error) return this.failure(result.error, 0);
     const shown = result.value.consume((handle) => this.readDisplay(handle));

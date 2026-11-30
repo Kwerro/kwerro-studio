@@ -2,8 +2,8 @@
 
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ArchiveWriter, dumpFileNames, dumpPreludeText, encodeDumpName } from '@burrowly/core';
-import { DumpTaskInputSchema, type DumpTaskInput, type DumpTaskSummary } from '@burrowly/shared';
+import { ArchiveWriter, dumpFileNames, dumpPreludeText, encodeDumpName } from '@kwerro/core';
+import { DumpTaskInputSchema, type DumpTaskInput, type DumpTaskSummary } from '@kwerro/shared';
 import { FileOutput, writing } from './file-output';
 import { dataTask, TaskFailure, type TaskContext } from './host';
 

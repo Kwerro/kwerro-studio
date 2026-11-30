@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /** The bundled shell prelude (packages/shell), built by vite-plugins/shell.ts. */
-declare module 'virtual:burrowly-shell-prelude' {
+declare module 'virtual:kwerro-shell-prelude' {
   const code: string;
   export default code;
 }

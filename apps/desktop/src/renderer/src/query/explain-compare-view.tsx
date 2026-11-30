@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import { compareExplains, type ExplainPlan, type TotalKey } from '@burrowly/core';
-import { cn } from '@burrowly/ui';
+import { compareExplains, type ExplainPlan, type TotalKey } from '@kwerro/core';
+import { cn } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { PlanGraph } from './plan-graph';

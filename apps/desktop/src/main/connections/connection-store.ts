@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { mergeSecrets, savedSecretsOf } from '@burrowly/core';
+import { mergeSecrets, savedSecretsOf } from '@kwerro/core';
 import {
   ConnectionProfileSchema,
   type ConnectionProfile,
@@ -10,7 +10,7 @@ import {
   type ListConnectionsResponse,
   type SaveConnectionRequest,
   type StoredConnection,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { Logger } from '../logger';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { quarantineFile, readJsonFile, writeJsonFileAtomic } from './json-file';

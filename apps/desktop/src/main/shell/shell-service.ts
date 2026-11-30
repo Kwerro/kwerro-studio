@@ -20,7 +20,7 @@ import {
   type ShellRef,
   type ShellStatus,
   type ShellStatusEvent,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode } from '../browse/browse-errors';
 import type { WriteService } from '../edit/write-service';
 import { UserFacingError } from '../ipc/user-facing-error';
@@ -220,7 +220,7 @@ export class ShellService {
     }
     const client = this.options.client(shell.connectionId);
     if (!client) {
-      return { ok: false, error: { name: 'BurrowlyError', message: 'The connection is closed.' } };
+      return { ok: false, error: { name: 'KwerroError', message: 'The connection is closed.' } };
     }
     try {
       // Read for each call, so a profile made read-only applies at once.

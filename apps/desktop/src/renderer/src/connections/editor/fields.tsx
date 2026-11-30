@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import type { FilePurpose, SecretKind, SecretStorageStatus } from '@burrowly/shared';
-import { Button, Field, Input } from '@burrowly/ui';
+import type { FilePurpose, SecretKind, SecretStorageStatus } from '@kwerro/shared';
+import { Button, Field, Input } from '@kwerro/ui';
 import { t, type MessageKey } from '../../i18n';
 import type { EditorState, FieldErrors } from '../editor-model';
 
@@ -83,7 +83,7 @@ export function FileField({
   purpose: FilePurpose;
 }) {
   const browse = async () => {
-    const { path } = await window.burrowly.dialog.openFile({ purpose });
+    const { path } = await window.kwerro.dialog.openFile({ purpose });
     if (path) onChange(path);
   };
   return (

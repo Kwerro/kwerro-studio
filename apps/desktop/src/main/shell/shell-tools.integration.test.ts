@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { MongoClient, type Document } from 'mongodb';
 import type { MongoMemoryReplSet, MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ShellEvaluateResponse } from '@burrowly/shared';
+import type { ShellEvaluateResponse } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from '../edit/write-service';
@@ -213,7 +213,7 @@ describe('rs, sh and help', () => {
     expect(shown(await run('db.items.find.help()'))).toBe(
       'Collection methods (db.<collection>.…)\n  find(filter?, projection?, options?)  A cursor over the documents the filter selects.',
     );
-    expect(shown(await run('rs.add.help()'))).toMatch(/Burrowly’s shell does not run it/);
+    expect(shown(await run('rs.add.help()'))).toMatch(/Kwerro’s shell does not run it/);
     // Help is the prelude's: nothing went to the server.
     expect(sent).toEqual([]);
   });
@@ -235,7 +235,7 @@ describe('change streams', () => {
         name === 'aggregate' &&
         (command['pipeline'] as Document[])[0]?.['$changeStream'] !== undefined,
     );
-    expect(opened?.command['comment']).toMatch(/^burrowly-shell:/);
+    expect(opened?.command['comment']).toMatch(/^kwerro-shell:/);
   });
 
   it('closes a stream when its input ends, and when it is closed', async () => {

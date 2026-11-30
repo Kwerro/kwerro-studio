@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { queryScriptText } from '@burrowly/core';
-import type { CollectionRef, QueryText } from '@burrowly/shared';
+import { queryScriptText } from '@kwerro/core';
+import type { CollectionRef, QueryText } from '@kwerro/shared';
 import { t } from '../i18n';
 import { HistoryButton, Library, type LibraryKind } from '../library/library';
 
@@ -38,20 +38,20 @@ function QueryLine({ text: query, collection }: { text: QueryText; collection: s
 const QUERIES: LibraryKind<QueryText> = {
   cacheKey: 'queries',
   historyList: async (ref) =>
-    (await window.burrowly.query.historyList(ref)).entries.map(({ id, ranAt, query }) => ({
+    (await window.kwerro.query.historyList(ref)).entries.map(({ id, ranAt, query }) => ({
       id,
       ranAt,
       text: query,
     })),
-  historyDelete: (request) => window.burrowly.query.historyDelete(request),
+  historyDelete: (request) => window.kwerro.query.historyDelete(request),
   savedList: async (ref) =>
-    (await window.burrowly.query.savedList(ref)).queries.map(({ id, name, query }) => ({
+    (await window.kwerro.query.savedList(ref)).queries.map(({ id, name, query }) => ({
       id,
       name,
       text: query,
     })),
-  savedSave: (request, query) => window.burrowly.query.savedSave({ ...request, query }),
-  savedDelete: (id) => window.burrowly.query.savedDelete({ id }),
+  savedSave: (request, query) => window.kwerro.query.savedSave({ ...request, query }),
+  savedDelete: (id) => window.kwerro.query.savedDelete({ id }),
   Line: QueryLine,
   fullText: queryText,
   strings: {

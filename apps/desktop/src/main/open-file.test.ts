@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { filePurposes } from '@burrowly/shared';
+import { filePurposes } from '@kwerro/shared';
 import { openFileDialogOptions } from './open-file';
 
 describe('openFileDialogOptions', () => {

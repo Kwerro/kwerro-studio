@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { csvDelimiters, MAX_CSV_COLUMNS, type CsvDelimiter } from '@burrowly/shared';
+import { csvDelimiters, MAX_CSV_COLUMNS, type CsvDelimiter } from '@kwerro/shared';
 import { FileFormatError, type FileErrorCode } from './file-error';
 import { TextChunkDecoder } from './text-chunks';
 

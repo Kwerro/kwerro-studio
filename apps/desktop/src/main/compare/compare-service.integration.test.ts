@@ -24,13 +24,13 @@ import {
   fieldOf,
   toExtendedJsonText,
   type BsonDocument,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import type {
   CompareSide,
   CompareStartRequest,
   CompareStatus,
   CompareSummary,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { makeLogger } from '../connections/test-helpers';
 import { startMongod } from '../test-mongod';
 import { JobRunner } from '../transfer/job-runner';
@@ -39,7 +39,7 @@ import { CompareService } from './compare-service';
 
 /*
  * Compare against real servers: a brute-force check over mixed _id types
- * (which also proves Burrowly's BSON order matches the server's), query and
+ * (which also proves Kwerro's BSON order matches the server's), query and
  * pipeline sides, refusals, two connections, cancelling with the cursors
  * gone from the server, a collation that is not simple, documents read
  * again, 100,000 documents a side within a heap budget, and that only
@@ -361,7 +361,7 @@ describe('CompareService', () => {
   }, 60_000);
 
   it('exports every difference with both documents, and leaves no file when stopped', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'burrowly-compare-'));
+    const dir = await mkdtemp(join(tmpdir(), 'kwerro-compare-'));
     try {
       const file = join(dir, 'differences.json');
       const { service, compare, jobs, progress } = makeService(() => Promise.resolve(file));

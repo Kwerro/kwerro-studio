@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect } from 'react';
-import { Button } from '@burrowly/ui';
+import { Button } from '@kwerro/ui';
 import { formatCount } from '../format';
 import { t } from '../i18n';
 import { followCompares, showCompare, useCompareUi, type CompareEntryState } from './compare-store';

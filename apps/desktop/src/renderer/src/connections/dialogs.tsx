@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect } from 'react';
-import { ConfirmDialog } from '@burrowly/ui';
+import { ConfirmDialog } from '@kwerro/ui';
 import { useBrowseUi } from '../browse/store';
 import { useSessionList } from '../sessions/session-queries';
 import { t } from '../i18n';

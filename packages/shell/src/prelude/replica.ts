@@ -24,7 +24,7 @@ const asObject = (value: unknown): Record<string, unknown> =>
 function deploymentChange(name: string): () => never {
   return () => {
     throw new Error(
-      `${name}() changes the deployment, which Burrowly’s shell does not do. Use your deployment’s own tools for it.`,
+      `${name}() changes the deployment, which Kwerro’s shell does not do. Use your deployment’s own tools for it.`,
     );
   };
 }

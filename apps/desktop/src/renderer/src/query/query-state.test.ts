@@ -2,7 +2,7 @@
 
 import { emptyPipeline } from '../aggregate/pipeline-state';
 import { describe, expect, it } from 'vitest';
-import { emptyQuery, type Query } from '@burrowly/shared';
+import { emptyQuery, type Query } from '@kwerro/shared';
 import { noQuery, type ResultView, type TabQuery } from '../browse/store';
 import {
   MAX_RESULTS,

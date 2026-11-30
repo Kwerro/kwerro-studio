@@ -8,7 +8,7 @@ export const sessionsKey = ['sessions'] as const;
 export function useSessionList(enabled = true) {
   return useQuery({
     queryKey: sessionsKey,
-    queryFn: () => window.burrowly.sessions.list(),
+    queryFn: () => window.kwerro.sessions.list(),
     enabled,
     // Asked again each time it is shown: autosave changes it all the time.
     staleTime: 0,

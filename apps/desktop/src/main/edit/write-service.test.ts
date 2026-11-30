@@ -2,7 +2,7 @@
 
 import type { Document, MongoClient } from 'mongodb';
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectionProfile } from '@burrowly/shared';
+import type { ConnectionProfile } from '@kwerro/shared';
 import { ReadOperations } from '../browse/read-operations';
 import { makeLogger } from '../connections/test-helpers';
 import { WriteService, type WriteServiceOptions } from './write-service';

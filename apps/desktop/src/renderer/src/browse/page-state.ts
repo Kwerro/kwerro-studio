@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Sort } from '@burrowly/shared';
+import type { Sort } from '@kwerro/shared';
 import type { TabQuery } from './store';
 
 /*

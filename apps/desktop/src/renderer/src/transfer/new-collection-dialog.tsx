@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { checkCollectionName } from '@burrowly/core';
-import { Button, Dialog, Field, Input } from '@burrowly/ui';
+import { checkCollectionName } from '@kwerro/core';
+import { Button, Dialog, Field, Input } from '@kwerro/ui';
 import { collectionKey, useBrowseUi } from '../browse/store';
 import { collectionsQuery } from '../browse/queries';
 import { t } from '../i18n';

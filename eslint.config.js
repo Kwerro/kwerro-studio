@@ -325,7 +325,7 @@ export default tseslint.config(
           paths: [
             {
               name: 'electron',
-              message: 'The renderer must not import Electron. Use window.burrowly.',
+              message: 'The renderer must not import Electron. Use window.kwerro.',
             },
             { name: 'mongodb', message: 'The renderer never touches MongoDB. Go through IPC.' },
           ],

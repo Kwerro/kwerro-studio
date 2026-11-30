@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { DATA_BATCH_MAX_BYTES, DATA_BATCH_MAX_DOCUMENTS, type DataBatch } from '@burrowly/shared';
+import { DATA_BATCH_MAX_BYTES, DATA_BATCH_MAX_DOCUMENTS, type DataBatch } from '@kwerro/shared';
 
 /**
  * Packs documents into batches of one piece of memory. A document that would

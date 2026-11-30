@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { Operation } from '@burrowly/shared';
+import type { Operation } from '@kwerro/shared';
 
 /*
  * Index builds as `$currentOp` shows them (recorded on 8.2.6): the client's
@@ -18,15 +18,15 @@ export interface IndexBuild {
   progress?: { done: number; total: number };
   runningMs?: number;
   /**
-   * The request id of a build Burrowly started from the index dialog
-   * (`burrowly-index:<id>`), which `edit:cancel` stops.
+   * The request id of a build Kwerro started from the index dialog
+   * (`kwerro-index:<id>`), which `edit:cancel` stops.
    */
   requestId?: string;
   /** The client's waiting command, which killOp ends to stop a build started elsewhere. */
   command?: Pick<Operation, 'opid' | 'kind' | 'namespace' | 'mine' | 'users'>;
 }
 
-const INDEX_COMMENT = /^burrowly-index:(.+)$/;
+const INDEX_COMMENT = /^kwerro-index:(.+)$/;
 
 /** The phase in a build's message, without its repeated prefix and its count. */
 export function indexBuildPhase(message: string): string | undefined {

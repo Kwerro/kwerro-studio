@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { schemaOfDocuments } from '@burrowly/core';
-import { pageSizes, type PipelineCountResponse } from '@burrowly/shared';
-import { Button, Select } from '@burrowly/ui';
+import { schemaOfDocuments } from '@kwerro/core';
+import { pageSizes, type PipelineCountResponse } from '@kwerro/shared';
+import { Button, Select } from '@kwerro/ui';
 import type { DocumentPage } from '../browse/document-queries';
 import { copyDocuments } from '../browse/copy-menu';
 import { DocumentTreeView } from '../browse/document-tree-view';

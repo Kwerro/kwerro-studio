@@ -2,7 +2,7 @@
 
 import { Int32, Long } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { diffDocuments, documentId, parseDocumentText, type BsonDocument } from '@burrowly/core';
+import { diffDocuments, documentId, parseDocumentText, type BsonDocument } from '@kwerro/core';
 import { holdsIntegerLikeNames, planUpdate } from './update-plan';
 
 function doc(text: string): BsonDocument {

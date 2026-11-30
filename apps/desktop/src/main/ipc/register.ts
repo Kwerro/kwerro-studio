@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ipcMain } from 'electron';
-import { ipcChannels, type IpcChannel } from '@burrowly/shared';
+import { ipcChannels, type IpcChannel } from '@kwerro/shared';
 import { createIpcHandler, type CreateHandlerOptions, type IpcHandler } from './create-handler';
 
 /** Registers one validated `ipcMain.handle` listener per contract channel. */

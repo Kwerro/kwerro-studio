@@ -23,7 +23,7 @@ declare module 'vitest' {
 }
 
 export default async function setup(project: TestProject): Promise<() => void> {
-  const outDir = mkdtempSync(join(tmpdir(), 'burrowly-shell-worker-'));
+  const outDir = mkdtempSync(join(tmpdir(), 'kwerro-shell-worker-'));
   await build({
     configFile: false,
     logLevel: 'warn',

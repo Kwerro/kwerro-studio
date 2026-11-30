@@ -11,8 +11,8 @@ import type {
   ImportRead,
   JobInfo,
   JobReport,
-} from '@burrowly/shared';
-import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Select } from '@burrowly/ui';
+} from '@kwerro/shared';
+import { Button, Checkbox, Dialog, Field, Input, RadioGroup, Select } from '@kwerro/ui';
 import { exportFields, type FieldRow } from '../browse/export-fields';
 import { errorMessage } from '../error-message';
 import { formatBytes, formatCount } from '../format';
@@ -103,7 +103,7 @@ export function ImportDialog({
     setBusy('inspecting');
     setProblem(null);
     try {
-      const result = await window.burrowly.import.inspect({ sourceId, ...next });
+      const result = await window.kwerro.import.inspect({ sourceId, ...next });
       if (look !== lastLook.current) return;
       const rows = pathRows(result.fields);
       setInspected(result);
@@ -122,7 +122,7 @@ export function ImportDialog({
     setBusy('choosing');
     setProblem(null);
     try {
-      const { source: chosen } = await window.burrowly.import.chooseFile({});
+      const { source: chosen } = await window.kwerro.import.chooseFile({});
       setBusy(null);
       if (!chosen) return;
       setSource(chosen);
@@ -159,7 +159,7 @@ export function ImportDialog({
     setProblem(null);
     try {
       setPreview(
-        await window.burrowly.import.preview({
+        await window.kwerro.import.preview({
           ...target,
           sourceId: source.sourceId,
           read,
@@ -179,7 +179,7 @@ export function ImportDialog({
     setBusy('starting');
     setProblem(null);
     try {
-      const started = await window.burrowly.import.run({
+      const started = await window.kwerro.import.run({
         previewId: preview.previewId,
         confirmation: preview.needsConfirmation ? confirmation : null,
         check,
@@ -194,7 +194,7 @@ export function ImportDialog({
   };
 
   const stop = () => {
-    if (job) void window.burrowly.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
+    if (job) void window.kwerro.jobs.cancel({ jobId: job.jobId }).catch(() => undefined);
   };
 
   const close = () => {

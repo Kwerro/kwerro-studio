@@ -24,7 +24,7 @@ const ROLES: KeyChord[] = [
   mod('0'),
 ];
 
-/** Keys the system or the menu's own roles take on each platform, never Burrowly's to use. */
+/** Keys the system or the menu's own roles take on each platform, never Kwerro's to use. */
 const RESERVED: Record<Platform, KeyChord[]> = {
   mac: [
     ...ROLES,

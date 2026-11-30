@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { parseCanonical, type BsonValue } from '@burrowly/core';
+import { parseCanonical, type BsonValue } from '@kwerro/core';
 import { cancellable, collectionQueryKey } from '../browse/document-queries';
 import type { CollectionTab } from '../browse/store';
 
@@ -75,7 +75,7 @@ export function useStagePreviews(
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         inTurn(signal, () =>
           cancellable(signal, async (requestId): Promise<StagePreviewPage> => {
-            const page = await window.burrowly.aggregate.preview({
+            const page = await window.kwerro.aggregate.preview({
               requestId,
               connectionId,
               database,

@@ -6,8 +6,8 @@ import {
   encodeBsonDocument,
   parseJsonFileDocument,
   type BsonDocument,
-} from '@burrowly/core';
-import type { ConflictMode, DataBatch } from '@burrowly/shared';
+} from '@kwerro/core';
+import type { ConflictMode, DataBatch } from '@kwerro/shared';
 import { BSON, Decimal128, Long, MongoClient, ObjectId, type Db, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -450,9 +450,7 @@ describe('a batch on the server', () => {
   it('carries the job’s comment', async () => {
     const run = target('people', 'skip');
     await service().writeBatch(run, json('{"_id":60}'));
-    expect(sent.find(({ name }) => name === 'insert')?.comment).toBe(
-      `burrowly-import:${run.jobId}`,
-    );
+    expect(sent.find(({ name }) => name === 'insert')?.comment).toBe(`kwerro-import:${run.jobId}`);
   });
 
   const point = (mode: 'alwaysOn' | 'off') =>
@@ -470,7 +468,7 @@ describe('a batch on the server', () => {
   it('is killed by cancel, and the operation leaves the server', async () => {
     const writes = service();
     const run = target('people', 'skip');
-    const comment = `burrowly-import:${run.jobId}`;
+    const comment = `kwerro-import:${run.jobId}`;
     await point('alwaysOn');
     try {
       const writing = writes.writeBatch(run, json('{"_id":70}', '{"_id":71}'));

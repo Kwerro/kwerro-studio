@@ -19,7 +19,7 @@ import {
   sameValue,
   type BsonDocument,
   type BsonValue,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import {
   BULK_SAMPLE_SIZE,
   SYSTEM_COLLECTION_PREFIX,
@@ -51,7 +51,7 @@ import {
   type IndexPreviewResponse,
   type IndexRunRequest,
   type IndexRunResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { numericCode, queryRejection, toBrowseError } from '../browse/browse-errors';
 import { mentionsWhere, PRESERVE_TYPES } from '../browse/browse-service';
 import type { OperationErrors, ReadOperations } from '../browse/read-operations';
@@ -299,7 +299,7 @@ function collectionType(type: unknown): CollectionType {
 }
 
 /**
- * The one way Burrowly changes data. Every write goes through `write`, which
+ * The one way Kwerro changes data. Every write goes through `write`, which
  * refuses read-only connections before anything reaches the server. Code
  * elsewhere in main may not call the driver's write methods (an ESLint rule
  * enforces it), so this check cannot be skipped.
@@ -670,7 +670,7 @@ export class WriteService {
     }
     this.previews.delete(previewId);
     const { connectionId, kind, filter, update } = preview;
-    const comment = `burrowly-bulk:${requestId}`;
+    const comment = `kwerro-bulk:${requestId}`;
     this.runs.set(requestId, { connectionId, comment });
     try {
       const result = await this.write(
@@ -712,7 +712,7 @@ export class WriteService {
     if (collection.startsWith(SYSTEM_COLLECTION_PREFIX) && !buckets) {
       throw new UserFacingError('INVALID_REQUEST', 'System collections cannot be written to.');
     }
-    const comment = `burrowly-import:${jobId}`;
+    const comment = `kwerro-import:${jobId}`;
     this.runs.set(jobId, { connectionId, comment });
     try {
       return await this.write(
@@ -776,7 +776,7 @@ export class WriteService {
     step: RestoreStep,
   ): Promise<void> {
     assertRestoreStep(database, step);
-    const comment = `burrowly-import:${jobId}`;
+    const comment = `kwerro-import:${jobId}`;
     this.runs.set(jobId, { connectionId, comment });
     try {
       await this.write(
@@ -950,7 +950,7 @@ export class WriteService {
       );
     }
     this.pipelinePreviews.delete(previewId);
-    const comment = `burrowly-pipeline:${requestId}`;
+    const comment = `kwerro-pipeline:${requestId}`;
     this.runs.set(requestId, { connectionId, comment });
     try {
       const targetCount = await this.write(
@@ -1070,7 +1070,7 @@ export class WriteService {
     }
     this.scriptPreviews.delete(previewId);
     const { connectionId, operation } = preview;
-    const comment = `burrowly-script:${requestId}`;
+    const comment = `kwerro-script:${requestId}`;
     this.runs.set(requestId, { connectionId, comment });
     try {
       const response = await this.write(
@@ -1156,7 +1156,7 @@ export class WriteService {
     }
     this.indexPreviews.delete(previewId);
     const { connectionId, change } = preview;
-    const comment = `burrowly-index:${requestId}`;
+    const comment = `kwerro-index:${requestId}`;
     this.runs.set(requestId, { connectionId, comment });
     try {
       const response = await this.write(
@@ -1207,7 +1207,7 @@ export class WriteService {
       await client
         .db(target.database)
         .collection(`${target.bucket}.chunks`)
-        .insertMany(chunks, { ordered: true, comment: `burrowly-gridfs:${target.jobId}` });
+        .insertMany(chunks, { ordered: true, comment: `kwerro-gridfs:${target.jobId}` });
     });
   }
 
@@ -1217,7 +1217,7 @@ export class WriteService {
       await client
         .db(target.database)
         .collection(`${target.bucket}.files`)
-        .insertOne(file, { comment: `burrowly-gridfs:${target.jobId}` });
+        .insertOne(file, { comment: `kwerro-gridfs:${target.jobId}` });
     });
   }
 

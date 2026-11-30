@@ -2,8 +2,8 @@
 
 import { fromIni, fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import type { AWSCredentialProvider, AWSCredentials } from 'mongodb';
-import { awsCredentialSource } from '@burrowly/core';
-import type { ConnectionAuth, ConnectionSecrets } from '@burrowly/shared';
+import { awsCredentialSource } from '@kwerro/core';
+import type { ConnectionAuth, ConnectionSecrets } from '@kwerro/shared';
 
 /** The parts of the AWS SDK used here; tests pass fakes. */
 export interface AwsSdk {

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo, useState } from 'react';
-import { leafText, parseCanonical, type BsonValue } from '@burrowly/core';
-import type { ExplainVerbosity, ShellDisplay, ShellEvaluateResponse } from '@burrowly/shared';
-import { cn } from '@burrowly/ui';
+import { leafText, parseCanonical, type BsonValue } from '@kwerro/core';
+import type { ExplainVerbosity, ShellDisplay, ShellEvaluateResponse } from '@kwerro/shared';
+import { cn } from '@kwerro/ui';
 import { DocumentTreeView } from '../browse/document-tree-view';
 import { JsonView } from '../browse/json-view';
 import type { DocumentView } from '../browse/store';

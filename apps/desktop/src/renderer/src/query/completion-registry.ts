@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { QueryPart } from '@burrowly/core';
-import type { SchemaField } from '@burrowly/shared';
+import type { QueryPart } from '@kwerro/core';
+import type { SchemaField } from '@kwerro/shared';
 
 /** What one editor completes from: the kind of text, its collection, and known fields. */
 export interface CompletionSource {

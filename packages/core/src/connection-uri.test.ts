@@ -2,7 +2,7 @@
 
 import { ConnectionString } from 'mongodb-connection-string-url';
 import { describe, expect, it } from 'vitest';
-import { defaultConnectionForm, type ConnectionForm } from '@burrowly/shared';
+import { defaultConnectionForm, type ConnectionForm } from '@kwerro/shared';
 import { ConnectionUriError, formToUri, uriToForm, type UriSecrets } from './connection-uri';
 
 function expectUriError(uri: string, code: ConnectionUriError['code']): ConnectionUriError {
@@ -174,13 +174,13 @@ describe('formToUri', () => {
     replicaSet: 'rs0',
     defaultDatabase: 'app',
     auth: { mechanism: 'SCRAM-SHA-256', username: 'alice', authSource: 'admin' },
-    options: [{ key: 'appName', value: 'Burrowly' }],
+    options: [{ key: 'appName', value: 'Kwerro' }],
   };
 
   it('leaves credentials out unless secrets are passed', () => {
     expect(formToUri(scram)).toBe(
       'mongodb://alice@a:27017,b:27018/app?replicaSet=rs0&authSource=admin' +
-        '&authMechanism=SCRAM-SHA-256&appName=Burrowly',
+        '&authMechanism=SCRAM-SHA-256&appName=Kwerro',
     );
     expect(formToUri(scram, { secrets: { password: 'p@ss%' } })).toContain(
       'mongodb://alice:p%40ss%25@a:27017',
@@ -190,7 +190,7 @@ describe('formToUri', () => {
   it('drops credentials and auth options when the mechanism is none', () => {
     const form: ConnectionForm = { ...scram, auth: { mechanism: 'none', username: 'alice' } };
     expect(formToUri(form, { secrets: { password: 'x' } })).toBe(
-      'mongodb://a:27017,b:27018/app?replicaSet=rs0&appName=Burrowly',
+      'mongodb://a:27017,b:27018/app?replicaSet=rs0&appName=Kwerro',
     );
   });
 

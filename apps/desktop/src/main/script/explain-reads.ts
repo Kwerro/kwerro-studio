@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { BSON, type Db, type Document, type MongoClient } from 'mongodb';
-import { mentionsWriteStage, type ScriptStatement, type Verbosity } from '@burrowly/core';
-import type { ScriptRunResponse } from '@burrowly/shared';
+import { mentionsWriteStage, type ScriptStatement, type Verbosity } from '@kwerro/core';
+import type { ScriptRunResponse } from '@kwerro/shared';
 import { aggregateRead, readPipeline } from '../aggregate/read-pipeline';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';

@@ -8,7 +8,7 @@ import type {
   RestoreLeftOutReason,
   RestoreNote,
   RestoredState,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import type { MessageKey } from '../i18n';
 
 export const ACTION_WORDS: Record<RestoreAction, MessageKey> = {

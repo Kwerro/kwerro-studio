@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Button } from '@burrowly/ui';
+import { Button } from '@kwerro/ui';
 import { useConnectionsUi } from '../connections/store';
 import { t } from '../i18n';
 import { AboutPanel } from './about-panel';

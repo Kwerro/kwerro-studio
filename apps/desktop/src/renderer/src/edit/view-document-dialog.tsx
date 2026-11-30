@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useMemo } from 'react';
-import { literalText, parseCanonical, type BsonValue } from '@burrowly/core';
-import { Button, Dialog } from '@burrowly/ui';
+import { literalText, parseCanonical, type BsonValue } from '@kwerro/core';
+import { Button, Dialog } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
 import { QueryEditor } from '../query/query-editor';

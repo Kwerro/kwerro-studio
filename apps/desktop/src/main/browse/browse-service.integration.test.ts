@@ -7,7 +7,7 @@ import {
   defaultConnectionForm,
   type ConnectionProfile,
   type ConnectionSecrets,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { ConnectionService } from '../connections/connection-service';
 import { makeLogger } from '../connections/test-helpers';
 import { BrowseService } from './browse-service';
@@ -18,7 +18,7 @@ import { startMongod } from '../test-mongod';
  * a view and a time-series collection. `pnpm test:integration`.
  */
 
-const ROOT_USER = 'burrowly-root';
+const ROOT_USER = 'kwerro-root';
 const ROOT_PASSWORD = 'correct horse';
 const READER = 'shop-reader';
 const READER_PASSWORD = 'reads only shop';

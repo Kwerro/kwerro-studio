@@ -1,8 +1,8 @@
-# Burrowly
+# Kwerro Studio
 
-**Burrowly: a free, open-source GUI for MongoDB.**
+**Kwerro Studio: a free, open-source GUI for MongoDB.**
 
-Burrowly is a cross-platform desktop client (macOS, Windows and Linux) for working with MongoDB
+Kwerro Studio (Kwerro for short) is a cross-platform desktop client (macOS, Windows and Linux) for working with MongoDB
 databases: browse, query, aggregate, edit, import/export and analyze, with no artificial
 restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) for what is free
 forever.
@@ -44,11 +44,11 @@ forever.
 > Two collections or query results, on one connection or two, can be compared by `_id`, with
 > what is only on one side and which fields changed, and the differences exported. Tabs can be
 > duplicated, any field copied from a right-click menu, and connections exported and imported as
-> Burrowly or MongoDB Compass files or connection strings.
+> Kwerro or MongoDB Compass files or connection strings.
 > See the roadmap in
-> [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
+> [KWERRO_PROJECT_BRIEF.md](KWERRO_PROJECT_BRIEF.md#6-feature-roadmap-build-order).
 
-Burrowly is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
+Kwerro is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
 "MongoDB" is a trademark of MongoDB, Inc. and is used here only to describe compatibility.
 
 ## Getting started
@@ -84,10 +84,10 @@ downloads a `mongod` binary (about 100 MB) the first time.
 No public release yet. Releases will be on GitHub, with a `SHA256SUMS` file and its GPG
 signature: check a download with `gpg --verify SHA256SUMS.asc SHA256SUMS` and
 `sha256sum -c SHA256SUMS --ignore-missing` (`shasum -a 256 -c` on macOS). Updates are off until
-you turn them on in Settings, and every update is checked against Burrowly's signing key before
+you turn them on in Settings, and every update is checked against Kwerro's signing key before
 it installs. How releases are made: [docs/releasing.md](docs/releasing.md).
 
-### Where Burrowly keeps your data
+### Where Kwerro keeps your data
 
 Saved connections live in the app's user data folder: `connections.json` holds the profiles
 and `secrets.json` the encrypted passwords. `queries.json` holds query history and saved
@@ -95,23 +95,21 @@ queries, `pipelines.json` pipeline history and saved pipelines, and `shell-histo
 inputs run in shells; all are readable by your user only, and each connection's "Remember query
 history" setting turns history off for all three. `settings.json` holds your settings and
 `crashes.json` the crashes kept on this computer (Settings > Crashes); `sessions/` holds one
-file per named session (its tabs and what is typed in them, never results or passwords; Settings
-
-> Sessions turns them off). Burrowly sends none of these,
-> see [PRIVACY.md](PRIVACY.md). The folder is
-> `~/Library/Application Support/Burrowly` on macOS, `%APPDATA%\Burrowly` on Windows and
-> `~/.config/Burrowly` on Linux. Passwords are encrypted with the OS keychain (Electron
-> `safeStorage`) and never written in plain text. On Linux without a keyring, Burrowly warns
-> that protection is weak.
+file per named session (its tabs and what is typed in them, never results or passwords;
+Settings > Sessions turns them off). Kwerro sends none of these, see [PRIVACY.md](PRIVACY.md).
+The folder is `~/Library/Application Support/Kwerro Studio` on macOS, `%APPDATA%\Kwerro Studio`
+on Windows and `~/.config/Kwerro Studio` on Linux. Passwords are encrypted with the OS keychain
+(Electron `safeStorage`) and never written in plain text. On Linux without a keyring, Kwerro
+warns that protection is weak.
 
 ### Kerberos
 
 Kerberos sign-in uses the system's Kerberos library. macOS and Windows include it. On Linux,
 install MIT Kerberos if it is missing (`sudo apt install libgssapi-krb5-2` on Debian and
-Ubuntu; Fedora and RHEL always have `krb5-libs`). Without it Burrowly still runs, and only
+Ubuntu; Fedora and RHEL always have `krb5-libs`). Without it Kwerro still runs, and only
 Kerberos connections say what to install.
 
-On macOS and Linux, get a ticket with `kinit` before connecting; on Windows, Burrowly uses
+On macOS and Linux, get a ticket with `kinit` before connecting; on Windows, Kwerro uses
 your domain sign-in or a principal's password. To try Kerberos without a corporate realm, see
 [tools/kerberos-lab](tools/kerberos-lab/README.md).
 
@@ -133,7 +131,7 @@ apps/desktop/          Electron app
     transfer/          import, dump and restore jobs, and the data hosts that run them
   src/shell-host/      the shell's sandbox: a utility process running QuickJS in a worker
   src/data-host/       reads and writes files for jobs, in a utility process per job
-  src/preload/         contextBridge API (window.burrowly)
+  src/preload/         contextBridge API (window.kwerro)
   src/renderer/        React UI
   e2e/                 Playwright tests against the built app
 packages/
@@ -150,7 +148,7 @@ docs/manual-testing/   checklists for what CI cannot test
 ## Architecture in brief
 
 - The **renderer** (React) has no Node.js access and never talks to MongoDB. It calls a narrow,
-  typed API exposed by the **preload** script as `window.burrowly`.
+  typed API exposed by the **preload** script as `window.kwerro`.
 - Every IPC channel is declared once in [`packages/shared`](packages/shared/src/ipc/contract.ts)
   with Zod schemas for its request and response. The **main** process checks the sender,
   validates the request, runs the handler and validates the response before replying.
@@ -167,7 +165,7 @@ docs/manual-testing/   checklists for what CI cannot test
 - Every change to data goes through one `WriteService` in main, which refuses read-only
   connections before anything is sent. The renderer sends documents and updates as text; main
   parses them again and writes only what changed, checking that nobody changed it meanwhile.
-- Script methods are text, read by Burrowly's parser and again in main, which maps each one to
+- Script methods are text, read by Kwerro's parser and again in main, which maps each one to
   a fixed operation. `runCommand` takes only an allowlist of read-only commands, checked in main.
   Script writes run through the same `WriteService`, after a preview and a confirmation.
 - The **shell** runs user JavaScript in QuickJS (WebAssembly) in a worker of a separate
@@ -182,13 +180,13 @@ docs/manual-testing/   checklists for what CI cannot test
   whatever the file's size. Every batch written goes through `WriteService`, and jobs go on
   through a window reload. GridFS uploads and saves use the same host, with each chunk checked
   in main.
-- **Analysis and ops** read the server in main: explain plans (drawn from Burrowly's own
+- **Analysis and ops** read the server in main: explain plans (drawn from Kwerro's own
   reader), `$currentOp` (through a gate that never overlaps a command holding a password, and
   with any other client's user commands left out), `serverStatus`, users and roles (never
   their credentials) and schema samples. Index changes and `killOp` go through `WriteService`,
   previewed or read again first.
 
-Details: [BURROWLY_PROJECT_BRIEF.md](BURROWLY_PROJECT_BRIEF.md#5-architecture).
+Details: [KWERRO_PROJECT_BRIEF.md](KWERRO_PROJECT_BRIEF.md#5-architecture).
 
 ## Contributing
 
@@ -198,7 +196,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and th
 
 ## License
 
-Burrowly is licensed under the [GNU General Public License v3.0 or later](LICENSE)
+Kwerro is licensed under the [GNU General Public License v3.0 or later](LICENSE)
 (`GPL-3.0-or-later`). Third-party components are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Burrowly name and logo are covered by
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The Kwerro name and logo are covered by
 [TRADEMARK.md](TRADEMARK.md).

@@ -5,7 +5,7 @@ import {
   type SessionCollectionTab,
   type SessionSnapshot,
   type SessionTab,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { emptyPipeline } from '../aggregate/pipeline-state';
 import {
   collectionKey,

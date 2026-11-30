@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { SchemaField } from '@burrowly/shared';
+import type { SchemaField } from '@kwerro/shared';
 import { describe, expect, it } from 'vitest';
 import { exportFields, fieldRows, moved, type FieldRow } from './export-fields';
 

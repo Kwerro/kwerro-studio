@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { SESSION_NAME_MAX_LENGTH } from '@burrowly/shared';
-import { Button, ConfirmDialog, Dialog, Field, Input } from '@burrowly/ui';
+import { SESSION_NAME_MAX_LENGTH } from '@kwerro/shared';
+import { Button, ConfirmDialog, Dialog, Field, Input } from '@kwerro/ui';
 import { useCommand } from '../commands/registry';
 import { errorMessage } from '../error-message';
 import { t } from '../i18n';
@@ -17,7 +17,7 @@ import { nameProblem } from './session-names';
 import { SessionPicker } from './session-picker';
 import { sessionsKey } from './session-queries';
 import { deleteSession, renameSession, startNewSession, useSessionsUi } from './session-state';
-import type { SessionListResponse } from '@burrowly/shared';
+import type { SessionListResponse } from '@kwerro/shared';
 
 /** The session commands and their dialogs; mounted once, beside the app. */
 export function SessionUi() {

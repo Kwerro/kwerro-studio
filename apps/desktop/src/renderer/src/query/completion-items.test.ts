@@ -9,7 +9,7 @@ import {
   type QueryPart,
   type ScriptOperation,
   type ValueKind,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { en } from '../i18n/en';
 import { completionItems, kindText, methodHelp, operatorDoc } from './completion-items';
 import type { CompletionSource } from './completion-registry';

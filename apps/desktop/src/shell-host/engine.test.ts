@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { quickjsWasmPath } from '../../../../packages/shell/tooling/vite-plugin';
-import type { ShellCallReply, ShellDisplay } from '@burrowly/shared/shell';
+import type { ShellCallReply, ShellDisplay } from '@kwerro/shared/shell';
 import { ShellEngine, type EvaluationReport } from './engine';
 
 const wasm = readFileSync(quickjsWasmPath());
@@ -19,7 +19,7 @@ describe('ShellEngine', () => {
     stopFlag = new Int32Array(new SharedArrayBuffer(4));
     printed = [];
     main = () =>
-      Promise.resolve({ ok: false, error: { name: 'BurrowlyError', message: 'No main.' } });
+      Promise.resolve({ ok: false, error: { name: 'KwerroError', message: 'No main.' } });
     engine = await ShellEngine.create({
       wasm,
       stopFlag,
@@ -88,7 +88,7 @@ describe('ShellEngine', () => {
   it('gives user code no Node.js, Electron or host access', async () => {
     expect(
       await value(
-        '[typeof process, typeof require, typeof module, typeof fetch, typeof __burrowlyHost].join()',
+        '[typeof process, typeof require, typeof module, typeof fetch, typeof __kwerroHost].join()',
       ),
     ).toBe('undefined,undefined,undefined,undefined,undefined');
     expect(await value("typeof this.constructor.constructor('return this')().process")).toBe(
@@ -304,7 +304,7 @@ describe('ShellEngine', () => {
         expect.arrayContaining(['counter', 'LIMIT', 'shared', 'helper', 'db', 'print']),
       );
       expect(names).not.toContain('hidden');
-      expect(names.some((name) => name.startsWith('__burrowly'))).toBe(false);
+      expect(names.some((name) => name.startsWith('__kwerro'))).toBe(false);
     });
 
     it('runs nothing: no getter is called and checked code does not run', async () => {
@@ -549,7 +549,7 @@ describe('ShellEngine', () => {
         Atomics.store(stopFlag, 0, 1);
         return Promise.resolve({
           ok: false,
-          error: { name: 'BurrowlyError', message: 'Stopped.' },
+          error: { name: 'KwerroError', message: 'Stopped.' },
         });
       };
       expect((await run('try { db.orders.findOne() } catch {} while (true) {}')).outcome).toEqual({
@@ -567,7 +567,7 @@ describe('ShellEngine', () => {
             () =>
               resolve({
                 ok: false,
-                error: { name: 'BurrowlyError', message: 'The input was stopped.' },
+                error: { name: 'KwerroError', message: 'The input was stopped.' },
               }),
             300,
           ),

@@ -7,7 +7,7 @@ import {
   mentionsWriteStage,
   type BsonDocument,
   type BsonValue,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { PRESERVE_TYPES } from '../browse/browse-service';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { QueryValueError, toDriverDocument } from '../query/to-driver';
@@ -49,7 +49,7 @@ export interface CommandRule {
   flags?: boolean;
   /** Any other field passes this check (currentOp's filter fields). */
   otherFields?: Check;
-  /** Whether it takes `maxTimeMS`; Burrowly then always sets it. */
+  /** Whether it takes `maxTimeMS`; Kwerro then always sets it. */
   maxTime?: boolean;
 }
 

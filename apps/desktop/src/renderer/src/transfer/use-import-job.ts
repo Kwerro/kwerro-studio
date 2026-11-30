@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useEffect, useState } from 'react';
-import type { JobInfo, JobReport } from '@burrowly/shared';
+import type { JobInfo, JobReport } from '@kwerro/shared';
 import { isFinished } from './import-model';
 import { markSeen, seenJobs } from './seen-jobs';
 
@@ -28,13 +28,13 @@ export function useImportJob({ connectionId, database, collection }: ImportJobTa
       info.database === database &&
       info.collection === collection &&
       !seenJobs().includes(info.jobId);
-    const stopListening = window.burrowly.jobs.onProgress((info) => {
+    const stopListening = window.kwerro.jobs.onProgress((info) => {
       if (!belongs(info)) return;
       setJob((current) =>
         !current || current.jobId === info.jobId || isFinished(current) ? info : current,
       );
     });
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .list({})
       .then(({ jobs }) => {
         const found = jobs.findLast(belongs);
@@ -53,7 +53,7 @@ export function useImportJob({ connectionId, database, collection }: ImportJobTa
   useEffect(() => {
     if (!finishedId) return;
     let live = true;
-    void window.burrowly.jobs
+    void window.kwerro.jobs
       .result({ jobId: finishedId })
       .then((result) => {
         if (live) setReport(result.report);

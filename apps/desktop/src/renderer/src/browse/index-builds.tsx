@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
-import type { IndexBuild } from '@burrowly/core';
-import { Button, ConfirmDialog } from '@burrowly/ui';
+import type { IndexBuild } from '@kwerro/core';
+import { Button, ConfirmDialog } from '@kwerro/ui';
 import { errorMessage } from '../error-message';
 import { formatCount, formatDuration } from '../format';
 import { t } from '../i18n';
@@ -64,9 +64,9 @@ export function IndexBuildsList({ tab, readOnly }: { tab: CollectionTab; readOnl
     setError(null);
     try {
       if (build.requestId) {
-        await window.burrowly.edit.cancel({ requestId: build.requestId });
+        await window.kwerro.edit.cancel({ requestId: build.requestId });
       } else if (build.command) {
-        await window.burrowly.edit.killOp({
+        await window.kwerro.edit.killOp({
           connectionId: tab.connectionId,
           opid: build.command.opid,
           expected: { kind: build.command.kind, namespace: build.command.namespace ?? null },

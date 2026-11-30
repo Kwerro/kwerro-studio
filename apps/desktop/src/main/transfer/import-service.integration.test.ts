@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ConflictMode, ImportRead, JobInfo, JobReport } from '@burrowly/shared';
+import type { ConflictMode, ImportRead, JobInfo, JobReport } from '@kwerro/shared';
 import { Long, MongoClient, type Db, type Decimal128, type Document } from 'mongodb';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -121,7 +121,7 @@ beforeAll(async () => {
     if (WRITE_COMMANDS.has(commandName)) sent.push(commandName);
   });
   await client.connect();
-  dir = mkdtempSync(join(tmpdir(), 'burrowly-import-service-'));
+  dir = mkdtempSync(join(tmpdir(), 'kwerro-import-service-'));
 }, 180_000);
 
 afterAll(async () => {
@@ -592,7 +592,7 @@ describe('cancelling', () => {
     await point('alwaysOn');
     try {
       const { job } = await imports.run({ previewId, confirmation: null, check: false });
-      const comment = `burrowly-import:${job.jobId}`;
+      const comment = `kwerro-import:${job.jobId}`;
       await vi.waitFor(async () => {
         expect(await operations(comment)).toHaveLength(1);
       });

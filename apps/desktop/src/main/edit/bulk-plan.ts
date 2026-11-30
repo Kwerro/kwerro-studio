@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Document } from 'mongodb';
-import { parseQueryDocument } from '@burrowly/core';
+import { parseQueryDocument } from '@kwerro/core';
 import { UserFacingError } from '../ipc/user-facing-error';
 import { position } from '../query/query-documents';
 import { driverValue } from './update-plan';

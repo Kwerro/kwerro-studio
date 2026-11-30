@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
-import type { SessionSnapshot } from '@burrowly/shared';
+import type { SessionSnapshot } from '@kwerro/shared';
 import { useBrowseUi } from '../browse/store';
 import { errorMessage } from '../error-message';
 import { restoreShells, useShells } from '../shell/shell-store';
@@ -61,7 +61,7 @@ export function flushSave(): Promise<void> {
   lastSaved = json;
   queue = queue.then(async () => {
     try {
-      await window.burrowly.sessions.save({ id: current.id, snapshot });
+      await window.kwerro.sessions.save({ id: current.id, snapshot });
       if (useSessionsUi.getState().saveError) useSessionsUi.setState({ saveError: null });
     } catch (error: unknown) {
       // Saved again on the next change, which may well fit (closing a tab, say).
@@ -96,7 +96,7 @@ function show(id: string, name: string, snapshot: SessionSnapshot): void {
 /** Starts a new, empty session (`Unnamed-N`), after saving the one open. */
 export async function startNewSession(): Promise<CurrentSession> {
   await flushSave();
-  const { id, name } = await window.burrowly.sessions.create();
+  const { id, name } = await window.kwerro.sessions.create();
   show(id, name, { tabs: [], activeTab: null });
   return { id, name };
 }
@@ -104,14 +104,14 @@ export async function startNewSession(): Promise<CurrentSession> {
 /** Opens a kept session in place of the one open, after saving it. Nothing is run. */
 export async function openSession(id: string): Promise<CurrentSession> {
   await flushSave();
-  const { session } = await window.burrowly.sessions.open({ id });
+  const { session } = await window.kwerro.sessions.open({ id });
   show(session.id, session.name, session.snapshot);
   return { id: session.id, name: session.name };
 }
 
 /** Starts the current session with the tabs open now (none, at start-up). */
 export async function adoptOpenTabs(): Promise<CurrentSession> {
-  const { id, name } = await window.burrowly.sessions.create();
+  const { id, name } = await window.kwerro.sessions.create();
   useSessionsUi.setState({ current: { id, name }, saveError: null });
   lastSaved = null;
   await flushSave();
@@ -119,7 +119,7 @@ export async function adoptOpenTabs(): Promise<CurrentSession> {
 }
 
 export async function renameSession(id: string, name: string): Promise<string> {
-  const renamed = await window.burrowly.sessions.rename({ id, name });
+  const renamed = await window.kwerro.sessions.rename({ id, name });
   const current = useSessionsUi.getState().current;
   if (current?.id === id) useSessionsUi.setState({ current: { id, name: renamed.name } });
   return renamed.name;
@@ -132,7 +132,7 @@ export async function deleteSession(id: string): Promise<void> {
     clearTimer();
     useSessionsUi.setState({ current: null });
   }
-  await window.burrowly.sessions.delete({ id });
+  await window.kwerro.sessions.delete({ id });
   if (open) await startNewSession();
 }
 

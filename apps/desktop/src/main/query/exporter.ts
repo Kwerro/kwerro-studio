@@ -2,7 +2,7 @@
 
 import { rename, rm } from 'node:fs/promises';
 import type { AggregationCursor, FindCursor, MongoClient } from 'mongodb';
-import { BatchPacker, checkFieldPaths } from '@burrowly/core';
+import { BatchPacker, checkFieldPaths } from '@kwerro/core';
 import {
   ExportTaskSummarySchema,
   MAX_CSV_COLUMNS,
@@ -12,7 +12,7 @@ import {
   type ExportProgress,
   type ExportRequest,
   type ExportResponse,
-} from '@burrowly/shared';
+} from '@kwerro/shared';
 import { runSource } from '../aggregate/aggregate-service';
 import { aggregateRead } from '../aggregate/read-pipeline';
 import { queryRejection } from '../browse/browse-errors';

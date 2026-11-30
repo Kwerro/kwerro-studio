@@ -16,7 +16,7 @@ import {
   readDumpFileName,
   toExtendedJsonText,
   type ArchiveEvent,
-} from '@burrowly/core';
+} from '@kwerro/core';
 import { BSON } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { toDriverValue } from '../query/to-driver';
@@ -175,7 +175,7 @@ describe('files from the real mongodump', () => {
 
   it('writes a file the reader takes for the same collections', () => {
     const writer = new ArchiveWriter();
-    const parts = [writer.start('8.0.0', 'burrowly-test')];
+    const parts = [writer.start('8.0.0', 'kwerro-test')];
     const named = events.filter((event) => event.kind === 'collection');
     for (const { db, collection, metadata, type } of named) {
       parts.push(writer.collection(db, collection, metadata, type ?? 'collection'));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { inlineLiteralText } from '@burrowly/core';
-import { Button } from '@burrowly/ui';
+import { inlineLiteralText } from '@kwerro/core';
+import { Button } from '@kwerro/ui';
 import { t, type MessageKey } from '../i18n';
 import type { InlineEditing } from './inline-editing';
 
