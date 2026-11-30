@@ -49,7 +49,7 @@
     "electron": "^45.3.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "mongodb-memory-server": "^11.3.0",
+    "mongodb-memory-server": "^11.4.0",
     "tailwindcss": "^4.3.5",
     "vite": "^8.3.7"
   },
