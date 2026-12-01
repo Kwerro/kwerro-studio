@@ -1,9 +1,19 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Kwerro's placeholder icon (brief section 12, decision 6 still open): for unsigned test builds only. -->
+<!-- Kwerro Studio's icon: a K and a prompt cursor ("K_"). The square sits inside the
+     1024 canvas with the margin macOS icons use. Render icon.png with
+     `node scripts/render-icon.mjs`. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" fill="#4b3fc4"/>
-  <path d="M232 720 A280 280 0 0 1 792 720 Z" fill="#2c2480"/>
-  <path d="M352 720 A160 160 0 0 1 672 720 Z" fill="#14131f"/>
-  <circle cx="512" cy="330" r="56" fill="#e8604c"/>
-  <rect x="200" y="716" width="624" height="24" rx="12" fill="#e8604c"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6a5cf0"/>
+      <stop offset="1" stop-color="#2d2494"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="translate(-28 0)">
+    <rect x="300" y="300" width="104" height="424" rx="26" fill="#ffffff"/>
+    <polyline points="600,316 424,512 600,708" fill="none" stroke="#ffffff"
+      stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="682" y="664" width="104" height="60" rx="14" fill="#ff7a5c"/>
+  </g>
 </svg>

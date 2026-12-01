@@ -82,8 +82,11 @@ downloads a `mongod` binary (about 100 MB) the first time.
 ### Installing a release
 
 No public release yet. Releases will be on GitHub, with a `SHA256SUMS` file and its GPG
-signature: check a download with `gpg --verify SHA256SUMS.asc SHA256SUMS` and
-`sha256sum -c SHA256SUMS --ignore-missing` (`shasum -a 256 -c` on macOS). Updates are off until
+signature. The release key is [docs/release-key.asc](docs/release-key.asc), fingerprint
+`116F 9133 8F2A DBDD 04BD  B228 89F3 F0FA 47AF A80B`. Import it with
+`gpg --import release-key.asc`, then check a download with
+`gpg --verify SHA256SUMS.asc SHA256SUMS` and `sha256sum -c SHA256SUMS --ignore-missing`
+(`shasum -a 256 -c` on macOS). Updates are off until
 you turn them on in Settings, and every update is checked against Kwerro's signing key before
 it installs. How releases are made: [docs/releasing.md](docs/releasing.md).
 
