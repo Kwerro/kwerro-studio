@@ -21,6 +21,13 @@ All notable changes to Kwerro are documented here. The format follows
 
 ### Added
 
+- **Release keys.** Release builds now carry the public half of Kwerro's update signing key
+  (Ed25519), so they can update themselves. The GPG key that signs `SHA256SUMS` is in
+  [docs/release-key.asc](docs/release-key.asc) (fingerprint
+  `116F 9133 8F2A DBDD 04BD B228 89F3 F0FA 47AF A80B`).
+- **An app icon**, replacing the placeholder: a K with a coral prompt cursor on an indigo square.
+  `node scripts/render-icon.mjs` remakes `icon.png` from `icon.svg`.
+
 - **Tab groups.** Right-click a tab for Add tab to new group… (a name, optional, and one of nine
   colours), Add to group: <name>, or Remove from group. A group's tabs sit together behind a
   coloured chip, and a line of its colour runs under each. Clicking the chip (or Enter on it)

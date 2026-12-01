@@ -4,9 +4,10 @@ Releases are built by [.github/workflows/release.yml](../.github/workflows/relea
 drafted on GitHub; a maintainer publishes each draft by hand. Nothing is published
 automatically.
 
-> **Before the first public release:** settle the trademark clearance and the visual identity
-> (brief §12, decisions 2 and 6), and replace the placeholder icon in
-> `apps/desktop/build/icon.svg` and `icon.png`. Until then, make dry runs and drafts only.
+> **The icon:** `apps/desktop/build/icon.svg` is the source. After changing it, run
+> `node scripts/render-icon.mjs` to remake `icon.png`, which electron-builder turns into every
+> platform's icon. Trademark registration (brief §12, decision 2) waits for traction and does
+> not block 0.x releases.
 
 ## What the maintainer provides
 
@@ -32,9 +33,15 @@ And once:
   the United States and Canada. Then set `win.publisherName` in
   `apps/desktop/electron-builder.yml` to the certificate's name, so updates check it too.
 - **The update key's public half** in `apps/desktop/src/main/updates/update-key.ts`
-  (`generate` prints it). Without it no build updates itself.
+  (`generate` prints it). Without it no build updates itself. Done 2026-12-01.
 - **The GPG public key**, published in the repository (`docs/release-key.asc`) and the release
-  notes, so people can check `SHA256SUMS.asc`.
+  notes, so people can check `SHA256SUMS.asc`. Done 2026-12-01: "Kwerro Studio Releases",
+  Ed25519, fingerprint `116F91338F2ADBDD04BDB22889F3F0FA47AFA80B`, expires 2029-11-30. Extend
+  it before then (`gpg --quick-set-expire`) and publish the updated public key.
+
+The private halves of both keys are kept offline by the maintainer, outside the repository.
+Losing the update key means every installed build must be reinstalled by hand to get updates.
+
 - **A tap and a bucket** for Homebrew and Scoop (`Kwerro/homebrew-tap`,
   `Kwerro/scoop-bucket`), and a fork of `microsoft/winget-pkgs` for winget pull requests.
 
