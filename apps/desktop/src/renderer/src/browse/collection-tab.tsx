@@ -91,6 +91,7 @@ import {
   type TabQuery,
 } from './store';
 import { TableView, type TableEditing } from './table-view';
+import { idFilter, selectedIds, useRowSelection, type RowSelection } from './row-selection';
 import { ColumnsMenu } from './columns-menu';
 import { copyDocuments } from './copy-menu';
 import { tableColumns } from './document-rows';
@@ -343,7 +344,14 @@ function Documents({ tab }: { tab: CollectionTab }) {
   };
   const tabOff = tabEditNotice(editable) !== null;
   const insertOff = tabOff ? undefined : editable.insert;
-  const [bulk, setBulk] = useState<'update' | 'delete' | null>(null);
+  /** A bulk change: of what the shown filter matches, or of the documents selected (by _id). */
+  const [bulk, setBulk] = useState<{ kind: 'update' | 'delete'; selectedFilter?: string } | null>(
+    null,
+  );
+  const rows = useRowSelection(page.data?.documents, inline.shown.length);
+  const canSelect = !tabOff && editable.bulkDelete === null;
+  const selectedIdList = canSelect ? selectedIds(inline.shown, rows.selected) : [];
+  const ticked = canSelect ? rows.selected.indexes.size : 0;
 
   const run = (target: RunTarget): string | null => {
     const result = runQuery(tab, tab.collection, target, typeOf);
@@ -599,6 +607,24 @@ function Documents({ tab }: { tab: CollectionTab }) {
                   onUndo={(undoId) => void undo(undoId)}
                 />
               )}
+              {ticked > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={selectedIdList.length === 0}
+                    title={t(selectedIdList.length === 0 ? 'select.noId' : 'select.deleteHint')}
+                    onClick={() =>
+                      setBulk({ kind: 'delete', selectedFilter: idFilter(selectedIdList) })
+                    }
+                  >
+                    {t('select.deleteOpen', { count: formatCount(ticked) })}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={rows.clear}>
+                    {t('select.clear')}
+                  </Button>
+                </>
+              )}
               {!tabOff && (
                 <Menu
                   trigger={
@@ -609,13 +635,13 @@ function Documents({ tab }: { tab: CollectionTab }) {
                   items={[
                     {
                       label: t('edit.bulk.updateOpen'),
-                      onSelect: () => setBulk('update'),
+                      onSelect: () => setBulk({ kind: 'update' }),
                       disabled: editable.bulkUpdate !== null,
                       ...(editable.bulkUpdate && { hint: t(editable.bulkUpdate) }),
                     },
                     {
                       label: t('edit.bulk.deleteOpen'),
-                      onSelect: () => setBulk('delete'),
+                      onSelect: () => setBulk({ kind: 'delete' }),
                       disabled: editable.bulkDelete !== null,
                       destructive: true,
                       ...(editable.bulkDelete && { hint: t(editable.bulkDelete) }),
@@ -670,10 +696,12 @@ function Documents({ tab }: { tab: CollectionTab }) {
           {bulk && (
             <BulkDialog
               target={writeTarget}
-              kind={bulk}
-              filter={tab.applied.filter}
+              kind={bulk.kind}
+              filter={bulk.selectedFilter ?? tab.applied.filter}
+              selected={bulk.selectedFilter !== undefined}
               onClose={(changed) => {
                 setBulk(null);
+                if (changed && bulk.selectedFilter !== undefined) rows.clear();
                 if (changed) refreshAfterWrite();
               }}
             />
@@ -765,6 +793,7 @@ function Documents({ tab }: { tab: CollectionTab }) {
                 documents={inline.shown}
                 memoryKey={page.data.documents}
                 inline={inline}
+                {...(canSelect && { selection: rows.selection })}
                 onSort={(field, additive) =>
                   update((query) => withResultSort(query, cycleSort(query.sort, field, additive)))
                 }
@@ -848,8 +877,11 @@ function DocumentViewFor({
   documents,
   memoryKey,
   inline,
+  selection,
   onSort,
 }: {
+  /** Tick boxes on the documents, when they can be deleted. */
+  selection?: RowSelection;
   tab: CollectionTab;
   documents: DocumentPage['documents'];
   /** The fetched page, which keeps each view's scroll across a switch of view. */
@@ -868,6 +900,7 @@ function DocumentViewFor({
           firstNumber={firstNumber}
           memoryKey={memoryKey}
           editing={treeEditing(inline)}
+          {...(selection && { selection })}
           jsonMode={tab.jsonMode}
         />
       );
@@ -879,6 +912,7 @@ function DocumentViewFor({
           sort={tab.sort}
           onSort={onSort}
           editing={tableEditing(inline)}
+          {...(selection && { selection })}
           jsonMode={tab.jsonMode}
           memoryKey={memoryKey}
           {...(tab.hiddenColumns && { hiddenColumns: tab.hiddenColumns })}

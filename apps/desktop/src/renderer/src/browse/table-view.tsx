@@ -21,10 +21,14 @@ import { tableColumns } from './document-rows';
 import { gridMove, type GridCell } from './grid-keys';
 import { ValueText } from './value-display';
 import { useRememberedScroll } from './view-memory';
+import type { RowSelection } from './row-selection';
+import { SelectBox } from './select-box';
 
 const ROW_HEIGHT = 28;
 const HEADER_HEIGHT = 32;
 const NUMBER_WIDTH = 64;
+/** The number column with a tick box in it. */
+const SELECT_NUMBER_WIDTH = 84;
 const COLUMN_WIDTH = 200;
 
 /** In-place editing of top-level values; each call names the document's position and the field. */
@@ -67,10 +71,13 @@ export function TableView({
   sort,
   onSort,
   editing,
+  selection,
   jsonMode = 'relaxed',
   hiddenColumns,
   memoryKey = documents,
 }: {
+  /** Tick boxes in the number column, to act on several documents; absent for none. */
+  selection?: RowSelection;
   /**
    * The fetched page this view shows, which keeps its scroll (and the tree's expanded rows)
    * across a switch of view. Staged edits change `documents` but not this. Default: `documents`.
@@ -91,6 +98,7 @@ export function TableView({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrolled = useRememberedScroll(scrollRef, memoryKey, 'table');
+  const numberWidth = selection ? SELECT_NUMBER_WIDTH : NUMBER_WIDTH;
   const columns = useMemo(
     () => tableColumns(documents).filter((field) => !hiddenColumns?.includes(field)),
     [documents, hiddenColumns],
@@ -125,7 +133,7 @@ export function TableView({
     overscan: 3,
     initialOffset: scrolled.left,
   });
-  const width = NUMBER_WIDTH + columnVirtualizer.getTotalSize();
+  const width = numberWidth + columnVirtualizer.getTotalSize();
   const visibleColumns = columnVirtualizer.getVirtualItems();
   const visibleRows = rowVirtualizer.getVirtualItems();
 
@@ -186,6 +194,13 @@ export function TableView({
       show(next);
       return;
     }
+    if (selection && event.key === ' ' && active.col === 0) {
+      // Space on a number ticks the document (or, on the header, every document).
+      event.preventDefault();
+      if (active.row === 0) selection.toggleAll();
+      else selection.toggle(active.row - 1, event.shiftKey);
+      return;
+    }
     const field = columns[active.col - 1];
     const document = documents[active.row - 1];
     if (active.row === 0 || !document) return;
@@ -225,7 +240,7 @@ export function TableView({
     const box = grid.getBoundingClientRect();
     const rect = element.getBoundingClientRect();
     const top = box.top + (cell.row > 0 ? HEADER_HEIGHT : 0);
-    const left = box.left + (cell.col > 0 ? NUMBER_WIDTH : 0);
+    const left = box.left + (cell.col > 0 ? numberWidth : 0);
     return rect.bottom > top && rect.top < box.bottom && rect.right > left && rect.left < box.right;
   };
   /** The top-left cell in view, from the scroll position (rows and columns have fixed sizes). */
@@ -244,6 +259,7 @@ export function TableView({
       aria-rowcount={rows}
       aria-colcount={cols}
       aria-readonly={editing ? undefined : true}
+      aria-multiselectable={selection ? true : undefined}
       // In the Tab order only while the active cell is scrolled out of view.
       tabIndex={activeRendered ? -1 : 0}
       onKeyDown={onKeyDown}
@@ -270,8 +286,17 @@ export function TableView({
               'sticky left-0 z-10 flex shrink-0 items-center bg-sidebar px-2 text-muted',
               cellFocus,
             )}
-            style={{ width: NUMBER_WIDTH }}
+            style={{ width: numberWidth }}
           >
+            {selection && (
+              <SelectBox
+                checked={selection.state === 'all'}
+                mixed={selection.state === 'some'}
+                label={t('select.all')}
+                onToggle={() => selection.toggleAll()}
+                className="mr-2"
+              />
+            )}
             #
           </div>
           <div role="presentation" className="relative flex-1">
@@ -302,8 +327,12 @@ export function TableView({
                 key={row.key}
                 role="row"
                 aria-rowindex={row.index + 2}
+                {...(selection && { 'aria-selected': selection.isSelected(row.index) })}
                 onContextMenu={(event) => onContextMenu(event, row.index)}
-                className="absolute top-0 left-0 flex border-b border-border/60 hover:bg-hover"
+                className={cn(
+                  'absolute top-0 left-0 flex border-b border-border/60 hover:bg-hover',
+                  selection?.isSelected(row.index) && 'bg-primary-soft',
+                )}
                 style={{ width, height: ROW_HEIGHT, transform: `translateY(${row.start}px)` }}
               >
                 <div
@@ -315,8 +344,18 @@ export function TableView({
                     'sticky left-0 z-[1] flex shrink-0 items-center bg-surface px-2 text-muted tabular-nums',
                     cellFocus,
                   )}
-                  style={{ width: NUMBER_WIDTH }}
+                  style={{ width: numberWidth }}
                 >
+                  {selection && (
+                    <SelectBox
+                      checked={selection.isSelected(row.index)}
+                      label={t('select.document', {
+                        number: formatCount(firstNumber + row.index),
+                      })}
+                      onToggle={(range) => selection.toggle(row.index, range)}
+                      className="mr-2"
+                    />
+                  )}
                   {formatCount(firstNumber + row.index)}
                   {editing?.isEdited(row.index) && (
                     <span className="ml-1 text-warning" title={t('edit.inline.edited')}>

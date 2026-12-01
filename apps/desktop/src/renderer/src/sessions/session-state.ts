@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { SessionSnapshot } from '@kwerro/shared';
 import { useBrowseUi } from '../browse/store';
+import { useTabGroups } from '../browse/tab-groups';
 import { errorMessage } from '../error-message';
 import { restoreShells, useShells } from '../shell/shell-store';
 import { restoreTabs, snapshotOf, type ShellDrafts } from './session-snapshot';
@@ -31,10 +32,10 @@ const shellDrafts = (): ShellDrafts =>
     Object.entries(useShells.getState().sessions).map(([tabId, shell]) => [tabId, shell.draft]),
   );
 
-/** The open tabs as the current session keeps them. */
+/** The open tabs, with their groups, as the current session keeps them. */
 export function currentSnapshot(): SessionSnapshot {
   const { tabs, activeTabId } = useBrowseUi.getState();
-  return snapshotOf(tabs, activeTabId, shellDrafts());
+  return snapshotOf(tabs, activeTabId, shellDrafts(), useTabGroups.getState());
 }
 
 /** The last snapshot written (or opened) for the current session, as JSON. */
@@ -88,6 +89,8 @@ function show(id: string, name: string, snapshot: SessionSnapshot): void {
   useSessionsUi.setState({ current: { id, name }, saveError: null });
   const restored = restoreTabs(snapshot);
   useBrowseUi.getState().replaceTabs(restored.tabs, restored.activeTabId);
+  // After the tabs: replacing them let the groups of the tabs closed go.
+  useTabGroups.setState(restored.tabGroups);
   if (restored.shells.length > 0) restoreShells(restored.shells);
   lastSaved = JSON.stringify(currentSnapshot());
   clearTimer();
@@ -147,6 +150,9 @@ export function startAutosave(): void {
   });
   useShells.subscribe((shells, previous) => {
     if (shells.sessions !== previous.sessions) scheduleSave();
+  });
+  useTabGroups.subscribe((groups, previous) => {
+    if (groups.groups !== previous.groups || groups.members !== previous.members) scheduleSave();
   });
   window.addEventListener('blur', () => void flushSave());
   window.addEventListener('pagehide', () => void flushSave());
