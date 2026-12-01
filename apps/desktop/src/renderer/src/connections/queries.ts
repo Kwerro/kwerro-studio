@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SaveConnectionRequest } from '@kwerro/shared';
 import { browseKey } from '../browse/queries';
+import { noteConnected } from './recent';
 import { useConnectionsUi } from './store';
 
 export const connectionsQueryKey = ['connections'] as const;
@@ -43,7 +44,10 @@ export function useConnectionStateSync(): void {
     const { applyState } = useConnectionsUi.getState();
     let active = true;
     const unsubscribe = window.kwerro.connections.onStateChanged((state) => {
+      const before = useConnectionsUi.getState().states[state.id]?.status;
       applyState(state);
+      // The home screen lists the connections used last.
+      if (state.status === 'connected' && before !== 'connected') noteConnected(state.id);
       if (state.status === 'connected') {
         void client.invalidateQueries({ queryKey: connectionsQueryKey });
       } else if (state.status === 'disconnected' || state.status === 'error') {

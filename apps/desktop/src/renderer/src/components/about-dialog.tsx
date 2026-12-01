@@ -2,13 +2,34 @@
 
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@kwerro/shared';
+import { Dialog } from '@kwerro/ui';
+import { useCommand } from '../commands/registry';
 import { t } from '../i18n';
 import { errorMessage } from '../error-message';
 
 /** The notices, with every license text; the same file ships inside the app's resources. */
 const NOTICES_URL = 'https://github.com/Kwerro/kwerro-studio/blob/main/THIRD_PARTY_NOTICES.md';
 
-export function AboutPanel() {
+/**
+ * About Kwerro Studio: the build's versions and the third-party notices.
+ * Opened by `help.about`, from the app menu on macOS and from Help elsewhere.
+ */
+export function AboutDialog() {
+  const [open, setOpen] = useState(false);
+  useCommand('help.about', () => setOpen(true));
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      title={t('about.title')}
+      description={t('app.tagline')}
+    >
+      {open && <AboutBody />}
+    </Dialog>
+  );
+}
+
+function AboutBody() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,13 +49,7 @@ export function AboutPanel() {
   }, []);
 
   return (
-    <section
-      className="rounded-lg border border-border bg-surface p-4"
-      aria-labelledby="about-heading"
-    >
-      <h3 id="about-heading" className="mb-3 font-semibold">
-        {t('about.heading')}
-      </h3>
+    <div className="flex flex-col gap-4">
       {error && (
         <p role="alert" className="text-sm text-danger">
           {t('error.generic', { message: error })}
@@ -60,7 +75,7 @@ export function AboutPanel() {
           <dd>{info.versions.node}</dd>
         </dl>
       )}
-      <p className="mt-3 text-sm">
+      <p className="text-sm">
         {/* Opened in the system browser: main hands https links to the OS. */}
         <a
           href={NOTICES_URL}
@@ -72,6 +87,6 @@ export function AboutPanel() {
         </a>
         <span className="text-muted"> · {t('about.noticesDetail')}</span>
       </p>
-    </section>
+    </div>
   );
 }

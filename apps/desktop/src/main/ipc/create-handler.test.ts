@@ -24,7 +24,6 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
       arch: 'x64',
       versions: { node: '24.0.0' },
     },
-    now: () => new Date('2026-01-01T00:00:00.000Z'),
     writeClipboard: vi.fn(),
     settings: { get: vi.fn(), set: vi.fn() },
     crashes: { list: vi.fn(), delete: vi.fn() },
@@ -136,9 +135,10 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps {
   };
 }
 
-function makePing(handler?: IpcHandler<'system:ping'>, logger = makeLogger()) {
+/** `app:copy-text` stands for any channel: the wrapper treats every channel alike. */
+function makeCopy(handler?: IpcHandler<'app:copy-text'>, logger = makeLogger()) {
   const handlers = createHandlers(makeDeps({ logger }));
-  return createIpcHandler('system:ping', handler ?? handlers['system:ping'], {
+  return createIpcHandler('app:copy-text', handler ?? handlers['app:copy-text'], {
     logger,
     isTrustedSender: (url) => url === trusted.senderUrl,
   });
@@ -165,18 +165,15 @@ describe('app:copy-text', () => {
 
 describe('createIpcHandler', () => {
   it('runs the handler for a valid request from a trusted sender', async () => {
-    await expect(makePing()(trusted, { message: 'hi' })).resolves.toEqual({
+    await expect(makeCopy()(trusted, { text: 'hi' })).resolves.toEqual({
       ok: true,
-      data: { message: 'pong: hi', receivedAt: '2026-01-01T00:00:00.000Z' },
+      data: { copied: true },
     });
   });
 
   it('rejects untrusted senders without calling the handler', async () => {
     const handler = vi.fn();
-    const result = await makePing(handler)(
-      { senderUrl: 'https://evil.example' },
-      { message: 'hi' },
-    );
+    const result = await makeCopy(handler)({ senderUrl: 'https://evil.example' }, { text: 'hi' });
     expect(result).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
     expect(handler).not.toHaveBeenCalled();
   });
@@ -184,22 +181,22 @@ describe('createIpcHandler', () => {
   it('rejects invalid payloads and never logs the payload', async () => {
     const logger = makeLogger();
     const handler = vi.fn();
-    const result = await makePing(handler, logger)(trusted, { message: 'secret', extra: 1 });
+    const result = await makeCopy(handler, logger)(trusted, { text: 'secret', extra: 1 });
     expect(result).toMatchObject({ ok: false, error: { code: 'INVALID_REQUEST' } });
     expect(handler).not.toHaveBeenCalled();
     expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain('secret');
   });
 
   it('converts handler exceptions into an INTERNAL error', async () => {
-    const result = await makePing(() => {
+    const result = await makeCopy(() => {
       throw new Error('boom');
-    })(trusted, { message: 'hi' });
+    })(trusted, { text: 'hi' });
     expect(result).toMatchObject({ ok: false, error: { code: 'INTERNAL' } });
   });
 
   it('refuses responses that break the contract', async () => {
-    const badHandler = (() => ({ message: 1 })) as unknown as IpcHandler<'system:ping'>;
-    const result = await makePing(badHandler)(trusted, { message: 'hi' });
+    const badHandler = (() => ({ copied: 1 })) as unknown as IpcHandler<'app:copy-text'>;
+    const result = await makeCopy(badHandler)(trusted, { text: 'hi' });
     expect(result).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE' } });
   });
 });
@@ -207,9 +204,9 @@ describe('createIpcHandler', () => {
 describe('UserFacingError', () => {
   it('reaches the renderer with its own code and message', async () => {
     const logger = makeLogger();
-    const result = await makePing(() => {
+    const result = await makeCopy(() => {
       throw new UserFacingError('NOT_FOUND', 'This connection no longer exists.');
-    }, logger)(trusted, { message: 'hi' });
+    }, logger)(trusted, { text: 'hi' });
     expect(result).toEqual({
       ok: false,
       error: { code: 'NOT_FOUND', message: 'This connection no longer exists.' },

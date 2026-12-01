@@ -267,19 +267,6 @@ export const AppInfoSchema = z.object({
 });
 export type AppInfo = z.infer<typeof AppInfoSchema>;
 
-export const PING_MESSAGE_MAX_LENGTH = 1_000;
-
-export const PingRequestSchema = z.strictObject({
-  message: z.string().min(1).max(PING_MESSAGE_MAX_LENGTH),
-});
-export type PingRequest = z.infer<typeof PingRequestSchema>;
-
-export const PingResponseSchema = z.object({
-  message: z.string(),
-  receivedAt: z.string().datetime(),
-});
-export type PingResponse = z.infer<typeof PingResponseSchema>;
-
 export const ListConnectionsResponseSchema = z.object({
   connections: z.array(StoredConnectionSchema),
   secretStorage: z.enum(secretStorageStatuses),
@@ -327,10 +314,6 @@ export const ipcContract = {
   'app:copy-text': {
     request: CopyTextRequestSchema,
     response: CopyTextResponseSchema,
-  },
-  'system:ping': {
-    request: PingRequestSchema,
-    response: PingResponseSchema,
   },
   'settings:get': {
     request: z.undefined(),

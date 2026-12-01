@@ -216,8 +216,6 @@ import type {
   ListConnectionsResponse,
   OpenFileRequest,
   OpenFileResponse,
-  PingRequest,
-  PingResponse,
   SaveConnectionRequest,
 } from './contract';
 
@@ -235,9 +233,6 @@ export interface KwerroApi {
     copyText(request: CopyTextRequest): Promise<CopyTextResponse>;
     /** A command chosen in the application menu. */
     onMenuCommand(listener: (event: { command: CommandId }) => void): () => void;
-  };
-  system: {
-    ping(request: PingRequest): Promise<PingResponse>;
   };
   settings: {
     get(): Promise<Settings>;

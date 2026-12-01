@@ -119,28 +119,19 @@ test.afterAll(async () => {
   rmSync(awsDir, { recursive: true, force: true });
 });
 
-test('boots and shows build info over IPC', async () => {
+test('boots to the home screen and shows build info in About', async () => {
   const page = await app.firstWindow();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kwerro Studio');
-  await expect(page.getByTestId('app-info')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
+  await expect(page.getByRole('heading', { name: 'Welcome to Kwerro' })).toBeVisible();
+  await page.getByRole('button', { name: 'About Kwerro Studio' }).click();
+  const about = page.getByRole('dialog', { name: 'About Kwerro Studio' });
+  await expect(about.getByTestId('app-info')).toBeVisible();
+  await expect(about.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute(
     'href',
     /\/THIRD_PARTY_NOTICES\.md$/,
   );
-});
-
-test('completes a validated IPC round trip', async () => {
-  const page = await app.firstWindow();
-  await page.getByTestId('ping-input').fill('e2e check');
-  await page.getByTestId('ping-submit').click();
-  await expect(page.getByTestId('ping-reply')).toHaveText('Reply: pong: e2e check');
-});
-
-test('surfaces a validation error for an invalid request', async () => {
-  const page = await app.firstWindow();
-  await page.getByTestId('ping-input').fill('');
-  await page.getByTestId('ping-submit').click();
-  await expect(page.getByTestId('ping-error')).toContainText('The request was not valid.');
+  await page.keyboard.press('Escape');
+  await expect(about).toHaveCount(0);
 });
 
 test('follows the chosen theme, and keeps it across a reload', async () => {
@@ -368,7 +359,6 @@ test('renderer is isolated from Node.js and ipcRenderer', async () => {
       'sessions',
       'settings',
       'shell',
-      'system',
       'updates',
     ],
   });
@@ -579,6 +569,21 @@ test('manages a connection end to end through the UI', async () => {
   await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(list.getByRole('treeitem', { name: /UI flow renamed/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Welcome to Kwerro' })).toBeVisible();
+});
+
+test('connects a recent connection from the home screen in one click', async () => {
+  const page = await app.firstWindow();
+  // The last test ends on the home screen. "Live" connected earlier; "UI flow" did too, but
+  // it was deleted, so it is left out.
+  await expect(page.getByRole('heading', { name: 'Welcome to Kwerro' })).toBeVisible();
+  const recent = page.getByRole('region', { name: 'Recent connections' });
+  await expect(recent).toContainText('Live');
+  await expect(recent).not.toContainText('UI flow');
+  await recent.getByRole('button', { name: 'Connect to Live' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Live' })).toBeVisible();
+  await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+  await page.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(page.getByTestId('connection-status')).toHaveText('Not connected');
 });
 
 test('takes a pasted connection string and keeps its password out of the profile', async () => {

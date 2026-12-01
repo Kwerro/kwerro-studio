@@ -176,7 +176,7 @@ Work in small vertical slices. After each milestone the app must run, be tested,
 ### Milestone 0: Foundation ✅ (completed 2026-10-30)
 - [x] Monorepo scaffold, TypeScript strict, ESLint, Prettier, Vitest
 - [x] Electron app boots with a hardened main/preload/renderer setup
-- [x] Typed IPC with Zod validation, with an example round trip
+- [x] Typed IPC with Zod validation, with an example round trip (the example, `system:ping`, was removed on 2026-12-01: every feature uses the bridge now)
 - [x] CI builds on macOS, Windows and Linux
 - [x] Repo hygiene files create/fill/update: LICENSE, CLA bot, CONTRIBUTING, FEATURE_POLICY, SECURITY, .gitignore, README.md, Makefile for building and running project.
 

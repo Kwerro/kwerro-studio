@@ -4,23 +4,22 @@ import { describe, expect, it } from 'vitest';
 import { defaultConnectionForm } from '../connections/profile';
 import { QUERY_TEXT_MAX_LENGTH } from '../query/query';
 import { DEFAULT_SETTINGS } from '../app/settings';
-import { PING_MESSAGE_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
+import { COPY_TEXT_MAX_LENGTH, ipcContract, isIpcChannel } from './contract';
 
 describe('ipcContract', () => {
-  it('accepts a valid ping request', () => {
-    const result = ipcContract['system:ping'].request.safeParse({ message: 'hello' });
+  it('accepts a valid copy request', () => {
+    const result = ipcContract['app:copy-text'].request.safeParse({ text: 'hello' });
     expect(result.success).toBe(true);
   });
 
   it.each([
-    ['an empty message', { message: '' }],
-    ['a non-string message', { message: 42 }],
-    ['a missing message', {}],
-    ['an over-long message', { message: 'x'.repeat(PING_MESSAGE_MAX_LENGTH + 1) }],
-    ['unknown extra keys', { message: 'hi', extra: true }],
+    ['a non-string text', { text: 42 }],
+    ['a missing text', {}],
+    ['an over-long text', { text: 'x'.repeat(COPY_TEXT_MAX_LENGTH + 1) }],
+    ['unknown extra keys', { text: 'hi', extra: true }],
     ['a non-object payload', 'hello'],
-  ])('rejects a ping request with %s', (_label, payload) => {
-    expect(ipcContract['system:ping'].request.safeParse(payload).success).toBe(false);
+  ])('rejects a copy request with %s', (_label, payload) => {
+    expect(ipcContract['app:copy-text'].request.safeParse(payload).success).toBe(false);
   });
 
   it('accepts only undefined for app:get-info', () => {
@@ -31,7 +30,7 @@ describe('ipcContract', () => {
 
 describe('isIpcChannel', () => {
   it('recognises declared channels only', () => {
-    expect(isIpcChannel('system:ping')).toBe(true);
+    expect(isIpcChannel('app:copy-text')).toBe(true);
     expect(isIpcChannel('toString')).toBe(false);
     expect(isIpcChannel('system:unknown')).toBe(false);
     expect(isIpcChannel(undefined)).toBe(false);

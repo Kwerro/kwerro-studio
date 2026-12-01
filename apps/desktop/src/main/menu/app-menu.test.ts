@@ -41,7 +41,7 @@ describe('buildMenuTemplate', () => {
     ]);
     const app = submenuOf(template, 'Kwerro');
     expect(app.map((item) => item.role ?? item.id).filter(Boolean)).toEqual([
-      'about',
+      'help.about',
       'settings.open',
       'services',
       'hide',
@@ -66,6 +66,7 @@ describe('buildMenuTemplate', () => {
       const file = submenuOf(template, 'File');
       expect(file.some((item) => item.id === 'settings.open')).toBe(true);
       expect(file.at(-1)).toMatchObject({ role: 'quit', label: 'Exit' });
+      expect(submenuOf(template, 'Help').at(-1)).toMatchObject({ id: 'help.about' });
       expect(items(template).some((item) => item.role === 'close')).toBe(false);
     },
   );

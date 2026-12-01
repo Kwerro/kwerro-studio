@@ -8,6 +8,7 @@ import { CopyStatus } from './browse/copy-status';
 import { tabButtonId, tabPanelId, useBrowseUi } from './browse/store';
 import { TabActive } from './browse/tab-activity';
 import { TabStrip } from './browse/tab-strip';
+import { AboutDialog } from './components/about-dialog';
 import { Welcome } from './components/welcome';
 import { ConnectionDetails } from './connections/connection-details';
 import { ConnectionFilesHost } from './connections/connection-files';
@@ -149,6 +150,7 @@ export function App() {
       <CommandPalette />
       <SettingsDialog />
       <ShortcutSheet />
+      <AboutDialog />
       <SessionUi />
       <CompareDialog />
       <ConnectionEditorHost />
