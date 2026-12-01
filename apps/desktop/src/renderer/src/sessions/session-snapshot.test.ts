@@ -10,6 +10,7 @@ import {
   type CollectionTab,
   type OpenTab,
 } from '../browse/store';
+import type { TabGroupsState } from '../browse/tab-groups';
 import { restoreTabs, snapshotOf } from './session-snapshot';
 
 const A = '11111111-1111-4111-8111-111111111111';
@@ -202,6 +203,71 @@ describe('restoreTabs', () => {
       SessionSnapshotSchema.safeParse({
         tabs: [{ ...snapshot.tabs[0], title: '' }],
         activeTab: null,
+      }).success,
+    ).toBe(false);
+  });
+
+  it('keeps tab groups by index and opens them again with their tabs together', () => {
+    const shell: OpenTab = { kind: 'shell', id: 's1', connectionId: B, database: 'shop' };
+    const tabs = [collection('a'), shell, collection('b'), collection('c')];
+    const ids = tabs.map((tab) => tab.id);
+    const groups: TabGroupsState = {
+      groups: [
+        { id: 'g1', name: 'Reports', color: 'blue', collapsed: true },
+        { id: 'g2', name: '', color: 'red', collapsed: false },
+        { id: 'unused', name: 'gone', color: 'green', collapsed: false },
+      ],
+      members: { [ids[0]!]: 'g2', [ids[1]!]: 'g1', [ids[3]!]: 'g2' },
+    };
+    const snapshot = snapshotOf(tabs, ids[2]!, { s1: '' }, groups);
+    expect(SessionSnapshotSchema.parse(snapshot)).toEqual(snapshot);
+    // In the order their tabs come; a group with no tab is not kept.
+    expect(snapshot.groups).toEqual([
+      { name: '', color: 'red', collapsed: false },
+      { name: 'Reports', color: 'blue', collapsed: true },
+    ]);
+    expect(snapshot.tabs.map((tab) => tab.group)).toEqual([0, 1, undefined, 0]);
+    expect(snapshot.tabs[2]).not.toHaveProperty('group');
+
+    const restored = restoreTabs(snapshot);
+    const names = restored.tabs.map((tab) =>
+      tab.kind === 'collection' ? tab.collection : 'shell',
+    );
+    // A group's tabs sit together, where its first tab is.
+    expect(names).toEqual(['a', 'c', 'shell', 'b']);
+    expect(restored.tabs.every((tab) => !('group' in tab))).toBe(true);
+    const { groups: opened, members } = restored.tabGroups;
+    expect(opened.map(({ name, color, collapsed }) => ({ name, color, collapsed }))).toEqual(
+      snapshot.groups,
+    );
+    const groupOf = (index: number) =>
+      opened.find((group) => group.id === members[restored.tabs[index]!.id])?.name;
+    expect([0, 1, 2, 3].map(groupOf)).toEqual(['', '', 'Reports', undefined]);
+    // Saved again, it is the same.
+    const again = snapshotOf(
+      restored.tabs,
+      restored.activeTabId,
+      { [restored.tabs[2]!.id]: '' },
+      restored.tabGroups,
+    );
+    expect(again.groups).toEqual(snapshot.groups);
+  });
+
+  it('reads files without groups, and refuses a tab naming a group that is not there', () => {
+    const tab = snapshotOf([collection('a')], null, {}).tabs[0]!;
+    expect(snapshotOf([collection('a')], null, {})).not.toHaveProperty('groups');
+    expect(restoreTabs({ tabs: [tab], activeTab: null }).tabGroups).toEqual({
+      groups: [],
+      members: {},
+    });
+    expect(
+      SessionSnapshotSchema.safeParse({ tabs: [{ ...tab, group: 0 }], activeTab: null }).success,
+    ).toBe(false);
+    expect(
+      SessionSnapshotSchema.safeParse({
+        tabs: [{ ...tab, group: 0 }],
+        activeTab: null,
+        groups: [{ name: 'x', color: 'mauve', collapsed: false }],
       }).success,
     ).toBe(false);
   });

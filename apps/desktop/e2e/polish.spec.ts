@@ -969,6 +969,21 @@ test('groups tabs: a named, coloured group that folds away, and goes when emptie
   await create.getByRole('button', { name: 'Create group' }).click();
   const chip = strip.getByRole('tab', { name: 'Group Work, 1 tabs' });
   await expect(chip).toHaveAttribute('aria-expanded', 'true');
+  // The session keeps the group with its tabs.
+  const keptGroups = () =>
+    readdirSync(join(userDataDir, 'sessions'))
+      .filter((file) => file.endsWith('.json'))
+      .map(
+        (file) =>
+          (
+            JSON.parse(readFileSync(join(userDataDir, 'sessions', file), 'utf8')) as {
+              snapshot: { groups?: unknown };
+            }
+          ).snapshot.groups,
+      );
+  await expect
+    .poll(keptGroups)
+    .toContainEqual([{ name: 'Work', color: 'green', collapsed: false }]);
 
   // Another tab joins it, and sits with the group.
   await orders.click({ button: 'right' });
@@ -1012,4 +1027,89 @@ test('groups tabs: a named, coloured group that folds away, and goes when emptie
   }
   await expect(strip.getByRole('tab', { name: /^Group / })).toHaveCount(0);
   await expect.poll(names).toEqual(['many', 'orders', 'wide']);
+});
+
+test('closes an in-place editor on a click elsewhere, keeping a changed value', async () => {
+  await page.getByRole('tab', { name: 'many', exact: true }).click();
+  const panel = page.getByRole('tabpanel');
+  await typeQuery(await queryEditor(panel, 'Filter'), '{ _id: { $lte: 5 } }');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await panel.getByRole('button', { name: 'Tree', exact: true }).click();
+  const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+  const valueBox = tree.getByRole('textbox', { name: 'Value' });
+  const strip = panel.getByRole('region', { name: 'Unsaved changes' });
+
+  // Unchanged: a click elsewhere just closes it.
+  await tree.getByRole('treeitem', { name: /^label item 2 String/ }).dblclick();
+  await expect(valueBox).toBeVisible();
+  await panel.getByRole('heading', { name: 'shop.many' }).click();
+  await expect(valueBox).toHaveCount(0);
+  await expect(strip).toHaveCount(0);
+
+  // Changed: a click elsewhere keeps it, as Enter would.
+  await tree.getByRole('treeitem', { name: /^label item 2 String/ }).dblclick();
+  await valueBox.fill('item two');
+  await panel.getByRole('heading', { name: 'shop.many' }).click();
+  await expect(valueBox).toHaveCount(0);
+  await expect(tree.getByRole('treeitem', { name: /^label item two String/ })).toBeVisible();
+  await expect(strip).toContainText('1 document has unsaved changes.');
+
+  // A value that does not read stays open, saying why.
+  await tree.getByRole('treeitem', { name: /^label item 3 String/ }).dblclick();
+  await tree.getByRole('combobox', { name: 'Type' }).selectOption('int32');
+  await valueBox.fill('three');
+  await panel.getByRole('heading', { name: 'shop.many' }).click();
+  await expect(valueBox).toBeVisible();
+  await expect(tree.getByRole('alert')).toBeVisible();
+  await valueBox.press('Escape');
+  await expect(valueBox).toHaveCount(0);
+  await strip.getByRole('button', { name: 'Discard all' }).click();
+  await expect(strip).toHaveCount(0);
+});
+
+test('deletes the documents ticked in the tree or the table, by _id', async () => {
+  const client = new MongoClient(mongod.getUri());
+  const many = client.db('shop').collection<{ _id: number; label: string }>('many');
+  try {
+    const panel = page.getByRole('tabpanel');
+    await expect(panel.getByRole('heading', { name: 'shop.many' })).toBeVisible();
+    const tree = panel.getByRole('tree', { name: 'Documents as a tree' });
+    const deleteSelected = panel.getByRole('button', { name: /^Delete selected/ });
+    await expect(deleteSelected).toHaveCount(0);
+
+    // A range with Shift-click in the tree, then cleared.
+    await tree.getByTitle('Select document 1').click();
+    await tree.getByTitle('Select document 3').click({ modifiers: ['Shift'] });
+    await expect(deleteSelected).toHaveText('Delete selected (3)…');
+    await panel.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(deleteSelected).toHaveCount(0);
+
+    // Two rows of the table: only those go, after a preview and a confirmation.
+    await panel.getByRole('button', { name: 'Table', exact: true }).click();
+    const grid = panel.getByRole('grid', { name: 'Documents as a table' });
+    await grid.getByTitle('Select document 1').click();
+    await grid.getByTitle('Select document 3').click();
+    await expect(deleteSelected).toHaveText('Delete selected (2)…');
+    await expect(grid.getByRole('row', { selected: true })).toHaveCount(2);
+    expect(await auditAccessibility(page)).toEqual([]);
+    await deleteSelected.click();
+    const dialog = page.getByRole('dialog', { name: 'Delete selected documents' });
+    await expect(dialog).toContainText('{ _id: { $in: [1, 3] } }');
+    await expect(dialog).toContainText('This matches 2 documents.');
+    await dialog.getByRole('button', { name: 'Delete them' }).click();
+    await expect(dialog).toContainText(/Deleted 2 documents\./);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    expect(await many.countDocuments({ _id: { $in: [1, 3] } })).toBe(0);
+    expect(await many.countDocuments({ _id: { $lte: 5 } })).toBe(3);
+    await expect(grid.getByRole('row')).toHaveCount(4);
+    await expect(deleteSelected).toHaveCount(0);
+
+    // The header box ticks the whole page.
+    await grid.getByTitle('Select every document on this page').click();
+    await expect(deleteSelected).toHaveText('Delete selected (3)…');
+    await grid.getByTitle('Select every document on this page').click();
+    await expect(deleteSelected).toHaveCount(0);
+  } finally {
+    await client.close();
+  }
 });
