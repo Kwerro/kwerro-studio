@@ -43,8 +43,9 @@ function commandItem(id: CommandId, options: MenuOptions): MenuItemConstructorOp
 function commandsOf(menu: MenuName, options: MenuOptions): MenuItemConstructorOptions[] {
   const groups = new Map<number, CommandId[]>();
   for (const id of COMMAND_IDS) {
-    const place = COMMANDS[id].menu;
-    if (!place) continue;
+    const menuPlace = COMMANDS[id].menu;
+    if (!menuPlace) continue;
+    const place = (options.platform === 'mac' && menuPlace.mac) || menuPlace;
     // Outside macOS there is no app menu: its commands go to File.
     const name = place.name === 'app' && options.platform !== 'mac' ? 'file' : place.name;
     if (name !== menu) continue;
@@ -65,8 +66,7 @@ export function buildMenuTemplate(options: MenuOptions): MenuItemConstructorOpti
   const appMenu: MenuItemConstructorOptions = {
     label: options.appName,
     submenu: [
-      { role: 'about' },
-      separator,
+      // Kwerro's own About (help.about) comes first: it shows the build and the notices.
       ...commandsOf('app', options),
       separator,
       { role: 'services' },

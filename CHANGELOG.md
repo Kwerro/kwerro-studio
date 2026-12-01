@@ -6,6 +6,12 @@ All notable changes to Kwerro are documented here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- **The IPC round trip panel** (and its `system:ping` channel) from the home screen. It was
+  Milestone 0's demonstration that the bridge works; every feature uses the bridge now. The
+  build details it sat beside moved to About.
+
 ### Changed
 
 - **Renamed from Burrowly to Kwerro Studio** (Kwerro for short). The app, its packages
@@ -21,6 +27,16 @@ All notable changes to Kwerro are documented here. The format follows
 
 ### Added
 
+- **A home screen to start from.** Welcome to Kwerro now lists the connections used last (the
+  first saved ones before any was used), each with a Connect button that connects and shows it
+  in one click. It lists recent sessions with their tabs, connections and when they were last
+  used, and Open brings them back and connects what their tabs use. Import connections… sits
+  beside New connection, for files from MongoDB Compass, Kwerro or a list of connection strings.
+  Links open the keyboard shortcuts, Report a problem… and About. The list of recent connections
+  is kept on this computer only (ids and times, never exported).
+- **About Kwerro Studio** is now a dialog with the version, platform, Electron, Chromium and
+  Node.js versions and the third-party notices. On macOS it is the app menu's first item; on
+  Windows and Linux it is the last item in Help, which had no About before.
 - **Release keys.** Release builds now carry the public half of Kwerro's update signing key
   (Ed25519), so they can update themselves. The GPG key that signs `SHA256SUMS` is in
   [docs/release-key.asc](docs/release-key.asc) (fingerprint

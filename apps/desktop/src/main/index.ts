@@ -497,7 +497,6 @@ if (!app.requestSingleInstanceLock()) {
           arch: process.arch,
           versions: process.versions,
         },
-        now: () => new Date(),
         settings,
         crashes,
         querySessions,

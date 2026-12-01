@@ -15,6 +15,7 @@ export const COMMAND_IDS = [
   'settings.open',
   'help.shortcuts',
   'help.reportIssue',
+  'help.about',
   'connection.new',
   'connection.import',
   'connection.export',
@@ -77,8 +78,11 @@ export interface CommandSpec {
   scope: CommandScope;
   /** Default keys; a platform's own list replaces them there. */
   keys?: { all?: KeyChord[]; mac?: KeyChord[]; windows?: KeyChord[]; linux?: KeyChord[] };
-  /** Its place in the menu: on macOS `app` items go to the app menu, elsewhere to File. */
-  menu?: { name: MenuName; group: number };
+  /**
+   * Its place in the menu: on macOS `app` items go to the app menu, elsewhere
+   * to File. `mac` gives macOS a place of its own, where its guidelines differ.
+   */
+  menu?: { name: MenuName; group: number; mac?: { name: MenuName; group: number } };
   /** Shown in the palette; false for commands that make no sense there, such as Run. */
   palette?: boolean;
 }
@@ -118,6 +122,12 @@ export const COMMANDS: Record<CommandId, CommandSpec> = {
     menu: { name: 'help', group: 0 },
   },
   'help.reportIssue': { category: 'help', scope: 'global', menu: { name: 'help', group: 1 } },
+  // About is the app menu's first item on macOS, and Help's last elsewhere.
+  'help.about': {
+    category: 'help',
+    scope: 'global',
+    menu: { name: 'help', group: 2, mac: { name: 'app', group: 0 } },
+  },
   'connection.new': {
     category: 'connection',
     scope: 'global',

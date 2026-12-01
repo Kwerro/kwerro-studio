@@ -47,9 +47,6 @@ const api: KwerroApi = {
     copyText: (request) => invoke('app:copy-text', request),
     onMenuCommand: (listener) => subscribe('app:menu-command', listener),
   },
-  system: {
-    ping: (request) => invoke('system:ping', request),
-  },
   settings: {
     get: () => invoke('settings:get', undefined),
     set: (patch) => invoke('settings:set', patch),

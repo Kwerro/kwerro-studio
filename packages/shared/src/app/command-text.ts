@@ -12,6 +12,7 @@ export const COMMAND_TITLES: Record<CommandId, string> = {
   'settings.open': 'Settings…',
   'help.shortcuts': 'Keyboard shortcuts',
   'help.reportIssue': 'Report a problem…',
+  'help.about': 'About Kwerro Studio',
   'connection.new': 'New connection…',
   'connection.import': 'Import connections…',
   'connection.export': 'Export connections…',

@@ -56,7 +56,6 @@ export function createHandlers(deps: {
   appInfo: AppInfoSource;
   /** Writes plain text to the system clipboard. */
   writeClipboard: (text: string) => void | Promise<void>;
-  now: () => Date;
   settings: Pick<SettingsStore, 'get' | 'set'>;
   crashes: Pick<CrashStore, 'list' | 'delete'>;
   /** Named query sessions (not the live connections, which are `sessions`). */
@@ -174,10 +173,6 @@ export function createHandlers(deps: {
       await deps.writeClipboard(text);
       return { copied: true as const };
     },
-    'system:ping': ({ message }) => ({
-      message: `pong: ${message}`,
-      receivedAt: deps.now().toISOString(),
-    }),
     'settings:get': () => deps.settings.get(),
     'settings:set': (patch) => deps.settings.set(patch),
     'updates:check': () => deps.updates.check(),
