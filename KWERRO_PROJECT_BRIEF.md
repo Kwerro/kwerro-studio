@@ -1053,7 +1053,7 @@ Continue milestone by milestone.
 3. ~~**Shell strategy:** embed mongosh packages or write a custom evaluator (check license compatibility first).~~ **Resolved 2026-11-03:** a custom evaluator, QuickJS in a sandboxed utility process with database calls proxied to main (option B of [docs/research/shell-strategy.md](docs/research/shell-strategy.md)). mongosh's packages are Apache-2.0 apart from one PSF-2.0 dependency, but embedding them would have meant running user code in `node:vm` (escapable) and about 2–10 MB of bundle; no mongosh code is used.
 4. **Plugin license policy:** what third-party plugins may do relative to the GPL core.
 5. ~~**Telemetry policy:** default off; if ever added, opt-in and documented.~~ **Resolved 2026-11-09:** no telemetry; update checks only when the user turns them on; crash notes stay on the machine and are sent only by the user. Published as [PRIVACY.md](PRIVACY.md).
-6. **Visual identity:** logo, palette and typography that do not resemble MongoDB or competitors.
+6. **Visual identity:** logo, palette and typography that do not resemble MongoDB or competitors. **Working identity 2026-12-01:** the icon is a K with a coral prompt cursor ("K_") on an indigo rounded square ([apps/desktop/build/icon.svg](apps/desktop/build/icon.svg)); the palette is the indigo and coral of `packages/ui/src/tokens.css`; type is the system font. Good enough for 0.x releases; revisit with a designer before 1.0.
 
 ---
 

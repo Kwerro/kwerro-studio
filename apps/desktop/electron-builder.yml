@@ -26,7 +26,7 @@ extraResources:
     to: THIRD_PARTY_NOTICES.md
 asar: true
 npmRebuild: false
-# A placeholder icon (brief section 12, decision 6 is open): test builds only.
+# Made from build/icon.svg with `node scripts/render-icon.mjs`.
 icon: build/icon.png
 # Where updates come from: drafts on GitHub, published by hand. Writes app-update.yml.
 publish:
