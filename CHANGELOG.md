@@ -9,7 +9,7 @@ All notable changes to Kwerro are documented here. The format follows
 ### Changed
 
 - **Renamed from Burrowly to Kwerro Studio** (Kwerro for short). The app, its packages
-  (`@kwerro/*`), its app ID (`com.kwerro.studio`), installers (`Kwerro-Studio-<version>-...`),
+  (`@kwerro/*`), its app ID (`com.kwerro.studio`), installers (`Kwerro-Studio-<version>-...`; the deb and rpm packages are `kwerro-studio`),
   environment variables (`KWERRO_*`) and the repository (`Kwerro/kwerro-studio`) all take the
   new name. The user data folder is now `Kwerro Studio`, so a build from before the rename
   starts with no saved connections: export them first (Export connections… in the connections sidebar, with passwords if
