@@ -98,6 +98,28 @@ function sha256(buffer) {
   return createHash('sha256').update(buffer).digest('hex');
 }
 
+/**
+ * Downloads a file, trying again after a network error or a server error (5xx):
+ * CI runners sometimes fail to connect to github.com for a few seconds.
+ */
+async function fetchWithRetries(url, attempts = 4) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      const error = new Error(`Downloading ${url} failed: HTTP ${response.status}`);
+      if (response.status < 500 || attempt >= attempts) throw error;
+      console.warn(`${error.message}; trying again (${attempt}/${attempts - 1}).`);
+    } catch (error) {
+      if (attempt >= attempts || /HTTP [1-4]\d\d/.test(String(error.message))) throw error;
+      console.warn(
+        `Downloading ${url} failed (${error.cause?.code ?? error.message}); trying again (${attempt}/${attempts - 1}).`,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2_000 * 2 ** (attempt - 1)));
+  }
+}
+
 async function downloadPrebuild(target) {
   const expected = KERBEROS_PREBUILDS[target];
   const name = `kerberos-v${KERBEROS_VERSION}-napi-v9-${target}.tar.gz`;
@@ -105,9 +127,7 @@ async function downloadPrebuild(target) {
   if (existsSync(cached) && sha256(readFileSync(cached)) === expected) return cached;
 
   const url = `https://github.com/mongodb-js/kerberos/releases/download/v${KERBEROS_VERSION}/${name}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`Downloading ${url} failed: HTTP ${response.status}`);
-  const archive = Buffer.from(await response.arrayBuffer());
+  const archive = await fetchWithRetries(url);
   const actual = sha256(archive);
   if (actual !== expected) {
     throw new Error(`Checksum mismatch for ${name}: expected ${expected}, got ${actual}.`);
