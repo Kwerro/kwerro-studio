@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useId, useState, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+  type RefObject,
+} from 'react';
 import {
   inputForType,
   takesNoText,
@@ -17,6 +26,23 @@ import {
   type ValueInputState,
 } from './value-input-state';
 
+/**
+ * Calls `onOutside` when the pointer goes down anywhere outside `ref`: a
+ * click elsewhere ends an in-place edit, as Enter or Escape would.
+ */
+function usePointerDownOutside(ref: RefObject<HTMLElement | null>, onOutside: () => void): void {
+  const handle = useEffectEvent(onOutside);
+  useEffect(() => {
+    const listener = (event: PointerEvent) => {
+      const element = ref.current;
+      if (element && event.target instanceof Node && !element.contains(event.target)) handle();
+    };
+    // Capture: a row or cell below must not see the click first and start something else.
+    document.addEventListener('pointerdown', listener, true);
+    return () => document.removeEventListener('pointerdown', listener, true);
+  }, [ref]);
+}
+
 /** A text box and a type picker, for one value. */
 export function ValueFields({
   state,
@@ -26,7 +52,10 @@ export function ValueFields({
   label,
   compact = false,
   autoFocus = false,
+  containerRef,
 }: {
+  /** The element around the box, the picker and the error. */
+  containerRef?: Ref<HTMLSpanElement>;
   state: ValueInputState;
   onChange: (state: ValueInputState) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
@@ -38,7 +67,7 @@ export function ValueFields({
   const errorId = useId();
   const size = compact ? 'h-6! px-1.5! py-0! text-xs' : '';
   return (
-    <span className="relative flex min-w-0 flex-1 items-center gap-1">
+    <span ref={containerRef} className="relative flex min-w-0 flex-1 items-center gap-1">
       <Input
         aria-label={label}
         value={state.text}
@@ -86,8 +115,10 @@ export function ValueFields({
 }
 
 /**
- * Edits a value in place: Enter keeps it, Escape leaves it as it was. The
- * text is read for the chosen type and never evaluated.
+ * Edits a value in place: Enter or a click elsewhere keeps it, Escape leaves
+ * it as it was. A click elsewhere with nothing changed just closes it, and
+ * with a value that does not read keeps it open showing why. The text is
+ * read for the chosen type and never evaluated.
  */
 export function InlineValueEditor({
   value,
@@ -98,8 +129,19 @@ export function InlineValueEditor({
   onCommit: (value: BsonValue) => void;
   onCancel: () => void;
 }) {
-  const [state, setState] = useState(() => initialInput(value));
+  const [initial] = useState(() => initialInput(value));
+  const [state, setState] = useState(initial);
   const [error, setError] = useState<MessageKey | null>(null);
+  const commit = () => {
+    const result = valueFromInput(state.text, state.type);
+    if (result.ok) onCommit(result.value);
+    else setError(inputErrorKey(result.error));
+  };
+  const container = useRef<HTMLSpanElement>(null);
+  usePointerDownOutside(container, () => {
+    if (state.text === initial.text && state.type === initial.type) onCancel();
+    else commit();
+  });
   const onKeyDown = (event: KeyboardEvent) => {
     // The tree and table must not act on keys typed here.
     event.stopPropagation();
@@ -108,13 +150,12 @@ export function InlineValueEditor({
       onCancel();
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      const result = valueFromInput(state.text, state.type);
-      if (result.ok) onCommit(result.value);
-      else setError(inputErrorKey(result.error));
+      commit();
     }
   };
   return (
     <ValueFields
+      containerRef={container}
       state={state}
       onChange={(next) => {
         setState(next);
@@ -129,7 +170,7 @@ export function InlineValueEditor({
   );
 }
 
-/** Renames a field in place: Enter keeps the name, Escape leaves it. */
+/** Renames a field in place: Enter or a click elsewhere keeps the name, Escape leaves it. */
 export function InlineNameEditor({
   name,
   isTaken,
@@ -143,8 +184,17 @@ export function InlineNameEditor({
 }) {
   const [text, setText] = useState(name);
   const [error, setError] = useState<MessageKey | null>(null);
+  const commit = () => {
+    if (text !== name && isTaken(text)) setError('edit.input.nameTaken');
+    else onCommit(text);
+  };
+  const container = useRef<HTMLSpanElement>(null);
+  usePointerDownOutside(container, () => {
+    if (text === name) onCancel();
+    else commit();
+  });
   return (
-    <span className="relative flex min-w-0 flex-1">
+    <span ref={container} className="relative flex min-w-0 flex-1">
       <Input
         aria-label={t('edit.input.name')}
         value={text}
@@ -162,8 +212,7 @@ export function InlineNameEditor({
             onCancel();
           } else if (event.key === 'Enter') {
             event.preventDefault();
-            if (text !== name && isTaken(text)) setError('edit.input.nameTaken');
-            else onCommit(text);
+            commit();
           }
         }}
         className={cn(

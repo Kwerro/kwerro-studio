@@ -12,6 +12,8 @@ import { useTreeNavigation } from './use-tree-navigation';
 import { ValueText } from './value-display';
 import { useRememberedScroll, useViewMemory } from './view-memory';
 import { typeLabel } from './value-text';
+import type { RowSelection } from './row-selection';
+import { SelectBox } from './select-box';
 
 const ROW_HEIGHT = 26;
 const INDENT_PX = 16;
@@ -66,9 +68,12 @@ export function DocumentTreeView({
   documents,
   firstNumber,
   editing,
+  selection,
   jsonMode = 'relaxed',
   memoryKey = documents,
 }: {
+  /** A tick box on each document's row, to act on several documents; absent for none. */
+  selection?: RowSelection;
   /**
    * The fetched page this view shows, which keeps its scroll (and the tree's expanded rows)
    * across a switch of view. Staged edits change `documents` but not this. Default: `documents`.
@@ -143,6 +148,7 @@ export function DocumentTreeView({
         ref={scrollRef}
         role="tree"
         aria-label={t('tree.label')}
+        aria-multiselectable={selection ? true : undefined}
         onKeyDown={(event) => {
           const element = event.target as HTMLElement;
           // Keys typed into an editor (or anything else but a row) belong to it.
@@ -151,6 +157,12 @@ export function DocumentTreeView({
           if (row && isContextMenuKey(event)) {
             event.preventDefault();
             openContextMenu(element);
+            return;
+          }
+          if (selection && row?.depth === 0 && event.key === ' ' && event.shiftKey) {
+            // Shift+Space ticks the document; Space alone still opens and closes it.
+            event.preventDefault();
+            selection.toggle(documentIndexOf(row.key), false);
             return;
           }
           if (editing && row) {
@@ -193,6 +205,8 @@ export function DocumentTreeView({
                 aria-posinset={row.position}
                 aria-setsize={row.setSize}
                 aria-expanded={row.expandable ? row.expanded : undefined}
+                {...(selection &&
+                  row.depth === 0 && { 'aria-selected': selection.isSelected(index) })}
                 onFocus={(event) => {
                   if (event.target === event.currentTarget) setFocusedKey(row.key);
                 }}
@@ -211,6 +225,7 @@ export function DocumentTreeView({
                   'cursor-default hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                   row.depth === 0 && 'border-t border-border',
                   (changed || edited) && 'bg-warning-soft',
+                  row.depth === 0 && selection?.isSelected(index) && 'bg-primary-soft',
                   editor && 'z-10',
                 )}
               >
@@ -228,6 +243,15 @@ export function DocumentTreeView({
                   >
                     ▶
                   </span>
+                  {selection && row.depth === 0 && (
+                    <SelectBox
+                      checked={selection.isSelected(index)}
+                      label={t('select.document', {
+                        number: formatCount(firstNumber + index),
+                      })}
+                      onToggle={(range) => selection.toggle(index, range)}
+                    />
+                  )}
                   {editor?.kind === 'name' ? (
                     editor.node
                   ) : (

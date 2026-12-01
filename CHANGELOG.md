@@ -12,10 +12,16 @@ All notable changes to Kwerro are documented here. The format follows
   Milestone 0's demonstration that the bridge works; every feature uses the bridge now. The
   build details it sat beside moved to About.
 
+### Fixed
+
+- An in-place value or field-name editor now closes on a click elsewhere: a changed value is kept
+  (as Enter keeps it), an unchanged one is left as it was, and a value that does not read stays
+  open with the reason.
+
 ### Changed
 
 - **Renamed from Burrowly to Kwerro Studio** (Kwerro for short). The app, its packages
-  (`@kwerro/*`), its app ID (`com.kwerro.studio`), installers (`Kwerro-Studio-<version>-...`),
+  (`@kwerro/*`), its app ID (`com.kwerro.studio`), installers (`Kwerro-Studio-<version>-...`; the deb and rpm packages are `kwerro-studio`),
   environment variables (`KWERRO_*`) and the repository (`Kwerro/kwerro-studio`) all take the
   new name. The user data folder is now `Kwerro Studio`, so a build from before the rename
   starts with no saved connections: export them first (Export connections… in the connections sidebar, with passwords if
@@ -49,8 +55,12 @@ All notable changes to Kwerro are documented here. The format follows
   coloured chip, and a line of its colour runs under each. Clicking the chip (or Enter on it)
   folds the group away or opens it; folding the group of the tab shown moves to the nearest tab
   outside it, and showing a tab of a folded group opens it. The chip's menu folds, edits or
-  ungroups; a group goes when its last tab leaves or closes. Groups last while the app runs: a
-  session does not keep them yet.
+  ungroups; a group goes when its last tab leaves or closes. A session keeps its groups (name,
+  colour, folded or open) with its tabs, and opens them again.
+- **Delete selected documents.** The tree and table views have a tick box on each document
+  (Shift-click ticks a range; the table's header box ticks the whole page; Space on a row number,
+  or Shift+Space on a document in the tree, ticks it). Delete selected (N)… previews and deletes
+  just those documents by `_id`, through the bulk delete dialog. A new page clears the ticks.
 - **Edit an index.** Edit… in an index's actions opens the new-index form filled in as the index
   is, with a warning that saving drops it and builds a new one. Saving asks for its name typed,
   drops it, then builds the new one; if that build fails or is stopped, the index is built again

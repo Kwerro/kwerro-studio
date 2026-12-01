@@ -64,14 +64,16 @@ function withoutConnection(snapshot: SessionSnapshot, connectionId: string): Ses
   const shown = snapshot.activeTab === null ? undefined : snapshot.tabs[snapshot.activeTab];
   const tabs = snapshot.tabs.filter((tab) => tab.connectionId !== connectionId);
   if (tabs.length === 0) return emptySessionSnapshot;
+  // Tabs name groups by index, so the groups stay as they are; one left empty is not opened.
+  const groups = snapshot.groups ? { groups: snapshot.groups } : {};
   const kept = shown ? tabs.indexOf(shown) : -1;
-  if (kept !== -1) return { tabs, activeTab: kept };
-  if (snapshot.activeTab === null) return { tabs, activeTab: null };
+  if (kept !== -1) return { tabs, activeTab: kept, ...groups };
+  if (snapshot.activeTab === null) return { tabs, activeTab: null, ...groups };
   // Show the tab that took the removed one's place, as closing a tab does.
   const before = snapshot.tabs
     .slice(0, snapshot.activeTab)
     .filter((tab) => tab.connectionId !== connectionId).length;
-  return { tabs, activeTab: Math.min(before, tabs.length - 1) };
+  return { tabs, activeTab: Math.min(before, tabs.length - 1), ...groups };
 }
 
 /**

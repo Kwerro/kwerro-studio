@@ -24,8 +24,11 @@ export function BulkDialog({
   target,
   kind,
   filter,
+  selected = false,
   onClose,
 }: {
+  /** The filter names documents the user selected, by _id: the title says so. */
+  selected?: boolean;
   target: DocumentTarget;
   kind: BulkKind;
   /** The filter of the shown result, as typed; empty for every document. */
@@ -99,7 +102,13 @@ export function BulkDialog({
     if (text.trim() !== '' && !preview.isPending) preview.mutate(text);
   };
 
-  const title = t(kind === 'update' ? 'edit.bulk.updateTitle' : 'edit.bulk.deleteTitle');
+  const title = t(
+    kind === 'update'
+      ? 'edit.bulk.updateTitle'
+      : selected
+        ? 'edit.bulk.deleteSelectedTitle'
+        : 'edit.bulk.deleteTitle',
+  );
   const close = () => {
     if (step !== 'running') onClose(anythingChanged);
   };

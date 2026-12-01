@@ -1,27 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { create } from 'zustand';
+import { tabGroupColors, type TabGroupColor } from '@kwerro/shared';
 import { useBrowseUi, type OpenTab } from './store';
 
 /*
  * Tab groups, as browsers have them: a named, coloured run of tabs that
  * folds away behind its chip. A group's tabs always sit together; a group
- * goes when its last tab leaves or closes. Groups last while the app runs:
- * a session does not keep them.
+ * goes when its last tab leaves or closes. A session keeps its groups with
+ * its tabs.
  */
 
-export const groupColors = [
-  'grey',
-  'blue',
-  'red',
-  'yellow',
-  'green',
-  'pink',
-  'purple',
-  'cyan',
-  'orange',
-] as const;
-export type GroupColor = (typeof groupColors)[number];
+export const groupColors = tabGroupColors;
+export type GroupColor = TabGroupColor;
 
 export interface TabGroup {
   id: string;

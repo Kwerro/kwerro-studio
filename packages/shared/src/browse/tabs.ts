@@ -33,3 +33,17 @@ export type PipelineEditorMode = (typeof pipelineEditorModes)[number];
 
 /** How documents are written as Extended JSON. */
 export const ejsonModes = ['relaxed', 'canonical'] as const;
+
+/** The colours a tab group can have, as browsers offer them. */
+export const tabGroupColors = [
+  'grey',
+  'blue',
+  'red',
+  'yellow',
+  'green',
+  'pink',
+  'purple',
+  'cyan',
+  'orange',
+] as const;
+export type TabGroupColor = (typeof tabGroupColors)[number];

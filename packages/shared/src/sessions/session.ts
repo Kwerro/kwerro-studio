@@ -10,6 +10,7 @@ import {
   pipelineEditorModes,
   queryEditorModes,
   serverSections,
+  tabGroupColors,
 } from '../browse/tabs';
 import { QUERY_TEXT_MAX_LENGTH, QuerySchema } from '../query/query';
 import { SHELL_CODE_MAX_LENGTH } from '../shell/protocol';
@@ -47,6 +48,18 @@ const TextSchema = z.string().max(QUERY_TEXT_MAX_LENGTH);
 /** A tab's own name, e.g. a duplicate's "orders (duplicate)"; absent in older files. */
 export const SessionTabTitleSchema = z.string().trim().min(1).max(SESSION_NAME_MAX_LENGTH);
 
+/** The tab's group: an index into the snapshot's `groups`; absent when ungrouped (and in older files). */
+const TabGroupIndexSchema = z.number().int().nonnegative().max(SESSION_TABS_MAX).optional();
+
+/** A tab group as a session keeps it; its tabs name it by index. */
+export const SessionTabGroupSchema = z.strictObject({
+  /** May be empty: the chip then shows only its colour. */
+  name: z.string().trim().max(SESSION_NAME_MAX_LENGTH),
+  color: z.enum(tabGroupColors),
+  collapsed: z.boolean(),
+});
+export type SessionTabGroup = z.infer<typeof SessionTabGroupSchema>;
+
 const PipelineStageSchema = z.strictObject({
   operator: z.string().max(64),
   body: TextSchema,
@@ -59,6 +72,7 @@ export const SessionCollectionTabSchema = z.strictObject({
   database: DatabaseNameSchema,
   collection: CollectionNameSchema,
   title: SessionTabTitleSchema.optional(),
+  group: TabGroupIndexSchema,
   type: z.enum(collectionTypes),
   editorMode: z.enum(queryEditorModes),
   /** The Fields-mode query as typed, which may never have run. */
@@ -83,6 +97,7 @@ export const SessionShellTabSchema = z.strictObject({
   connectionId: z.uuid(),
   database: DatabaseNameSchema,
   title: SessionTabTitleSchema.optional(),
+  group: TabGroupIndexSchema,
   /** The input as typed; the output is never kept. */
   draft: z.string().max(SHELL_CODE_MAX_LENGTH),
 });
@@ -93,6 +108,7 @@ export const SessionServerTabSchema = z.strictObject({
   connectionId: z.uuid(),
   section: z.enum(serverSections),
   database: DatabaseNameSchema.nullable(),
+  group: TabGroupIndexSchema,
 });
 export type SessionServerTab = z.infer<typeof SessionServerTabSchema>;
 
@@ -109,10 +125,19 @@ export const SessionSnapshotSchema = z
     tabs: z.array(SessionTabSchema).max(SESSION_TABS_MAX),
     /** The index of the tab shown; null when none is. */
     activeTab: z.number().int().nonnegative().nullable(),
+    /** The tab groups, which tabs name by index; absent in older files. */
+    groups: z.array(SessionTabGroupSchema).max(SESSION_TABS_MAX).optional(),
   })
   .refine((snapshot) => snapshot.activeTab === null || snapshot.activeTab < snapshot.tabs.length, {
     message: 'The active tab is not one of the tabs',
-  });
+  })
+  .refine(
+    (snapshot) =>
+      snapshot.tabs.every(
+        (tab) => tab.group === undefined || tab.group < (snapshot.groups?.length ?? 0),
+      ),
+    { message: 'A tab names a group that is not there' },
+  );
 export type SessionSnapshot = z.infer<typeof SessionSnapshotSchema>;
 
 export const emptySessionSnapshot: SessionSnapshot = { tabs: [], activeTab: null };

@@ -79,8 +79,14 @@ linux:
   synopsis: A free, open-source GUI for MongoDB
   target: [AppImage, deb, rpm]
   artifactName: Kwerro-Studio-${version}-linux-${arch}.${ext}
+# deb and rpm take their package name from package.json's name, but a scoped
+# name (@kwerro/desktop) falls back to the product name, whose space rpmbuild
+# rejects.
 deb:
+  packageName: kwerro-studio
   # Kerberos (GSSAPI) sign-in loads MIT Kerberos at run time. Recommended, not
   # required: without it the app runs and only GSSAPI connections report it.
   # The rpm needs nothing: krb5-libs is in every Fedora and RHEL install.
   recommends: [libgssapi-krb5-2]
+rpm:
+  packageName: kwerro-studio

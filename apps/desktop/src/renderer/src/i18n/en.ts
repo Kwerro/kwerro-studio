@@ -2174,6 +2174,13 @@ export const en = {
   'edit.input.notAnObjectId': 'Type 24 hexadecimal digits.',
   'edit.input.notThisType':
     'Type a value of this type in shell syntax, e.g. BinData(0, "…") or /^a/i.',
+  'select.all': 'Select every document on this page',
+  'select.document': 'Select document {number}',
+  'select.deleteOpen': 'Delete selected ({count})…',
+  'select.deleteHint': 'Delete the selected documents, by their _id',
+  'select.noId': 'The selected documents have no _id to delete them by.',
+  'select.clear': 'Clear selection',
+  'edit.bulk.deleteSelectedTitle': 'Delete selected documents',
   'copy.value': 'Copy value',
   'copy.json': 'Copy value as JSON',
   'copy.field': 'Copy field',
