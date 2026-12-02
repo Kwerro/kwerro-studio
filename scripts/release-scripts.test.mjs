@@ -81,6 +81,10 @@ describe('store manifests', () => {
       hash: sums.get('Kwerro-Studio-1.2.0-win-x64.zip'),
     });
     expect(manifest.license).toBe('GPL-3.0-or-later');
+    expect(manifest.checkver.url).toBe('https://kwerro.com/download');
+    expect(
+      new RegExp(manifest.checkver.regex).exec('Kwerro-Studio-1.2.0-win-x64-setup.exe')?.[1],
+    ).toBe('1.2.0');
   });
 
   it("writes winget's three files for the installers, hashes in capitals", () => {

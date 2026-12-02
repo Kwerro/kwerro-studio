@@ -86,7 +86,11 @@ export function scoopManifest(version, sums) {
       arm64: { url: download(version, zip('arm64')), hash: need(sums, zip('arm64')) },
     },
     shortcuts: [['Kwerro Studio.exe', 'Kwerro Studio']],
-    checkver: 'github',
+    // GitHub's latest-release check skips pre-releases; the download page lists the newest release.
+    checkver: {
+      url: `${WEBSITE}/download`,
+      regex: 'Kwerro-Studio-([\\d.]+)-win-x64-setup\\.exe',
+    },
     autoupdate: {
       architecture: {
         '64bit': { url: download('$version', 'Kwerro-Studio-$version-win-x64.zip') },
