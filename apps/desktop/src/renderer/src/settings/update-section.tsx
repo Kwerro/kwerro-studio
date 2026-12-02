@@ -14,7 +14,8 @@ function statusText(status: UpdateStatus | null): string {
     case 'idle':
       return '';
     case 'unsupported':
-      return status.reason === 'development' ? t('updates.development') : t('updates.notARelease');
+      if (status.reason === 'development') return t('updates.development');
+      return status.reason === 'store' ? t('updates.store') : t('updates.notARelease');
     case 'checking':
       return t('updates.checking');
     case 'up-to-date':

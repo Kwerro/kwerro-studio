@@ -20,6 +20,12 @@ import { basename } from 'node:path';
 export async function sign(configuration) {
   const template = process.env['WINDOWS_SIGN_COMMAND'];
   const name = basename(configuration.path);
+  // The Store package is signed by the Microsoft Store with its own identity; our certificate's
+  // publisher would not match the package's, which Windows refuses. Its contents are signed.
+  if (/\.(appx|msix)$/i.test(name)) {
+    console.log(`Left for the Microsoft Store to sign: ${name}`);
+    return;
+  }
   if (!template) {
     console.log(`Not signed (no WINDOWS_SIGN_COMMAND): ${name}`);
     return;

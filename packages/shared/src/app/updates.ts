@@ -5,11 +5,11 @@ import { z } from 'zod';
 const VersionSchema = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
 /**
- * Why this build does not update itself: a development build, or one not made
- * by Kwerro's release workflow (forks, local packages), which has no key to
- * check updates with.
+ * Why this build does not update itself: a development build, a Microsoft Store
+ * install (the Store updates it), or one not made by Kwerro's release workflow
+ * (forks, local packages), which has no key to check updates with.
  */
-export const UPDATE_UNSUPPORTED_REASONS = ['development', 'not-a-release'] as const;
+export const UPDATE_UNSUPPORTED_REASONS = ['development', 'store', 'not-a-release'] as const;
 
 /** Why a check or a download failed, without the server's words. */
 export const UPDATE_ERROR_CODES = ['OFFLINE', 'NOT_FOUND', 'BAD_SIGNATURE', 'FAILED'] as const;
