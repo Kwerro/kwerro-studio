@@ -29,7 +29,7 @@ export type UpdaterLike = Pick<
 
 /** Whether this build updates itself, and whether it can replace itself (not deb or rpm). */
 export type UpdateSupport =
-  | { supported: false; reason: 'development' | 'not-a-release' }
+  | { supported: false; reason: 'development' | 'store' | 'not-a-release' }
   | { supported: true; canInstall: boolean };
 
 export interface RunningWork {

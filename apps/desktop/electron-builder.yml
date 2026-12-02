@@ -64,12 +64,28 @@ win:
       arch: [x64, arm64]
     - target: zip
       arch: [x64, arm64]
+    # The Microsoft Store package (MSIX), uploaded to Partner Center; the Store signs it.
+    - target: appx
+      arch: [x64, arm64]
   artifactName: Kwerro-Studio-${version}-win-${arch}.${ext}
   # Signs with the command in WINDOWS_SIGN_COMMAND, if any (build/sign-windows.mjs).
   # publisherName is set once the certificate is chosen, so updates check it too.
   signtoolOptions:
     sign: ./build/sign-windows.mjs
     signingHashAlgorithms: [sha256]
+# The Microsoft Store identity, from Partner Center (Product identity). Store installs
+# do not update themselves: process.windowsStore turns the updater off (update-support.ts).
+appx:
+  identityName: Kwerro.kwerro
+  publisher: CN=AE4B1C3D-A93B-46E0-A8AA-C1033D6C1091
+  publisherDisplayName: Kwerro
+  displayName: Kwerro
+  applicationId: KwerroStudio
+  backgroundColor: '#2d2494'
+  showNameOnTiles: true
+  languages: [en-US]
+  artifactName: Kwerro-Studio-${version}-win-${arch}-store.${ext}
+
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

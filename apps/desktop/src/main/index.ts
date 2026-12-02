@@ -69,6 +69,7 @@ import { SessionStore } from './sessions/session-store';
 import { SettingsStore } from './settings/settings-store';
 import { UPDATE_PUBLIC_KEY } from './updates/update-key';
 import { UpdateService, type UpdateSupport } from './updates/update-service';
+import { updateSupport as supportOf } from './updates/update-support';
 import { windowBackground } from './settings/theme';
 import { forkShellHost } from './shell/fork-shell-host';
 import { PasswordPrompts } from './shell/password-prompts';
@@ -111,17 +112,16 @@ const mainWindowResets: Array<() => void> = [];
 /** What the page in the main window is told once it has loaded. */
 const mainWindowLoads: Array<() => void> = [];
 
-/**
- * Whether this build updates itself: only packaged builds made by the release
- * workflow (which sets KWERRO_RELEASE=1 at build time) with the update key.
- * deb and rpm installs are found but not replaced: their package manager owns them.
- */
+/** Whether this build updates itself (updates/update-support.ts says when). */
 function updateSupport(): UpdateSupport {
-  if (!app.isPackaged) return { supported: false, reason: 'development' };
-  if (!__KWERRO_RELEASE__ || !UPDATE_PUBLIC_KEY) {
-    return { supported: false, reason: 'not-a-release' };
-  }
-  return { supported: true, canInstall: process.platform !== 'linux' || !!process.env['APPIMAGE'] };
+  return supportOf({
+    packaged: app.isPackaged,
+    release: __KWERRO_RELEASE__,
+    hasUpdateKey: !!UPDATE_PUBLIC_KEY,
+    windowsStore: process.windowsStore === true,
+    platform: process.platform,
+    appImage: !!process.env['APPIMAGE'],
+  });
 }
 
 /** A small text asset of a release (an update's signature), never more than 1 KiB. */

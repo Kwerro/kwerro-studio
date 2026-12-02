@@ -241,6 +241,7 @@ export const en = {
   'updates.enabledHint':
     'Kwerro asks GitHub for its latest release. GitHub sees your IP address and Kwerro’s version; nothing else is sent. Nothing is downloaded until you choose to.',
   'updates.development': 'Development builds do not update.',
+  'updates.store': 'The Microsoft Store keeps Kwerro up to date.',
   'updates.notARelease':
     'This build does not update itself. Install new versions from Kwerro’s releases page.',
   'updates.checking': 'Checking for a new version…',
