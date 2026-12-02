@@ -98,7 +98,7 @@ export function scoopManifest(version, sums) {
       },
     },
   };
-  return `${JSON.stringify(manifest, null, 2)}\n`;
+  return `${JSON.stringify(manifest, null, 4)}\n`; // Scoop buckets indent by 4
 }
 
 /** winget's version, installer and locale manifests (YAML, schema 1.6.0): the NSIS installers. */
