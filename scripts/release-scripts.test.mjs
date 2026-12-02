@@ -11,6 +11,7 @@ import {
   parseSums,
   scoopManifest,
   wingetManifests,
+  yamlString,
 } from './store-manifests.mjs';
 
 const dirs = [];
@@ -106,6 +107,16 @@ describe('store manifests', () => {
     expect(locale).toContain(
       'ReleaseNotesUrl: https://github.com/Kwerro/kwerro-studio/releases/tag/v1.2.0',
     );
+  });
+
+  it('quotes free text in the winget YAML, so a colon cannot break it', () => {
+    const locale = wingetManifests(VERSION, sums)['Kwerro.KwerroStudio.locale.en-US.yaml'];
+    for (const line of locale.split('\n')) {
+      const value = /^\w+: (.*)$/.exec(line)?.[1];
+      // A plain (unquoted) value must not contain ": ", which YAML reads as a new mapping.
+      if (value && !value.startsWith('"')) expect(value).not.toMatch(/: |#/);
+    }
+    expect(yamlString('GUI for MongoDB: free')).toBe('"GUI for MongoDB: free"');
   });
 
   it('refuses to write a manifest for a file the sums do not list', () => {

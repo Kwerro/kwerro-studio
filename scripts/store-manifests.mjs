@@ -101,6 +101,9 @@ export function scoopManifest(version, sums) {
   return `${JSON.stringify(manifest, null, 4)}\n`; // Scoop buckets indent by 4
 }
 
+/** A YAML double-quoted string: free text may hold ": " or "#", which plain YAML scalars cannot. */
+export const yamlString = (text) => JSON.stringify(text);
+
 /** winget's version, installer and locale manifests (YAML, schema 1.28.0): the NSIS installers. */
 export function wingetManifests(version, sums) {
   const setup = (arch) => `Kwerro-Studio-${version}-win-${arch}-setup.exe`;
@@ -139,8 +142,8 @@ PackageName: Kwerro Studio
 PackageUrl: ${WEBSITE}
 License: GPL-3.0-or-later
 LicenseUrl: ${REPOSITORY}/blob/main/LICENSE
-ShortDescription: ${DESCRIPTION}
-Description: ${LONG_DESCRIPTION}
+ShortDescription: ${yamlString(DESCRIPTION)}
+Description: ${yamlString(LONG_DESCRIPTION)}
 Moniker: kwerro
 ReleaseNotesUrl: ${REPOSITORY}/releases/tag/v${version}
 Tags:
