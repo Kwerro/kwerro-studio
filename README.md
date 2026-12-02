@@ -81,8 +81,17 @@ downloads a `mongod` binary (about 100 MB) the first time.
 
 ### Installing a release
 
-No public release yet. Releases will be on GitHub, with a `SHA256SUMS` file and its GPG
-signature. The release key is [docs/release-key.asc](docs/release-key.asc), fingerprint
+Download the installer for your system from the
+[latest release](https://github.com/Kwerro/kwerro-studio/releases/latest):
+
+- **macOS** (Apple silicon and Intel): `Kwerro-Studio-<version>-mac-universal.dmg`. Signed and
+  notarized by Apple.
+- **Windows**: `Kwerro-Studio-<version>-win-<arch>-setup.exe`. Not code signed yet: if
+  SmartScreen says "Windows protected your PC", choose More info, then Run anyway.
+- **Linux**: the `.AppImage` (any distribution), `.deb` (Debian, Ubuntu) or `.rpm` (Fedora,
+  RHEL), for x86_64 and arm64.
+
+Each release has a `SHA256SUMS` file and its GPG signature. The release key is [docs/release-key.asc](docs/release-key.asc), fingerprint
 `116F 9133 8F2A DBDD 04BD  B228 89F3 F0FA 47AF A80B`. Import it with
 `gpg --import release-key.asc`, then check a download with
 `gpg --verify SHA256SUMS.asc SHA256SUMS` and `sha256sum -c SHA256SUMS --ignore-missing`
