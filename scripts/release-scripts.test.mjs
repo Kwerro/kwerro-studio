@@ -5,7 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checksums, releaseFiles, withStaging } from './release-files.mjs';
-import { homebrewCask, parseSums, scoopManifest, wingetManifests } from './store-manifests.mjs';
+import {
+  homebrewCask,
+  manifestFiles,
+  parseSums,
+  scoopManifest,
+  wingetManifests,
+  yamlString,
+} from './store-manifests.mjs';
 
 const dirs = [];
 afterEach(() => {
@@ -57,6 +64,15 @@ describe('store manifests', () => {
     expect(cask).toContain(`sha256 "${sums.get('Kwerro-Studio-1.2.0-mac-universal.dmg')}"`);
     expect(cask).toContain('Kwerro-Studio-#{version}-mac-universal.dmg');
     expect(cask).toContain('app "Kwerro Studio.app"');
+    expect(cask).toContain('name "Kwerro Studio"');
+    expect(cask).toContain('homepage "https://kwerro.com/"');
+  });
+
+  it('names the cask file after its token, as Homebrew requires', () => {
+    const files = manifestFiles(VERSION, sums);
+    const [path] = Object.keys(files).filter((name) => name.startsWith('homebrew/'));
+    const token = /^cask "([^"]+)" do/.exec(files[path] ?? '')?.[1];
+    expect(path).toBe(`homebrew/${token}.rb`);
   });
 
   it('writes a Scoop manifest for the portable zips', () => {
@@ -66,6 +82,10 @@ describe('store manifests', () => {
       hash: sums.get('Kwerro-Studio-1.2.0-win-x64.zip'),
     });
     expect(manifest.license).toBe('GPL-3.0-or-later');
+    expect(manifest.checkver.url).toBe('https://kwerro.com/download');
+    expect(
+      new RegExp(manifest.checkver.regex).exec('Kwerro-Studio-1.2.0-win-x64-setup.exe')?.[1],
+    ).toBe('1.2.0');
   });
 
   it("writes winget's three files for the installers, hashes in capitals", () => {
@@ -80,6 +100,23 @@ describe('store manifests', () => {
       `InstallerSha256: ${sums.get('Kwerro-Studio-1.2.0-win-arm64-setup.exe').toUpperCase()}`,
     );
     expect(installer).toContain('InstallerType: nullsoft');
+    expect(installer).toContain('Scope: user');
+    const locale = files['Kwerro.KwerroStudio.locale.en-US.yaml'];
+    expect(locale).toContain('PackageUrl: https://kwerro.com');
+    expect(locale).toContain('Moniker: kwerro');
+    expect(locale).toContain(
+      'ReleaseNotesUrl: https://github.com/Kwerro/kwerro-studio/releases/tag/v1.2.0',
+    );
+  });
+
+  it('quotes free text in the winget YAML, so a colon cannot break it', () => {
+    const locale = wingetManifests(VERSION, sums)['Kwerro.KwerroStudio.locale.en-US.yaml'];
+    for (const line of locale.split('\n')) {
+      const value = /^\w+: (.*)$/.exec(line)?.[1];
+      // A plain (unquoted) value must not contain ": ", which YAML reads as a new mapping.
+      if (value && !value.startsWith('"')) expect(value).not.toMatch(/: |#/);
+    }
+    expect(yamlString('GUI for MongoDB: free')).toBe('"GUI for MongoDB: free"');
   });
 
   it('refuses to write a manifest for a file the sums do not list', () => {
