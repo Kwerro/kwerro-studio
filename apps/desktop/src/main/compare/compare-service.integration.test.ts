@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import {
   Binary,
   Decimal128,
@@ -322,12 +324,17 @@ describe('CompareService', () => {
     }
     const { compare } = makeService();
     sent.length = 0;
-    global.gc?.();
+    // Measure what the compare keeps alive, not garbage V8 has yet to collect:
+    // a full collection before each sample (tests do not run with --expose-gc).
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    gc();
     const before = process.memoryUsage().heapUsed;
     let peak = before;
     const timer = setInterval(() => {
+      gc();
       peak = Math.max(peak, process.memoryUsage().heapUsed);
-    }, 20);
+    }, 50);
     const started = performance.now();
     const summary = await compare(side('bigL'), side('bigR')).done;
     const seconds = (performance.now() - started) / 1000;
