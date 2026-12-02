@@ -39,3 +39,6 @@ Thumbs.db
 
 # Local graph/analysis output
 graphify-out/
+
+# Screenshot output (apps/desktop/screens)
+screens/out/

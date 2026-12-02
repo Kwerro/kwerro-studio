@@ -191,7 +191,8 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
               </button>
             ))}
           </div>
-          <p className="min-w-0 flex-1 text-sm text-muted">{intro}</p>
+          {/* Pushes the controls after it to the right; the intro has a line of its own below. */}
+          <div className="flex-1" />
           <Checkbox
             label={t('aggregate.sampleInput')}
             hint={t('aggregate.sampleInputHint')}
@@ -233,6 +234,7 @@ export function PipelinePanel({ tab }: { tab: CollectionTab }) {
             {t('aggregate.run')}
           </Button>
         </div>
+        <p className="text-sm text-muted">{intro}</p>
         {notice && (
           <p
             role={notice.error ? 'alert' : 'status'}

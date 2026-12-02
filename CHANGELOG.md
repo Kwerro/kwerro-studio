@@ -6,6 +6,17 @@ All notable changes to Kwerro are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The Aggregation section's intro line ("Each stage previews what comes out of the pipeline up to
+  it.") was squeezed into a narrow column, a word to a line, beside the toolbar; it now has a line
+  of its own below it.
+
+### Added
+
+- Screenshots in the README, taken from the built app with sample data by
+  `pnpm --filter @kwerro/desktop screenshots`, in light and dark.
+
 ## [0.1.0] - 2026-12-02
 
 The first public release: a free, open-source GUI for MongoDB for macOS, Windows and Linux.

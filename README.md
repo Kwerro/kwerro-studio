@@ -7,6 +7,13 @@ databases: browse, query, aggregate, edit, import/export and analyze, with no ar
 restrictions on everyday features. See [FEATURE_POLICY.md](FEATURE_POLICY.md) for what is free
 forever.
 
+**[kwerro.com](https://kwerro.com)** · [Download](https://kwerro.com/download) · [Releases](https://github.com/Kwerro/kwerro-studio/releases) · [Changelog](CHANGELOG.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-dark.png">
+  <img alt="Kwerro Studio: connections in folders, a session named Order audit, tabs grouped into Shop and Analytics, and open orders filtered in a table." src="docs/images/main-light.png">
+</picture>
+
 > **Status:** early development. Milestones 0 (foundation), 1 (connect), 2 (browse), 3
 > (enterprise authentication), 4 (query), 5 (edit), 6 (aggregation), 6.5 (script methods),
 > 7 (shell), 7.5 (shell users and roles), 8 (data movement) and 9 (analysis and ops) are
@@ -50,6 +57,64 @@ forever.
 
 Kwerro is an independent project and is not affiliated with or endorsed by MongoDB, Inc.
 "MongoDB" is a trademark of MongoDB, Inc. and is used here only to describe compatibility.
+
+## Highlights
+
+### Unlimited connections, kept in order
+
+Save as many connections as you like: there is no limit. Sort them into folders, give each a
+colour, and mark production read-only so Kwerro refuses every write to it. Import connections from
+MongoDB Compass, connection strings or a Kwerro file, and export them again (passwords only if you
+choose).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/connections-dark.png">
+  <img alt="The connections sidebar: Production and Pre-production folders, coloured connections, and read-only production connections." src="docs/images/connections-light.png" width="260">
+</picture>
+
+### Sessions that bring your work back
+
+Kwerro saves your open tabs as you work: filters, scripts, pipelines, shell input and tab groups,
+never results. At start-up it offers your sessions back and reconnects only what you tick. Keep a
+named session per task and switch between them.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sessions-dark.png">
+  <img alt="At start-up, Kwerro lists the saved sessions, Order audit with 5 tabs and Analytics review with 1, and asks which connections to reconnect." src="docs/images/sessions-light.png" width="640">
+</picture>
+
+### Tab groups and duplicate tabs
+
+Group tabs under a name and one of nine colours, fold a group away when you are done, and
+duplicate a tab to try a variation of a query. Groups come back with your session.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tabs-dark.png">
+  <img alt="The tab strip with a blue Shop group holding orders, customers and products, and a purple Analytics group holding events." src="docs/images/tabs-light.png" width="640">
+</picture>
+
+### Aggregation, stage by stage
+
+Every stage previews what comes out of it. Switch between the builder and raw text, turn stages
+off, explain the plan as a graph, and export the pipeline as Node.js, Python, Java or C# code.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/aggregation-dark.png">
+  <img alt="An aggregation of orders: a $match stage, a $group by region with order counts and revenue previewed, and a $sort stage." src="docs/images/aggregation-light.png" width="720">
+</picture>
+
+### A shell you can trust
+
+mongosh-style JavaScript with completion as you type, sandboxed in its own process, asking before
+anything destructive. Results show as a tree, a table or JSON.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/shell-dark.png">
+  <img alt="The shell: use shop, a count of open orders, and three VIP customers shown as a tree, with completions for db.orders." src="docs/images/shell-light.png" width="720">
+</picture>
+
+The screenshots are taken from the built app with sample data by
+`pnpm --filter @kwerro/desktop screenshots` (see `apps/desktop/screens/`).
 
 ## Getting started
 

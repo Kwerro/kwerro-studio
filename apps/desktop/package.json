@@ -14,6 +14,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/renderer/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json",
     "test:e2e": "playwright test",
+    "screenshots": "playwright test --config playwright.screens.config.ts",
     "native:stage": "node ../../scripts/native-modules.mjs stage",
     "package": "electron-vite build && pnpm native:stage && electron-builder",
     "package:dir": "electron-vite build && pnpm native:stage && electron-builder --dir"
