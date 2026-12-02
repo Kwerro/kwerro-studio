@@ -58,9 +58,13 @@ Losing the update key means every installed build must be reinstalled by hand to
 4. Paste the changelog into the draft and publish it. Publishing runs the Website workflow,
    which rebuilds kwerro.com through its Cloudflare deploy hook (the `WEBSITE_DEPLOY_HOOK`
    repository secret), so the site's download links point to the new release.
-5. Submit the manifests from `package-manager-manifests.tar.gz`: the cask to the tap, the
-   Scoop manifest to the bucket, and winget's three files as a pull request to
-   `microsoft/winget-pkgs` (for example with `wingetcreate submit`).
+5. Package managers follow by themselves: the Homebrew tap
+   ([Kwerro/homebrew-tap](https://github.com/Kwerro/homebrew-tap)) opens a pull request with the
+   new cask within a day (merge it), and the Scoop bucket
+   ([Kwerro/scoop-bucket](https://github.com/Kwerro/scoop-bucket)) updates its manifest within
+   a few hours. Both read the new version from kwerro.com/download, so they follow the website's
+   rebuild. winget waits for signed Windows installers: then submit winget's three files from
+   `package-manager-manifests.tar.gz` as a pull request to `microsoft/winget-pkgs`.
 
 ### Releasing before the code signing certificates
 

@@ -151,10 +151,23 @@ Download the installer for your system from the
 
 - **macOS** (Apple silicon and Intel): `Kwerro-Studio-<version>-mac-universal.dmg`. Signed and
   notarized by Apple.
-- **Windows**: `Kwerro-Studio-<version>-win-<arch>-setup.exe`. Not code signed yet: if
+- **Windows**: `Kwerro-Studio-<version>-win-setup.exe` (x64 and Arm). Not code signed yet: if
   SmartScreen says "Windows protected your PC", choose More info, then Run anyway.
 - **Linux**: the `.AppImage` (any distribution), `.deb` (Debian, Ubuntu) or `.rpm` (Fedora,
   RHEL), for x86_64 and arm64.
+
+Or install with a package manager, which also keeps Kwerro up to date:
+
+```sh
+# macOS, Homebrew
+brew install --cask kwerro/tap/kwerro-studio
+
+# Windows, Scoop
+scoop bucket add kwerro https://github.com/Kwerro/scoop-bucket
+scoop install kwerro/kwerro-studio
+```
+
+winget follows once the Windows installers are code signed.
 
 Each release has a `SHA256SUMS` file and its GPG signature. The release key is [docs/release-key.asc](docs/release-key.asc), fingerprint
 `116F 9133 8F2A DBDD 04BD  B228 89F3 F0FA 47AF A80B`. Import it with
