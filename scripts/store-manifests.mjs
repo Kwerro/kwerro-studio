@@ -15,7 +15,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const REPOSITORY = 'https://github.com/Kwerro/kwerro-studio';
+const WEBSITE = 'https://kwerro.com';
 const DESCRIPTION = 'Free, open-source GUI for MongoDB';
+const LONG_DESCRIPTION =
+  'Kwerro Studio is a free, open-source desktop GUI for MongoDB: unlimited saved connections, ' +
+  'sessions that restore your tabs, a stage-by-stage aggregation builder, a sandboxed ' +
+  'mongosh-style shell, import and export, and dump and restore without the MongoDB tools.';
 const WINGET_ID = 'Kwerro.KwerroStudio';
 
 /** The SHA-256 of each file in a SHA256SUMS text, by name. */
@@ -45,9 +50,14 @@ export function homebrewCask(version, sums) {
   sha256 "${need(sums, dmg)}"
 
   url "${REPOSITORY}/releases/download/v#{version}/Kwerro-Studio-#{version}-mac-universal.dmg"
-  name "Kwerro"
+  name "Kwerro Studio"
   desc "${DESCRIPTION}"
-  homepage "${REPOSITORY}"
+  homepage "${WEBSITE}"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
 
   depends_on macos: ">= :monterey"
 
@@ -68,7 +78,7 @@ export function scoopManifest(version, sums) {
   const manifest = {
     version,
     description: DESCRIPTION,
-    homepage: REPOSITORY,
+    homepage: WEBSITE,
     license: 'GPL-3.0-or-later',
     architecture: {
       '64bit': { url: download(version, zip('x64')), hash: need(sums, zip('x64')) },
@@ -92,15 +102,18 @@ export function wingetManifests(version, sums) {
   const header = (type) =>
     `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.6.0.schema.json\n`;
   const common = `PackageIdentifier: ${WINGET_ID}\nPackageVersion: ${version}\n`;
+  // The NSIS installer installs for the current user when run silently (/S).
   return {
     [`${WINGET_ID}.yaml`]: `${header('version')}${common}DefaultLocale: en-US\nManifestType: version\nManifestVersion: 1.6.0\n`,
     [`${WINGET_ID}.installer.yaml`]: `${header('installer')}${common}InstallerType: nullsoft
+Scope: user
 InstallModes:
   - interactive
   - silent
 InstallerSwitches:
   Silent: /S
   SilentWithProgress: /S
+UpgradeBehavior: install
 Installers:
 ${['x64', 'arm64']
   .map(
@@ -114,19 +127,41 @@ ManifestVersion: 1.6.0
 `,
     [`${WINGET_ID}.locale.en-US.yaml`]: `${header('defaultLocale')}${common}PackageLocale: en-US
 Publisher: Kwerro contributors
-PublisherUrl: ${REPOSITORY}
+PublisherUrl: ${WEBSITE}
+PublisherSupportUrl: ${REPOSITORY}/issues
+PrivacyUrl: ${WEBSITE}/privacy
 PackageName: Kwerro Studio
-PackageUrl: ${REPOSITORY}
+PackageUrl: ${WEBSITE}
 License: GPL-3.0-or-later
 LicenseUrl: ${REPOSITORY}/blob/main/LICENSE
 ShortDescription: ${DESCRIPTION}
+Description: ${LONG_DESCRIPTION}
+Moniker: kwerro
+ReleaseNotesUrl: ${REPOSITORY}/releases/tag/v${version}
 Tags:
   - mongodb
   - database
   - gui
+  - nosql
+  - database-client
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
 `,
+  };
+}
+
+/** Every manifest file of a release, by its path in the manifests archive. */
+export function manifestFiles(version, sums) {
+  return {
+    // Homebrew needs the file named after the cask token.
+    'homebrew/kwerro-studio.rb': homebrewCask(version, sums),
+    'scoop/kwerro-studio.json': scoopManifest(version, sums),
+    ...Object.fromEntries(
+      Object.entries(wingetManifests(version, sums)).map(([name, text]) => [
+        `winget/${name}`,
+        text,
+      ]),
+    ),
   };
 }
 
@@ -136,17 +171,7 @@ function main([version, sumsFile, outDir]) {
     process.exit(2);
   }
   const sums = parseSums(readFileSync(sumsFile, 'utf8'));
-  const files = {
-    'homebrew/kwerro.rb': homebrewCask(version, sums),
-    'scoop/kwerro-studio.json': scoopManifest(version, sums),
-    ...Object.fromEntries(
-      Object.entries(wingetManifests(version, sums)).map(([name, text]) => [
-        `winget/${name}`,
-        text,
-      ]),
-    ),
-  };
-  for (const [name, text] of Object.entries(files)) {
+  for (const [name, text] of Object.entries(manifestFiles(version, sums))) {
     const path = join(outDir, name);
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, text);
