@@ -54,9 +54,10 @@ export function homebrewCask(version, sums) {
   desc "${DESCRIPTION}"
   homepage "${WEBSITE}/"
 
+  # The download page lists the newest release, pre-releases included.
   livecheck do
-    url :url
-    strategy :github_latest
+    url "https://kwerro.com/download"
+    regex(/Kwerro[._-]Studio[._-]v?(\\d+(?:\\.\\d+)+)[._-]mac[._-]universal\\.dmg/i)
   end
 
   depends_on macos: :ventura
