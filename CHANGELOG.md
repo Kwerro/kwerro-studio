@@ -6,6 +6,21 @@ All notable changes to Kwerro are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A Linux install script:** `wget -qO- https://kwerro.com/install.sh | sh` (or with
+  `curl -fsSL`) installs the .deb on Debian, Ubuntu and their relatives, the .rpm on Fedora, RHEL
+  and openSUSE, and elsewhere the AppImage for your user with a menu entry. It checks the
+  download against `SHA256SUMS` and, with gpg, `SHA256SUMS` against the release key, and installs
+  the libraries Kwerro needs (FUSE 2 for the AppImage). `--appimage` and `--version` choose
+  otherwise. A weekly CI job installs with it on Ubuntu, Debian, Fedora, openSUSE and Arch.
+
+### Fixed
+
+- The .deb and .rpm now depend on ALSA and GBM, which Electron needs: on a minimal install
+  (openSUSE, Ubuntu Server, WSL) Kwerro did not start for lack of `libasound.so.2` or
+  `libgbm.so.1`.
+
 ## [0.1.1] - 2026-12-02
 
 Installs from Homebrew, Scoop and (soon) the Microsoft Store, and a layout fix.

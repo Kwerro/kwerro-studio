@@ -108,5 +108,31 @@ deb:
   # required: without it the app runs and only GSSAPI connections report it.
   # The rpm needs nothing: krb5-libs is in every Fedora and RHEL install.
   recommends: [libgssapi-krb5-2]
+  # electron-builder's list, plus ALSA and GBM, which Electron links to and which
+  # minimal installs (a server, WSL) lack. Setting depends replaces the default.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2t64 | libasound2
 rpm:
   packageName: kwerro-studio
+  # As for the deb; the "or" pairs name openSUSE's packages next to Fedora's.
+  depends:
+    - gtk3
+    - libnotify
+    - nss
+    - libXScrnSaver
+    - (libXtst or libXtst6)
+    - xdg-utils
+    - at-spi2-core
+    - (libuuid or libuuid1)
+    - (mesa-libgbm or libgbm1)
+    - (alsa-lib or libasound2)

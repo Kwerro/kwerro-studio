@@ -165,7 +165,14 @@ brew install --cask kwerro/tap/kwerro-studio
 # Windows, Scoop
 scoop bucket add kwerro https://github.com/Kwerro/scoop-bucket
 scoop install kwerro/kwerro-studio
+
+# Linux: the .deb or .rpm your distribution takes, otherwise the AppImage
+wget -qO- https://kwerro.com/install.sh | sh
 ```
+
+The Linux script ([install.sh](install.sh)) checks the download against the signed checksums and
+installs the libraries Kwerro needs; `sh -s -- --help` lists its options. Step-by-step commands
+for each distribution are on the [download page](https://kwerro.com/download#linux-install).
 
 winget follows once the Windows installers are code signed.
 
