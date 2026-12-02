@@ -1,0 +1,32 @@
+# Rebuilds kwerro.com when a release is published, so its download links point
+# to the new installers. The site reads the latest release when it is built.
+#
+# WEBSITE_DEPLOY_HOOK is a repository secret: the URL of a Cloudflare Workers
+# Builds deploy hook for the kwerro-website Worker (Settings > Builds > Deploy
+# Hooks, branch main). The URL itself is the credential, so it stays a secret.
+name: Website
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild:
+    name: Rebuild kwerro.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger the deploy hook
+        env:
+          HOOK: ${{ secrets.WEBSITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::WEBSITE_DEPLOY_HOOK is not set; rebuild kwerro.com by hand."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors \
+            -X POST "$HOOK" -o response.json
+          node -e 'const r = require("./response.json"); console.log("Build started:", r.result?.build_uuid ?? "(no id)")'
