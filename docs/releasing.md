@@ -55,7 +55,9 @@ Losing the update key means every installed build must be reinstalled by hand to
    any secret is missing.
 3. Download the draft's files on each platform and run the installer checks of
    [docs/manual-testing/polish-release.md](manual-testing/polish-release.md).
-4. Paste the changelog into the draft and publish it.
+4. Paste the changelog into the draft and publish it. Publishing runs the Website workflow,
+   which rebuilds kwerro.com through its Cloudflare deploy hook (the `WEBSITE_DEPLOY_HOOK`
+   repository secret), so the site's download links point to the new release.
 5. Submit the manifests from `package-manager-manifests.tar.gz`: the cask to the tap, the
    Scoop manifest to the bucket, and winget's three files as a pull request to
    `microsoft/winget-pkgs` (for example with `wingetcreate submit`).
