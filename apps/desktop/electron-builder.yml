@@ -52,6 +52,8 @@ mac:
   artifactName: Kwerro-Studio-${version}-mac-${arch}.${ext}
 dmg:
   artifactName: Kwerro-Studio-${version}-mac-${arch}.${ext}
+  # Sign the disk image too (with the same Developer ID), not only the app in it.
+  sign: true
 
 win:
   # The installer for people and updates; the zip for Scoop, which unpacks it itself.
