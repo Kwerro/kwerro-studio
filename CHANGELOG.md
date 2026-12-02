@@ -6,6 +6,15 @@ All notable changes to Kwerro are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-02
+
+The first public release: a free, open-source GUI for MongoDB for macOS, Windows and Linux.
+Connect (including SSH tunnels, Kerberos, LDAP, AWS IAM and X.509), browse and edit documents,
+write queries and aggregations, run the built-in shell, import and export, dump and restore,
+compare collections, look at indexes, schemas and server stats, and keep work in sessions.
+The macOS build is signed and notarized; the Windows build is not signed yet, so SmartScreen
+asks once. Everything below is what went into it.
+
 ### Removed
 
 - **The IPC round trip panel** (and its `system:ping` channel) from the home screen. It was
@@ -596,3 +605,6 @@ All notable changes to Kwerro are documented here. The format follows
 - Closing a dialog opened from a menu or a key left keyboard focus on the page body; it now
   returns to where it was.
 - Time-outs while browsing were reported as a database error instead of a time-out.
+
+[Unreleased]: https://github.com/Kwerro/kwerro-studio/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Kwerro/kwerro-studio/releases/tag/v0.1.0
