@@ -14,9 +14,9 @@ All notable changes to Kwerro are documented here. The format follows
 
 ### Added
 
-- **Homebrew and Scoop:** `brew install --cask kwerro/tap/kwerro-studio` on macOS, and
-  `scoop install kwerro/kwerro-studio` (after `scoop bucket add kwerro
-https://github.com/Kwerro/scoop-bucket`) on Windows. Both follow new releases by themselves.
+- **Homebrew and Scoop:** install with `brew install --cask kwerro/tap/kwerro-studio` on macOS,
+  or from the `Kwerro/scoop-bucket` Scoop bucket on Windows (see the README). Both follow new
+  releases by themselves.
 - Screenshots in the README, taken from the built app with sample data by
   `pnpm --filter @kwerro/desktop screenshots`, in light and dark.
 
