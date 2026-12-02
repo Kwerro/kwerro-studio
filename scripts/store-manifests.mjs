@@ -101,15 +101,15 @@ export function scoopManifest(version, sums) {
   return `${JSON.stringify(manifest, null, 4)}\n`; // Scoop buckets indent by 4
 }
 
-/** winget's version, installer and locale manifests (YAML, schema 1.6.0): the NSIS installers. */
+/** winget's version, installer and locale manifests (YAML, schema 1.28.0): the NSIS installers. */
 export function wingetManifests(version, sums) {
   const setup = (arch) => `Kwerro-Studio-${version}-win-${arch}-setup.exe`;
   const header = (type) =>
-    `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.6.0.schema.json\n`;
+    `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.28.0.schema.json\n`;
   const common = `PackageIdentifier: ${WINGET_ID}\nPackageVersion: ${version}\n`;
   // The NSIS installer installs for the current user when run silently (/S).
   return {
-    [`${WINGET_ID}.yaml`]: `${header('version')}${common}DefaultLocale: en-US\nManifestType: version\nManifestVersion: 1.6.0\n`,
+    [`${WINGET_ID}.yaml`]: `${header('version')}${common}DefaultLocale: en-US\nManifestType: version\nManifestVersion: 1.28.0\n`,
     [`${WINGET_ID}.installer.yaml`]: `${header('installer')}${common}InstallerType: nullsoft
 Scope: user
 InstallModes:
@@ -128,7 +128,7 @@ ${['x64', 'arm64']
   )
   .join('\n')}
 ManifestType: installer
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 `,
     [`${WINGET_ID}.locale.en-US.yaml`]: `${header('defaultLocale')}${common}PackageLocale: en-US
 Publisher: Kwerro contributors
@@ -150,7 +150,7 @@ Tags:
   - nosql
   - database-client
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 `,
   };
 }
