@@ -6,6 +6,10 @@ All notable changes to Kwerro are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
+Installs from Homebrew, Scoop and (soon) the Microsoft Store, and a layout fix.
+
 ### Fixed
 
 - The Aggregation section's intro line ("Each stage previews what comes out of the pipeline up to
@@ -14,6 +18,10 @@ All notable changes to Kwerro are documented here. The format follows
 
 ### Added
 
+- **A Microsoft Store package.** Windows releases include
+  `Kwerro-Studio-<version>-win-<arch>-store.appx` for the Microsoft Store, which signs it. Store
+  installs are updated by the Store, and Settings says so instead of offering Kwerro's own update
+  check.
 - **Homebrew and Scoop:** install with `brew install --cask kwerro/tap/kwerro-studio` on macOS,
   or from the `Kwerro/scoop-bucket` Scoop bucket on Windows (see the README). Both follow new
   releases by themselves.
@@ -620,5 +628,6 @@ asks once. Everything below is what went into it.
   returns to where it was.
 - Time-outs while browsing were reported as a database error instead of a time-out.
 
-[Unreleased]: https://github.com/Kwerro/kwerro-studio/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Kwerro/kwerro-studio/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Kwerro/kwerro-studio/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Kwerro/kwerro-studio/releases/tag/v0.1.0
