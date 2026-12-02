@@ -64,7 +64,7 @@ describe('store manifests', () => {
     expect(cask).toContain('Kwerro-Studio-#{version}-mac-universal.dmg');
     expect(cask).toContain('app "Kwerro Studio.app"');
     expect(cask).toContain('name "Kwerro Studio"');
-    expect(cask).toContain('homepage "https://kwerro.com"');
+    expect(cask).toContain('homepage "https://kwerro.com/"');
   });
 
   it('names the cask file after its token, as Homebrew requires', () => {

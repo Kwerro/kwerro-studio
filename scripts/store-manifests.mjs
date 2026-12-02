@@ -52,14 +52,14 @@ export function homebrewCask(version, sums) {
   url "${REPOSITORY}/releases/download/v#{version}/Kwerro-Studio-#{version}-mac-universal.dmg"
   name "Kwerro Studio"
   desc "${DESCRIPTION}"
-  homepage "${WEBSITE}"
+  homepage "${WEBSITE}/"
 
   livecheck do
     url :url
     strategy :github_latest
   end
 
-  depends_on macos: ">= :monterey"
+  depends_on macos: :monterey
 
   app "Kwerro Studio.app"
 
