@@ -65,6 +65,15 @@ Losing the update key means every installed build must be reinstalled by hand to
    a few hours. Both read the new version from kwerro.com/download, so they follow the website's
    rebuild. winget waits for signed Windows installers: then submit winget's three files from
    `package-manager-manifests.tar.gz` as a pull request to `microsoft/winget-pkgs`.
+6. Update the Microsoft Store by hand ([Kwerro, Store ID 9NL66F8WF7MZ](https://apps.microsoft.com/detail/9NL66F8WF7MZ)):
+   in Partner Center, Apps and games > Kwerro > **Update**, which copies the last submission.
+   Under Packages, upload the release's `Kwerro-Studio-<version>-win-x64-store.appx` and
+   `-win-arm64-store.appx` and remove the previous version's two; under Store listings, put the
+   changelog's summary in "What's new in this version"; then **Submit to the Store**.
+   Certification of an update usually takes hours, at most three business days. The Store signs
+   the packages and updates installed copies itself (Kwerro's own update check is off there).
+   The package version is the release's with a fourth `.0`, and must be higher than the last
+   one submitted.
 
 ### Releasing before the code signing certificates
 

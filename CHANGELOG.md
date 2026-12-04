@@ -8,6 +8,10 @@ All notable changes to Kwerro are documented here. The format follows
 
 ### Added
 
+- **Kwerro is in the Microsoft Store:** [apps.microsoft.com/detail/9NL66F8WF7MZ](https://apps.microsoft.com/detail/9NL66F8WF7MZ),
+  or `winget install --source msstore 9NL66F8WF7MZ`. Signed by Microsoft, so no SmartScreen
+  warning, and updated by the Store. Releases list the steps to update it in
+  `docs/releasing.md`.
 - **A Linux install script:** `wget -qO- https://kwerro.com/install.sh | sh` (or with
   `curl -fsSL`) installs the .deb on Debian, Ubuntu and their relatives, the .rpm on Fedora, RHEL
   and openSUSE, and elsewhere the AppImage for your user with a menu entry. It checks the
