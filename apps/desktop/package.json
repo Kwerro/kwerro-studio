@@ -52,7 +52,7 @@
     "electron-vite": "^6.0.0",
     "mongodb-memory-server": "^11.4.0",
     "tailwindcss": "^4.3.5",
-    "vite": "^8.4.0"
+    "vite": "^8.4.2"
   },
   "optionalDependencies": {
     "kerberos": "7.0.0"
