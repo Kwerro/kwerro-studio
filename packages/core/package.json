@@ -13,6 +13,6 @@
   },
   "dependencies": {
     "@kwerro/shared": "workspace:^",
-    "mongodb-connection-string-url": "^7.0.2"
+    "mongodb-connection-string-url": "^7.0.3"
   }
 }
